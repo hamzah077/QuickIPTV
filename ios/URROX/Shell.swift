@@ -498,12 +498,12 @@ struct HomeDashboard: View {
 
             if !recentAll.isEmpty {
                 header(String(localized: "مضاف حديثاً")) {
-                    HStack(spacing: 2) {
+                    HStack(spacing: 3) {
                         kindChip(String(localized: "الكل"), 0)
                         kindChip(String(localized: "الأفلام"), 1)
                         kindChip(String(localized: "المسلسلات"), 2)
                     }
-                    .padding(2)
+                    .padding(3)
                     .background(Theme.surface, in: Capsule())
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -562,8 +562,8 @@ struct HomeDashboard: View {
 
     private func kindChip(_ t: String, _ k: Int) -> some View {
         Button { recentKind = k } label: {
-            Text(t).font(.footnote.weight(.semibold))
-                .padding(.horizontal, 11).padding(.vertical, 5)
+            Text(t).font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14).padding(.vertical, 8)
                 .foregroundStyle(recentKind == k ? Color.primary : Theme.muted)
                 .background(recentKind == k ? Theme.current : .clear, in: Capsule())
                 .contentShape(Capsule())
