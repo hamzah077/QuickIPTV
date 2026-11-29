@@ -354,7 +354,7 @@ struct HomeView: View {
             else { HomeDashboard() }                                     // الجوال: كل شي بشاشة وحدة بدون تمرير
         }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شي: قنوات، أفلام، مسلسلات"), home: true,
-                         title: isPad ? nil : model.greeting, shuffle: isPad ? nil : { surprise() }))
+                         title: isPad ? nil : model.greeting, largeTitle: true, shuffle: isPad ? nil : { surprise() }))
     }
 
     /// "اختر لي": فيلم عشوائي (من اللي ما شفته، وإذا شفت كل شي من الكل)
@@ -470,15 +470,12 @@ extension HistoryItem {
 struct HomeDashboard: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
-    @Environment(\.verticalSizeClass) private var vsize
     @State private var recentKind = 0          // 0 الكل · 1 أفلام · 2 مسلسلات
 
     var body: some View {
-        if vsize == .compact {
-            ScrollView { content.padding(.bottom, 24) }       // بالعرض ما تكفي الشاشة: تمرير
-        } else {
-            content.frame(maxHeight: .infinity, alignment: .top)
-        }
+        // شاشة وحدة: يتمرّر بس لو الجوال ما يكفيه (الصغير أو بالعرض)
+        ScrollView { content.padding(.bottom, 16) }
+            .scrollBounceBehavior(.basedOnSize)
     }
 
     private var content: some View {
@@ -492,7 +489,7 @@ struct HomeDashboard: View {
             if !cont.isEmpty {
                 header(String(localized: "متابعة المشاهدة")) { NavigationLink { HistoryView() } label: { moreLabel(String(localized: "السجل")) } }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 10) { ForEach(Array(cont.prefix(15))) { h in ContinueTile(h: h) } }
+                    LazyHStack(alignment: .top, spacing: 12) { ForEach(Array(cont.prefix(15))) { h in ContinueTile(h: h) } }
                         .scrollTargetLayout()
                         .padding(.horizontal, 16)
                 }
@@ -510,7 +507,7 @@ struct HomeDashboard: View {
                     .background(Theme.surface, in: Capsule())
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 10) { ForEach(recent) { v in RecentPoster(v: v) } }
+                    LazyHStack(alignment: .top, spacing: 10) { ForEach(recent) { v in RecentPoster(v: v) } }
                         .scrollTargetLayout()
                         .padding(.horizontal, 16)
                 }
@@ -523,7 +520,7 @@ struct HomeDashboard: View {
             if !favCh.isEmpty {
                 header(String(localized: "قنواتك")) { EmptyView() }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 14) { ForEach(favCh) { ch in channelBubble(ch, all: favCh) } }
+                    LazyHStack(spacing: 12) { ForEach(favCh) { ch in channelBubble(ch, all: favCh) } }
                         .padding(.horizontal, 16)
                 }
             }
@@ -540,15 +537,15 @@ struct HomeDashboard: View {
 
     private func header<T: View>(_ t: String, @ViewBuilder trailing: () -> T) -> some View {
         HStack {
-            Text(t).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(t).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
             Spacer()
             trailing()
         }
-        .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 9)
+        .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 8)
     }
 
     private func moreLabel(_ t: String) -> some View {
-        Text(t).font(.subheadline).foregroundStyle(Theme.muted)
+        Text(t).font(.callout.weight(.medium)).foregroundStyle(Theme.muted)
     }
 
     // MARK: مضاف حديثاً
@@ -565,8 +562,8 @@ struct HomeDashboard: View {
 
     private func kindChip(_ t: String, _ k: Int) -> some View {
         Button { recentKind = k } label: {
-            Text(t).font(.caption.weight(.medium))
-                .padding(.horizontal, 10).padding(.vertical, 5)
+            Text(t).font(.footnote.weight(.semibold))
+                .padding(.horizontal, 11).padding(.vertical, 5)
                 .foregroundStyle(recentKind == k ? Color.primary : Theme.muted)
                 .background(recentKind == k ? Theme.current : .clear, in: Capsule())
                 .contentShape(Capsule())
@@ -587,11 +584,11 @@ struct HomeDashboard: View {
         let on = pc.req?.key == "live:\(ch.id)"
         return Button { playChannel(ch, all: all) } label: {
             VStack(spacing: 5) {
-                Poster(url: ch.icon, radius: 29, contentMode: .fit)
-                    .frame(width: 46, height: 46).padding(6)
+                Poster(url: ch.icon, radius: 31, contentMode: .fit)
+                    .frame(width: 50, height: 50).padding(7)
                     .background(Theme.surface, in: Circle())
                     .overlay { Circle().stroke(on ? Color.green : .clear, lineWidth: 2) }
-                Text(ch.name).font(.caption2).lineLimit(1).frame(width: 64)
+                Text(ch.name).font(.caption.weight(.medium)).lineLimit(1).frame(width: 70)
             }
             .contentShape(Rectangle())
         }
@@ -617,12 +614,13 @@ private struct ContinueTile: View {
 
     var body: some View {
         DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Poster(url: h.image, radius: 14)
-                    .frame(width: 200, height: 112)
+                    .frame(width: 216, height: 122)
+                    .padding(.bottom, 4)
                     .overlay(alignment: .topTrailing) {
                         if h.type == "episode" && h.finished {
-                            Text("الحلقة التالية").font(.caption2.weight(.medium)).foregroundStyle(.white)
+                            Text("الحلقة التالية").font(.caption.weight(.semibold)).foregroundStyle(.white)
                                 .padding(.horizontal, 7).padding(.vertical, 2)
                                 .background(.black.opacity(0.6), in: Capsule()).padding(8)
                         }
@@ -636,10 +634,10 @@ private struct ContinueTile: View {
                     .overlay(alignment: .bottom) {
                         if h.dur > 0 && !h.finished { ProgressLine(value: h.pos / h.dur, height: 3).clipShape(Capsule()).padding(.horizontal, 9).padding(.bottom, 8) }
                     }
-                Text(h.title).font(.subheadline).lineLimit(1)
-                Text(h.continueText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(h.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(h.continueText).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
             }
-            .frame(width: 200, alignment: .leading)
+            .frame(width: 216, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -657,26 +655,32 @@ private struct RecentPoster: View {
     var body: some View {
         let fav = model.isFav(key)
         DetailsLink(vod: v) {
+            VStack(alignment: .leading, spacing: 5) {
             Poster(url: v.icon, radius: 12)
-                .frame(width: 96, height: 144)
+                .frame(width: 104, height: 156)
                 .overlay(alignment: .bottomTrailing) {
                     if v.added > 0 {
                         Text(Date(timeIntervalSince1970: TimeInterval(v.added)).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
-                            .font(.system(size: 9, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                            .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(.black.opacity(0.65), in: Capsule())
                             .padding(5)
                     }
                 }
-                .accessibilityLabel(v.name)
+            Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
+            }
+            .frame(width: 104, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
         .overlay(alignment: .topTrailing) {
             Button { model.toggleFav(key) } label: {
-                Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 11, weight: .semibold))
+                Image(systemName: fav ? "heart.fill" : "heart").font(.footnote.weight(.bold))
                     .foregroundStyle(.white)
-                    .frame(width: 26, height: 26)
+                    .symbolEffect(.bounce, value: fav)
+                    .frame(width: 30, height: 30)
                     .background(fav ? Color.pink : Color.black.opacity(0.45), in: Circle())
                     .padding(4)
                     .contentShape(Circle())
