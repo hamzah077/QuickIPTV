@@ -80,6 +80,15 @@ struct HistoryItem: Codable, Identifiable, Hashable {
     var meaningful: Bool { pos >= 120 || finished }
 }
 
+/// ملف النسخة الاحتياطية لسجل المشاهدة
+struct HistoryBackup: Codable {
+    var app = "URROX"
+    var version = 1
+    var created: Date
+    var account: String
+    var history: [HistoryItem]
+}
+
 /// طلب تشغيل فيلم/حلقة/قناة
 struct PlayRequest: Hashable, Identifiable {
     var url: URL

@@ -230,6 +230,38 @@ final class AppModel {
         saveHistory()
     }
 
+    // MARK: النسخة الاحتياطية لسجل المشاهدة (ملف يتصدّر/يتستورد — مثلاً من قوقل درايف)
+
+    /// ملف النسخة: سجل المشاهدة للحساب الحالي
+    func historyBackupData() -> Data? {
+        let b = HistoryBackup(created: Date(), account: current?.name ?? "", history: history)
+        let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? e.encode(b)
+    }
+
+    /// يقرا ملف نسخة (يرجع nil لو الملف مو نسخة URROX)
+    static func readHistoryBackup(_ d: Data) -> HistoryBackup? {
+        let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+        if let b = try? dec.decode(HistoryBackup.self, from: d) { return b }
+        if let list = try? dec.decode([HistoryItem].self, from: d) { return HistoryBackup(created: Date(), account: "", history: list) }
+        return nil
+    }
+
+    /// يدمج النسخة مع السجل الحالي: ما ينحذف شي، ولو نفس العمل موجود ناخذ الأحدث
+    @discardableResult
+    func mergeHistory(_ items: [HistoryItem]) -> Int {
+        var byKey: [String: HistoryItem] = [:]
+        for h in history { byKey[h.key] = h }
+        var added = 0
+        for h in items {
+            if let old = byKey[h.key] { if h.ts > old.ts { byKey[h.key] = h } }
+            else { byKey[h.key] = h; added += 1 }
+        }
+        history = Array(byKey.values.sorted { $0.ts > $1.ts }.prefix(200))
+        saveHistory()
+        return added
+    }
+
     func saveProgress(_ key: String, pos: Double, dur: Double) {
         guard let i = history.firstIndex(where: { $0.key == key }), dur > 0, pos.isFinite else { return }
         var h = history.remove(at: i)

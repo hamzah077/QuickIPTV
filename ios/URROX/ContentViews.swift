@@ -1034,6 +1034,7 @@ struct SettingsView: View {
             SwiftUI.Section {
                 NavigationLink { DownloadsView() } label: { Label("التحميلات", systemImage: "arrow.down.circle") }
                 NavigationLink { HistoryView() } label: { Label("سجل المشاهدة", systemImage: "clock.arrow.circlepath") }
+                NavigationLink { BackupView() } label: { Label("النسخة الاحتياطية", systemImage: "externaldrive.badge.icloud") }
                 Button { model.popupUpdate() } label: { Label("تحديث القوائم", systemImage: "arrow.clockwise") }
                 Picker(selection: Bindable(model).autoUpdateDays) {
                     Text("إيقاف").tag(0)
