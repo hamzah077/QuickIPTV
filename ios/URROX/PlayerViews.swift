@@ -746,8 +746,8 @@ struct FullscreenPlayer: View {
             pc.autoFullscreen = false
             // ما فيه صفحة تعرضه (مثل التشغيل من التحميلات)؟ يكمل في المشغّل الصغير تحت
             if PlayerController.phone, let r = pc.req, pc.watchVod == nil, pc.watchLive == nil, !pc.hostVisible(r), !pc.mini { pc.mini = true }
-            if PlayerController.phone && UIDevice.current.orientation.isLandscape && !pc.autoFullscreen {
-                // ضغطت تصغير وأنت ماسكه أفقي: نرجع عمودي، ويلف معك مرة ثانية لما تمسكه عمودي
+            if PlayerController.phone {
+                // ضغطت تصغير: الواجهة ترجع عمودي، وترجع تلف مع الجوال لما تمسكه عمودي
                 Orientation.set(.portrait); Orientation.unlockWhenPortrait()
             } else {
                 Orientation.unlock()
