@@ -24,6 +24,12 @@ final class Downloads: NSObject {
         var total: Int64 = 0
         var id: String { key }
         var frac: Double { total > 0 ? Double(received) / Double(total) : 0 }
+        /// السيرفر ما يرسل حجم الملف (كثير من سيرفرات IPTV) — النسبة ما تنحسب، نعرض كم نزل بدلها
+        var sizeUnknown: Bool { total <= 0 }
+        /// النص تحت التحميل: "45٪" لو الحجم معروف، أو "120 ميقا" لو مو معروف
+        var progressText: String {
+            sizeUnknown ? ByteCountFormatter.string(fromByteCount: received, countStyle: .file) : "\(Int(frac * 100))٪"
+        }
     }
 
     private(set) var items: [Item] = Persist.load("downloads") ?? []
@@ -199,9 +205,13 @@ struct DownloadButton: View {
             ZStack {
                 switch it?.status {
                 case "running":
-                    Circle().stroke(.primary.opacity(0.25), lineWidth: 3).frame(width: size * 0.5)
-                    Circle().trim(from: 0, to: it?.frac ?? 0).stroke(.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                        .rotationEffect(.degrees(-90)).frame(width: size * 0.5)
+                    if it?.sizeUnknown == true {
+                        ProgressView().frame(width: size * 0.5)            // الحجم مو معروف: دائرة تدور بدل النسبة
+                    } else {
+                        Circle().stroke(.primary.opacity(0.25), lineWidth: 3).frame(width: size * 0.5)
+                        Circle().trim(from: 0, to: it?.frac ?? 0).stroke(.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90)).frame(width: size * 0.5)
+                    }
                     Image(systemName: "pause.fill").font(.system(size: size * 0.18))
                 case "paused": Image(systemName: "arrow.down.circle")
                 case "done": Image(systemName: "checkmark.circle.fill")
@@ -218,7 +228,7 @@ struct DownloadButton: View {
 
     static func label(_ status: String?, frac: Double) -> String {
         switch status {
-        case "running": return "يحمّل \(Int(frac * 100))٪، اضغط للإيقاف"
+        case "running": return "يحمّل، اضغط للإيقاف"
         case "paused": return "التحميل موقف، اضغط للإكمال"
         case "done": return "محمّل"
         default: return "تحميل"
@@ -250,8 +260,8 @@ struct DownloadsView: View {
                             case "done": Text("جاهز · \(ByteCountFormatter.string(fromByteCount: it.total, countStyle: .file))").font(.caption).foregroundStyle(.green.opacity(0.8))
                             case "failed": Text("فشل — اضغط إعادة").font(.caption).foregroundStyle(Theme.red)
                             default:
-                                ProgressView(value: it.frac).tint(Color.primary)
-                                Text(it.status == "paused" ? "موقّف · \(Int(it.frac * 100))٪" : "\(Int(it.frac * 100))٪").font(.caption).foregroundStyle(Theme.muted)
+                                if !it.sizeUnknown { ProgressView(value: it.frac).tint(Color.primary) }
+                                Text(it.status == "paused" ? "موقّف · \(it.progressText)" : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
                             }
                         }
                         Spacer()
