@@ -51,32 +51,12 @@
         }
       }
     },
-    "%lld فيلم · %lld مسلسل · %lld قناة": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld movies · %lld series · %lld channels"
-          }
-        }
-      }
-    },
     "%lld٪": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld%%"
-          }
-        }
-      }
-    },
-    "+%lld جديد هالأسبوع · اضغط للتحديث": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+%lld new this week · Tap to update"
           }
         }
       }
@@ -139,32 +119,12 @@
         }
       }
     },
-    "آخر تحديث": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last update"
-          }
-        }
-      }
-    },
     "آخر حلقة شاهدتها": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Last watched"
-          }
-        }
-      }
-    },
-    "أحدث إضافة": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Newest"
           }
         }
       }
@@ -195,6 +155,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add an Xtream Codes account to get started"
+          }
+        }
+      }
+    },
+    "أضف للمفضلة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to favorites"
           }
         }
       }
@@ -519,32 +489,12 @@
         }
       }
     },
-    "اشتراكك": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subscription"
-          }
-        }
-      }
-    },
     "اضغط زر التحميل في صفحة أي فيلم أو حلقة، وتقدر تشوفه بدون نت": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Tap the download button on any movie or episode to watch it offline"
-          }
-        }
-      }
-    },
-    "اضغط للتحديث": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to update"
           }
         }
       }
@@ -849,16 +799,6 @@
         }
       }
     },
-    "المحمّل": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloaded"
-          }
-        }
-      }
-    },
     "المسلسلات": {
       "localizations": {
         "en": {
@@ -969,32 +909,12 @@
         }
       }
     },
-    "بدون انتهاء": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "no expiry"
-          }
-        }
-      }
-    },
     "بعده: %@ %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Next: %@ %@"
-          }
-        }
-      }
-    },
-    "بعدها تقدر تكمّل": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Up next"
           }
         }
       }
@@ -1179,16 +1099,6 @@
         }
       }
     },
-    "حمّل وشوف بدون إنترنت": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download to watch offline"
-          }
-        }
-      }
-    },
     "خروج من ملء الشاشة": {
       "localizations": {
         "en": {
@@ -1275,6 +1185,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Playback position"
+          }
+        }
+      }
+    },
+    "شيل من المفضلة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from favorites"
           }
         }
       }
@@ -1369,22 +1289,22 @@
         }
       }
     },
-    "فعّال": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active"
-          }
-        }
-      }
-    },
     "فيلم": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Movie"
+          }
+        }
+      }
+    },
+    "قنواتك": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your channels"
           }
         }
       }
@@ -1445,16 +1365,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Password"
-          }
-        }
-      }
-    },
-    "كمّل من وين وقفت": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pick up where you left off"
           }
         }
       }
@@ -1679,16 +1589,6 @@
         }
       }
     },
-    "منتهي": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expired"
-          }
-        }
-      }
-    },
     "موقّف · %@": {
       "localizations": {
         "en": {
@@ -1759,16 +1659,6 @@
         }
       }
     },
-    "يتحدّث…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updating…"
-          }
-        }
-      }
-    },
     "يحمّل، اضغط للإيقاف": {
       "localizations": {
         "en": {
@@ -1785,16 +1675,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resumes where you left off"
-          }
-        }
-      }
-    },
-    "يوم باقي": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "days left"
           }
         }
       }
