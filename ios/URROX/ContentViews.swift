@@ -459,11 +459,12 @@ struct DetailsView: View {
     var inPanel = false
     @Environment(\.dismiss) private var dismiss
 
-    @State private var plot = ""
-    @State private var meta = ""
-    @State private var seasons: [Int: [Episode]] = [:]
-    @State private var season = 1
-    @State private var loaded = false
+    // بدون قيم أولية: تتعيّن مرة وحدة في init (SDK 27 خلّى @State ماكرو)
+    @State private var plot: String
+    @State private var meta: String
+    @State private var seasons: [Int: [Episode]]
+    @State private var season: Int
+    @State private var loaded: Bool
     @State private var didLoad = false
     @State private var playTaps = 0
 
@@ -477,11 +478,10 @@ struct DetailsView: View {
 
     init(vod: Vod, autoplayKey: String? = nil, inPanel: Bool = false) {
         self.vod = vod; self.autoplayKey = autoplayKey; self.inPanel = inPanel
-        if let c = Self.cache[vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)"] {
-            _plot = State(initialValue: c.plot); _meta = State(initialValue: c.meta)
-            _seasons = State(initialValue: c.seasons); _season = State(initialValue: c.season)
-            _loaded = State(initialValue: true)
-        }
+        let c = Self.cache[vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)"]
+        self.plot = c?.plot ?? ""; self.meta = c?.meta ?? ""
+        self.seasons = c?.seasons ?? [:]; self.season = c?.season ?? 1
+        self.loaded = c != nil
     }
     private func saveCache() { Self.cache[key] = (plot, meta, seasons, season) }
 

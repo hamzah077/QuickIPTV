@@ -518,7 +518,7 @@ struct PlayerOverlay: View {
             Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { menu = nil }
             VStack(spacing: 0) {
                 Text(menuTitle).font(.headline).padding(.vertical, 12)
-                Divider().overlay(.white.opacity(0.15))
+                Divider().overlay { Color.white.opacity(0.15) }
                 ScrollView {
                     VStack(spacing: 2) {
                         ForEach(menuRows) { r in
@@ -537,7 +537,7 @@ struct PlayerOverlay: View {
                     .padding(6)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                Divider().overlay(.white.opacity(0.15))
+                Divider().overlay { Color.white.opacity(0.15) }
                 Button { menu = nil } label: {
                     Text("إلغاء").font(.body.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 48).contentShape(Rectangle())
                 }
@@ -609,7 +609,7 @@ struct PlayerOverlay: View {
         .foregroundStyle(.white)
         .frame(width: 340)
         .frame(maxHeight: .infinity)
-        .background(.black.opacity(0.82))
+        .background { Color.black.opacity(0.82) }
         .environment(\.layoutDirection, AppLang.direction)
     }
 

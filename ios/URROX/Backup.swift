@@ -45,20 +45,10 @@ struct BackupView: View {
             }
             pending = b
         }
-        .alert("استرجاع سجل المشاهدة؟", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
-            Button("استرجاع") {
-                if let b = pending {
-                    let n = model.mergeHistory(b.history)
-                    message = n > 0 ? String(localized: "انضاف \(n) عنصر لسجلك") : String(localized: "سجلك فيه كل اللي بالنسخة")
-                }
-                pending = nil
-            }
-            Button("إلغاء", role: .cancel) { pending = nil }
-        } message: {
-            if let b = pending {
-                Text("نسخة \(b.created.formatted(date: .abbreviated, time: .shortened)) · \(b.history.count) عنصر\nتندمج مع سجلك الحالي (ما ينحذف شي)")
-            }
-        }
+        .modifier(RestoreAlert(pending: $pending) { b in
+            let n = model.mergeHistory(b.history)
+            message = n > 0 ? String(localized: "انضاف \(n) عنصر لسجلك") : String(localized: "سجلك فيه كل اللي بالنسخة")
+        })
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("تم", role: .cancel) { message = nil }
         }
@@ -70,5 +60,44 @@ struct BackupView: View {
         let day = Date().formatted(.iso8601.year().month().day())
         let u = FileManager.default.temporaryDirectory.appendingPathComponent("URROX-history-\(day).json")
         do { try d.write(to: u, options: .atomic); exportURL = u } catch { exportURL = nil }
+    }
+}
+
+/// تنبيه الاسترجاع: iOS 27 يستخدم alert(item:) الجديد، والأقدم نفس الطريقة السابقة
+private struct RestoreAlert: ViewModifier {
+    @Binding var pending: HistoryBackup?
+    let restore: (HistoryBackup) -> Void
+
+    private func info(_ b: HistoryBackup) -> Text {
+        Text("نسخة \(b.created.formatted(date: .abbreviated, time: .shortened)) · \(b.history.count) عنصر\nتندمج مع سجلك الحالي (ما ينحذف شي)")
+    }
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) {
+            content.alert("استرجاع سجل المشاهدة؟", item: $pending) { b in
+                Button("استرجاع") { restore(b) }
+                Button("إلغاء", role: .cancel) {}
+            } message: { b in
+                info(b)
+            }
+        } else {
+            legacy(content)
+        }
+        #else
+        legacy(content)
+        #endif
+    }
+
+    private func legacy(_ content: Content) -> some View {
+        content.alert("استرجاع سجل المشاهدة؟", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
+            Button("استرجاع") {
+                if let b = pending { restore(b) }
+                pending = nil
+            }
+            Button("إلغاء", role: .cancel) { pending = nil }
+        } message: {
+            if let b = pending { info(b) }
+        }
     }
 }
