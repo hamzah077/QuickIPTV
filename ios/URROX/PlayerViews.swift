@@ -718,6 +718,8 @@ struct FullscreenPlayer: View {
         .ignoresSafeArea()
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        // ملء الشاشة: سحبة الخروج من التطبيق (والسحب من الأطراف) تحتاج سحبتين — عشان ما تطلع بالغلط وأنت تشوف
+        .defersSystemGestures(on: .all)
         // لفّيت الجوال للجهة الثانية وهو بملء الشاشة: الفيديو يلف معك (التطبيق نفسه يبقى عمودي)
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             let o = UIDevice.current.orientation
