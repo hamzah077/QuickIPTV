@@ -73,48 +73,48 @@
     },
     "unit.channels": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "channels"
-          }
-        },
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "قناة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "channels"
           }
         }
       }
     },
     "unit.movies": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "movies"
-          }
-        },
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "فيلم"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "movies"
           }
         }
       }
     },
     "unit.series": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "series"
-          }
-        },
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "مسلسل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "series"
           }
         }
       }
@@ -199,6 +199,16 @@
         }
       }
     },
+    "إخفاء كلمة المرور": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide password"
+          }
+        }
+      }
+    },
     "إزالة من المفضلة": {
       "localizations": {
         "en": {
@@ -235,6 +245,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Player"
+          }
+        }
+      }
+    },
+    "إظهار كلمة المرور": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show password"
           }
         }
       }
@@ -1415,6 +1435,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Good evening"
+          }
+        }
+      }
+    },
+    "مسح": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
           }
         }
       }

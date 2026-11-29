@@ -231,6 +231,7 @@ struct LoginView: View {
     @State private var server = ""
     @State private var busy = false
     @State private var err: String?
+    @State private var showPass = false
     /// الخانة اللي تكتب فيها: الصفحة تتمرّر لها فوق الكيبورد، و"التالي" ينقلك للي بعدها
     enum Field: Hashable { case name, user, pass, server }
     @FocusState private var focus: Field?
@@ -241,13 +242,13 @@ struct LoginView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("URROX PLAYER").font(focus == nil ? .largeTitle.weight(.bold) : .title2.weight(.bold)).padding(.top, focus == nil ? 40 : 12)
                 if focus == nil { Text("أضف حساب Xtream Codes للبدء").foregroundStyle(Theme.muted) }     // وقت الكتابة: مساحة أكثر
-                field(String(localized: "الاسم"), String(localized: "أي اسم تبيه (يطلع في الترحيب)"), $name)
+                field(String(localized: "الاسم"), String(localized: "أي اسم تبيه (يطلع في الترحيب)"), $name, icon: "person", content: .name)
                     .focused($focus, equals: .name).submitLabel(.next).onSubmit { focus = .user }.id(Field.name)
-                field(String(localized: "اسم المستخدم"), String(localized: "اسم المستخدم"), $user, ltr: true)
+                field(String(localized: "اسم المستخدم"), String(localized: "اسم المستخدم"), $user, ltr: true, icon: "at", content: .username)
                     .focused($focus, equals: .user).submitLabel(.next).onSubmit { focus = .pass }.id(Field.user)
-                field(String(localized: "كلمة المرور"), String(localized: "كلمة المرور"), $pass, secure: true)
+                field(String(localized: "كلمة المرور"), String(localized: "كلمة المرور"), $pass, secure: true, icon: "lock", content: .password)
                     .focused($focus, equals: .pass).submitLabel(.next).onSubmit { focus = .server }.id(Field.pass)
-                field(String(localized: "عنوان السيرفر"), String(localized: "http://example.com:8080 أو الصق رابط الاشتراك"), $server, ltr: true)
+                field(String(localized: "عنوان السيرفر"), String(localized: "http://example.com:8080 أو الصق رابط الاشتراك"), $server, ltr: true, icon: "globe", content: .URL, keyboard: .URL)
                     .focused($focus, equals: .server)
                     .submitLabel(.go)
                     .onSubmit { focus = nil; Task { await submit() } }        // زر "انتقال" في الكيبورد يدخل مباشرة
@@ -280,18 +281,42 @@ struct LoginView: View {
         .onAppear { if let e = edit { name = e.name; user = e.username; pass = e.password; server = e.server } }
     }
 
-    private func field(_ label: String, _ hint: String, _ v: Binding<String>, ltr: Bool = false, secure: Bool = false) -> some View {
-        // نمط حقول iOS 26/27: كبسولة معبّأة بلون النظام بدون حدود، والعنوان فوقها بنفس مسافة النص
+    private func field(_ label: String, _ hint: String, _ v: Binding<String>, ltr: Bool = false, secure: Bool = false,
+                       icon: String, content: UITextContentType? = nil, keyboard: UIKeyboardType = .default) -> some View {
+        // نمط حقول iOS 26/27: كبسولة معبّأة بلون النظام بدون حدود، أيقونة بالبداية، وزر مسح (أو العين لكلمة المرور) بالنهاية
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
                 .padding(.horizontal, 18)
-            Group {
-                if secure { SecureField(hint, text: v) } else { TextField(hint, text: v) }
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.body).foregroundStyle(.secondary)
+                    .frame(width: 22).accessibilityHidden(true)
+                Group {
+                    if secure && !showPass { SecureField(hint, text: v) } else { TextField(hint, text: v) }
+                }
+                .font(.body)
+                .textContentType(content)
+                .keyboardType(keyboard)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                if secure {
+                    Button {
+                        showPass.toggle(); focus = .pass         // التبديل يبدّل الخانة، نرجّع الكتابة فيها
+                    } label: {
+                        Image(systemName: showPass ? "eye.slash" : "eye").foregroundStyle(.secondary)
+                            .frame(width: 30, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(showPass ? String(localized: "إخفاء كلمة المرور") : String(localized: "إظهار كلمة المرور"))
+                } else if !v.wrappedValue.isEmpty {
+                    Button { v.wrappedValue = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                            .frame(width: 30, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "مسح"))
+                }
             }
-            .font(.body)
-            .textInputAutocapitalization(.never).autocorrectionDisabled()
             .environment(\.layoutDirection, ltr || secure ? .leftToRight : AppLang.direction)
-            .padding(.horizontal, 18).frame(height: 52)
+            .padding(.leading, 16).padding(.trailing, 10).frame(height: 52)
             .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
             .contentShape(Capsule())
         }
