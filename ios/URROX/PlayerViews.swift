@@ -687,6 +687,7 @@ extension InlinePlayer {
 
 struct FullscreenPlayer: View {
     @Environment(PlayerController.self) private var pc
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var shown = false
     @State private var angle: Double = 90
 
@@ -709,7 +710,8 @@ struct FullscreenPlayer: View {
                 }
                 .frame(width: cw, height: ch)
                 .clipped()
-                .rotationEffect(.degrees(rot ? angle * p : 0))
+                // اتجاه الصفحة (عربي يمين لليسار / إنجليزي يسار لليمين) يعكس اللفّة — نثبّتها يمين بالاثنين
+                .rotationEffect(.degrees(rot ? angle * p * (layoutDirection == .rightToLeft ? 1 : -1) : 0))
                 .position(x: f.midX + (W / 2 - f.midX) * p, y: f.midY + (H / 2 - f.midY) * p)
             }
         }
