@@ -73,6 +73,7 @@ struct LiveView: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     @Environment(\.horizontalSizeClass) private var hsize
+    @Environment(\.verticalSizeClass) private var vsize
     var start: Channel? = nil
     @State private var cat: String = ""
     @State private var q = ""
@@ -92,6 +93,9 @@ struct LiveView: View {
                     list.frame(width: 320)
                     ScrollView { VStack(alignment: .leading, spacing: 12) { screen; info }.padding(.trailing, 20) }
                 }
+            } else if vsize == .compact {
+                // آيفون بالعرض: التصنيفات بقائمة جنب + القنوات عمودين
+                landscape
             } else {
                 // آيفون: القنوات بس (بدون مكان للمشغّل) — القناة تنفتح بصفحتها الخاصة مثل الفيلم
                 list
@@ -203,6 +207,71 @@ struct LiveView: View {
         .buttonStyle(.plain)
         // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جداً على iOS 26 — إرشادات آبل: الزجاج بقلّة)
         .accessibilityAddTraits(cat == id ? .isSelected : [])
+    }
+
+    // MARK: آيفون بالعرض (شكل ب)
+
+    private var landscape: some View {
+        HStack(alignment: .top, spacing: 12) {
+            // التصنيفات: قائمة عمودية جنب (أول عنصر = يمين بالعربي)
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    catRow(String(localized: "الكل"), "")
+                    ForEach(model.liveCats) { c in catRow(c.name, c.id) }
+                }
+                .padding(6)
+            }
+            .frame(width: 190)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            // القنوات: عمودين
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 8) {
+                    ForEach(visible) { ch in channelCell(ch) }
+                }
+                .padding(.bottom, 80)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .overlay {
+                if visible.isEmpty {
+                    if !q.isEmpty { ContentUnavailableView.search(text: q) }
+                    else if !model.loading {
+                        ContentUnavailableView("ما فيه قنوات", systemImage: "dot.radiowaves.left.and.right",
+                                               description: Text(cat.isEmpty ? String(localized: "حدّث القوائم من الإعدادات") : String(localized: "هذا التصنيف فاضي")))
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func catRow(_ t: String, _ id: String) -> some View {
+        Button { cat = id } label: {
+            Text(t).font(.subheadline).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .background(cat == id ? Theme.current : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(cat == id ? .isSelected : [])
+    }
+
+    private func channelCell(_ ch: Channel) -> some View {
+        let on = current?.id == ch.id
+        return Button { play(ch) } label: {
+            HStack(spacing: 10) {
+                Poster(url: ch.icon, radius: 8, contentMode: .fit).frame(width: 36, height: 36)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+                Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").font(.subheadline).lineLimit(1)
+                Spacer(minLength: 0)
+                if on { Image(systemName: "speaker.wave.2.fill").font(.caption).foregroundStyle(Theme.muted) }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .background(on ? Theme.current : Theme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func play(_ ch: Channel) {
