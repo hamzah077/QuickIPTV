@@ -718,6 +718,8 @@ struct FullscreenPlayer: View {
         .ignoresSafeArea()
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        // الواجهة صارت أفقي فعلاً: شريط الخروج تحت — سحبة أولى تطلّعه والثانية تطلعك من التطبيق
+        .defersSystemGestures(on: .bottom)
         // لفّيت الجوال للجهة الثانية وهو بملء الشاشة: الفيديو يلف معك (التطبيق نفسه يبقى عمودي)
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             let o = UIDevice.current.orientation
