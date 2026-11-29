@@ -25,7 +25,7 @@ struct UpdateRows: View {
                             }
                         }
                         .frame(height: 4)
-                        .environment(\.layoutDirection, .rightToLeft)
+                        .environment(\.layoutDirection, AppLang.direction)
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
@@ -48,13 +48,13 @@ struct UpdateRows: View {
 
     private func label(_ s: AppModel.UpdStep) -> String {
         switch s.state {
-        case 2: return "\(s.count.formatted()) \(s.unit)"
+        case 2: return String(localized: "\(s.count.formatted()) \(s.unit)")
         case 1:
-            if s.frac >= 0.9 { return "نرتّب…" }
-            if s.bytes > 0 { return String(format: "%.1f م.ب", Double(s.bytes) / 1_048_576) }
-            return s.frac > 0 ? "\(Int(s.frac / 0.9 * 100))٪" : "نتصل…"
-        case 3: return "تعذّر — بنستخدم الموجود"
-        default: return "بالانتظار"
+            if s.frac >= 0.9 { return String(localized: "نرتّب…") }
+            if s.bytes > 0 { return String(format: String(localized: "%.1f م.ب"), Double(s.bytes) / 1_048_576) }
+            return s.frac > 0 ? String(localized: "\(Int(s.frac / 0.9 * 100))٪") : String(localized: "نتصل…")
+        case 3: return String(localized: "تعذّر — بنستخدم الموجود")
+        default: return String(localized: "بالانتظار")
         }
     }
 }
@@ -68,7 +68,7 @@ struct UpdateFullView: View {
             Text("\(model.updating ? model.updTotal : 100)٪").font(.system(size: 48, weight: .bold).monospacedDigit())
                 .contentTransition(.numericText()).animation(.default, value: model.updTotal)
                 .padding(.top, 70)
-            Text(model.updating ? "نجهّز قوائمك…" : "جاهز").foregroundStyle(Theme.muted).padding(.top, 4).padding(.bottom, 28)
+            Text(model.updating ? String(localized: "نجهّز قوائمك…") : String(localized: "جاهز")).foregroundStyle(Theme.muted).padding(.top, 4).padding(.bottom, 28)
             UpdateRows(big: true)
             Spacer()
             // السيرفر بطيء؟ تقدر تدخل والتحديث يكمل بالخلفية
@@ -83,7 +83,7 @@ struct UpdateFullView: View {
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.bg.ignoresSafeArea())
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, AppLang.direction)
     }
 }
 
@@ -102,7 +102,7 @@ struct UpdatePopup: View {
                 }
                 UpdateRows()
                 Button { model.updPopup = false } label: {
-                    Text(model.updating ? "إخفاء" : "تم").font(.subheadline.weight(.semibold))
+                    Text(model.updating ? String(localized: "إخفاء") : String(localized: "تم")).font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity).frame(height: 42)
                         .background(Color.primary.opacity(0.1), in: Capsule())
                 }
@@ -112,7 +112,7 @@ struct UpdatePopup: View {
             .frame(maxWidth: 380)
             .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))     // يتبع الفاتح/الليلي
             .padding(.horizontal, 16)
-            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.layoutDirection, AppLang.direction)
         }
         .foregroundStyle(.primary)
     }

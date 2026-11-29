@@ -13,7 +13,7 @@ struct URROXApp: App {
                 .environment(model)
                 .environment(PlayerController.shared)
                 .environment(Downloads.shared)
-                .environment(\.layoutDirection, .rightToLeft)       // التطبيق بالعربي
+                .environment(\.layoutDirection, AppLang.direction)       // عربي = يمين لليسار، إنجليزي = يسار لليمين
                 .tint(Color.primary)
         }
     }
@@ -112,5 +112,18 @@ struct AppearanceMode: ViewModifier {
     @AppStorage("appearance") private var mode = "auto"
     func body(content: Content) -> some View {
         content.preferredColorScheme(mode == "light" ? .light : mode == "dark" ? .dark : nil)
+    }
+}
+
+
+/// لغة التطبيق: العربي (الأساسي) أو الإنجليزي — حسب لغة الجوال أو اختيارك من الإعدادات
+enum AppLang {
+    static var isArabic: Bool { (Bundle.main.preferredLocalizations.first ?? "ar").hasPrefix("ar") }
+    static var direction: LayoutDirection { isArabic ? .rightToLeft : .leftToRight }
+
+    /// "auto" = لغة الجوال، "ar" أو "en" = ثابتة (تتطبّق بعد ما تعيد فتح التطبيق)
+    static func set(_ code: String) {
+        if code == "auto" { UserDefaults.standard.removeObject(forKey: "AppleLanguages") }
+        else { UserDefaults.standard.set([code], forKey: "AppleLanguages") }
     }
 }

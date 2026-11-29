@@ -17,13 +17,13 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .home: return "الرئيسية"
-        case .live: return "المباشر"
-        case .movies: return "الأفلام"
-        case .series: return "المسلسلات"
-        case .downloads: return "التحميلات"
-        case .history: return "السجل"
-        case .settings: return "الإعدادات"
+        case .home: return String(localized: "الرئيسية")
+        case .live: return String(localized: "المباشر")
+        case .movies: return String(localized: "الأفلام")
+        case .series: return String(localized: "المسلسلات")
+        case .downloads: return String(localized: "التحميلات")
+        case .history: return String(localized: "السجل")
+        case .settings: return String(localized: "الإعدادات")
         }
     }
     var icon: String {
@@ -227,13 +227,13 @@ struct LoginView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("URROX PLAYER").font(focus == nil ? .largeTitle.weight(.bold) : .title2.weight(.bold)).padding(.top, focus == nil ? 40 : 12)
                 if focus == nil { Text("أضف حساب Xtream Codes للبدء").foregroundStyle(Theme.muted) }     // وقت الكتابة: مساحة أكثر
-                field("الاسم", "أي اسم تبيه (يطلع في الترحيب)", $name)
+                field(String(localized: "الاسم"), String(localized: "أي اسم تبيه (يطلع في الترحيب)"), $name)
                     .focused($focus, equals: .name).submitLabel(.next).onSubmit { focus = .user }.id(Field.name)
-                field("اسم المستخدم", "اسم المستخدم", $user, ltr: true)
+                field(String(localized: "اسم المستخدم"), String(localized: "اسم المستخدم"), $user, ltr: true)
                     .focused($focus, equals: .user).submitLabel(.next).onSubmit { focus = .pass }.id(Field.user)
-                field("كلمة المرور", "كلمة المرور", $pass, secure: true)
+                field(String(localized: "كلمة المرور"), String(localized: "كلمة المرور"), $pass, secure: true)
                     .focused($focus, equals: .pass).submitLabel(.next).onSubmit { focus = .server }.id(Field.pass)
-                field("عنوان السيرفر", "http://example.com:8080 أو الصق رابط الاشتراك", $server, ltr: true)
+                field(String(localized: "عنوان السيرفر"), String(localized: "http://example.com:8080 أو الصق رابط الاشتراك"), $server, ltr: true)
                     .focused($focus, equals: .server)
                     .submitLabel(.go)
                     .onSubmit { focus = nil; Task { await submit() } }        // زر "انتقال" في الكيبورد يدخل مباشرة
@@ -289,7 +289,7 @@ struct LoginView: View {
 
     private func submit() async {
         splitLink()
-        guard !user.isEmpty, !pass.isEmpty, !server.isEmpty else { err = "عبّ كل الخانات"; return }
+        guard !user.isEmpty, !pass.isEmpty, !server.isEmpty else { err = String(localized: "عبّ كل الخانات"); return }
         busy = true; err = nil
         let a = Account(id: edit?.id ?? UUID().uuidString, name: name.isEmpty ? user : name, server: server, username: user, password: pass)
         do { try await model.addAccount(a) } catch { err = error.localizedDescription }
@@ -308,7 +308,7 @@ struct HomeView: View {
         Group {
             if SearchNorm.tokens(q).isEmpty { home } else { SearchResults(q: q) }     // البحث في الرئيسية شامل
         }
-        .modifier(TopBar(query: $q, prompt: "ابحث في كل شي: قنوات، أفلام، مسلسلات", home: true))
+        .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شي: قنوات، أفلام، مسلسلات"), home: true))
     }
 
     private var home: some View {
@@ -320,7 +320,7 @@ struct HomeView: View {
 
                 let cont = model.continueWatching.prefix(15)
                 if !cont.isEmpty {
-                    SectionHeader(title: "متابعة المشاهدة")
+                    SectionHeader(title: String(localized: "متابعة المشاهدة"))
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) { ForEach(Array(cont)) { h in ContinueCard(h: h) } }.padding(.horizontal, 16)
                     }
@@ -330,7 +330,7 @@ struct HomeView: View {
                 let favIds = Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil })
                 let favCh = favIds.isEmpty ? [] : model.channels.filter { favIds.contains($0.id) }
                 if !favCh.isEmpty {
-                    SectionHeader(title: "القنوات المفضلة")
+                    SectionHeader(title: String(localized: "القنوات المفضلة"))
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 14) {
                             ForEach(favCh) { ch in
@@ -343,10 +343,10 @@ struct HomeView: View {
                     }
                 }
 
-                posterRow("أحدث الأفلام", Array(model.movies.prefix(20)))
-                posterRow("أحدث المسلسلات", Array(model.seriesList.prefix(20)))
+                posterRow(String(localized: "أحدث الأفلام"), Array(model.movies.prefix(20)))
+                posterRow(String(localized: "أحدث المسلسلات"), Array(model.seriesList.prefix(20)))
                 let favV = model.favoriteVods
-                posterRow("مفضلتك", favV)
+                posterRow(String(localized: "مفضلتك"), favV)
                 if !model.loading && model.error == nil && model.movies.isEmpty && model.seriesList.isEmpty && model.channels.isEmpty {
                     ContentUnavailableView("ما فيه محتوى للحين", systemImage: "play.rectangle",
                                            description: Text("اسحب الصفحة لتحت عشان تحدّث القوائم"))
@@ -398,9 +398,10 @@ struct ContinueCard: View {
     }
 
     private var sub: String {
-        let s = h.sub.replacingOccurrences(of: "الموسم ", with: "م").replacingOccurrences(of: " · الحلقة ", with: " ح")
-        if h.type == "episode" && h.finished { return [s, "الحلقة التالية"].filter { !$0.isEmpty }.joined(separator: " · ") }
-        if h.dur > 0 { return [s, "متبقي \(fmtTime(h.dur - h.pos))"].filter { !$0.isEmpty }.joined(separator: " · ") }
+        // الحلقة: "م1 ح3" من رقم الموسم والحلقة (يتترجم) — غيرها: الوصف المحفوظ
+        let s = h.type == "episode" && h.season > 0 ? String(localized: "م\(h.season) ح\(h.epNum)") : h.sub
+        if h.type == "episode" && h.finished { return [s, String(localized: "الحلقة التالية")].filter { !$0.isEmpty }.joined(separator: " · ") }
+        if h.dur > 0 { return [s, String(localized: "متبقي \(fmtTime(h.dur - h.pos))")].filter { !$0.isEmpty }.joined(separator: " · ") }
         return s
     }
 }

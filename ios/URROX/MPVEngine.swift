@@ -127,7 +127,7 @@ final class MPVEngine {
             let title = string("track-list/\(i)/title") ?? ""
             let lang = string("track-list/\(i)/lang") ?? ""
             let name = [title, lang].filter { !$0.isEmpty }.joined(separator: " · ")
-            out.append((id, name.isEmpty ? "\(type == "audio" ? "صوت" : "ترجمة") \(id)" : name))
+            out.append((id, name.isEmpty ? (type == "audio" ? String(localized: "صوت \(id)") : String(localized: "ترجمة \(id)")) : name))
         }
         return out
     }

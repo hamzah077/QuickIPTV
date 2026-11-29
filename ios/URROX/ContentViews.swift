@@ -99,7 +99,7 @@ struct LiveView: View {
         }
         .navigationTitle("المباشر")
         .navigationBarTitleDisplayMode(.inline)
-        .modifier(TopBar(query: $q, prompt: "ابحث في القنوات", title: "المباشر", back: start != nil))
+        .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في القنوات"), title: String(localized: "المباشر"), back: start != nil))
         .task(id: "\(q)|\(cat)|\(model.channels.count)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
             let r = await SearchNorm.filter(inCat, t) { $0.name }
@@ -145,7 +145,7 @@ struct LiveView: View {
                         Image(systemName: model.isFav("live:\(c.id)") ? "heart.fill" : "heart").frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }.glassCircle()
-                    .accessibilityLabel(model.isFav("live:\(c.id)") ? "إزالة من المفضلة" : "إضافة للمفضلة")
+                    .accessibilityLabel(model.isFav("live:\(c.id)") ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
                     .sensoryFeedback(.selection, trigger: model.isFav("live:\(c.id)"))
                 }
                 if let now = epg.first(where: { $0.isNow }) {
@@ -162,7 +162,7 @@ struct LiveView: View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    chip("الكل", "")
+                    chip(String(localized: "الكل"), "")
                     ForEach(model.liveCats) { c in chip(c.name, c.id) }
                 }.padding(.horizontal, 12)
             }
@@ -186,7 +186,7 @@ struct LiveView: View {
                     if !q.isEmpty { ContentUnavailableView.search(text: q) }
                     else if !model.loading {
                         ContentUnavailableView("ما فيه قنوات", systemImage: "dot.radiowaves.left.and.right",
-                                               description: Text(cat.isEmpty ? "حدّث القوائم من الإعدادات" : "هذا التصنيف فاضي"))
+                                               description: Text(cat.isEmpty ? String(localized: "حدّث القوائم من الإعدادات") : String(localized: "هذا التصنيف فاضي")))
                     }
                 }
             }
@@ -258,7 +258,7 @@ struct LiveChannelPage: View {
                                 .frame(width: 46, height: 46).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain).glassCircle()
-                        .accessibilityLabel(model.isFav("live:\(ch.id)") ? "إزالة من المفضلة" : "إضافة للمفضلة")
+                        .accessibilityLabel(model.isFav("live:\(ch.id)") ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
                         .sensoryFeedback(.selection, trigger: model.isFav("live:\(ch.id)"))
                     }
                     if !pc.channels.isEmpty {
@@ -324,7 +324,7 @@ struct VodGridView: View {
         ScrollView {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    chip("الكل", "")
+                    chip(String(localized: "الكل"), "")
                     ForEach(series ? model.seriesCats : model.movieCats) { c in chip(c.name, c.id) }
                 }.padding(.horizontal, 16)
             }
@@ -350,14 +350,15 @@ struct VodGridView: View {
                 if !q.isEmpty {
                     ContentUnavailableView.search(text: q)
                 } else if !model.loading {
-                    ContentUnavailableView(series ? "ما فيه مسلسلات" : "ما فيه أفلام", systemImage: series ? "tv" : "film",
-                                           description: Text(cat.isEmpty ? "اسحب الرئيسية لتحت عشان تحدّث القوائم" : "هذا التصنيف فاضي"))
+                    ContentUnavailableView(series ? String(localized: "ما فيه مسلسلات") : String(localized: "ما فيه أفلام"), systemImage: series ? "tv" : "film",
+                                           description: Text(cat.isEmpty ? String(localized: "اسحب الرئيسية لتحت عشان تحدّث القوائم") : String(localized: "هذا التصنيف فاضي")))
                 }
             }
         }
-        .navigationTitle(series ? "المسلسلات" : "الأفلام")
+        .navigationTitle(series ? String(localized: "المسلسلات") : String(localized: "الأفلام"))
         .scrollDismissesKeyboard(.interactively)
-        .modifier(TopBar(query: $q, prompt: series ? "ابحث في المسلسلات" : "ابحث في الأفلام", title: series ? "المسلسلات" : "الأفلام", largeTitle: true))
+        .modifier(TopBar(query: $q, prompt: series ? String(localized: "ابحث في المسلسلات") : String(localized: "ابحث في الأفلام"),
+                         title: series ? String(localized: "المسلسلات") : String(localized: "الأفلام"), largeTitle: true))
         .task(id: "\(q)|\(cat)|\((series ? model.seriesList : model.movies).count)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
             let r = await SearchNorm.filter(inCat, t) { $0.name }
@@ -506,7 +507,7 @@ struct DetailsView: View {
             Button { model.toggleFav(key) } label: {
                 Image(systemName: model.isFav(key) ? "heart.fill" : "heart").font(.title3).frame(width: 50, height: 50)
             }.glassCircle()
-            .accessibilityLabel(model.isFav(key) ? "إزالة من المفضلة" : "إضافة للمفضلة")
+            .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
             .sensoryFeedback(.selection, trigger: model.isFav(key))         // اهتزاز خفيف (إرشادات آبل)
         }
     }
@@ -549,8 +550,8 @@ struct DetailsView: View {
                 }
                 .frame(width: 124, height: 70)      // خط التقدّم ما يوسّع الصورة (كان يزحزحها ويطلع برّاها)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(e.num). \(e.title.isEmpty ? "الحلقة \(e.num)" : e.title)").font(.subheadline).lineLimit(2).foregroundStyle(.primary)
-                    Text(playing ? "▶ تعرض الآن" : current ? "آخر حلقة شاهدتها" : watched ? "✓ شاهدتها" : e.duration)
+                    Text(verbatim: "\(e.num). \(e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : e.title)").font(.subheadline).lineLimit(2).foregroundStyle(.primary)
+                    Text(playing ? String(localized: "▶ تعرض الآن") : current ? String(localized: "آخر حلقة شاهدتها") : watched ? String(localized: "✓ شاهدتها") : e.duration)
                         .font(.caption.monospacedDigit()).foregroundStyle(watched && !current ? Color.green.opacity(0.8) : Theme.muted)
                 }
                 Spacer()
@@ -568,11 +569,12 @@ struct DetailsView: View {
 
     private var primaryTitle: String {
         if vod.isSeries {
-            guard let r = resumeEpisode() else { return "تشغيل" }
+            guard let r = resumeEpisode() else { return String(localized: "تشغيل") }
             let (e, done) = r
-            return done ? "الحلقة التالية · م\(e.season) ح\(e.num)" : (model.seriesFrontier(vod.id) == nil ? "تشغيل · م\(e.season) ح\(e.num)" : "متابعة · م\(e.season) ح\(e.num)")
+            if done { return String(localized: "الحلقة التالية · م\(e.season) ح\(e.num)") }
+            return model.seriesFrontier(vod.id) == nil ? String(localized: "تشغيل · م\(e.season) ح\(e.num)") : String(localized: "متابعة · م\(e.season) ح\(e.num)")
         }
-        return model.resumePoint("movie:\(vod.id)") > 0 ? "متابعة" : "تشغيل"
+        return model.resumePoint("movie:\(vod.id)") > 0 ? String(localized: "متابعة") : String(localized: "تشغيل")
     }
 
     /// وين وصلت: أبعد حلقة شاهدتها فعلاً (أو اللي بعدها لو خلّصتها)
@@ -625,14 +627,14 @@ struct DetailsView: View {
             if let res = try? await api.seriesInfo(vod.id) {
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
-                meta = ["مسلسل", String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
+                meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 seasons = s
                 season = resumeEpisode()?.0.season ?? s.keys.sorted().first ?? 1
             }
         } else if let info = try? await api.vodInfo(vod.id) {
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
-            meta = ["فيلم", String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
+            meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
         }
         loaded = true
@@ -837,13 +839,13 @@ struct TopBar: ViewModifier {
                         .accessibilityLabel("مسح البحث")
                     }
                     Rectangle().fill(.primary.opacity(0.2)).frame(width: 1, height: 26)
-                    capIcon("xmark", "إغلاق البحث") { toggle() }
+                    capIcon("xmark", String(localized: "إغلاق البحث")) { toggle() }
                 }
                 .padding(.leading, 16).padding(.trailing, 4)
                 .transition(.opacity)
             } else {
                 HStack(spacing: 0) {
-                    capIcon("magnifyingglass", "بحث") { toggle() }
+                    capIcon("magnifyingglass", String(localized: "بحث")) { toggle() }
                     // (الإعدادات صارت بالشريط اللي تحت)
                     if home {
                         NavigationLink { DownloadsView() } label: { capLabel("arrow.down.to.line") }
@@ -1008,6 +1010,8 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("appearance") private var appearance = "auto"
     @AppStorage("engineMode") private var engineMode = "auto"
+    @AppStorage("appLang") private var appLang = "auto"
+    @State private var langChanged = false
     @State private var adding = false
     /// مفتوحة كنافذة من تحت (الجوال): نافذة التحديث لازم تطلع داخلها عشان تبان فوقها
     var inSheet = false
@@ -1050,6 +1054,12 @@ struct SettingsView: View {
                     Text("فاتح").tag("light")
                     Text("ليلي").tag("dark")
                 } label: { Label("المظهر", systemImage: "circle.lefthalf.filled") }
+                Picker(selection: $appLang) {
+                    Text("تلقائي (لغة الجوال)").tag("auto")
+                    Text(verbatim: "العربية").tag("ar")
+                    Text(verbatim: "English").tag("en")
+                } label: { Label("اللغة", systemImage: "globe") }
+                .onChange(of: appLang) { _, v in AppLang.set(v); langChanged = true }
             }
             SwiftUI.Section {
                 Picker(selection: $engineMode) {
@@ -1058,9 +1068,9 @@ struct SettingsView: View {
                     Text("MPV (تجريبي)").tag("mpv")
                 } label: { Label("محرك التشغيل", systemImage: "play.rectangle") }
             } footer: {
-                Text(engineMode == "mpv" ? "تجريبي: مشغّل MPV لكل شي (يشغّل كل الصيغ). لو ما اشتغل مع محتوى يتحول لـ VLC لحاله. صورة داخل صورة وAirPlay ما يشتغلون."
-                     : engineMode == "vlc" ? "يفتح على طول مع كل السيرفرات، بس أثقل على الجوال. صورة داخل صورة وAirPlay ما يشتغلون."
-                                         : "الأخف والأنعم (مشغّل آبل)، ويتحول لـ VLC لحاله مع السيرفرات اللي ما تمشي ويتذكرها. يدعم صورة داخل صورة وAirPlay.")
+                Text(engineMode == "mpv" ? String(localized: "تجريبي: مشغّل MPV لكل شي (يشغّل كل الصيغ). لو ما اشتغل مع محتوى يتحول لـ VLC لحاله. صورة داخل صورة وAirPlay ما يشتغلون.")
+                     : engineMode == "vlc" ? String(localized: "يفتح على طول مع كل السيرفرات، بس أثقل على الجوال. صورة داخل صورة وAirPlay ما يشتغلون.")
+                                         : String(localized: "الأخف والأنعم (مشغّل آبل)، ويتحول لـ VLC لحاله مع السيرفرات اللي ما تمشي ويتذكرها. يدعم صورة داخل صورة وAirPlay."))
             }
             SwiftUI.Section {
                 // العنوان يمين والقيمة يسار (نفس باقي سطور الإعدادات) — الاسم الإنجليزي يتكتب من اليسار لليمين لحاله
@@ -1072,6 +1082,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("الإعدادات")
+        .alert("أعد فتح التطبيق عشان تتغير اللغة", isPresented: $langChanged) { Button("تم", role: .cancel) {} }
         .sheet(isPresented: $adding) { LoginView() }
         // نافذة تحديث القوائم فوق الإعدادات
         .overlay { if inSheet && model.updPopup { UpdatePopup().transition(.opacity) } }

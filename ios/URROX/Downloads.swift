@@ -28,7 +28,7 @@ final class Downloads: NSObject {
         var sizeUnknown: Bool { total <= 0 }
         /// النص تحت التحميل: "45٪" لو الحجم معروف، أو "120 ميقا" لو مو معروف
         var progressText: String {
-            sizeUnknown ? ByteCountFormatter.string(fromByteCount: received, countStyle: .file) : "\(Int(frac * 100))٪"
+            sizeUnknown ? ByteCountFormatter.string(fromByteCount: received, countStyle: .file) : String(localized: "\(Int(frac * 100))٪")
         }
     }
 
@@ -228,10 +228,10 @@ struct DownloadButton: View {
 
     static func label(_ status: String?, frac: Double) -> String {
         switch status {
-        case "running": return "يحمّل، اضغط للإيقاف"
-        case "paused": return "التحميل موقف، اضغط للإكمال"
-        case "done": return "محمّل"
-        default: return "تحميل"
+        case "running": return String(localized: "يحمّل، اضغط للإيقاف")
+        case "paused": return String(localized: "التحميل موقف، اضغط للإكمال")
+        case "done": return String(localized: "محمّل")
+        default: return String(localized: "تحميل")
         }
     }
 }
@@ -261,7 +261,7 @@ struct DownloadsView: View {
                             case "failed": Text("فشل — اضغط إعادة").font(.caption).foregroundStyle(Theme.red)
                             default:
                                 if !it.sizeUnknown { ProgressView(value: it.frac).tint(Color.primary) }
-                                Text(it.status == "paused" ? "موقّف · \(it.progressText)" : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                                Text(it.status == "paused" ? String(localized: "موقّف · \(it.progressText)") : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
                             }
                         }
                         Spacer()
@@ -270,7 +270,7 @@ struct DownloadsView: View {
                                 Image(systemName: it.status == "running" ? "pause.circle" : "arrow.clockwise.circle").font(.title2)
                                     .frame(width: 44, height: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                            .accessibilityLabel(it.status == "running" ? "إيقاف التحميل مؤقتاً" : "إكمال التحميل")
+                            .accessibilityLabel(it.status == "running" ? String(localized: "إيقاف التحميل مؤقتاً") : String(localized: "إكمال التحميل"))
                         }
                     }
                 }

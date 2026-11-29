@@ -159,9 +159,9 @@ struct PlayerOverlay: View {
                 HStack {
                     Spacer()
                     if pc.showSkipIntro {
-                        floatButton("تخطي المقدمة", icon: "forward.end.fill") { pc.skipIntro() }
+                        floatButton(String(localized: "تخطي المقدمة"), icon: "forward.end.fill") { pc.skipIntro() }
                     } else if pc.showNextUp {
-                        floatButton("الحلقة التالية", icon: "forward.end.fill", count: pc.nextCountdown) { pc.learnManualNext(); pc.next() }
+                        floatButton(String(localized: "الحلقة التالية"), icon: "forward.end.fill", count: pc.nextCountdown) { pc.learnManualNext(); pc.next() }
                     }
                 }
                 .padding(.trailing, 14)
@@ -270,7 +270,7 @@ struct PlayerOverlay: View {
                     // ● مباشر (أحمر) = على اللحظة الحالية، ↻ مباشر (رمادي) = متأخر — تضغطه يرجعك للحظة الحالية
                     let behind = pc.liveBehind
                     Button { pc.goLive() } label: {
-                        Text(behind ? "↻  مباشر" : "●  مباشر").font(.caption.weight(.bold))
+                        Text(behind ? String(localized: "↻  مباشر") : String(localized: "●  مباشر")).font(.caption.weight(.bold))
                             .foregroundStyle(behind ? Color(white: 0.79) : Theme.red)
                             .padding(.horizontal, 10).padding(.vertical, 6)
                     }.glass()
@@ -302,7 +302,7 @@ struct PlayerOverlay: View {
             if pc.isLive {
                 let behind = pc.liveBehind
                 Button { pc.goLive() } label: {
-                    Text(behind ? "↻  مباشر" : "●  مباشر").font(.caption.weight(.bold))
+                    Text(behind ? String(localized: "↻  مباشر") : String(localized: "●  مباشر")).font(.caption.weight(.bold))
                         .foregroundStyle(behind ? Color(white: 0.79) : Theme.red)
                         .padding(.horizontal, 6).frame(height: 44)
                 }
@@ -425,18 +425,18 @@ struct PlayerOverlay: View {
     /// قارئ الشاشة يقرا اسم الزر بالعربي بدل اسم الأيقونة
     static func label(_ sym: String) -> String {
         switch sym {
-        case "chevron.down": "تصغير"
-        case "captions.bubble": "الترجمة"
-        case "gearshape": "الإعدادات"
-        case "pip.enter": "صورة داخل صورة"
-        case "arrow.up.left.and.arrow.down.right": "ملء الشاشة"
-        case "arrow.down.right.and.arrow.up.left": "خروج من ملء الشاشة"
-        case "backward.end.fill": "الحلقة السابقة"
-        case "forward.end.fill": "الحلقة التالية"
-        case "gobackward.10": "رجوع 10 ثواني"
-        case "goforward.10": "تقديم 10 ثواني"
-        case "play.fill": "تشغيل"
-        case "pause.fill": "إيقاف مؤقت"
+        case "chevron.down": String(localized: "تصغير")
+        case "captions.bubble": String(localized: "الترجمة")
+        case "gearshape": String(localized: "الإعدادات")
+        case "pip.enter": String(localized: "صورة داخل صورة")
+        case "arrow.up.left.and.arrow.down.right": String(localized: "ملء الشاشة")
+        case "arrow.down.right.and.arrow.up.left": String(localized: "خروج من ملء الشاشة")
+        case "backward.end.fill": String(localized: "الحلقة السابقة")
+        case "forward.end.fill": String(localized: "الحلقة التالية")
+        case "gobackward.10": String(localized: "رجوع 10 ثواني")
+        case "goforward.10": String(localized: "تقديم 10 ثواني")
+        case "play.fill": String(localized: "تشغيل")
+        case "pause.fill": String(localized: "إيقاف مؤقت")
         default: sym
         }
     }
@@ -453,19 +453,22 @@ struct PlayerOverlay: View {
             .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, AppLang.direction)
     }
 
-    private func fmtSpeed(_ r: Float) -> String { r == 1 ? "عادي" : "\(r.formatted())x" }
+    private func fmtSpeed(_ r: Float) -> String { r == 1 ? String(localized: "عادي") : "\(r.formatted())x" }
 
     private var menuTitle: String {
-        switch menu { case .speed: "سرعة التشغيل"; case .audio: "الصوت"; case .subs: "الترجمة"; default: "الإعدادات" }
+        switch menu {
+        case .speed: String(localized: "سرعة التشغيل"); case .audio: String(localized: "الصوت")
+        case .subs: String(localized: "الترجمة"); default: String(localized: "الإعدادات")
+        }
     }
 
     /// الصوت/الترجمة: لو ما فيه خيارات نقول لك بدل قائمة فاضية (نفس الأندرويد)
     private func openMenu(_ m: PMenu) {
-        if m == .audio && pc.tracks(audio: true).count < 2 { showToast("ما فيه أكثر من صوت"); return }
-        if m == .subs && pc.tracks(audio: false).isEmpty { showToast("ما فيه ترجمة"); return }
+        if m == .audio && pc.tracks(audio: true).count < 2 { showToast(String(localized: "ما فيه أكثر من صوت")); return }
+        if m == .subs && pc.tracks(audio: false).isEmpty { showToast(String(localized: "ما فيه ترجمة")); return }
         menu = m
     }
 
@@ -500,13 +503,13 @@ struct PlayerOverlay: View {
         case .audio:
             return pc.tracks(audio: true).map { t in MenuRow(id: "a\(t.id)", title: t.name) { pc.selectTrack(t, audio: true); menu = nil } }
         case .subs:
-            var rows = [MenuRow(id: "off", title: "إيقاف") { pc.selectTrack(nil, audio: false); menu = nil }]
+            var rows = [MenuRow(id: "off", title: String(localized: "إيقاف")) { pc.selectTrack(nil, audio: false); menu = nil }]
             rows += pc.tracks(audio: false).map { t in MenuRow(id: "s\(t.id)", title: t.name) { pc.selectTrack(t, audio: false); menu = nil } }
             return rows
         default:
-            return [MenuRow(id: "speed", title: "سرعة التشغيل  (\(fmtSpeed(pc.rate)))") { openMenu(.speed) },
-                    MenuRow(id: "audio", title: "الصوت") { openMenu(.audio) },
-                    MenuRow(id: "subs", title: "الترجمة") { openMenu(.subs) }]
+            return [MenuRow(id: "speed", title: String(localized: "سرعة التشغيل  (\(fmtSpeed(pc.rate)))")) { openMenu(.speed) },
+                    MenuRow(id: "audio", title: String(localized: "الصوت")) { openMenu(.audio) },
+                    MenuRow(id: "subs", title: String(localized: "الترجمة")) { openMenu(.subs) }]
         }
     }
 
@@ -546,7 +549,7 @@ struct PlayerOverlay: View {
             .frame(maxHeight: 300)
             .fixedSize(horizontal: false, vertical: true)
             .glass(24)
-            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.layoutDirection, AppLang.direction)
         }
     }
 
@@ -563,7 +566,7 @@ struct PlayerOverlay: View {
 
     /// ±10 ثواني (المباشر: لو البث ما يدعم، نقول لك)
     private func seekTen(_ dir: Double) {
-        if pc.isLive && !pc.liveSeekable { showToast("هذا البث ما يدعم التقديم والتأخير"); return }
+        if pc.isLive && !pc.liveSeekable { showToast(String(localized: "هذا البث ما يدعم التقديم والتأخير")); return }
         let from = pc.position
         pc.seek(by: dir * 10)
         if !pc.isLive { pc.learnFromSeek(from: from, to: pc.position) }
@@ -608,7 +611,7 @@ struct PlayerOverlay: View {
         .frame(width: 340)
         .frame(maxHeight: .infinity)
         .background(.black.opacity(0.82))
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, AppLang.direction)
     }
 
     private func scheduleHide() {

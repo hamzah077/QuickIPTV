@@ -15,7 +15,7 @@ struct BackupView: View {
     var body: some View {
         List {
             SwiftUI.Section {
-                LabeledContent("سجل المشاهدة", value: "\(model.history.count) عنصر")
+                LabeledContent("سجل المشاهدة", value: String(localized: "\(model.history.count) عنصر"))
             }
             SwiftUI.Section {
                 if let u = exportURL {
@@ -40,7 +40,7 @@ struct BackupView: View {
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
             guard let d = try? Data(contentsOf: url), let b = AppModel.readHistoryBackup(d) else {
-                message = "الملف هذا مو نسخة سجل مشاهدة من URROX"
+                message = String(localized: "الملف هذا مو نسخة سجل مشاهدة من URROX")
                 return
             }
             pending = b
@@ -49,7 +49,7 @@ struct BackupView: View {
             Button("استرجاع") {
                 if let b = pending {
                     let n = model.mergeHistory(b.history)
-                    message = n > 0 ? "انضاف \(n) عنصر لسجلك" : "سجلك فيه كل اللي بالنسخة"
+                    message = n > 0 ? String(localized: "انضاف \(n) عنصر لسجلك") : String(localized: "سجلك فيه كل اللي بالنسخة")
                 }
                 pending = nil
             }

@@ -149,9 +149,9 @@ enum XError: LocalizedError {
     case badServer, badLogin, http(Int)
     var errorDescription: String? {
         switch self {
-        case .badServer: return "عنوان السيرفر غير صحيح"
-        case .badLogin: return "اسم المستخدم أو كلمة المرور غير صحيحة"
-        case .http(let c): return "السيرفر رد بخطأ (\(c))"
+        case .badServer: return String(localized: "عنوان السيرفر غير صحيح")
+        case .badLogin: return String(localized: "اسم المستخدم أو كلمة المرور غير صحيحة")
+        case .http(let c): return String(localized: "السيرفر رد بخطأ (\(c))")
         }
     }
 }

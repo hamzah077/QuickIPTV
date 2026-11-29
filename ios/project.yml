@@ -50,6 +50,9 @@ targets:
       path: URROX/Info.plist
       properties:
         CFBundleDisplayName: "URROX Player"
+        # اللغات: العربي (الأساسي) والإنجليزي — يطلع خيار اللغة في إعدادات الجوال ← URROX
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations: [ar, en]
         UILaunchScreen: {}
         UIBackgroundModes: [audio]              # صورة داخل صورة + الصوت بالخلفية
         # سيرفرات IPTV غالباً http. تنبيه: لا تضيف NSAllowsArbitraryLoadsForMedia هنا —

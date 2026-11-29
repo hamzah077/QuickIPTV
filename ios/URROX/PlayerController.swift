@@ -270,7 +270,7 @@ final class PlayerController {
             if vlcStallTicks >= 2, !buffering { buffering = true }
         }
         if t > 0 { lastVlcT = t }
-        if st == .error { failed = "ما اشتغل. جرّب مرة ثانية أو محتوى ثاني." }
+        if st == .error { failed = String(localized: "ما اشتغل. جرّب مرة ثانية أو محتوى ثاني.") }
         if st == .ended || st == .stopped && duration > 0 && position >= duration - 2 {
             if !vlcEndHandled { vlcEndHandled = true; ended() }
         } else { vlcEndHandled = false }

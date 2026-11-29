@@ -32,9 +32,9 @@ final class AppModel {
         var count = 0
     }
     var updSteps: [UpdStep] = [
-        UpdStep(id: 0, title: "البث المباشر", unit: "قناة"),
-        UpdStep(id: 1, title: "الأفلام", unit: "فيلم"),
-        UpdStep(id: 2, title: "المسلسلات", unit: "مسلسل")]
+        UpdStep(id: 0, title: String(localized: "البث المباشر"), unit: String(localized: "unit.channels", defaultValue: "قناة")),
+        UpdStep(id: 1, title: String(localized: "الأفلام"), unit: String(localized: "unit.movies", defaultValue: "فيلم")),
+        UpdStep(id: 2, title: String(localized: "المسلسلات"), unit: String(localized: "unit.series", defaultValue: "مسلسل"))]
     private(set) var updating = false
     /// أول دخول: صفحة كاملة
     var updFull = false
@@ -187,7 +187,7 @@ final class AppModel {
         loading = false
         SearchNorm.warm(channels.map(\.name) + movies.map(\.name) + seriesList.map(\.name))   // أول بحث يكون سريع
         guard current?.id == acc.id else { return }
-        if channels.isEmpty && movies.isEmpty && seriesList.isEmpty { error = "تعذّر تحميل المحتوى. تأكد من الاتصال والاشتراك."; return }
+        if channels.isEmpty && movies.isEmpty && seriesList.isEmpty { error = String(localized: "تعذّر تحميل المحتوى. تأكد من الاتصال والاشتراك."); return }
 
         markUpdated(acc.id)
         // ٣) نحفظ نسخة بالجهاز للمرة الجاية (بالخلفية)
@@ -315,9 +315,9 @@ final class AppModel {
     // MARK: التحية
     var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
-        let hello = (4...11).contains(h) ? "صباح الخير" : "مساء الخير"
+        let hello = (4...11).contains(h) ? String(localized: "صباح الخير") : String(localized: "مساء الخير")
         let who = current?.name.trimmingCharacters(in: .whitespaces) ?? ""
-        return who.isEmpty ? hello : "\(hello)، \(who)"
+        return who.isEmpty ? hello : String(localized: "\(hello)، \(who)")
     }
 }
 
@@ -347,7 +347,7 @@ struct SeriesQueue {
         let e = list[i]
         guard let u = api.episodeURL(e.id, ext: e.ext) else { return nil }
         let key = "ep:\(e.id)"
-        return PlayRequest(url: u, key: key, title: name, sub: "الموسم \(e.season) · الحلقة \(e.num)", type: "episode",
+        return PlayRequest(url: u, key: key, title: name, sub: String(localized: "الموسم \(e.season) · الحلقة \(e.num)"), type: "episode",
                            image: e.image.isEmpty ? image : e.image, seriesId: seriesId, season: e.season, epNum: e.num,
                            start: AppModel.shared.resumePoint(key))
     }

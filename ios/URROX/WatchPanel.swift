@@ -76,7 +76,7 @@ struct WatchPanel: View {
             // الصفحة تحت الفيديو: تنزل وتتلاشى (زي يوتيوب)
             if t < 1, pc.watchVod != nil || pc.watchLive != nil {
                 page
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .environment(\.layoutDirection, AppLang.direction)
                     .frame(width: W, height: max(0, H - top - Self.head - W * 9 / 16))
                     .background(Theme.bg)
                     .offset(y: top + Self.head + W * 9 / 16 + t * 220)
@@ -113,7 +113,7 @@ struct WatchPanel: View {
                         pc.autoFullscreen = false; pc.fullscreen = true
                     }
                     .opacity(Double(1 - t * 4))
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .environment(\.layoutDirection, AppLang.direction)
                 }
             }
             .frame(width: fullW, height: fullH)
@@ -152,9 +152,9 @@ struct WatchPanel: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { onExpand() }
             HStack {
-                smallButton(pc.isPlaying ? "pause.fill" : "play.fill", pc.isPlaying ? "إيقاف مؤقت" : "تشغيل") { pc.togglePlay(); flashButtons() }
+                smallButton(pc.isPlaying ? "pause.fill" : "play.fill", pc.isPlaying ? String(localized: "إيقاف مؤقت") : String(localized: "تشغيل")) { pc.togglePlay(); flashButtons() }
                 Spacer()
-                smallButton("xmark", "إغلاق") { withAnimation(.easeOut(duration: 0.2)) { pc.stop() } }
+                smallButton("xmark", String(localized: "إغلاق")) { withAnimation(.easeOut(duration: 0.2)) { pc.stop() } }
             }
             .padding(5)
             .environment(\.layoutDirection, .leftToRight)
