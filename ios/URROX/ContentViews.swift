@@ -844,8 +844,7 @@ struct TopBar: ViewModifier {
             } else {
                 HStack(spacing: 0) {
                     capIcon("magnifyingglass", "بحث") { toggle() }
-                    Button { showSettings = true } label: { capLabel("gearshape") }
-                        .buttonStyle(.plain).accessibilityLabel("الإعدادات")
+                    // (الإعدادات صارت بالشريط اللي تحت)
                     if home {
                         NavigationLink { DownloadsView() } label: { capLabel("arrow.down.to.line") }
                             .buttonStyle(.plain).accessibilityLabel("التحميلات")
@@ -1067,10 +1066,6 @@ struct SettingsView: View {
                 // العنوان يمين والقيمة يسار (نفس باقي سطور الإعدادات) — الاسم الإنجليزي يتكتب من اليسار لليمين لحاله
                 LabeledContent("الإصدار") { Text("1.0").monospacedDigit() }
                 LabeledContent("المطور") { Text(verbatim: "Hamzah Aldini").environment(\.layoutDirection, .leftToRight) }
-                // سرعة آخر فتح (من الضغط لين أول صورة) والمشغّل اللي اشتغل
-                if !PlayerController.lastStart.isEmpty {
-                    LabeledContent("آخر فتح", value: PlayerController.lastStart)
-                }
             } header: {
                 Text(verbatim: "URROX PLAYER")
             }

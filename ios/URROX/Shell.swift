@@ -97,10 +97,11 @@ struct PhoneShell: View {
                 Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() } }
                 Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { VodGridView(series: false) } }
                 Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { VodGridView(series: true) } }
+                Tab(AppSection.settings.title, systemImage: AppSection.settings.icon, value: AppSection.settings) { NavigationStack { SettingsView() } }
             }
         } else {
             TabView(selection: $tab) {
-                ForEach([AppSection.home, .live, .movies, .series], id: \.self) { s in
+                ForEach([AppSection.home, .live, .movies, .series, .settings], id: \.self) { s in
                     NavigationStack { s.screen }.tabItem { Label(s.title, systemImage: s.icon) }.tag(s)
                 }
             }
