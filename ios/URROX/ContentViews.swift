@@ -1064,11 +1064,15 @@ struct SettingsView: View {
                                          : "الأخف والأنعم (مشغّل آبل)، ويتحول لـ VLC لحاله مع السيرفرات اللي ما تمشي ويتذكرها. يدعم صورة داخل صورة وAirPlay.")
             }
             SwiftUI.Section {
-                LabeledContent("URROX PLAYER", value: Self.version)
+                // العنوان يمين والقيمة يسار (نفس باقي سطور الإعدادات) — الاسم الإنجليزي يتكتب من اليسار لليمين لحاله
+                LabeledContent("الإصدار") { Text("1.0").monospacedDigit() }
+                LabeledContent("المطور") { Text(verbatim: "Hamzah Aldini").environment(\.layoutDirection, .leftToRight) }
                 // سرعة آخر فتح (من الضغط لين أول صورة) والمشغّل اللي اشتغل
                 if !PlayerController.lastStart.isEmpty {
                     LabeledContent("آخر فتح", value: PlayerController.lastStart)
                 }
+            } header: {
+                Text(verbatim: "URROX PLAYER")
             }
         }
         .scrollContentBackground(.hidden)
