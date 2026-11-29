@@ -85,14 +85,19 @@ struct PhoneShell: View {
         .animation(PanelHost.spring, value: pc.watchLive == nil)
         // لفّيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجّعته عمودي = يطلع من ملء الشاشة
         .onChange(of: vsize) { _, v in
-            if v == .compact {
-                if pc.req != nil, !pc.fullscreen, !pc.mini, pc.watchVod != nil || pc.watchLive != nil {
-                    pc.autoFullscreen = true; pc.fullscreen = true
-                }
-            } else if pc.fullscreen {
-                pc.autoFullscreen = false; pc.fullscreen = false
-            }
+            if v == .compact { landscapeFullscreen() }
+            else if pc.fullscreen { pc.autoFullscreen = false; pc.fullscreen = false }
         }
+        // وأنت بالعرض: تشغّل فيلم/حلقة/قناة (أو تكبّر المشغّل الصغير) = يفتح بملء الشاشة على طول
+        .onChange(of: pc.req?.key) { _, _ in landscapeFullscreen() }
+        .onChange(of: pc.mini) { _, _ in landscapeFullscreen() }
+    }
+
+    /// بالعرض ما فيه مكان لصفحة التشغيل: المشغّل يفتح بملء الشاشة
+    private func landscapeFullscreen() {
+        guard vsize == .compact, pc.req != nil, !pc.fullscreen, !pc.mini,
+              pc.watchVod != nil || pc.watchLive != nil else { return }
+        pc.autoFullscreen = true; pc.fullscreen = true
     }
 
     @Environment(\.verticalSizeClass) private var vsize
