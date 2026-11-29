@@ -101,7 +101,7 @@ struct RootView: View {
                 LoginView()
             } else if model.updFull {
                 UpdateFullView()            // أول دخول: نجهّز القوائم بعدّاد
-            } else if hsize == .regular {
+            } else if isPad {      // الشكل حسب الجهاز (مو حسب العرض): الآيفون الكبير بالعرض يبقى بشكل الآيفون
                 IPadShell()                 // آيباد: قائمة جانبية زجاج
             } else {
                 PhoneShell()                // آيفون: تبويبات زجاج عائمة
@@ -137,3 +137,6 @@ enum AppLang {
         else { UserDefaults.standard.set([code], forKey: "AppleLanguages") }
     }
 }
+
+/// آيباد؟ (الآيفون الكبير بالعرض يعتبره النظام "عريض" مثل الآيباد — بس نبغاه يبقى بشكل الآيفون)
+let isPad = UIDevice.current.userInterfaceIdiom == .pad

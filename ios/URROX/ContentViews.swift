@@ -88,7 +88,7 @@ struct LiveView: View {
 
     var body: some View {
         Group {
-            if hsize == .regular {
+            if isPad {
                 HStack(alignment: .top, spacing: 20) {          // آيباد: القنوات جنب الشاشة
                     list.frame(width: 320)
                     ScrollView { VStack(alignment: .leading, spacing: 12) { screen; info }.padding(.trailing, 20) }
@@ -397,7 +397,7 @@ struct VodGridView: View {
                     ForEach(series ? model.seriesCats : model.movieCats) { c in chip(c.name, c.id) }
                 }.padding(.horizontal, 16)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: hsize == .regular ? 150 : 104), spacing: 12)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isPad ? 150 : 104), spacing: 12)], spacing: 14) {
                 ForEach(items) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -817,7 +817,7 @@ struct TopBar: ViewModifier {
     static let barH: CGFloat = 54
 
     @ViewBuilder func body(content: Content) -> some View {
-        if hsize == .regular {
+        if isPad {
             // آيباد: نفس اللي قبل (البحث الشامل والإعدادات في القائمة الجانبية)
             if home {
                 content.toolbar {
@@ -1039,7 +1039,7 @@ struct DetailsLink<L: View>: View {
     @ViewBuilder let label: () -> L
 
     var body: some View {
-        if hsize == .regular {
+        if isPad {
             NavigationLink { DetailsView(vod: vod, autoplayKey: autoplayKey) } label: { label() }
         } else {
             Button { DetailsNav.open(vod, autoplayKey: autoplayKey) } label: { label() }
