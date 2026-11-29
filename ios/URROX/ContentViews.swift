@@ -518,6 +518,11 @@ struct DetailsView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if PlayerController.phone && !inPanel {
+                        // الصفحة فوق؟ (السحب لتحت يسكّرها بس وهي فوق — غير كذا يمرّر عادي)
+                        Color.clear.frame(height: 0)
+                            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
+                    }
                     if !showInline && !inPanel && !PlayerController.phone {
                         Poster(url: vod.icon, radius: 0).frame(height: 230).clipped().opacity(0.55)
                     }
@@ -1025,8 +1030,11 @@ struct HistoryDestination: View {
     static let shared = DetailsNav()
     struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String? }
     var item: Item?
+    /// صفحة التفاصيل متمرّرة لفوق؟ (ما يعيد رسم شي — يقراه السحب بس)
+    @ObservationIgnored var atTop = true
 
     @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil) {
+        shared.atTop = true
         withAnimation(.calm(.timingCurve(0.2, 0, 0, 1, duration: 0.32))) { shared.item = Item(vod: vod, autoplayKey: autoplayKey) }
     }
     @MainActor static func close(animated: Bool = true) {
@@ -1055,7 +1063,12 @@ struct DetailsLink<L: View>: View {
 /// الصفحة نفسها فوق الأقسام (الجوال)
 struct DetailsOverlay: View {
     let item: DetailsNav.Item
-    @State private var width: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var size: CGSize = .zero
+    /// السحب لتحت: الصفحة تنزل مع إصبعك
+    @State private var pull: CGFloat = 0
+    @State private var pulling = false
+
     var body: some View {
         NavigationStack {
             DetailsView(vod: item.vod, autoplayKey: item.autoplayKey)
@@ -1067,15 +1080,39 @@ struct DetailsOverlay: View {
                 }
         }
         .background(Theme.bg.ignoresSafeArea())
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        // سحبة من طرف الشاشة لجوّا = رجوع (نفس سحبة الرجوع المعتادة)
+        .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 28 : 0, style: .continuous))
+        .scaleEffect(reduceMotion ? 1 : 1 - min(pull / max(size.height, 1), 1) * 0.08, anchor: .top)
+        .offset(y: pull)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .simultaneousGesture(
-            DragGesture(minimumDistance: 20).onEnded { d in
-                let w = width
-                let x0 = d.startLocation.x, dx = d.translation.width
-                if (x0 < 28 && dx > 90) || (x0 > w - 28 && dx < -90), abs(d.translation.height) < 80 { DetailsNav.close() }
-            }
+            DragGesture(minimumDistance: 14)
+                .onChanged { d in
+                    let dy = d.translation.height
+                    if !pulling {
+                        // تبدأ السحبة لتحت: من الصورة فوق، أو من أي مكان والصفحة متمرّرة لفوق
+                        let header = d.startLocation.y < size.width * 9 / 16 + 110
+                        guard dy > 0, abs(dy) > abs(d.translation.width) * 1.3, header || DetailsNav.shared.atTop else { return }
+                        pulling = true
+                    }
+                    pull = max(0, dy)
+                }
+                .onEnded { d in
+                    if pulling {
+                        pulling = false
+                        if pull > 120 || d.predictedEndTranslation.height > 380 {
+                            DetailsNav.close()                                   // تتلاشى من مكانها
+                        } else {
+                            withAnimation(.spring(duration: 0.3, bounce: 0.2)) { pull = 0 }
+                        }
+                        return
+                    }
+                    // سحبة من طرف الشاشة لجوّا = رجوع (نفس سحبة الرجوع المعتادة)
+                    let w = size.width
+                    let x0 = d.startLocation.x, dx = d.translation.width
+                    if (x0 < 28 && dx > 90) || (x0 > w - 28 && dx < -90), abs(d.translation.height) < 80 { DetailsNav.close() }
+                }
         )
+        .sensoryFeedback(.impact(weight: .light), trigger: pull > 120)
     }
 }
 

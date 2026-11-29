@@ -516,13 +516,15 @@ struct HomeDashboard: View {
                 .transition(.opacity)
             }
 
-            let favCh = favChannels
+            let favCh = liveRow
             if !favCh.isEmpty {
-                header(String(localized: "قنواتك")) { EmptyView() }
+                header(String(localized: "المباشر")) { EmptyView() }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 12) { ForEach(favCh) { ch in channelBubble(ch, all: favCh) } }
+                    LazyHStack(alignment: .top, spacing: 10) { ForEach(favCh) { ch in channelBubble(ch, all: favCh) } }
+                        .scrollTargetLayout()
                         .padding(.horizontal, 16)
                 }
+                .scrollTargetBehavior(.viewAligned)
             }
 
             if !model.loading && model.error == nil && cont.isEmpty && recentAll.isEmpty && favCh.isEmpty {
@@ -575,24 +577,47 @@ struct HomeDashboard: View {
     // MARK: قنواتك
 
     /// المفضلة قليلة: نمر عليها هي بدل ما نفحص آلاف القنوات
-    private var favChannels: [Channel] {
-        let ids = Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil })
-        return ids.isEmpty ? [] : model.channels.filter { ids.contains($0.id) }
+    private var favIds: Set<String> { Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil }) }
+
+    /// المباشر بالرئيسية: المفضلة أول، بعدها آخر قنوات شفتها، وإذا قليلة نكمّل من أول القنوات (حد 15)
+    private var liveRow: [Channel] {
+        guard !model.channels.isEmpty else { return [] }
+        let fav = favIds
+        let recentIds = model.history.lazy.filter { $0.type == "live" }.map { String($0.key.dropFirst(5)) }.prefix(15)
+        var ids: [String] = []; var seen = Set<String>()
+        for id in model.channels.lazy.filter({ fav.contains($0.id) }).map(\.id) where seen.insert(id).inserted { ids.append(id) }
+        for id in recentIds where seen.insert(id).inserted { ids.append(id) }
+        var byId: [String: Channel] = [:]
+        let need = Set(ids)
+        if !need.isEmpty { for c in model.channels where need.contains(c.id) { byId[c.id] = c } }
+        var out = ids.compactMap { byId[$0] }
+        if out.count < 8 { out += model.channels.lazy.filter { !seen.contains($0.id) }.prefix(8 - out.count) }
+        return Array(out.prefix(15))
     }
 
     private func channelBubble(_ ch: Channel, all: [Channel]) -> some View {
         let on = pc.req?.key == "live:\(ch.id)"
+        let fav = favIds.contains(ch.id)
         return Button { playChannel(ch, all: all) } label: {
-            VStack(spacing: 5) {
-                Poster(url: ch.icon, radius: 31, contentMode: .fit)
-                    .frame(width: 50, height: 50).padding(7)
-                    .background(Theme.surface, in: Circle())
-                    .overlay { Circle().stroke(on ? Color.green : .clear, lineWidth: 2) }
-                Text(ch.name).font(.caption.weight(.medium)).lineLimit(1).frame(width: 70)
+            VStack(spacing: 6) {
+                Circle().fill(Theme.surface)
+                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit).padding(14).clipShape(Circle()) }
+                    .overlay { Circle().strokeBorder(on ? Color.green : .clear, lineWidth: 2.5) }
+                    .overlay(alignment: .topLeading) {
+                        if fav {
+                            Image(systemName: "heart.fill").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                .frame(width: 20, height: 20).background(Color.pink, in: Circle())
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .aspectRatio(1, contentMode: .fit)
+                Text(ch.name).font(.caption.weight(.medium)).lineLimit(1)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // المقاس على عرض الشاشة: 4 قنوات ونص تبان (والباقي بالتمرير)
+        .containerRelativeFrame(.horizontal) { w, _ in (w - 32 - 40) / 4.6 }
         .accessibilityLabel(ch.name)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
