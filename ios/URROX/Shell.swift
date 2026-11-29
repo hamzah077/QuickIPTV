@@ -349,9 +349,20 @@ struct HomeView: View {
 
     var body: some View {
         Group {
-            if SearchNorm.tokens(q).isEmpty { home } else { SearchResults(q: q) }     // البحث في الرئيسية شامل
+            if !SearchNorm.tokens(q).isEmpty { SearchResults(q: q) }     // البحث في الرئيسية شامل
+            else if isPad { home }
+            else { HomeDashboard() }                                     // الجوال: كل شي بشاشة وحدة بدون تمرير
         }
-        .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شي: قنوات، أفلام، مسلسلات"), home: true))
+        .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شي: قنوات، أفلام، مسلسلات"), home: true,
+                         title: isPad ? nil : model.greeting, shuffle: isPad ? nil : { surprise() }))
+    }
+
+    /// "اختر لي": فيلم عشوائي (من اللي ما شفته، وإذا شفت كل شي من الكل)
+    private func surprise() {
+        let seen = Set(model.history.map(\.key))
+        let pool = model.movies.filter { !seen.contains("movie:\($0.id)") }
+        guard let v = (pool.isEmpty ? model.movies : pool).randomElement() else { return }
+        DetailsNav.open(v)
     }
 
     private var home: some View {
@@ -440,11 +451,261 @@ struct ContinueCard: View {
         .accessibilityHint("يكمل من وين وقفت")
     }
 
-    private var sub: String {
+    private var sub: String { h.continueText }
+}
+
+extension HistoryItem {
+    /// تحت كرت المتابعة: "م1 ح3 · متبقي 20:00" أو "الحلقة التالية"
+    var continueText: String {
         // الحلقة: "م1 ح3" من رقم الموسم والحلقة (يتترجم) — غيرها: الوصف المحفوظ
-        let s = h.type == "episode" && h.season > 0 ? String(localized: "م\(h.season) ح\(h.epNum)") : h.sub
-        if h.type == "episode" && h.finished { return [s, String(localized: "الحلقة التالية")].filter { !$0.isEmpty }.joined(separator: " · ") }
-        if h.dur > 0 { return [s, String(localized: "متبقي \(fmtTime(h.dur - h.pos))")].filter { !$0.isEmpty }.joined(separator: " · ") }
+        let s = type == "episode" && season > 0 ? String(localized: "م\(season) ح\(epNum)") : sub
+        if type == "episode" && finished { return [s, String(localized: "الحلقة التالية")].filter { !$0.isEmpty }.joined(separator: " · ") }
+        if dur > 0 { return [s, String(localized: "متبقي \(fmtTime(dur - pos))")].filter { !$0.isEmpty }.joined(separator: " · ") }
         return s
+    }
+}
+
+// MARK: - الرئيسية (الجوال): كل شي بشاشة وحدة بدون تمرير
+
+struct HomeDashboard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Downloads.self) private var dl
+    @Environment(\.verticalSizeClass) private var vsize
+    @State private var recentKind = 0          // 0 الكل · 1 أفلام · 2 مسلسلات
+
+    var body: some View {
+        if vsize == .compact {
+            // بالعرض ما تكفي الشاشة: نفس الأقسام مع تمرير
+            ScrollView { content(heroHeight: 200).padding(.bottom, 24) }
+        } else {
+            content(heroHeight: nil)
+        }
+    }
+
+    private func content(heroHeight: CGFloat?) -> some View {
+        let cont = model.continueWatching
+        return VStack(alignment: .leading, spacing: 0) {
+            if let e = model.error, model.movies.isEmpty {
+                Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.bottom, 8)
+            }
+            hero(cont.first)
+                .frame(minHeight: 100, maxHeight: heroHeight ?? 300)
+                .frame(height: heroHeight)
+                .padding(.horizontal, 16)
+            if cont.count > 1 {
+                label(String(localized: "بعدها تقدر تكمّل"))
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(Array(cont.dropFirst().prefix(3))) { h in miniCard(h) }
+                    ForEach(0..<max(0, 3 - (cont.count - 1)), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                }
+                .padding(.horizontal, 16)
+            }
+            recentHeader
+            recentRow.padding(.horizontal, 16)
+            tiles.padding(.horizontal, 16).padding(.top, 12)
+        }
+        .padding(.bottom, 8)
+        .frame(maxHeight: heroHeight == nil ? .infinity : nil, alignment: .top)
+        .task { await model.refreshSub() }
+    }
+
+    private func label(_ t: String) -> some View {
+        Text(t).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 7)
+    }
+
+    // MARK: كمّل من وين وقفت (أو أحدث إضافة لو ما فيه سجل)
+
+    @ViewBuilder private func hero(_ h: HistoryItem?) -> some View {
+        if let h {
+            DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
+                heroCard(image: h.image, kicker: String(localized: "كمّل من وين وقفت"), title: h.title, sub: h.continueText,
+                         progress: h.dur > 0 ? h.pos / h.dur : nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("يكمل من وين وقفت")
+        } else if let v = recent.first {
+            DetailsLink(vod: v) {
+                heroCard(image: v.icon, kicker: String(localized: "أحدث إضافة"), title: v.name,
+                         sub: v.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), progress: nil)
+            }
+            .buttonStyle(.plain)
+        } else {
+            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.surface)
+                .overlay { if model.loading { ProgressView() } }
+        }
+    }
+
+    private func heroCard(image: String, kicker: String, title: String, sub: String, progress: Double?) -> some View {
+        Poster(url: image, radius: 22)
+            .overlay(alignment: .bottom) {
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(kicker).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.8))
+                        Text(title).font(.headline).lineLimit(1)
+                        if !sub.isEmpty { Text(sub).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.8)).lineLimit(1) }
+                        if let progress { ProgressLine(value: progress, height: 3).clipShape(Capsule()).padding(.top, 6) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "play.fill").font(.title3)
+                        .foregroundStyle(.black)
+                        .frame(width: 48, height: 48)
+                        .background(.white, in: Circle())
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(.white)
+                .padding(14)
+                .background(.black.opacity(0.55))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .accessibilityElement(children: .combine)
+    }
+
+    private func miniCard(_ h: HistoryItem) -> some View {
+        DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
+            VStack(alignment: .leading, spacing: 3) {
+                Poster(url: h.image, radius: 10)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay(alignment: .bottom) {
+                        if h.dur > 0 && !h.finished { ProgressLine(value: h.pos / h.dur, height: 3).clipShape(Capsule()).padding(.horizontal, 5).padding(.bottom, 5) }
+                    }
+                Text(h.title).font(.caption).lineLimit(1)
+                Text(h.continueText).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: مضاف حديثاً
+
+    /// آخر 5 انضافوا للسيرفر (القوائم مرتّبة من الأحدث أصلاً)
+    private var recent: [Vod] {
+        switch recentKind {
+        case 1: return Array(model.movies.prefix(5))
+        case 2: return Array(model.seriesList.prefix(5))
+        default: return Array((model.movies.prefix(5) + model.seriesList.prefix(5)).sorted { $0.added > $1.added }.prefix(5))
+        }
+    }
+
+    private var recentHeader: some View {
+        HStack {
+            Text("مضاف حديثاً").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            HStack(spacing: 4) {
+                kindChip(String(localized: "الكل"), 0)
+                kindChip(String(localized: "الأفلام"), 1)
+                kindChip(String(localized: "المسلسلات"), 2)
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 7)
+    }
+
+    private func kindChip(_ t: String, _ k: Int) -> some View {
+        Button { recentKind = k } label: {
+            Text(t).font(.caption2.weight(.medium))
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .foregroundStyle(recentKind == k ? Theme.bg : Color.primary)
+                .background(recentKind == k ? Color.primary : Theme.surface, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(recentKind == k ? .isSelected : [])
+    }
+
+    private var recentRow: some View {
+        HStack(spacing: 6) {
+            ForEach(recent) { v in
+                DetailsLink(vod: v) {
+                    Poster(url: v.icon, radius: 8)
+                        .aspectRatio(2 / 3, contentMode: .fit)
+                        .overlay(alignment: .bottomTrailing) {
+                            if v.added > 0 {
+                                Text(Date(timeIntervalSince1970: TimeInterval(v.added)).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
+                                    .font(.system(size: 8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 4).padding(.vertical, 1)
+                                    .background(.black.opacity(0.65), in: Capsule())
+                                    .padding(3)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(v.name)
+            }
+            ForEach(0..<max(0, 5 - recent.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+        }
+    }
+
+    // MARK: البطاقات
+
+    private var tiles: some View {
+        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            GridRow {
+                subTile
+                tile("square.stack.3d.up", String(localized: "المحتوى"),
+                     value: (model.movies.count + model.seriesList.count + model.channels.count).formatted(), unit: String(localized: "عنوان"),
+                     detail: String(localized: "\(model.movies.count) فيلم · \(model.seriesList.count) مسلسل · \(model.channels.count) قناة"))
+            }
+            GridRow {
+                Button { model.popupUpdate() } label: {
+                    tile("arrow.clockwise", String(localized: "آخر تحديث"),
+                         value: model.updating ? String(localized: "يتحدّث…") : (model.lastUpdated?.formatted(.relative(presentation: .named)) ?? "—"),
+                         unit: "", detail: newThisWeek > 0 ? String(localized: "+\(newThisWeek) جديد هالأسبوع · اضغط للتحديث") : String(localized: "اضغط للتحديث"),
+                         small: true)
+                }
+                .buttonStyle(.plain)
+                NavigationLink { DownloadsView() } label: {
+                    tile("arrow.down.circle", String(localized: "المحمّل"), value: done.count.formatted(), unit: String(localized: "جاهزة"),
+                         detail: done.isEmpty ? String(localized: "حمّل وشوف بدون إنترنت")
+                                              : String(localized: "بدون إنترنت · \(ByteCountFormatter.string(fromByteCount: done.reduce(0) { $0 + max($1.total, $1.received) }, countStyle: .file))"))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var done: [Downloads.Item] { dl.items.filter { $0.status == "done" } }
+
+    /// كم فيلم/مسلسل انضاف آخر 7 أيام
+    private var newThisWeek: Int {
+        let since = Int(Date().timeIntervalSince1970) - 7 * 86_400
+        return model.movies.prefix { $0.added >= since }.count + model.seriesList.prefix { $0.added >= since }.count
+    }
+
+    @ViewBuilder private var subTile: some View {
+        if let s = model.sub {
+            let days = s.exp.map { max(0, Calendar.current.dateComponents([.day], from: .now, to: $0).day ?? 0) }
+            let ok = s.active && (s.exp.map { $0 > .now } ?? true)
+            tile("person.text.rectangle", String(localized: "اشتراكك"),
+                 value: days.map { $0.formatted() } ?? "∞", unit: days == nil ? String(localized: "بدون انتهاء") : String(localized: "يوم باقي"),
+                 detail: (ok ? String(localized: "فعّال") : String(localized: "منتهي")) + (s.maxCons > 0 ? " · " + String(localized: "اتصال \(s.activeCons) من \(s.maxCons)") : ""),
+                 tint: !ok ? Color.red : ((days ?? 99) <= 7 ? Color.orange : Color.green))
+        } else {
+            tile("person.text.rectangle", String(localized: "اشتراكك"), value: "—", unit: "", detail: model.current?.name ?? "")
+        }
+    }
+
+    private func tile(_ icon: String, _ title: String, value: String, unit: String, detail: String, small: Bool = false, tint: Color? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(title, systemImage: icon).font(.caption).foregroundStyle(Theme.muted).labelStyle(.titleAndIcon).lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value).font(small ? .subheadline.weight(.semibold) : .title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                if !unit.isEmpty { Text(unit).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1) }
+            }
+            HStack(spacing: 4) {
+                if let tint { Circle().fill(tint).frame(width: 6, height: 6) }
+                Text(detail).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }

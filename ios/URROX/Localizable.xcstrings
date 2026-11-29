@@ -51,12 +51,32 @@
         }
       }
     },
+    "%lld فيلم · %lld مسلسل · %lld قناة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld movies · %lld series · %lld channels"
+          }
+        }
+      }
+    },
     "%lld٪": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld%%"
+          }
+        }
+      }
+    },
+    "+%lld جديد هالأسبوع · اضغط للتحديث": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld new this week · Tap to update"
           }
         }
       }
@@ -119,12 +139,32 @@
         }
       }
     },
+    "آخر تحديث": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last update"
+          }
+        }
+      }
+    },
     "آخر حلقة شاهدتها": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Last watched"
+          }
+        }
+      }
+    },
+    "أحدث إضافة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newest"
           }
         }
       }
@@ -379,12 +419,32 @@
         }
       }
     },
+    "اتصال %lld من %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld connections"
+          }
+        }
+      }
+    },
     "اختر قناة": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Choose a channel"
+          }
+        }
+      }
+    },
+    "اختر لي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surprise me"
           }
         }
       }
@@ -459,12 +519,32 @@
         }
       }
     },
+    "اشتراكك": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription"
+          }
+        }
+      }
+    },
     "اضغط زر التحميل في صفحة أي فيلم أو حلقة، وتقدر تشوفه بدون نت": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Tap the download button on any movie or episode to watch it offline"
+          }
+        }
+      }
+    },
+    "اضغط للتحديث": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to update"
           }
         }
       }
@@ -759,6 +839,26 @@
         }
       }
     },
+    "المحتوى": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library"
+          }
+        }
+      }
+    },
+    "المحمّل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded"
+          }
+        }
+      }
+    },
     "المسلسلات": {
       "localizations": {
         "en": {
@@ -859,12 +959,42 @@
         }
       }
     },
+    "بدون إنترنت · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · %@"
+          }
+        }
+      }
+    },
+    "بدون انتهاء": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no expiry"
+          }
+        }
+      }
+    },
     "بعده: %@ %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Next: %@ %@"
+          }
+        }
+      }
+    },
+    "بعدها تقدر تكمّل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up next"
           }
         }
       }
@@ -1019,6 +1149,16 @@
         }
       }
     },
+    "جاهزة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ready"
+          }
+        }
+      }
+    },
     "حدّث القوائم من الإعدادات": {
       "localizations": {
         "en": {
@@ -1035,6 +1175,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete"
+          }
+        }
+      }
+    },
+    "حمّل وشوف بدون إنترنت": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download to watch offline"
           }
         }
       }
@@ -1169,6 +1319,16 @@
         }
       }
     },
+    "عنوان": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "titles"
+          }
+        }
+      }
+    },
     "عنوان السيرفر": {
       "localizations": {
         "en": {
@@ -1205,6 +1365,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Failed — tap to retry"
+          }
+        }
+      }
+    },
+    "فعّال": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active"
           }
         }
       }
@@ -1275,6 +1445,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Password"
+          }
+        }
+      }
+    },
+    "كمّل من وين وقفت": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick up where you left off"
           }
         }
       }
@@ -1469,6 +1649,16 @@
         }
       }
     },
+    "مضاف حديثاً": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently added"
+          }
+        }
+      }
+    },
     "مفضلتك": {
       "localizations": {
         "en": {
@@ -1485,6 +1675,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Full Screen"
+          }
+        }
+      }
+    },
+    "منتهي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expired"
           }
         }
       }
@@ -1559,6 +1759,16 @@
         }
       }
     },
+    "يتحدّث…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating…"
+          }
+        }
+      }
+    },
     "يحمّل، اضغط للإيقاف": {
       "localizations": {
         "en": {
@@ -1575,6 +1785,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resumes where you left off"
+          }
+        }
+      }
+    },
+    "يوم باقي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "days left"
           }
         }
       }

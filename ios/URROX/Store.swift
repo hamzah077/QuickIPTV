@@ -55,6 +55,31 @@ final class AppModel {
         return Date().timeIntervalSince1970 - last >= Double(autoUpdateDays) * 86_400
     }
 
+    /// متى آخر تحديث للقوائم (بطاقة "آخر تحديث" بالرئيسية)
+    var lastUpdated: Date? {
+        guard let a = current else { return nil }
+        let t = UserDefaults.standard.double(forKey: "lastUpd:\(a.id)")
+        return t > 0 ? Date(timeIntervalSince1970: t) : nil
+    }
+
+    // MARK: الاشتراك (من السيرفر: متى ينتهي وكم اتصال) — بطاقة "اشتراكك" بالرئيسية
+    struct SubInfo: Codable { var exp: Date?; var maxCons: Int; var activeCons: Int; var active: Bool }
+    private(set) var sub: SubInfo?
+    @ObservationIgnored private var subFetched = ""
+    /// يقرا معلومات الاشتراك (مرة وحدة لكل فتحة للتطبيق) — المحفوظ يطلع على طول
+    func refreshSub() async {
+        guard let api, let acc = current, subFetched != acc.id else { return }
+        subFetched = acc.id
+        if sub == nil { sub = Persist.load("sub:\(acc.id)") }
+        guard let ui = try? await api.login(), current?.id == acc.id else { return }
+        let e = ui.int("exp_date")
+        let s = SubInfo(exp: e > 0 ? Date(timeIntervalSince1970: TimeInterval(e)) : nil,
+                        maxCons: ui.int("max_connections"), activeCons: ui.int("active_cons"),
+                        active: ui.str("status").isEmpty || ui.str("status").lowercased() == "active")
+        sub = s
+        Persist.save("sub:\(acc.id)", s)
+    }
+
     /// أول دخول بعد تسجيل الحساب
     func firstUpdate() { updFull = true; Task { await runUpdate() } }
     /// زر "تحديث المحتوى" بالإعدادات
@@ -129,6 +154,7 @@ final class AppModel {
         api = Xtream(a)
         history = Persist.load("history:\(a.id)") ?? []
         favs = Set(Persist.load("favs:\(a.id)") ?? [String]())
+        sub = Persist.load("sub:\(a.id)"); subFetched = ""
         liveCats = []; channels = []; movieCats = []; movies = []; seriesCats = []; seriesList = []
     }
 
