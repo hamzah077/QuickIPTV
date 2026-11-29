@@ -275,7 +275,7 @@ struct DownloadsView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .swipeActions { Button("حذف", role: .destructive) { dl.remove(it.key) } }
+                .swipeActions { Button("حذف", role: .destructive) { dl.remove(it.key) }.tint(.red) }     // أحمر (لون التطبيق العام كان يخليه أبيض)
             }
         }
         .scrollContentBackground(.hidden)
