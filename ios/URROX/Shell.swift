@@ -537,7 +537,7 @@ struct HomeDashboard: View {
 
     private func header<T: View>(_ t: String, @ViewBuilder trailing: () -> T) -> some View {
         HStack {
-            Text(t).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Text(t).font(.headline).accessibilityAddTraits(.isHeader)
             Spacer()
             trailing()
         }
