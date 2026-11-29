@@ -1009,7 +1009,6 @@ struct DetailsOverlay: View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("appearance") private var appearance = "auto"
-    @AppStorage("engineMode") private var engineMode = "auto"
     @AppStorage("appLang") private var appLang = "auto"
     @State private var langChanged = false
     @State private var adding = false
@@ -1050,27 +1049,16 @@ struct SettingsView: View {
             }
             SwiftUI.Section {
                 Picker(selection: $appearance) {
-                    Text("تلقائي").tag("auto")
+                    Text(verbatim: "Auto").tag("auto")
                     Text("فاتح").tag("light")
                     Text("ليلي").tag("dark")
                 } label: { Label("المظهر", systemImage: "circle.lefthalf.filled") }
                 Picker(selection: $appLang) {
-                    Text("تلقائي (لغة الجوال)").tag("auto")
+                    Text(verbatim: "Auto").tag("auto")
                     Text(verbatim: "العربية").tag("ar")
                     Text(verbatim: "English").tag("en")
                 } label: { Label("اللغة", systemImage: "globe") }
                 .onChange(of: appLang) { _, v in AppLang.set(v); langChanged = true }
-            }
-            SwiftUI.Section {
-                Picker(selection: $engineMode) {
-                    Text("تلقائي (آبل ثم VLC)").tag("auto")
-                    Text("VLC لكل شي").tag("vlc")
-                    Text("MPV (تجريبي)").tag("mpv")
-                } label: { Label("محرك التشغيل", systemImage: "play.rectangle") }
-            } footer: {
-                Text(engineMode == "mpv" ? String(localized: "تجريبي: مشغّل MPV لكل شي (يشغّل كل الصيغ). لو ما اشتغل مع محتوى يتحول لـ VLC لحاله. صورة داخل صورة وAirPlay ما يشتغلون.")
-                     : engineMode == "vlc" ? String(localized: "يفتح على طول مع كل السيرفرات، بس أثقل على الجوال. صورة داخل صورة وAirPlay ما يشتغلون.")
-                                         : String(localized: "الأخف والأنعم (مشغّل آبل)، ويتحول لـ VLC لحاله مع السيرفرات اللي ما تمشي ويتذكرها. يدعم صورة داخل صورة وAirPlay."))
             }
             SwiftUI.Section {
                 // العنوان يمين والقيمة يسار (نفس باقي سطور الإعدادات) — الاسم الإنجليزي يتكتب من اليسار لليمين لحاله

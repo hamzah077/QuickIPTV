@@ -11,10 +11,6 @@ packages:
   VLCKitSPM:
     url: https://github.com/koombea/vlckit-spm
     from: 3.6.0
-  # MPV (تجريبي): libmpv + FFmpeg — نسخة LGPL
-  MPVKit:
-    url: https://github.com/mpvkit/MPVKit
-    exactVersion: 0.41.0
 settings:
   base:
     SWIFT_VERSION: "5.10"
@@ -29,8 +25,6 @@ targets:
       - path: URROX
     dependencies:
       - package: VLCKitSPM
-      - package: MPVKit
-        product: MPVKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.urrox.player
@@ -84,10 +78,6 @@ schemes:
     # التشغيل من Xcode على الجوال بنسخة Release (محسّنة): نسخة Debug بطيئة ومعلّقة مع القوائم الكبيرة
     run:
       config: Release
-      # مكتبة MPV (MoltenVK) تكرش مع فحص Metal اللي يشغّله Xcode وقت التشغيل منه — نطفيه (تنبيه MPVKit نفسها)
-      enableGPUValidationMode: false
-      # وقت التشغيل من Xcode: فاحص الخيط الرئيسي ما يوقف التطبيق لما MPV يرسم من خيطه الخاص
-      disableMainThreadChecker: true
     test:
       targets:
         - URROXUITests

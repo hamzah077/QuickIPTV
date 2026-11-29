@@ -61,26 +61,6 @@
         }
       }
     },
-    "MPV (تجريبي)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MPV (Beta)"
-          }
-        }
-      }
-    },
-    "VLC لكل شي": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "VLC for everything"
-          }
-        }
-      }
-    },
     "http://example.com:8080 أو الصق رابط الاشتراك": {
       "localizations": {
         "en": {
@@ -489,16 +469,6 @@
         }
       }
     },
-    "الأخف والأنعم (مشغّل آبل)، ويتحول لـ VLC لحاله مع السيرفرات اللي ما تمشي ويتذكرها. يدعم صورة داخل صورة وAirPlay.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The lightest and smoothest (Apple's player). It switches to VLC on its own for servers that don't work and remembers them. Supports Picture in Picture and AirPlay."
-          }
-        }
-      }
-    },
     "الأفلام": {
       "localizations": {
         "en": {
@@ -879,16 +849,6 @@
         }
       }
     },
-    "تجريبي: مشغّل MPV لكل شي (يشغّل كل الصيغ). لو ما اشتغل مع محتوى يتحول لـ VLC لحاله. صورة داخل صورة وAirPlay ما يشتغلون.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beta: MPV plays everything (all formats). If something doesn't play, it switches to VLC automatically. Picture in Picture and AirPlay aren't available."
-          }
-        }
-      }
-    },
     "تحديث القوائم": {
       "localizations": {
         "en": {
@@ -925,16 +885,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skip — continue in background"
-          }
-        }
-      }
-    },
-    "ترجمة %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subtitle %@"
           }
         }
       }
@@ -1015,36 +965,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Expand Player"
-          }
-        }
-      }
-    },
-    "تلقائي": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic"
-          }
-        }
-      }
-    },
-    "تلقائي (آبل ثم VLC)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic (Apple, then VLC)"
-          }
-        }
-      }
-    },
-    "تلقائي (لغة الجوال)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic (iPhone language)"
           }
         }
       }
@@ -1195,16 +1115,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Good morning"
-          }
-        }
-      }
-    },
-    "صوت %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio %@"
           }
         }
       }
@@ -1489,16 +1399,6 @@
         }
       }
     },
-    "محرك التشغيل": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Playback Engine"
-          }
-        }
-      }
-    },
     "محمّل": {
       "localizations": {
         "en": {
@@ -1635,16 +1535,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloading, tap to pause"
-          }
-        }
-      }
-    },
-    "يفتح على طول مع كل السيرفرات، بس أثقل على الجوال. صورة داخل صورة وAirPlay ما يشتغلون.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starts right away with every server, but is heavier on the phone. Picture in Picture and AirPlay aren't available."
           }
         }
       }
