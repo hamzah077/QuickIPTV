@@ -119,7 +119,11 @@ final class PlayerController {
         saveNow()
         failed = nil
         req = r
-        AppModel.shared.addHistory(r)
+        // السجل بعد ما تفتح الصفحة: الضغطة والحركة ما تنتظر الرئيسية (متابعة المشاهدة) تنرسم من جديد
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            AppModel.shared.addHistory(r)
+        }
         resetSkip()
         position = r.start; duration = 0
         isPlaying = false; buffering = true               // تحميل البداية: علامة التحميل لين يبدأ فعلاً
@@ -314,6 +318,12 @@ final class PlayerController {
     /// يفتح الاتصال بالسيرفر مسبقاً (اسم السيرفر + الاتصال + التحويل) بطلب صغير جداً (بايتين)
     /// — لما تضغط تشغيل، التشغيل يبدأ بدون انتظار هالخطوات
     private static var warmed: [String: Date] = [:]
+    /// جلسة خاصة بدون اتصالات محفوظة (ما تبقى معلّقة على السيرفر)
+    private static let warmSession: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpMaximumConnectionsPerHost = 1
+        return URLSession(configuration: c)
+    }()
     @MainActor static func prewarm(_ url: URL) {
         guard !url.isFileURL else { return }
         let k = url.absoluteString
@@ -322,7 +332,9 @@ final class PlayerController {
         var rq = URLRequest(url: url, timeoutInterval: 8)
         rq.setValue("bytes=0-1", forHTTPHeaderField: "Range")
         rq.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: rq) { _, _, _ in }.resume()
+        // الاتصال يتسكّر بعد الطلب: سيرفرات IPTV تحسب كل اتصال مفتوح (اشتراك باتصال واحد = التشغيل الحقيقي ينتظر أو ينرفض)
+        rq.setValue("close", forHTTPHeaderField: "Connection")
+        warmSession.dataTask(with: rq) { _, _, _ in }.resume()
     }
 
     /// المباشر بصيغة TS على VLC (لو بث آبل تأخّر أو فشل مرة مع هالسيرفر) — ينحفظ

@@ -217,7 +217,21 @@ final class AppModel {
     }
 
     // MARK: السجل
-    private func saveHistory() { if let a = current { Persist.save("history:\(a.id)", history) } }
+    /// حفظ السجل: مؤجّل ثانية ويتجمّع (بدال ترميز وكتابة 200 عنصر على الواجهة مع كل ضغطة تشغيل وكل 10 ثواني)
+    @ObservationIgnored private var historySave: Task<Void, Never>?
+    private func saveHistory() {
+        historySave?.cancel()
+        historySave = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !Task.isCancelled else { return }
+            self.flushHistory()
+        }
+    }
+    /// يحفظ على طول (التطبيق راح للخلفية)
+    func flushHistory() {
+        historySave?.cancel(); historySave = nil
+        if let a = current { Persist.save("history:\(a.id)", history) }
+    }
 
     func addHistory(_ r: PlayRequest) {
         let old = history.first { $0.key == r.key }
@@ -264,9 +278,9 @@ final class AppModel {
 
     func saveProgress(_ key: String, pos: Double, dur: Double) {
         guard let i = history.firstIndex(where: { $0.key == key }), dur > 0, pos.isFinite else { return }
-        var h = history.remove(at: i)
+        var h = history[i]
         h.pos = pos; h.dur = dur; h.ts = Date()
-        history.insert(h, at: 0)
+        if i == 0 { history[0] = h } else { history.remove(at: i); history.insert(h, at: 0) }
         saveHistory()
     }
 

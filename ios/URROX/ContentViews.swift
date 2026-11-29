@@ -599,17 +599,18 @@ struct DetailsView: View {
                 }
             }
             if !loaded { ProgressView().frame(maxWidth: .infinity) }
+            let frontier = pc.req == nil ? model.seriesFrontier(vod.id)?.key : nil      // مرة وحدة للقائمة كلها
             LazyVStack(spacing: 4) {
-                ForEach(seasons[season] ?? []) { e in episodeRow(e) }
+                ForEach(seasons[season] ?? []) { e in episodeRow(e, frontier: frontier) }
             }
         }
     }
 
-    private func episodeRow(_ e: Episode) -> some View {
+    private func episodeRow(_ e: Episode, frontier: String?) -> some View {
         let k = "ep:\(e.id)"
         let h = model.history.first { $0.key == k }
         let playing = pc.req?.key == k
-        let current = playing || (pc.req == nil && model.seriesFrontier(vod.id)?.key == k)
+        let current = playing || frontier == k
         let watched = h?.finished ?? false
         return Button { playEpisode(e) } label: {
             HStack(spacing: 12) {

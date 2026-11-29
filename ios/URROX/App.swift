@@ -5,6 +5,7 @@ import AVFoundation
 struct URROXApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var model = AppModel.shared
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
@@ -16,6 +17,8 @@ struct URROXApp: App {
                 .environment(\.layoutDirection, AppLang.direction)       // عربي = يمين لليسار، إنجليزي = يسار لليمين
                 .tint(Color.primary)
         }
+        // طلعت من التطبيق: السجل ينحفظ على طول (الحفظ العادي مؤجّل ثانية)
+        .onChange(of: phase) { _, p in if p != .active { model.flushHistory() } }
     }
 }
 
