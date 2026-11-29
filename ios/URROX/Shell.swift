@@ -281,15 +281,19 @@ struct LoginView: View {
     }
 
     private func field(_ label: String, _ hint: String, _ v: Binding<String>, ltr: Bool = false, secure: Bool = false) -> some View {
+        // نمط حقول iOS 26/27: كبسولة معبّأة بلون النظام بدون حدود، والعنوان فوقها بنفس مسافة النص
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.footnote).foregroundStyle(Theme.muted)
+            Text(label).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                .padding(.horizontal, 18)
             Group {
                 if secure { SecureField(hint, text: v) } else { TextField(hint, text: v) }
             }
+            .font(.body)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
-            .environment(\.layoutDirection, ltr || secure ? .leftToRight : .rightToLeft)
-            .padding(.horizontal, 16).frame(height: 50)
-            .glass(14)
+            .environment(\.layoutDirection, ltr || secure ? .leftToRight : AppLang.direction)
+            .padding(.horizontal, 18).frame(height: 52)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+            .contentShape(Capsule())
         }
     }
 
