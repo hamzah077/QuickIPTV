@@ -83,7 +83,16 @@ struct PhoneShell: View {
         }
         .animation(PanelHost.spring, value: pc.watchVod?.id)
         .animation(PanelHost.spring, value: pc.watchLive == nil)
-        // (الآيفون عمودي دايماً: ملء الشاشة بس لما تضغط زر التكبير)
+        // لفّيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجّعته عمودي = يطلع من ملء الشاشة
+        .onChange(of: vsize) { _, v in
+            if v == .compact {
+                if pc.req != nil, !pc.fullscreen, !pc.mini, pc.watchVod != nil || pc.watchLive != nil {
+                    pc.autoFullscreen = true; pc.fullscreen = true
+                }
+            } else if pc.fullscreen {
+                pc.autoFullscreen = false; pc.fullscreen = false
+            }
+        }
     }
 
     @Environment(\.verticalSizeClass) private var vsize

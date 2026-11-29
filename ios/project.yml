@@ -34,7 +34,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "URROX Player"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"      # الآيفون: عمودي دايماً (المشغّل بملء الشاشة يلف الفيديو بنفسه)
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"      # الآيفون: يلف مع الجوال (عمودي + أفقي)
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         # شريط الحالة (الساعة والبطارية): بدون لون ثابت — يتبع الفاتح/الليلي تلقائياً
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

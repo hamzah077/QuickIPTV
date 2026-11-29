@@ -21,8 +21,8 @@ struct URROXApp: App {
 
 /// اتجاه الشاشة: المشغّل بملء الشاشة يطلب أفقي، والباقي حر
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    /// الآيفون: التطبيق عمودي دايماً — بس المشغّل بملء الشاشة (لما تضغط تكبير) يلف الفيديو بنفسه
-    static var orientationLock: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
+    /// الآيفون: يلف مع الجوال (عمودي وأفقي) — زر التكبير يقلبه أفقي لين تلف الجوال بنفسك
+    static var orientationLock: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         // الصوت يكمل بصورة داخل صورة وبالخلفية
@@ -60,21 +60,31 @@ enum Orientation {
 
     /// يفتح اللف بس لما الجوال يكون عمودي فعلاً (عشان ما يرجع يدخل ملء الشاشة لحاله بعد التصغير)
     @MainActor
-    static func unlockWhenPortrait() {
-        let o = UIDevice.current.orientation
-        if o == .portrait || o == .faceUp || o == .faceDown || o == .unknown { unlock(); return }
-        var token: NSObjectProtocol?
-        token = NotificationCenter.default.addObserver(forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main) { _ in
-            if UIDevice.current.orientation == .portrait {
-                MainActor.assumeIsolated { unlock() }
-                if let t = token { NotificationCenter.default.removeObserver(t) }
+    static func unlockWhenPortrait() { unlockWhen { $0 == .portrait } }
+
+    /// يفتح اللف بس لما الجوال يكون أفقي فعلاً (ضغطت تكبير وأنت ماسكه عمودي: يبقى أفقي لين تلفه بنفسك)
+    @MainActor
+    static func unlockWhenLandscape() { unlockWhen { $0.isLandscape } }
+
+    @MainActor
+    private static func unlockWhen(_ ok: @escaping (UIDeviceOrientation) -> Bool) {
+        waiter.map(NotificationCenter.default.removeObserver)
+        waiter = nil
+        if ok(UIDevice.current.orientation) { unlock(); return }
+        waiter = NotificationCenter.default.addObserver(forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                guard ok(UIDevice.current.orientation) else { return }
+                unlock()
+                waiter.map(NotificationCenter.default.removeObserver)
+                waiter = nil
             }
         }
     }
+    @MainActor private static var waiter: NSObjectProtocol?
 
     @MainActor
     static func unlock() {
-        AppDelegate.orientationLock = UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
+        AppDelegate.orientationLock = UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
         scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     }

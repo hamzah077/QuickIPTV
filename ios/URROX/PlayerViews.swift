@@ -694,8 +694,8 @@ struct FullscreenPlayer: View {
     var body: some View {
         GeometryReader { g in
             let W = g.size.width, H = g.size.height
-            // الجوال عمودي: نلف الفيديو بأنفسنا (بدون لفّة النظام) — الجوال أفقي أو آيباد: بدون لف
-            let rot = UIDevice.current.userInterfaceIdiom == .phone && H > W
+            // الواجهة نفسها تلف أفقي (لفّة النظام) — ما نلف الفيديو بأنفسنا
+            let rot = false
             let fw = rot ? H : W, fh = rot ? W : H
             let f = pc.inlineFrame.width > 0 ? pc.inlineFrame : CGRect(x: 0, y: (H - W * 9 / 16) / 2, width: W, height: W * 9 / 16)
             // 0 = مكانه بالصفحة، 1 = يملى الشاشة — وأنت تسحب لفوق يتبع إصبعك
@@ -728,7 +728,12 @@ struct FullscreenPlayer: View {
         .onAppear {
             // اتجاه اللفّة حسب مسكة الجوال
             angle = UIDevice.current.orientation == .landscapeLeft ? 90 : -90      // الافتراضي: يلف لليمين
-            if UIDevice.current.userInterfaceIdiom == .phone && !pc.autoFullscreen { Orientation.lock(.portrait) }
+            // الجوال: الواجهة كلها تلف أفقي (شريط الخروج تحت، وقوائم النظام بالعرض)
+            // ماسك الجوال عمودي؟ نقلبه أفقي ويبقى لين تلف الجوال بنفسك — بعدها يلف معك عادي
+            if PlayerController.phone && !pc.autoFullscreen {
+                let o = UIDevice.current.orientation
+                if !o.isLandscape { Orientation.set(.landscapeRight); Orientation.unlockWhenLandscape() }
+            }
             // جاي من السحب لفوق: الحركة يقودها إصبعك (shown يصير جاهز بدون حركة)
             if pc.fsDrag != nil { shown = true }
             else { withAnimation(.calm(.spring(duration: 0.5, bounce: 0.06))) { shown = true } }
@@ -741,7 +746,12 @@ struct FullscreenPlayer: View {
             pc.autoFullscreen = false
             // ما فيه صفحة تعرضه (مثل التشغيل من التحميلات)؟ يكمل في المشغّل الصغير تحت
             if PlayerController.phone, let r = pc.req, pc.watchVod == nil, pc.watchLive == nil, !pc.hostVisible(r), !pc.mini { pc.mini = true }
-            Orientation.unlockWhenPortrait()            // يرجع يلف عادي بس لما تمسك الجوال عمودي
+            if PlayerController.phone && UIDevice.current.orientation.isLandscape && !pc.autoFullscreen {
+                // ضغطت تصغير وأنت ماسكه أفقي: نرجع عمودي، ويلف معك مرة ثانية لما تمسكه عمودي
+                Orientation.set(.portrait); Orientation.unlockWhenPortrait()
+            } else {
+                Orientation.unlock()
+            }
         }
     }
 }
