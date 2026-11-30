@@ -78,7 +78,7 @@ final class GenreIndex {
         Task.detached(priority: .utility) { try? JSONEncoder().encode(m).write(to: url, options: .atomic) }
     }
 
-    /// يبدأ (أو يكمّل) تجهيز أنواع الأفلام: الأحدث أول، 3 طلبات مع بعض، يوقف وأنت تتفرج (ما يزاحم التشغيل)
+    /// يبدأ (أو يكمّل) تجهيز أنواع الأفلام: الأحدث أول، 8 طلبات مع بعض (يهدّي لو السيرفر بدأ يرفض)، يوقف وأنت تتفرج
     func start(account acc: String, movies: [Vod], api: Xtream) {
         if acc != account {
             task?.cancel(); running = false
@@ -94,7 +94,7 @@ final class GenreIndex {
             while i < todo.count, !Task.isCancelled {
                 // وأنت تتفرج: ننتظر (السيرفر ما يتحمّل طلبات كثيرة مع البث)
                 while PlayerController.shared.req != nil, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)) }
-                let batch = Array(todo[i..<min(i + 3, todo.count)])
+                let batch = Array(todo[i..<min(i + 8, todo.count)])
                 i += batch.count
                 let res = await withTaskGroup(of: (String, String?).self) { g in
                     for id in batch { g.addTask { (id, (try? await api.vodInfo(id)).map { $0.str("genre") }) } }
@@ -104,7 +104,9 @@ final class GenreIndex {
                 }
                 guard let self, !Task.isCancelled else { return }
                 for (id, g) in res { if let g { self.record(id, g) } }      // فشل الطلب = نجرّبه المرة الجاية
-                try? await Task.sleep(for: .milliseconds(400))
+                // السيرفر بدأ يرفض (نص الطلبات فشلت)؟ نهدّي شوي — غير كذا نكمّل على طول
+                let failed = res.filter { $0.1 == nil }.count
+                try? await Task.sleep(for: failed * 2 >= res.count ? .seconds(3) : .milliseconds(60))
             }
             self?.save()
             self?.running = false
