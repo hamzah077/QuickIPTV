@@ -129,6 +129,7 @@ final class PlayerController {
         isPlaying = false; buffering = true               // تحميل البداية: علامة التحميل لين يبدأ فعلاً
         waitTask?.cancel()
         lastVlcT = -1; vlcStallTicks = 0
+        vlcSafeTried = false; vlcWatch?.cancel()
         // سيرفرك ما يمشي معه بث آبل (HLS)؟ من أول مرة فشل نشغّل المباشر TS على VLC مباشرة — بدون انتظار
         if r.type == "live", Self.liveTs, r.url.pathExtension.lowercased() == "m3u8" {
             r.url = r.url.deletingPathExtension().appendingPathExtension("ts"); req = r
@@ -199,13 +200,40 @@ final class PlayerController {
 
     // MARK: VLC
 
-    private func playVLC(_ r: PlayRequest) {
+    /// الوضع الآمن (أفلام MKV وغيرها): لو VLC ما بدأ خلال ثواني نعيده ببفر أكبر وبدون خيارات التسريع،
+    /// ونفتح من البداية ثم نقفز لمكانك بعد ما يبدأ (بعض السيرفرات ما تسمح بالقفز قبل ما يبدأ = يعلق للأبد)
+    @ObservationIgnored private var vlcWatch: Task<Void, Never>?
+    @ObservationIgnored private var vlcResumeAfterStart: Double = 0
+
+    private func playVLC(_ r: PlayRequest, safe: Bool = false) {
         avStartTask?.cancel()
+        vlcWatch?.cancel()
         stopVLC()
         engine = .vlc
         clearTracks()
         player.pause(); player.replaceCurrentItem(with: nil)
         let m = VLCMedia(url: r.url)
+        vlcResumeAfterStart = 0
+        if safe {
+            vlcSafeTried = true
+            m.addOption(":network-caching=3000")
+            m.addOption(":http-reconnect")
+            m.addOption(":http-user-agent=IPTVSmartersPro")
+            vlcResumeAfterStart = r.start
+            vlc.media = m
+            vlc.play()
+            if playRate != 1 { vlc.rate = playRate }
+            startVlcTimer()
+            // الوضع الآمن بعد ما يمشي: لو ما بدأ خلال 20 ثانية نقول لك بدال ما يدور للأبد
+            let key = r.key
+            vlcWatch = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(20))
+                guard let self, !Task.isCancelled, self.engine == .vlc, self.req?.key == key, self.lastVlcT < 0 else { return }
+                self.buffering = false
+                self.failed = String(localized: "ما اشتغل. جرّب مرة ثانية أو محتوى ثاني.")
+            }
+            return
+        }
         // بفر: كافي يمنع التقطيع، وصغير يخلي البداية سريعة
         // بفر أصغر = يبدأ أسرع (ثانية تكفي مع إعادة الاتصال التلقائي)
         m.addOption(r.type == "live" ? ":network-caching=800" : ":network-caching=900")
@@ -222,6 +250,21 @@ final class PlayerController {
         vlc.media = m
         vlc.play()
         if playRate != 1 { vlc.rate = playRate }      // نفس السرعة اللي اخترتها
+        startVlcTimer()
+        // أفلام/حلقات: ما بدأ خلال 8 ثواني (ولا طلع خطأ)؟ نعيده بالوضع الآمن مرة وحدة
+        if r.type != "live", !r.url.isFileURL {
+            let key = r.key
+            vlcWatch = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                guard let self, !Task.isCancelled, self.engine == .vlc, self.req?.key == key, self.lastVlcT < 0,
+                      let rr = self.req else { return }
+                self.playVLC(rr, safe: true)
+            }
+        }
+    }
+
+    private func startVlcTimer() {
+        lastVlcT = -1; vlcStallTicks = 0
         vlcTimer?.invalidate()
         vlcTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.vlcTick() }
@@ -240,6 +283,7 @@ final class PlayerController {
     }
 
     private var vlcEndHandled = false
+    @ObservationIgnored private var vlcSafeTried = false
 
     private func vlcTick() {
         guard engine == .vlc else { return }
@@ -258,12 +302,23 @@ final class PlayerController {
         } else if t > lastVlcT + 0.05 {
             if buffering { buffering = false }; vlcStallTicks = 0             // الوقت يتقدّم = شغّال (حتى لو VLC يقول buffering)
             markStarted()
+            vlcWatch?.cancel()
+            if vlcResumeAfterStart > 5 {                                     // الوضع الآمن: بدأ من البداية → نقفز لمكانك
+                let t = vlcResumeAfterStart; vlcResumeAfterStart = 0
+                vlc.time = VLCTime(int: Int32(t * 1000))
+                lastVlcT = -1
+            }
         } else {
             vlcStallTicks += 1                               // وقف التقدّم ثانية كاملة = فعلاً يحمّل
             if vlcStallTicks >= 2, !buffering { buffering = true }
         }
         if t > 0 { lastVlcT = t }
-        if st == .error { failed = String(localized: "ما اشتغل. جرّب مرة ثانية أو محتوى ثاني.") }
+        if st == .error {
+            if let r = req, r.type != "live", !r.url.isFileURL, lastVlcT < 0, !vlcSafeTried {
+                playVLC(r, safe: true); return
+            }
+            failed = String(localized: "ما اشتغل. جرّب مرة ثانية أو محتوى ثاني.")
+        }
         if st == .ended || st == .stopped && duration > 0 && position >= duration - 2 {
             if !vlcEndHandled { vlcEndHandled = true; ended() }
         } else { vlcEndHandled = false }
@@ -339,6 +394,7 @@ final class PlayerController {
         if !keepMini { mini = false }
         watchVod = nil
         watchLive = nil
+        vlcWatch?.cancel()
         stopVLC()
         player.pause()
         player.replaceCurrentItem(with: nil)
