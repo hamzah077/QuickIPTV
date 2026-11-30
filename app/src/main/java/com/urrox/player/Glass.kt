@@ -236,7 +236,7 @@ object Glass {
      * تحديد البطاقات (بوستر/متابعة) بليكود جلاس: بدون خلفية رمادية خلف البطاقة —
      * الصورة نفسها تاخذ حافة زجاج بيضاء وتوهّج ناعم، والبطاقة تكبر وتطلع فوق جيرانها، والاسم يبقى أبيض.
      */
-    fun focusCard(root: View, box: android.widget.FrameLayout, radiusPx: Float, scale: Float = 1.08f) {
+    fun focusCard(root: View, box: android.widget.FrameLayout, radiusPx: Float, scale: Float = 1.06f) {
         root.background = null
         root.setTag(R.id.own_focus_anim, true)
         // الإطار ينحط مباشرة مع التحديد (قبل: كان مربوط بحالة ما توصل للصورة = ما يطلع أبداً)
@@ -261,7 +261,9 @@ object Glass {
      * قطرة الزجاج المنزلقة (مثل iOS 27): كل طرف له نابض — الطرف اللي باتجاه الحركة يسبق والخلفي يلحق،
      * فتتمطّط باتجاه حركتها وتنضغط من الجنبين، وتتجمّع على الهدف بارتداد. تلحق الهدف لو انتقل (تمرير).
      */
-    class Slider(private val host: View, private val radiusPx: Float, private val backdrop: Boolean) : Drawable() {
+    class Slider(private val host: View, private val radiusPx: Float, private val backdrop: Boolean,
+                 /** عدسة فوق المحتوى: وسطها شفاف (الصورة تبان صافية) وحركتها أهدى */
+                 private val lens: Boolean = false) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         // الأطراف: يسار، فوق، يمين، تحت — المكان والسرعة والهدف
@@ -300,8 +302,8 @@ object Glass {
             // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمطّطها
             var moving = false
             for (i in 0..3) {
-                val k = if (lead[i]) 0.042f else 0.012f
-                val d = if (lead[i]) 0.83f else 0.86f
+                val k = if (lens) (if (lead[i]) 0.075f else 0.045f) else (if (lead[i]) 0.042f else 0.012f)
+                val d = if (lens) (if (lead[i]) 0.78f else 0.79f) else (if (lead[i]) 0.83f else 0.86f)
                 vel[i] = (vel[i] + (tgt[i] - pos[i]) * k) * d
                 pos[i] += vel[i]
                 if (kotlin.math.abs(tgt[i] - pos[i]) > 0.3f || kotlin.math.abs(vel[i]) > 0.3f) moving = true else { pos[i] = tgt[i]; vel[i] = 0f }
@@ -315,7 +317,8 @@ object Glass {
             val w = pos[2] - pos[0]; val h = pos[3] - pos[1]
             val sx = (kotlin.math.abs(w - tw) / tw).coerceAtMost(0.8f)
             val sy = (kotlin.math.abs(h - th) / th).coerceAtMost(0.8f)
-            val shrinkY = h * sx * 0.32f / 2; val shrinkX = w * sy * 0.25f / 2
+            val sq = if (lens) 0.12f else 0.32f
+            val shrinkY = h * sx * sq / 2; val shrinkX = w * sy * (if (lens) 0.1f else 0.25f) / 2
             drawR.set(pos[0] + shrinkX, pos[1] + shrinkY, pos[2] - shrinkX, pos[3] - shrinkY)
             if (drawR.width() < 2f || drawR.height() < 2f) { if (moving) invalidateSelf(); return }
             val rad = minOf(radiusPx, drawR.height() / 2, drawR.width() / 2)
@@ -335,12 +338,12 @@ object Glass {
             }
             // جسم القطرة: أبيض شفاف (أوضح وهي مركّزة)
             paint.alpha = 255; paint.shader = null
-            paint.color = withA(if (strong) 0x38FFFFFF else 0x22FFFFFF)
+            paint.color = withA(if (lens) 0x0FFFFFFF else if (strong) 0x38FFFFFF else 0x22FFFFFF)
             c.drawPath(path, paint)
             // لمعة الماء: ضوء فوق-يسار يتلاشى (هذا اللي يخليها قطرة مو مستطيل)
             c.save(); c.clipPath(path)
             paint.shader = android.graphics.RadialGradient(drawR.left + drawR.width() * 0.3f, drawR.top + drawR.height() * 0.12f,
-                maxOf(drawR.width(), drawR.height()) * 0.75f, intArrayOf(withA(0x52FFFFFF), withA(0x0DFFFFFF), 0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+                maxOf(drawR.width(), drawR.height()) * 0.75f, intArrayOf(withA(if (lens) 0x30FFFFFF else 0x52FFFFFF), withA(0x0AFFFFFF), 0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
             c.drawRect(drawR, paint)
             // انعكاس صغير ساطع فوق
             val d = host.resources.displayMetrics.density

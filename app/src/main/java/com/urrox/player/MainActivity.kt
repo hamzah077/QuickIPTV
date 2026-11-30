@@ -193,14 +193,15 @@ class MainActivity : Activity() {
             }
             root.addView(backdropScrim, FrameLayout.LayoutParams(MATCH, MATCH))
             }
+            root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             if (Glass.on) {
-                val bv = View(this)
-                val sl = Glass.Slider(bv, dpf(22f), backdrop = true)
+                // قطرة المحتوى فوق الصفحة: وهي تنتقل تمرّ فوق الأفلام اللي بطريقها (ما تختفي وراها)، ووسطها شفاف
+                val bv = View(this).apply { isFocusable = false; isClickable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                val sl = Glass.Slider(bv, dpf(22f), backdrop = false, lens = true)
                 bv.background = sl
                 bubble = sl; bubbleView = bv
                 root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             }
-            root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
             railScrim = View(this).apply { setBackgroundColor(0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }
             root.addView(railScrim, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -656,7 +657,7 @@ class MainActivity : Activity() {
             if (c.translationX != 0f) c.animate().translationX(0f).setDuration(520).setInterpolator(spreadInterp).start() } }
         spreadParent = parent?.let { java.lang.ref.WeakReference(it) }
         if (f == null || parent == null) return
-        val shift = maxOf(dpf(10f), f.width * 0.08f) + f.width * 0.05f + dpf(4f)
+        val shift = maxOf(dpf(10f), f.width * 0.06f) + f.width * 0.03f + dpf(2f)
         val fc = f.left + f.width / 2f
         for (i in 0 until parent.childCount) {
             val c = parent.getChildAt(i)
@@ -679,7 +680,7 @@ class MainActivity : Activity() {
         host.getLocationOnScreen(bLoc); v.getLocationOnScreen(vLoc)
         val w = v.width * v.scaleX; val h = v.height * v.scaleY
         val l = (vLoc[0] - bLoc[0]).toFloat(); val t = (vLoc[1] - bLoc[1]).toFloat()
-        val px = maxOf(dpf(10f), w * 0.08f)
+        val px = maxOf(dpf(8f), w * 0.05f)
         sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
 
