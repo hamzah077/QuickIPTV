@@ -811,6 +811,17 @@ class MainActivity : Activity() {
                 }
             }
         }
+        // التلفزيون: داخل القائمة الجانبية — فوق/تحت يتنقّل بين أقسامها بس (آخرها = يوقف، ما يطلع)، ويمين ما يسوي شي.
+        // الطلوع منها يسار بس، والدخول لها يمين بس
+        if (tv && event.action == KeyEvent.ACTION_DOWN && nav.hasFocus() &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN || event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) return true
+            val f = currentFocus
+            val next = f?.let { android.view.FocusFinder.getInstance().findNextFocus(nav, it,
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) View.FOCUS_DOWN else View.FOCUS_UP) }
+            if (next != null) next.requestFocus()
+            return true
+        }
         // التلفزيون: من القائمة الجانبية يسار = تدخل القسم من أوله (أو من اللي اخترته فيه)
         if (tv && event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && nav.hasFocus()) {
             // يرجعك لنفس المكان اللي طلعت منه للقائمة (لو لسه بنفس القسم)، وإلا أول القسم
