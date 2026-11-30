@@ -649,9 +649,9 @@ class DetailsActivity : Activity() {
         root.addView(ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.6f
             if (Glass.on) {
-                // ليكود جلاس: الخلفية اللي ورا الفيلم بلر غامق (نفس الرئيسية)
+                // ليكود جلاس: الخلفية اللي ورا الفيلم بلر (أفتح — تظليل خفيف بس)
                 alpha = 1f
-                setColorFilter(0x8C000000.toInt(), android.graphics.PorterDuff.Mode.SRC_ATOP)
+                setColorFilter(0x40000000, android.graphics.PorterDuff.Mode.SRC_ATOP)
                 if (android.os.Build.VERSION.SDK_INT >= 31)
                     setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(28f), dpf(28f), android.graphics.Shader.TileMode.CLAMP))
             }
@@ -669,11 +669,13 @@ class DetailsActivity : Activity() {
         // تظليل: غامق من جهة الكلام (يمين) ومن تحت عشان الكتابة تنقرى فوق أي صورة
         root.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
-                intArrayOf(bg or 0xFA000000.toInt(), bg or 0xD9000000.toInt(), bg or 0x40000000))
+                if (Glass.on) intArrayOf(bg or 0xB3000000.toInt(), bg or 0x73000000, bg or 0x14000000)      // جلاس: أخف (الخلفية أفتح)
+                else intArrayOf(bg or 0xFA000000.toInt(), bg or 0xD9000000.toInt(), bg or 0x40000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(bg or 0xFF000000.toInt(), bg or 0xE6000000.toInt(), bg))
+                if (Glass.on) intArrayOf(bg or 0xD9000000.toInt(), bg or 0x80000000.toInt(), bg)
+                else intArrayOf(bg or 0xFF000000.toInt(), bg or 0xE6000000.toInt(), bg))
         }, FrameLayout.LayoutParams(MATCH, (resources.displayMetrics.heightPixels * 0.6f).toInt(), Gravity.BOTTOM))
 
         // فوق: معلومات العمل + الأزرار (حواف آمنة 48/27)

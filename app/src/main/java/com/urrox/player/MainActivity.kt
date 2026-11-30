@@ -176,8 +176,8 @@ class MainActivity : Activity() {
                 // ليكود جلاس: نسخة ممَوّهة من الصورة فوقها (تطلع بتلاشي) — Blur خفيف بدون ما يثقّل
                 val bl = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 1f
-                    // بلر غامق: طبقة سوداء 55% فوق الصورة الممَوّهة
-                    setColorFilter(0x8C000000.toInt(), android.graphics.PorterDuff.Mode.SRC_ATOP)
+                    // بلر: طبقة سوداء خفيفة (25%) فوق الصورة الممَوّهة — أفتح
+                    setColorFilter(0x40000000, android.graphics.PorterDuff.Mode.SRC_ATOP)
                 }
                 blurView = bl
                 root.addView(bl, FrameLayout.LayoutParams(MATCH, MATCH))
