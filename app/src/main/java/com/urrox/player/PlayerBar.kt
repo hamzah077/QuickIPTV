@@ -1234,6 +1234,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     // ---------- تقديم/ترجيع والأزرار مخفية: الشريط بس + الوقت فوق المؤشّر ----------
     private var peeking = false
+    fun isPeeking() = peeking
     private val peekEnd = Runnable { endPeek() }
     private fun endPeek() {
         removeCallbacks(peekEnd)

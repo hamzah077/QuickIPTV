@@ -508,6 +508,8 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 if (bar.barVisible && bar.hasFocusInside()) { bar.poke(); return false }   // تنقّل بين الأزرار
                 if (live) { bar.focusPlay(); return true }
+                // الأزرار ظاهرة (مثلاً أول ما يبدأ الفيلم) بس التحديد مركون برّاها: أول ضغطة تدخل الأزرار بدل ما تقدّم/تأخّر
+                if (isTv() && bar.barVisible && !bar.isPeeking()) { bar.focusPlay(); return true }
                 // الأفلام والأزرار مخفية: يمين = تقديم 10 ثواني، يسار = تأخير 10 ثواني (مطوّل = أسرع)
                 if (isTv()) bar.peekSeek(k == KeyEvent.KEYCODE_DPAD_RIGHT, event.repeatCount)
                 else { bar.seek(k == KeyEvent.KEYCODE_DPAD_RIGHT); bar.show() }
