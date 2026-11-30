@@ -714,6 +714,20 @@ class MainActivity : Activity() {
             val f = currentFocus
             if (f != null && TvHero.isIn(content, f) && !canGoRight(f)) { lastContentFocus = java.lang.ref.WeakReference(f); (navButtons[current] ?: nav).requestFocus(); return true }
         }
+        // التلفزيون: نزول/طلوع سريع بالريموت — لو الرف اللي بعده ما انرسم للحين، التركيز كان يقفز للقائمة الجانبية.
+        // الحين: يبقى داخل الصفحة، ونمرّر الصفحة شوي لين ينرسم الرف ويكمّل النزول
+        if (tv && event.action == KeyEvent.ACTION_DOWN && !nav.hasFocus() &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN || event.keyCode == KeyEvent.KEYCODE_DPAD_UP)) {
+            val f = currentFocus
+            if (f != null && TvHero.isIn(content, f)) {
+                val down = event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                val next = android.view.FocusFinder.getInstance().findNextFocus(content, f, if (down) View.FOCUS_DOWN else View.FOCUS_UP)
+                if (next == null) {
+                    verticalScroller(f, down)?.scrollBy(0, if (down) dp(220) else -dp(220))
+                    return true
+                }
+            }
+        }
         // التلفزيون: من القائمة الجانبية يسار = تدخل القسم من أوله (أو من اللي اخترته فيه)
         if (tv && event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && nav.hasFocus()) {
             // يرجعك لنفس المكان اللي طلعت منه للقائمة (لو لسه بنفس القسم)، وإلا أول القسم
@@ -724,6 +738,19 @@ class MainActivity : Activity() {
         }
         return super.dispatchKeyEvent(event)
     }
+
+    /** أقرب قائمة/صفحة تتمرّر بالطول حول العنصر (للنزول السريع) */
+    private fun verticalScroller(f: View, down: Boolean): View? {
+        var p: View? = f.parent as? View
+        while (p != null && p !== content) {
+            if (p.canScrollVertically(if (down) 1 else -1)) return p
+            p = p.parent as? View
+        }
+        return null
+    }
+
+    /** الخروج من الرئيسية (التلفزيون): رجوع مرتين ثم تأكيد */
+    private var lastBack = 0L
 
     /** فيه شي على يمين العنصر المحدد داخل الصفحة؟ (صف يقدر يتمرّر لليمين، أو عنصر فعلاً على يمينه) */
     private fun canGoRight(f: View): Boolean {
@@ -745,8 +772,26 @@ class MainActivity : Activity() {
             current == "epg" || current == "history" || current == "downloads" || (!tv && (current == "search" || current == "favorites")) -> show("settings")
             screens[current]?.onBack() == true -> {}
             current != "home" -> show("home")
+            tv -> confirmExit()
             else -> super.onBackPressed()
         }
+    }
+
+    /** التلفزيون: أول رجوع = تنبيه، الثاني خلال ثانيتين = "افا بتخرج؟" (الاختيار يبدأ على "لا") */
+    private fun confirmExit() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastBack > 2000) {
+            lastBack = now
+            android.widget.Toast.makeText(this, "اضغط رجوع مرة ثانية للخروج", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        lastBack = 0L
+        val d = android.app.AlertDialog.Builder(this, dialogTheme)
+            .setTitle("افا بتخرج؟")
+            .setPositiveButton("ايه") { _, _ -> finish() }
+            .setNegativeButton("لا", null)
+            .show()
+        d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

@@ -752,6 +752,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
 
         col.addView(a.sectionHeader("عن التطبيق"))
         add(a.listRow(R.drawable.ic_info, "URROX PLAYER", "1.0", chevron = false))
+        add(a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false))
         add(a.listRow(R.drawable.ic_logout, "تسجيل خروج", chevron = false, danger = true) {
             AlertDialog.Builder(a, dialogTheme)
                 .setMessage("حذف الحساب من الجهاز؟")
