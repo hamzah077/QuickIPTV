@@ -270,18 +270,16 @@ object Glass {
             r.set(bounds); if (r.width() < 2 || r.height() < 2) return
             val rad = minOf(radiusPx, r.height() / 2)
             path.reset(); path.addRoundRect(r, rad, rad, Path.Direction.CW)
-            paint.shader = null; paint.color = 0x3DFFFFFF; c.drawPath(path, paint)
+            paint.shader = null; paint.color = 0x33FFFFFF; c.drawPath(path, paint)
             c.save(); c.clipPath(path)
-            paint.shader = android.graphics.RadialGradient(r.left + r.width() * 0.3f, r.top + r.height() * 0.1f, maxOf(r.width(), r.height()) * 0.75f,
-                intArrayOf(0x59FFFFFF, 0x0DFFFFFF, 0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            paint.shader = android.graphics.RadialGradient(r.centerX(), r.centerY(), maxOf(r.width(), r.height()) * 0.7f,
+                intArrayOf(0, 0, 0x1AFFFFFF), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
             c.drawRect(r, paint)
-            shine.set(r.left + r.width() * 0.12f, r.top + density * 3, r.left + r.width() * 0.5f, r.top + density * 3 + r.height() * 0.18f)
-            paint.shader = LinearGradient(0f, shine.top, 0f, shine.bottom, intArrayOf(0x8CFFFFFF.toInt(), 0), null, Shader.TileMode.CLAMP)
-            c.drawRoundRect(shine, shine.height() / 2, shine.height() / 2, paint)
             paint.shader = null
             c.restore()
-            stroke.strokeWidth = density * 1.2f
-            stroke.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xBFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            stroke.strokeWidth = density * 1.1f
+            stroke.shader = LinearGradient(r.left, r.top, r.right, r.bottom,
+                intArrayOf(0xCCFFFFFF.toInt(), 0x1FFFFFFF, 0x1FFFFFFF, 0x99FFFFFF.toInt()), floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP)
             val i = stroke.strokeWidth / 2
             c.drawRoundRect(r.left + i, r.top + i, r.right - i, r.bottom - i, rad, rad, stroke)
             stroke.shader = null
@@ -306,6 +304,7 @@ object Glass {
         private val drawR = RectF(); private val path = Path(); private val src = Rect(); private val loc = IntArray(2)
         private val shine = RectF()
         private var has = false
+        private var motion = 0f                 // 0 واقفة · 1 تتحرك بسرعة
         var strong = true                       // مركّز (أوضح) أو القسم الحالي بس (أخف)
             set(v) { if (field != v) { field = v; invalidateSelf() } }
         var visible = false
@@ -364,8 +363,17 @@ object Glass {
             if (drawR.width() < 2f || drawR.height() < 2f) { if (moving) invalidateSelf(); return }
             val rad = minOf(radiusPx, drawR.height() / 2, drawR.width() / 2)
             path.reset(); path.addRoundRect(drawR, rad, rad, Path.Direction.CW)
+            // iOS 27: وهي تتحرك = عدسة زجاج صافية تكبر شوي وحوافها تلمع، ولما توقف = كبسولة هادية
+            val speed = maxOf(kotlin.math.abs(vel[0]), kotlin.math.abs(vel[1]), kotlin.math.abs(vel[2]), kotlin.math.abs(vel[3]))
+            motion += ((speed / 6f).coerceIn(0f, 1f) - motion) * 0.25f
+            if (motion > 0.02f) moving = true
+            val grow = 1f + motion * 0.06f
+            val cx = drawR.centerX(); val cy = drawR.centerY()
+            drawR.set(cx - drawR.width() * grow / 2, cy - drawR.height() * grow / 2, cx + drawR.width() * grow / 2, cy + drawR.height() * grow / 2)
+            val rr = minOf(radiusPx * grow, drawR.height() / 2, drawR.width() / 2)
+            path.reset(); path.addRoundRect(drawR, rr, rr, Path.Direction.CW)
             val a = (alpha * 255).toInt().coerceIn(0, 255)
-            fun withA(col: Int) = ((((col ushr 24) * alpha).toInt().coerceIn(0, 255)) shl 24) or (col and 0xFFFFFF)
+            fun withA(col: Int, extra: Float = 1f) = ((((col ushr 24) * alpha * extra).toInt().coerceIn(0, 255)) shl 24) or (col and 0xFFFFFF)
             val bmp = blurred
             if (backdrop && bmp != null) {
                 host.getLocationOnScreen(loc)
@@ -374,30 +382,29 @@ object Glass {
                 src.set(((loc[0] + drawR.left) * fx).toInt(), ((loc[1] + drawR.top) * fy).toInt(),
                     ((loc[0] + drawR.right) * fx).toInt().coerceAtLeast(1), ((loc[1] + drawR.bottom) * fy).toInt().coerceAtLeast(1))
                 c.save(); c.clipPath(path)
-                paint.shader = null; paint.alpha = a; c.drawBitmap(bmp, src, drawR, paint)
+                paint.shader = null; paint.alpha = (a * (1f - motion * 0.6f)).toInt(); c.drawBitmap(bmp, src, drawR, paint)
                 c.restore()
             }
-            // جسم القطرة: أبيض شفاف (أوضح وهي مركّزة)
+            // الجسم: واقفة = رمادي فاتح هادي، تتحرك = أصفى (عدسة)
             paint.alpha = 255; paint.shader = null
-            paint.color = withA(if (lens) 0x0FFFFFFF else if (strong) 0x38FFFFFF else 0x22FFFFFF)
+            val body = if (lens) 0x0DFFFFFF else if (strong) 0x2EFFFFFF else 0x1FFFFFFF
+            paint.color = withA(body, 1f - motion * 0.55f)
             c.drawPath(path, paint)
-            // لمعة الماء: ضوء فوق-يسار يتلاشى (هذا اللي يخليها قطرة مو مستطيل)
-            c.save(); c.clipPath(path)
-            paint.shader = android.graphics.RadialGradient(drawR.left + drawR.width() * 0.3f, drawR.top + drawR.height() * 0.12f,
-                maxOf(drawR.width(), drawR.height()) * 0.75f, intArrayOf(withA(if (lens) 0x30FFFFFF else 0x52FFFFFF), withA(0x0AFFFFFF), 0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(drawR, paint)
-            // انعكاس صغير ساطع فوق
             val d = host.resources.displayMetrics.density
-            shine.set(drawR.left + drawR.width() * 0.14f, drawR.top + d * 3, drawR.left + drawR.width() * 0.5f, drawR.top + d * 3 + drawR.height() * 0.14f)
-            paint.shader = LinearGradient(0f, shine.top, 0f, shine.bottom, intArrayOf(withA(0x8CFFFFFF.toInt()), 0), null, Shader.TileMode.CLAMP)
-            c.drawRoundRect(shine, shine.height() / 2, shine.height() / 2, paint)
+            // توهّج داخلي خفيف من الحواف (يعطي سماكة الزجاج)
+            c.save(); c.clipPath(path)
+            paint.shader = android.graphics.RadialGradient(drawR.centerX(), drawR.centerY(), maxOf(drawR.width(), drawR.height()) * 0.7f,
+                intArrayOf(0, 0, withA(0x1FFFFFFF, 0.6f + motion)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(drawR, paint)
             paint.shader = null
             c.restore()
-            // حافة القطرة: لامعة فوق وتخف تحت (مو حد أبيض صريح)
-            stroke.strokeWidth = d * 1.2f
-            stroke.shader = LinearGradient(0f, drawR.top, 0f, drawR.bottom, intArrayOf(withA(0xB3FFFFFF.toInt()), withA(0x33FFFFFF), withA(0x59FFFFFF)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            // الحافة: لمعتين (فوق-يسار وتحت-يمين) والنص خافت — مثل زجاج iOS 27؛ تقوى وهي تتحرك
+            stroke.strokeWidth = d * (1f + motion * 0.8f)
+            stroke.shader = LinearGradient(drawR.left, drawR.top, drawR.right, drawR.bottom,
+                intArrayOf(withA(0xD9FFFFFF.toInt(), 0.75f + motion * 0.25f), withA(0x1FFFFFFF), withA(0x1FFFFFFF), withA(0xA6FFFFFF.toInt(), 0.7f + motion * 0.3f)),
+                floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP)
             val inset = stroke.strokeWidth / 2
-            c.drawRoundRect(drawR.left + inset, drawR.top + inset, drawR.right - inset, drawR.bottom - inset, rad, rad, stroke)
+            c.drawRoundRect(drawR.left + inset, drawR.top + inset, drawR.right - inset, drawR.bottom - inset, rr, rr, stroke)
             stroke.shader = null
             if (moving) invalidateSelf()
         }
