@@ -294,7 +294,9 @@ object Glass {
                  /** عدسة فوق المحتوى: وسطها شفاف (الصورة تبان صافية) وحركتها أهدى */
                  private val lens: Boolean = false,
                  /** القائمة الجانبية: أسرع */
-                 private val quick: Boolean = false) : Drawable() {
+                 private val quick: Boolean = false,
+                 /** الإعدادات: أهدى من القائمة شوي (المسافات بين الصفوف أقصر فتبان أسرع) */
+                 private val calm: Boolean = false) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         // الأطراف: يسار، فوق، يمين، تحت — المكان والسرعة والهدف
@@ -342,8 +344,8 @@ object Glass {
             // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمطّطها
             var moving = false
             for (i in 0..3) {
-                val k = when { quick -> if (lead[i]) 0.12f else 0.06f; lens -> if (lead[i]) 0.075f else 0.045f; else -> if (lead[i]) 0.042f else 0.012f }
-                val d = when { quick -> if (lead[i]) 0.74f else 0.76f; lens -> if (lead[i]) 0.78f else 0.79f; else -> if (lead[i]) 0.83f else 0.86f }
+                val k = when { calm -> if (lead[i]) 0.07f else 0.032f; quick -> if (lead[i]) 0.12f else 0.06f; lens -> if (lead[i]) 0.075f else 0.045f; else -> if (lead[i]) 0.042f else 0.012f }
+                val d = when { calm -> if (lead[i]) 0.79f else 0.81f; quick -> if (lead[i]) 0.74f else 0.76f; lens -> if (lead[i]) 0.78f else 0.79f; else -> if (lead[i]) 0.83f else 0.86f }
                 vel[i] = (vel[i] + (tgt[i] - pos[i]) * k) * d
                 pos[i] += vel[i]
                 if (kotlin.math.abs(tgt[i] - pos[i]) > 0.3f || kotlin.math.abs(vel[i]) > 0.3f) moving = true else { pos[i] = tgt[i]; vel[i] = 0f }

@@ -719,7 +719,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         col.removeAllViews(); first = null
         if (a.tv && Glass.on && col.background == null) {
             // ليكود جلاس: الإعدادات لوح زجاج واحد مثل القائمة الجانبية (خطوط بين الصفوف، والمحدد قطرة تنزلق)
-            val sl = Glass.Slider(col, a.dpf(22f), backdrop = false, quick = true)
+            val sl = Glass.Slider(col, a.dpf(22f), backdrop = false, calm = true)
             slider = sl
             col.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(col, a.dpf(30f)), sl))
             col.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(16))
