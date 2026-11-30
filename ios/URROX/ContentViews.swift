@@ -1091,7 +1091,8 @@ struct DetailsOverlay: View {
                 }
         }
         .background(Theme.bg.ignoresSafeArea())
-        .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 28 : 0, style: .continuous))
+        // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة (قبل: يقص خلفية أسفل الشاشة = فراغ يبيّن اللي تحت)
+        .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 28 : 0, style: .continuous).inset(by: pull > 0 ? 0 : -200))
         .scaleEffect(reduceMotion ? 1 : 1 - min(pull / max(size.height, 1), 1) * 0.08, anchor: .top)
         .offset(y: pull)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
