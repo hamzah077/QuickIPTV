@@ -532,11 +532,11 @@ object Glass {
 
         private fun onFocus(f: View?) {
             val inside = f != null && inArea(f)
-            val card = cards && inside && f!!.getTag(R.id.own_focus_anim) == true && f.background == null
+            val card = inside && (cards || f!!.getTag(R.id.glide_card) == true) && f!!.getTag(R.id.own_focus_anim) == true && f.background == null
+            if ((card || inside) && host.indexOfChild(view) != host.childCount - 1) view.bringToFront()      // فوق أي لوح انضاف بعدنا (قائمة الحلقات…)
             val drop = if (inside && !card) droplet(f!!) else null
             if (card) { cardT.set(f); spread(f) } else { cardT.set(null); spread(null) }
             if (drop != null) {
-                if (host.indexOfChild(view) != host.childCount - 1) view.bringToFront()      // فوق أي لوح انضاف بعدنا (قائمة الحلقات…)
                 drop.muted = true
                 bs.radiusPx = drop.radiusPx
                 btnT.set(f)

@@ -165,6 +165,13 @@ class PlayerActivity : Activity() {
             }
             panel.addView(panelList, lp(MATCH, 0, 1f))
             val pw = minOf(dp(if (isTv()) 420 else 360), resources.displayMetrics.widthPixels * 55 / 100)
+            if (Glass.on && isTv()) {
+                // ليكود جلاس: لوح زجاج داكن عائم، والقناة المحددة = القطرة المنزلقة (تتمطّط باتجاهك)
+                panel.background = Glass.Pane(panel, dpf(30f), dark = true)
+                panel.clipToOutline = true
+                root.addView(panel, FrameLayout.LayoutParams(pw, MATCH, Gravity.START).apply { setMargins(dp(24), dp(24), dp(24), dp(24)) })
+                Glass.FocusDroplet(root, panel, cards = false)
+            } else
             root.addView(panel, FrameLayout.LayoutParams(pw, MATCH, Gravity.START))
         }
 

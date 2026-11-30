@@ -842,6 +842,12 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         panel.setPadding(act.dp(48), act.dp(90), act.dp(48), act.dp(30))
         panel.clipChildren = false; panel.clipToPadding = false
         if (!live && Store.tvTheme != "classic") { arrangeNetflix(); return }      // الكلاسيكي: الشريط القديم
+        if (Glass.on) {
+            // ليكود جلاس (المباشر/الكلاسيكي): نفس كبسولة الزجاج الداكنة العائمة اللي بالأفلام
+            panel.background = Glass.Pane(panel, act.dpf(34f), dark = true)
+            panel.setPadding(act.dp(26), act.dp(18), act.dp(26), act.dp(16))
+            (panel.layoutParams as? LayoutParams)?.let { it.setMargins(act.dp(40), 0, act.dp(40), act.dp(22)); panel.layoutParams = it }
+        }
         // العنوان كبير
         tvTitleBox.addView(tvTitle); tvTitleBox.addView(tvSub)
         panel.addView(tvTitleBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = act.dp(14) })
@@ -897,7 +903,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             }
             val frame = FrameLayout(act).apply {
                 setPadding(act.dp(3), act.dp(3), act.dp(3), act.dp(3))
-                background = android.graphics.drawable.StateListDrawable().apply {
+                background = if (Glass.on && act.isTv()) null else android.graphics.drawable.StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_focused), rounded(0x00000000, act.dpf(11f), 0xFFCDD2DA.toInt(), act.dp(3)))     // نفس لون التحديد بباقي التطبيق
                     addState(intArrayOf(), rounded(0x00000000, act.dpf(11f)))
                 }
@@ -913,6 +919,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 isFocusable = true; isClickable = true
                 setTag(R.id.own_focus_anim, true)
                 contentDescription = it.title
+                if (Glass.on && act.isTv()) setTag(R.id.glide_card, true)
                 frame.isDuplicateParentStateEnabled = true
                 addView(frame, LinearLayout.LayoutParams(w, h))
                 addView(label, LinearLayout.LayoutParams(w, WRAP))
@@ -1200,7 +1207,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 f.background = android.graphics.drawable.StateListDrawable().apply {
                     setEnterFadeDuration(110); setExitFadeDuration(110)
                     addState(intArrayOf(android.R.attr.state_pressed), layer(Glass.PRESSED))
-                    addState(intArrayOf(android.R.attr.state_focused), layer(Glass.FOCUS))
+                    addState(intArrayOf(android.R.attr.state_focused), Glass.Droplet(r, act.resources.displayMetrics.density))     // القطرة المنزلقة تجيه من الأزرار
                     addState(intArrayOf(), Glass.Pane(f, r, dark = true))
                 }
                 tvTintChildren(f, false)
@@ -1382,7 +1389,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             }
             val frame = FrameLayout(act).apply {
                 setPadding(act.dp(3), act.dp(3), act.dp(3), act.dp(3))
-                background = android.graphics.drawable.StateListDrawable().apply {
+                // ليكود جلاس: بدون إطار أبيض — عدسة الزجاج المنزلقة هي التحديد (والجيران يبتعدون)
+                background = if (Glass.on && act.isTv()) null else android.graphics.drawable.StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_focused), rounded(0x00000000, act.dpf(9f), 0xFFFFFFFF.toInt(), act.dp(3)))
                     addState(intArrayOf(), rounded(0x00000000, act.dpf(9f)))
                 }
@@ -1414,6 +1422,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 isFocusable = true; isClickable = true
                 setTag(R.id.own_focus_anim, true)
                 contentDescription = e.title
+                if (Glass.on && act.isTv()) setTag(R.id.glide_card, true)
                 addView(frame, LinearLayout.LayoutParams(w, ih))
                 addView(title, LinearLayout.LayoutParams(w, WRAP))
                 addView(sub, LinearLayout.LayoutParams(w, WRAP))
@@ -1463,9 +1472,12 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             addView(LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
                 setPadding(act.dp(20), 0, act.dp(20), 0)
-                background = rounded(0xFFFFFFFF.toInt(), act.dpf(6f))
-                addView(act.icon(R.drawable.ic_play, 0xFF111214.toInt(), 20), LinearLayout.LayoutParams(act.dp(20), act.dp(20)))
-                addView(act.text("كمّل", 16f, 0xFF111214.toInt(), bold = true).apply { setPaddingRelative(act.dp(8), 0, 0, 0) })
+                val glass = Glass.on && act.isTv()
+                // ليكود جلاس: «كمّل» = قطرة الزجاج (نفس الزر المحدد بكل البرنامج) والكتابة بيضاء
+                background = if (glass) Glass.Droplet(act.dpf(22f), act.resources.displayMetrics.density) else rounded(0xFFFFFFFF.toInt(), act.dpf(6f))
+                val ink = if (glass) 0xFFFFFFFF.toInt() else 0xFF111214.toInt()
+                addView(act.icon(R.drawable.ic_play, ink, 20), LinearLayout.LayoutParams(act.dp(20), act.dp(20)))
+                addView(act.text("كمّل", 16f, ink, bold = true).apply { setPaddingRelative(act.dp(8), 0, 0, 0) })
             }, LinearLayout.LayoutParams(WRAP, act.dp(44)).apply { topMargin = act.dp(22) })
             addView(act.text("متوقف مؤقتاً · أي زر يرجعك", 12.5f, 0xFF8A8F98.toInt()), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(12) })
         }

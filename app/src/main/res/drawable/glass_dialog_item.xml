@@ -8,7 +8,8 @@
     </item>
     <item android:state_focused="true">
         <inset android:insetLeft="10dp" android:insetRight="10dp" android:insetTop="2dp" android:insetBottom="2dp">
-            <shape><solid android:color="#47FFFFFF" /><corners android:radius="22dp" /></shape>
+            <!-- نفس قطرة الزجاج المحددة بباقي البرنامج: أبيض شفاف أوضح + حافة بيضاء -->
+            <shape><solid android:color="#4DFFFFFF" /><corners android:radius="22dp" /><stroke android:width="1.5dp" android:color="#CCFFFFFF" /></shape>
         </inset>
     </item>
     <item android:drawable="@android:color/transparent" />
