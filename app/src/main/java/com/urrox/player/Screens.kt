@@ -731,11 +731,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         val exp = ui?.optString("exp_date")?.toLongOrNull()?.let {
             java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(it * 1000))
         } ?: "—"
-        val accRow = a.listRow(0, acc?.name ?: "", subtitle = "ينتهي $exp · الاتصالات ${ui?.optString("active_cons") ?: "?"} من ${ui?.optString("max_connections") ?: "?"}") { a.showLogin(acc) }
-        val avatar = a.text((acc?.name ?: "?").take(1).uppercase(), 16f, 0xFFA9C1FF.toInt(), bold = true).apply {
-            gravity = Gravity.CENTER
-            background = rounded(0xFF2B3A5C.toInt(), a.dpf(22f))
-        }
+        val accRow = a.listRow(0, acc?.name ?: "", subtitle = "ينتهي $exp · الاتصالات ${ui?.optString("active_cons") ?: "?"} من ${ui?.optString("max_connections") ?: "?"}") { if (a.tv) AccountPage.show(a) else a.showLogin(acc) }      // التلفزيون: صفحة الحساب
+        val avatar = android.widget.TextView(a).also { Avatar.apply(it, acc?.id.orEmpty(), acc?.name ?: "?", a.dpf(22f), 16f, 22f) }
         accRow.addView(avatar, 0, lp(a.dp(44), a.dp(44)).apply { marginEnd = a.dp(14) })
         add(accRow)
 

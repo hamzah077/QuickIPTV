@@ -243,9 +243,11 @@ class MainActivity : Activity() {
                     setPadding(dp(6), dp(2), dp(6), dp(10))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
-                head.addView(text(accName.take(1).uppercase().ifEmpty { "؟" }, 16f, 0xFFA9C1FF.toInt(), bold = true).apply {
-                    gravity = Gravity.CENTER; background = rounded(0xFF2B3A5C.toInt(), dpf(20f))
-                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                // صورة الحساب (أول حرف أو اللي اخترته من صفحة الحساب) — تتحدّث لما تغيّرها
+                val accId = Store.current?.id.orEmpty()
+                val av = android.widget.TextView(this).also { Avatar.apply(it, accId, accName, dpf(20f), 16f, 20f) }
+                Avatar.onChange = { Avatar.apply(av, accId, accName, dpf(20f), 16f, 20f); (screens["settings"] as? SettingsScreen)?.let { if (current == "settings") it.onShow() } }
+                head.addView(av, LinearLayout.LayoutParams(dp(40), dp(40)))
                 val names = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(12), 0, dp(6), 0)
                     addView(text(accName, 14.5f, C.TEXT, bold = true).apply { maxLines = 1 })
