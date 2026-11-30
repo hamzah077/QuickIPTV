@@ -797,6 +797,21 @@ class MainActivity : Activity() {
             val f = currentFocus
             if (f != null && TvHero.isIn(content, f) && !canGoRight(f)) { lastContentFocus = java.lang.ref.WeakReference(f); (navButtons[current] ?: nav).requestFocus(); return true }
         }
+        // التلفزيون: يمين/يسار سريع داخل صف — لو البطاقة اللي بعدها ما انرسمت للحين، التركيز كان يطلع فوق (للأزرار/صف ثاني).
+        // الحين: يبقى بنفس الصف — نروح للي بعدها، أو نمرّر الصف لين تنرسم، وآخر الصف يوقف
+        if (tv && event.action == KeyEvent.ACTION_DOWN && !nav.hasFocus() &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            val f = currentFocus
+            val row = f?.let { horizontalRow(it) }
+            if (f != null && row != null && TvHero.isIn(content, f)) {
+                val left = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                val next = android.view.FocusFinder.getInstance().findNextFocus(row, f, if (left) View.FOCUS_LEFT else View.FOCUS_RIGHT)
+                if (next != null) { next.requestFocus(); return true }
+                val dir = if (left) -1 else 1
+                if (row.canScrollHorizontally(dir)) { row.scrollBy(dir * dp(220), 0); return true }
+                if (left) return true            // آخر الصف يسار: يوقف (يمين من أول الصف = القائمة، تحت)
+            }
+        }
         // التلفزيون: نزول/طلوع سريع بالريموت — لو الرف اللي بعده ما انرسم للحين، التركيز كان يقفز للقائمة الجانبية.
         // الحين: يبقى داخل الصفحة، ونمرّر الصفحة شوي لين ينرسم الرف ويكمّل النزول
         if (tv && event.action == KeyEvent.ACTION_DOWN && !nav.hasFocus() &&
@@ -831,6 +846,22 @@ class MainActivity : Activity() {
             screens[current]?.focusDefault(); return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** الصف الأفقي اللي فيه العنصر (قائمة أفقية أو شريط يتمرّر بالعرض) — null لو مو داخل صف */
+    private fun horizontalRow(f: View): android.view.ViewGroup? {
+        var p: View? = f.parent as? View
+        while (p != null && p !== content) {
+            if (p is android.widget.HorizontalScrollView) return p
+            if (p is androidx.recyclerview.widget.RecyclerView) {
+                val lm = p.layoutManager
+                if (lm is androidx.recyclerview.widget.LinearLayoutManager && lm !is androidx.recyclerview.widget.GridLayoutManager &&
+                    lm.orientation == androidx.recyclerview.widget.RecyclerView.HORIZONTAL) return p
+                return null                      // شبكة/قائمة بالطول: التنقّل العادي
+            }
+            p = p.parent as? View
+        }
+        return null
     }
 
     /** أقرب قائمة/صفحة تتمرّر بالطول حول العنصر (للنزول السريع) */
