@@ -372,6 +372,7 @@ class PlayerActivity : Activity() {
         val url = intent.getStringExtra("url") ?: return finish()
         curUrl = url
         bar.nav = SeriesQueue.nav(key) { i -> switchEpisode(i) }
+        loadSeriesQueue()
         Store.addHistory(HistoryItem(key, type, title.text.toString(), sub.text.toString(),
             intent.getStringExtra("image") ?: "", url, intent.getStringExtra("seriesId") ?: ""))
         val local = Downloads.localFile(key)
@@ -390,6 +391,26 @@ class PlayerActivity : Activity() {
             Downloads.setWatching("vod", true); watchingVod = true
             if (Downloads.mustYieldFor()) { loading.visibility = View.VISIBLE; scope.launch { delay(1200); start(url, startAt) } }
             else start(url, startAt)
+        }
+    }
+
+    /**
+     * حلقة مشغّلة من برّا صفحة المسلسل (الرئيسية/«أكمل المشاهدة»): قائمة الحلقات ما كانت محمّلة، فما يطلع
+     * «الحلقات» ولا «التالي». نجيب حلقات المسلسل بالخلفية ونرتّبها — نفس لو شغّلتها من صفحة المسلسل.
+     */
+    private fun loadSeriesQueue() {
+        if (type != "episode" || SeriesQueue.has(key)) return
+        val sid = intent.getStringExtra("seriesId").orEmpty()
+        val api = Session.api ?: return
+        if (sid.isEmpty()) return
+        val epId = key.removePrefix("ep:")
+        scope.launch {
+            val seasons = runCatching { withContext(Dispatchers.IO) { api.seriesInfo(sid).second } }.getOrNull() ?: return@launch
+            val cur = seasons.values.flatten().firstOrNull { it.id == epId } ?: return@launch
+            if (isFinishing || isDestroyed || key != "ep:$epId") return@launch
+            SeriesQueue.set(sid, intent.getStringExtra("title").orEmpty(), seasons, cur)
+            bar.nav = SeriesQueue.nav(key) { i -> switchEpisode(i) }
+            bar.refresh()
         }
     }
 
