@@ -642,9 +642,21 @@ class DetailsActivity : Activity() {
         val sw = resources.displayMetrics.widthPixels
         root.addView(ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.6f
+            if (Glass.on) {
+                // ليكود جلاس: الخلفية اللي ورا الفيلم بلر غامق (نفس الرئيسية)
+                alpha = 1f
+                setColorFilter(0x8C000000.toInt(), android.graphics.PorterDuff.Mode.SRC_ATOP)
+                if (android.os.Build.VERSION.SDK_INT >= 31)
+                    setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(28f), dpf(28f), android.graphics.Shader.TileMode.CLAMP))
+            }
+            val iv = this
             load(backdrop.ifEmpty { icon }.ifEmpty { null }) {
                 size(1280, 720)
-                if (Glass.on) listener(onSuccess = { _, r -> Glass.setBackdrop(r.drawable) })     // زجاج البطاقة يعرض اللي وراه
+                if (Glass.on) listener(onSuccess = { _, r ->
+                    Glass.setBackdrop(r.drawable)                       // زجاج البطاقة يعرض اللي وراه
+                    // الأجهزة الأقدم (بدون بلر حي): نحط النسخة الممَوّهة نفسها
+                    if (android.os.Build.VERSION.SDK_INT < 31) Glass.blurred?.let { b -> iv.post { iv.setImageBitmap(b) } }
+                })
             }
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         val bg = C.BG and 0x00FFFFFF
