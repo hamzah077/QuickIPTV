@@ -297,6 +297,14 @@ object Glass {
         }
         fun hide() { visible = false; invalidateSelf() }
 
+        /** الصفحة تمرّرت: القطرة تتحرك مع المحتوى (بدون نابض) — عشان ما تجي من عكس اتجاهك */
+        fun shift(dx: Float, dy: Float) {
+            if (!has || (dx == 0f && dy == 0f)) return
+            pos[0] += dx; pos[2] += dx; pos[1] += dy; pos[3] += dy
+            tgt[0] += dx; tgt[2] += dx; tgt[1] += dy; tgt[3] += dy
+            invalidateSelf()
+        }
+
         override fun draw(c: Canvas) {
             if (!has) return
             // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمطّطها

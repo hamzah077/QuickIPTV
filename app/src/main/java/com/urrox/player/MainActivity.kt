@@ -672,6 +672,7 @@ class MainActivity : Activity() {
     }
 
     private val bLoc = IntArray(2); private val vLoc = IntArray(2)
+    private var bubbleLastView: View? = null; private var bubbleLastL = 0f; private var bubbleLastT = 0f
     /** مكان البطاقة المحددة (بعد التكبير والتمرير) → هدف الفقاعة، أكبر منها شوي والاسم داخلها */
     private fun updateBubble() {
         val sl = bubble ?: return; val host = bubbleView ?: return
@@ -680,6 +681,10 @@ class MainActivity : Activity() {
         host.getLocationOnScreen(bLoc); v.getLocationOnScreen(vLoc)
         val w = v.width * v.scaleX; val h = v.height * v.scaleY
         val l = (vLoc[0] - bLoc[0]).toFloat(); val t = (vLoc[1] - bLoc[1]).toFloat()
+        // نفس البطاقة تحرّكت (الصفحة/الصف تمرّر)؟ القطرة تمشي معها بنفس المقدار — فالنابض يحرّكها بس
+        // باتجاه تنقّلك (قبل: لما تنزل والصفحة تطلع، القطرة كانت تجي من تحت لفوق = عكس اتجاهك)
+        if (bubbleLastView === v) sl.shift(l - bubbleLastL, t - bubbleLastT)
+        bubbleLastView = v; bubbleLastL = l; bubbleLastT = t
         val px = maxOf(dpf(8f), w * 0.05f)
         sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
