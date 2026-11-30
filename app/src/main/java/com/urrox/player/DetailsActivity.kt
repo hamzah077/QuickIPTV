@@ -96,6 +96,12 @@ class DetailsActivity : Activity() {
             }
             stage!!.addView(morphInfo, FrameLayout.LayoutParams(MATCH, dp(68)))
             setContentView(stage)
+        } else if (Glass.on) {
+            // ليكود جلاس: نفس قطرة التحديد اللي بالرئيسية فوق الصفحة (البطاقات: حلقات، مشابهة…)
+            val shell = FrameLayout(this)
+            shell.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+            Glass.FocusDroplet(shell, root)
+            setContentView(shell)
         } else setContentView(root)
         root.onSystemInsets { l, t, r, b ->
             if (l != inL || t != inT || r != inR || b != inB) { inL = l; inT = t; inR = r; inB = b; render() }

@@ -458,4 +458,72 @@ object Glass {
         /** حدّث الضبابية لفترة (حركات/انتقالات) */
         fun pulse(ms: Long = 700) { pulseUntil = maxOf(pulseUntil, android.os.SystemClock.uptimeMillis() + ms); postInvalidateOnAnimation() }
     }
+
+    /**
+     * قطرة التحديد فوق صفحة كاملة (مثل الرئيسية) — لصفحات ثانية (صفحة الفيلم/المسلسل):
+     * تلحق البطاقة المحددة وتمشي مع التمرير، واللي جنبها بنفس الصف يبتعدون عنها.
+     */
+    class FocusDroplet(private val host: android.widget.FrameLayout, private val area: View) {
+        private val view = View(host.context).apply {
+            isFocusable = false; isClickable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        private val d = host.resources.displayMetrics.density
+        private val sl = Slider(view, 22f * d, backdrop = false, lens = true)
+        private var target: WeakReference<View>? = null
+        private var last: View? = null; private var lastL = 0f; private var lastT = 0f
+        private val hLoc = IntArray(2); private val vLoc = IntArray(2)
+        private var spreadParent: WeakReference<ViewGroup>? = null
+        private val interp = android.view.animation.OvershootInterpolator(1.1f)
+
+        init {
+            view.background = sl
+            host.addView(view, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            host.viewTreeObserver.addOnGlobalFocusChangeListener { _, f -> onFocus(f) }
+            host.viewTreeObserver.addOnPreDrawListener { update(); true }
+        }
+
+        private fun inArea(v: View): Boolean {
+            var p: Any? = v
+            while (p is View) { if (p === area) return true; p = p.parent }
+            return false
+        }
+
+        private fun onFocus(f: View?) {
+            if (f != null && f.getTag(R.id.own_focus_anim) == true && f.background == null && inArea(f)) {
+                target = WeakReference(f); update(); spread(f)
+            } else { target = null; sl.hide(); spread(null) }
+        }
+
+        private fun update() {
+            val v = target?.get()
+            if (v == null || !v.isAttachedToWindow || !v.isShown || !v.hasFocus()) { if (v != null) { target = null; sl.hide() }; return }
+            view.getLocationOnScreen(hLoc); v.getLocationOnScreen(vLoc)
+            val w = v.width * v.scaleX; val h = v.height * v.scaleY
+            val l = (vLoc[0] - hLoc[0]).toFloat(); val t = (vLoc[1] - hLoc[1]).toFloat()
+            if (last === v) sl.shift(l - lastL, t - lastT)          // تمرير: القطرة تمشي معها (ما تجي من عكس اتجاهك)
+            last = v; lastL = l; lastT = t
+            val px = maxOf(8f * d, w * 0.05f)
+            sl.moveTo(l - px, t - 8f * d, l + w + px, t + h + 10f * d)
+        }
+
+        private fun spread(f: View?) {
+            val parent = f?.parent as? ViewGroup
+            spreadParent?.get()?.let { old -> if (old !== parent) for (i in 0 until old.childCount) old.getChildAt(i).let { c ->
+                if (c.translationX != 0f) c.animate().translationX(0f).setDuration(520).setInterpolator(interp).start() } }
+            spreadParent = parent?.let { WeakReference(it) }
+            if (f == null || parent == null) return
+            val shift = maxOf(10f * d, f.width * 0.06f) + f.width * 0.03f + 2f * d
+            val fc = f.left + f.width / 2f
+            for (i in 0 until parent.childCount) {
+                val c = parent.getChildAt(i)
+                val tx = when {
+                    c === f -> 0f
+                    kotlin.math.abs(c.top - f.top) > f.height / 2 -> 0f
+                    c.left + c.width / 2f < fc -> -shift
+                    else -> shift
+                }
+                if (c.translationX != tx) c.animate().translationX(tx).setDuration(520).setInterpolator(interp).start()
+            }
+        }
+    }
 }
