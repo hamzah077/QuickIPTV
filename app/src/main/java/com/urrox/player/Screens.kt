@@ -710,7 +710,9 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     private fun moveSlider(row: View) {
         val sl = slider ?: return
         if (row.parent !== col || row.width == 0) { row.post { if (row.hasFocus() && row.width > 0) moveSlider(row) }; return }
-        sl.moveTo(row.left.toFloat(), row.top.toFloat(), row.right.toFloat(), row.bottom.toFloat())
+        // نفس قطرة القائمة الجانبية: نفس السرعة، ومسافة خفيفة عن حواف الصف
+        val i = a.dpf(3f)
+        sl.moveTo(row.left + i, row.top + i, row.right - i, row.bottom - i)
     }
 
     override fun onShow() {

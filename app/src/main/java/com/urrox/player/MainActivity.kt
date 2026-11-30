@@ -577,7 +577,8 @@ class MainActivity : Activity() {
         if (u == backdropUrl) return
         backdropUrl = u
         if (u == null) {
-            if (Glass.on) Glass.setBackdrop(Glass.ambient())      // بدون صورة: الزجاج يعكس الألوان الناعمة اللي ورا
+            // ليكود جلاس: الصفحات بدون صورة (الإعدادات وغيرها) تبقى على نفس البلر الغامق لآخر صورة — شكل واحد بكل التطبيق
+            if (Glass.on && Glass.blurred == null) Glass.setBackdrop(Glass.ambient())
             bd.animate().alpha(0f).setDuration(250).start()
             backdropScrim?.animate()?.alpha(0f)?.setDuration(250)?.start()
             return
