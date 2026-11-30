@@ -94,6 +94,37 @@ enum Orientation {
 }
 
 /// البداية: تسجيل الدخول أو التطبيق
+/// الكيبورد يختفي لما تضغط أي شي غير خانة الكتابة (الضغطة نفسها تشتغل عادي)
+final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
+    static let shared = KeyboardDismisser()
+    private var installed = Set<ObjectIdentifier>()
+
+    @MainActor func install() {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for w in scene.windows where !installed.contains(ObjectIdentifier(w)) {
+                installed.insert(ObjectIdentifier(w))
+                let tap = UITapGestureRecognizer(target: self, action: #selector(hide(_:)))
+                tap.cancelsTouchesInView = false          // الزر/البطاقة اللي ضغطتها تشتغل عادي
+                tap.delegate = self
+                w.addGestureRecognizer(tap)
+            }
+        }
+    }
+
+    @objc private func hide(_ g: UITapGestureRecognizer) { g.view?.endEditing(true) }
+
+    // ضغطة داخل خانة الكتابة (أو زر المسح اللي فيها) = ما نسكّر
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var v = touch.view
+        while let cur = v {
+            if cur is UITextField || cur is UITextView || cur is UISearchBar { return false }
+            v = cur.superview
+        }
+        return true
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var hsize
@@ -116,6 +147,7 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.2), value: model.updPopup)
         .animation(.easeOut(duration: 0.25), value: model.updFull)
         .task(id: model.currentId) { await model.loadAll() }
+        .onAppear { KeyboardDismisser.shared.install() }
     }
 }
 
