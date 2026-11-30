@@ -101,7 +101,9 @@ final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
 
     @MainActor func install() {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for w in scene.windows where !installed.contains(ObjectIdentifier(w)) {
+            // نوافذ التطبيق بس — نافذة الكيبورد لا (وإلا كل حرف تكتبه يسكّر الكيبورد)
+            for w in scene.windows where !installed.contains(ObjectIdentifier(w)) && w.windowLevel == .normal
+                && !String(describing: type(of: w)).contains("Keyboard") && !String(describing: type(of: w)).contains("TextEffects") {
                 installed.insert(ObjectIdentifier(w))
                 let tap = UITapGestureRecognizer(target: self, action: #selector(hide(_:)))
                 tap.cancelsTouchesInView = false          // الزر/البطاقة اللي ضغطتها تشتغل عادي
@@ -115,6 +117,7 @@ final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
 
     // ضغطة داخل خانة الكتابة (أو زر المسح اللي فيها) = ما نسكّر
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if touch.window !== g.view { return false }        // ضغطة على الكيبورد نفسه = لا
         var v = touch.view
         while let cur = v {
             if cur is UITextField || cur is UITextView || cur is UISearchBar { return false }
