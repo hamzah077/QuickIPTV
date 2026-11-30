@@ -103,6 +103,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_AVATAR = 7731
+        /** درجة البلر الموحّدة (الخلفية + القائمة الجانبية + صفحة الفيلم) — «3» */
+        const val BACK_BLUR = 15f
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
 
         /** شاشة نفتحها أول ما نرجع (مثلاً التحميلات من صفحة الفيلم أو الإشعار). */
@@ -169,13 +171,21 @@ class MainActivity : Activity() {
             // نمط نتفلكس: صورة كبيرة خلف كل شي (حتى خلف القائمة الجانبية) للعمل المحدد بالرئيسية، مع تظليل
             // الكلاسيكي: بدون صورة خلفية ولا تظليل — خلفية ثابتة وقائمة جانبية صلبة
             if (nf) {
-            val bd = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+            val bd = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f
+                // ليكود جلاس (بلر 3 · إضاءة 3): الصورة نفسها ممَوّهة بدرجة متوسطة وعليها تظليل خفيف
+                if (Glass.on) {
+                    setColorFilter(0x40000000, android.graphics.PorterDuff.Mode.SRC_ATOP)
+                    if (android.os.Build.VERSION.SDK_INT >= 31)
+                        setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(BACK_BLUR), dpf(BACK_BLUR), android.graphics.Shader.TileMode.CLAMP))
+                }
+            }
             backdrop = bd
             root.addView(bd, FrameLayout.LayoutParams(MATCH, MATCH))
             if (Glass.on) {
                 // ليكود جلاس: نسخة ممَوّهة من الصورة فوقها (تطلع بتلاشي) — Blur خفيف بدون ما يثقّل
                 val bl = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 1f
+                    scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0f else 0.6f
                     // بلر: طبقة سوداء خفيفة (25%) فوق الصورة الممَوّهة — أفتح
                     setColorFilter(0x40000000, android.graphics.PorterDuff.Mode.SRC_ATOP)
                 }
@@ -225,7 +235,7 @@ class MainActivity : Activity() {
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     val behind = ArrayList<View>()
                     for (i in 0 until root.childCount) behind.add(root.getChildAt(i))
-                    val lb = Glass.LiveBlur(this, { behind }, dpf(30f), dpf(22f))
+                    val lb = Glass.LiveBlur(this, { behind }, dpf(30f), dpf(BACK_BLUR))
                     liveBlur = lb
                     root.addView(lb, FrameLayout.LayoutParams(0, 0, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(14) })
                     nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
@@ -550,8 +560,8 @@ class MainActivity : Activity() {
     fun setBlur(level: Float) {
         blurLevel = level
         val bl = blurView ?: return
-        // ليكود جلاس: الخلفية دايم ممَوّهة وغامقة (الصورة الواضحة ما تبان) — القائمة والصفحة على نفس الخلفية
-        bl.animate().cancel(); bl.animate().alpha(1f).setDuration(260).start()
+        // ليكود جلاس: أندرويد 12+ الصورة نفسها ممَوّهة (النسخة الصغيرة ما نحتاجها) — الأقدم: النسخة الممَوّهة فوقها بنص الشفافية
+        bl.animate().cancel(); bl.animate().alpha(if (android.os.Build.VERSION.SDK_INT >= 31) 0f else 0.6f).setDuration(260).start()
     }
     private var lastContentFocus: java.lang.ref.WeakReference<View>? = null
     private var bleed = false
@@ -589,7 +599,7 @@ class MainActivity : Activity() {
             placeholder(old); error(old)
             if (Glass.on) listener(onSuccess = { _, r -> Glass.setBackdrop(r.drawable) })
         }
-        bd.animate().alpha(0.85f).setDuration(300).start()
+        bd.animate().alpha(if (Glass.on) 1f else 0.85f).setDuration(300).start()
         backdropScrim?.animate()?.alpha(1f)?.setDuration(300)?.start()
     }
 

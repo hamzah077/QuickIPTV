@@ -653,7 +653,7 @@ class DetailsActivity : Activity() {
                 alpha = 1f
                 setColorFilter(0x40000000, android.graphics.PorterDuff.Mode.SRC_ATOP)
                 if (android.os.Build.VERSION.SDK_INT >= 31)
-                    setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(28f), dpf(28f), android.graphics.Shader.TileMode.CLAMP))
+                    setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(MainActivity.BACK_BLUR), dpf(MainActivity.BACK_BLUR), android.graphics.Shader.TileMode.CLAMP))
             }
             val iv = this
             load(backdrop.ifEmpty { icon }.ifEmpty { null }) {

@@ -31,7 +31,7 @@ object Glass {
     val level get() = 1          // شفافية وحدة للتطبيق كله (الإعداد انشال)
     /** الزجاج الموحّد: نفس اللون والتثليج لكل لوح (القائمة، الصفحات، اللوحات، الفقاعات) */
     const val TINT = 0x14FFFFFF
-    const val FROST = 0x5914161C          // بلر غامق شوي (نفس الخلفية) — القائمة واللوحات تتوحد معها
+    const val FROST = 0x4014161C          // نفس إضاءة الخلفية (3) — القائمة واللوحات تتوحد معها
     internal fun scaled(tint: Int): Int {
         val a = (tint ushr 24) * when (level) { 0 -> 0.55f; 2 -> 1.9f; else -> 1.25f }
         return (a.toInt().coerceIn(0, 255) shl 24) or (tint and 0xFFFFFF)
