@@ -823,6 +823,8 @@ struct TopBar: ViewModifier {
     var back = false
     /// الرئيسية (الجوال): زر "اختر لي" (فيلم عشوائي) بالكبسولة
     var shuffle: (() -> Void)? = nil
+    /// الرئيسية (الجوال): زر التصفّح بالتصنيف
+    var categories: (() -> Void)? = nil
     /// اللي تكتبه: يتحدّث فوراً بالحقل، والصفحة تاخذه بعد ما توقف كتابة (الصفحة ما تنعاد مع كل حرف = بدون لاق)
     @State private var text = ""
     @State private var open = false
@@ -929,6 +931,7 @@ struct TopBar: ViewModifier {
                 .transition(.opacity)
             } else {
                 HStack(spacing: 0) {
+                    if let categories { capIcon("square.grid.2x2", String(localized: "التصنيفات")) { categories() } }
                     if let shuffle { capIcon("shuffle", String(localized: "اختر لي")) { shuffle() } }
                     capIcon("magnifyingglass", String(localized: "بحث")) { toggle() }
                     // (الإعدادات صارت بالشريط اللي تحت)

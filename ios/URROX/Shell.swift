@@ -352,6 +352,7 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     @State private var q = ""
+    @State private var browsing = false
 
     var body: some View {
         Group {
@@ -360,7 +361,9 @@ struct HomeView: View {
             else { HomeDashboard() }                                     // الجوال: كل شي بشاشة وحدة بدون تمرير
         }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شي: قنوات، أفلام، مسلسلات"), home: true,
-                         title: isPad ? nil : model.greeting, largeTitle: true, shuffle: isPad ? nil : { surprise() }))
+                         title: isPad ? nil : model.greeting, largeTitle: true, shuffle: isPad ? nil : { surprise() },
+                         categories: isPad ? nil : { browsing = true }))
+        .sheet(isPresented: $browsing) { CategoryBrowser().presentationDragIndicator(.visible) }
     }
 
     /// "اختر لي": فيلم عشوائي (من اللي ما شفته، وإذا شفت كل شي من الكل)
@@ -629,14 +632,7 @@ struct HomeDashboard: View {
     }
 
     /// القناة تشتغل على طول (صفحة القناة فوق كل شي — نفس المباشر)
-    private func playChannel(_ ch: Channel, all: [Channel]) {
-        guard let api = model.api, let u = api.liveURL(ch.id) else { return }
-        pc.queue = nil
-        pc.channels = all
-        var t = Transaction(); t.disablesAnimations = pc.watchLive != nil
-        withTransaction(t) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
-        pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
-    }
+    private func playChannel(_ ch: Channel, all: [Channel]) { pc.watchChannel(ch, list: all, api: model.api) }
 }
 
 /// كرت متابعة المشاهدة (كبير): يكمل من مكانك على طول

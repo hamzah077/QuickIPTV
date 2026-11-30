@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@ من %@": {
       "localizations": {
         "en": {
@@ -129,12 +139,32 @@
         }
       }
     },
+    "آخر تصنيفات فتحتها": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently opened"
+          }
+        }
+      }
+    },
     "آخر حلقة شاهدتها": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Last watched"
+          }
+        }
+      }
+    },
+    "أ-ي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A–Z"
           }
         }
       }
@@ -185,6 +215,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reopen the app to change the language"
+          }
+        }
+      }
+    },
+    "أفلام": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movies"
           }
         }
       }
@@ -355,6 +395,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pause"
+          }
+        }
+      }
+    },
+    "ابحث عن تصنيف": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search categories"
+          }
+        }
+      }
+    },
+    "ابحث في %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in %@"
           }
         }
       }
@@ -549,6 +609,26 @@
         }
       }
     },
+    "الأحدث": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newest"
+          }
+        }
+      }
+    },
+    "الأعلى تقييماً": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top rated"
+          }
+        }
+      }
+    },
     "الأفلام": {
       "localizations": {
         "en": {
@@ -685,6 +765,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export opens the share sheet: choose Drive to save the backup to Google Drive. To import, pick the file from Drive in the Files app — it merges with your current history without deleting anything."
+          }
+        }
+      }
+    },
+    "التصنيفات": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categories"
           }
         }
       }
@@ -1529,6 +1619,16 @@
         }
       }
     },
+    "قناة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "channels"
+          }
+        }
+      }
+    },
     "قنواتك": {
       "localizations": {
         "en": {
@@ -1719,6 +1819,16 @@
         }
       }
     },
+    "مباشر": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live"
+          }
+        }
+      }
+    },
     "متابعة": {
       "localizations": {
         "en": {
@@ -1819,12 +1929,32 @@
         }
       }
     },
+    "مسلسلات": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Series"
+          }
+        }
+      }
+    },
     "مضاف حديثاً": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Recently added"
+          }
+        }
+      }
+    },
+    "مفضلة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorite"
           }
         }
       }
