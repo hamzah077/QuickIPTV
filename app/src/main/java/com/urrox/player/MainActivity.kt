@@ -174,7 +174,11 @@ class MainActivity : Activity() {
             root.addView(bd, FrameLayout.LayoutParams(MATCH, MATCH))
             if (Glass.on) {
                 // ليكود جلاس: نسخة ممَوّهة من الصورة فوقها (تطلع بتلاشي) — Blur خفيف بدون ما يثقّل
-                val bl = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+                val bl = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 1f
+                    // بلر غامق: طبقة سوداء 55% فوق الصورة الممَوّهة
+                    setColorFilter(0x8C000000.toInt(), android.graphics.PorterDuff.Mode.SRC_ATOP)
+                }
                 blurView = bl
                 root.addView(bl, FrameLayout.LayoutParams(MATCH, MATCH))
                 val cb: (android.graphics.Bitmap?) -> Unit = { b -> bl.setImageBitmap(b) }
@@ -546,8 +550,8 @@ class MainActivity : Activity() {
     fun setBlur(level: Float) {
         blurLevel = level
         val bl = blurView ?: return
-        val v = if (railOpen) 1f else level
-        bl.animate().cancel(); bl.animate().alpha(v * 0.85f).setDuration(260).start()
+        // ليكود جلاس: الخلفية دايم ممَوّهة وغامقة (الصورة الواضحة ما تبان) — القائمة والصفحة على نفس الخلفية
+        bl.animate().cancel(); bl.animate().alpha(1f).setDuration(260).start()
     }
     private var lastContentFocus: java.lang.ref.WeakReference<View>? = null
     private var bleed = false
