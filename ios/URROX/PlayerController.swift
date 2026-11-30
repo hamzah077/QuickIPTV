@@ -114,7 +114,6 @@ final class PlayerController {
 
     func play(_ r0: PlayRequest) {
         var r = r0
-        Self.cancelWarm()
         // محمّل بالجهاز؟ نشغّله منه (بدون إنترنت)
         if r.type != "live", !r.url.isFileURL, let local = Downloads.shared.localURL(r.key) { r.url = local }
         saveNow()
@@ -307,47 +306,6 @@ final class PlayerController {
         if !r.url.isFileURL { Self.remember(r, engine) }
     }
 
-    /// الحلقة الجاية: نفتح الاتصال بالسيرفر قبل ما تخلص الحالية (تبدأ أسرع)
-    @ObservationIgnored private var prewarmed: String?
-    private func prewarmNext() {
-        guard let q = queue, let r = req, let i = q.index(of: r.key), let n = q.request(i + 1),
-              prewarmed != n.key, !n.url.isFileURL else { return }
-        prewarmed = n.key
-        Self.prewarm(n.url)
-    }
-
-    /// يفتح الاتصال بالسيرفر مسبقاً (اسم السيرفر + الاتصال + التحويل) بطلب صغير جداً (بايتين)
-    /// — لما تضغط تشغيل، التشغيل يبدأ بدون انتظار هالخطوات
-    private static var warmed: [String: Date] = [:]
-    /// جلسة خاصة بدون اتصالات محفوظة (ما تبقى معلّقة على السيرفر)
-    private static let warmSession: URLSession = {
-        let c = URLSessionConfiguration.ephemeral
-        c.httpMaximumConnectionsPerHost = 1
-        return URLSession(configuration: c)
-    }()
-    @MainActor static func prewarm(_ url: URL) {
-        guard !url.isFileURL else { return }
-        let k = url.absoluteString
-        if let t = warmed[k], Date().timeIntervalSince(t) < 60 { return }
-        warmed[k] = Date()
-        var rq = URLRequest(url: url, timeoutInterval: 8)
-        rq.setValue("bytes=0-1", forHTTPHeaderField: "Range")
-        rq.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
-        // الاتصال يتسكّر بعد الطلب: سيرفرات IPTV تحسب كل اتصال مفتوح (اشتراك باتصال واحد = التشغيل الحقيقي ينتظر أو ينرفض)
-        rq.setValue("close", forHTTPHeaderField: "Connection")
-        // بعض السيرفرات تتجاهل "بايتين" وترسل الفيلم كامل: كان الطلب يحمّل الفيلم بالخلفية ويحجز اتصالك
-        // = الفيلم نفسه ما يشتغل. الحين: أول ما يرد السيرفر نقطع الطلب على طول
-        warmTask?.cancel()
-        let session = warmSession, request = rq
-        warmTask = Task.detached(priority: .utility) {
-            guard let (bytes, _) = try? await session.bytes(for: request) else { return }
-            bytes.task.cancel()
-        }
-    }
-    @MainActor private static var warmTask: Task<Void, Never>?
-    /// التشغيل الحقيقي بدأ: أي طلب تجهيز باقي ينقطع (ما يزاحمه على اتصال السيرفر)
-    @MainActor static func cancelWarm() { warmTask?.cancel(); warmTask = nil }
-
     /// المباشر بصيغة TS على VLC (لو بث آبل تأخّر أو فشل مرة مع هالسيرفر) — ينحفظ
     static var liveTs: Bool {
         get { UserDefaults.standard.bool(forKey: "liveTs") }
@@ -526,7 +484,7 @@ final class PlayerController {
         let left = duration - position
         let learned = m.credits(r.seriesId).flatMap { $0 < duration / 3 ? $0 : nil }
         showNextUp = left <= (learned ?? 30)
-        if left <= 90 { prewarmNext() }                  // آخر دقيقة ونص: نجهّز اتصال الحلقة الجاية
+        // (تجهيز اتصال الحلقة الجاية انشال: اتصال ثاني والحلقة الحالية شغّالة = السيرفر يرفض لو اشتراكك باتصال واحد)
         if showNextUp, learned != nil {
             if countdownEnd == nil { countdownEnd = Date().addingTimeInterval(10) }
             nextCountdown = max(0, Int(ceil(countdownEnd!.timeIntervalSinceNow)))
