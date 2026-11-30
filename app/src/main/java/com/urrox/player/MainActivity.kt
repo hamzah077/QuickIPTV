@@ -210,7 +210,7 @@ class MainActivity : Activity() {
                 // ليكود جلاس: القائمة كبسولة زجاج عائمة بالنص
                 // زجاج «مثلّج»: صورة ممَوّهة + طبقة غامقة كثيفة = ما يبان اللي وراها
                 // (أ) شريط جانبي زي iOS 27: زجاج يبان وراه المحتوى ممَوّه، والحساب فوق
-                val lens = Glass.Slider(nav, dpf(24f), backdrop = false)
+                val lens = Glass.Slider(nav, dpf(24f), backdrop = false, quick = true)
                 railLens = lens
                 nav.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(nav, dpf(30f)), lens))
                 nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> moveRailLens() }
@@ -642,7 +642,7 @@ class MainActivity : Activity() {
     /** التركيز انتقل: بطاقة بالمحتوى = الفقاعة تنزلق لها، غير كذا تختفي */
     private fun onFocusMoved(f: View?) {
         if (Glass.on) moveRailLens()
-        if (f != null && f.getTag(R.id.own_focus_anim) == true && TvHero.isIn(content, f)) {
+        if (f != null && f.getTag(R.id.own_focus_anim) == true && f.background == null && TvHero.isIn(content, f)) {
             bubbleTarget = java.lang.ref.WeakReference(f); updateBubble()
             spreadAround(f)
         } else { bubbleTarget = null; bubble?.hide(); spreadAround(null) }

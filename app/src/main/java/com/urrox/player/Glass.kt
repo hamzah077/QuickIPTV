@@ -133,7 +133,7 @@ object Glass {
                     ((loc[0] + b.right) * sx).toInt().coerceAtLeast(1), ((loc[1] + b.bottom) * sy).toInt().coerceAtLeast(1))
                 dst.set(r)
                 c.save(); c.clipPath(path)
-                paint.alpha = 255; c.drawBitmap(bmp, src, dst, paint)
+                paint.alpha = 140; c.drawBitmap(bmp, src, dst, paint)          // شفاف: اللي ورا اللوح يبان من خلاله
                 c.restore()
             }
             paint.shader = null
@@ -225,7 +225,7 @@ object Glass {
     fun button(host: View, radiusPx: Float, backdrop: Boolean = true): Drawable = android.graphics.drawable.StateListDrawable().apply {
         setEnterFadeDuration(120); setExitFadeDuration(120)
         addState(intArrayOf(android.R.attr.state_pressed), pressedLens(radiusPx))     // ضغطة OK: العدسة تغمق لحظة (إحساس الضغط)
-        addState(intArrayOf(android.R.attr.state_focused), lens(radiusPx))
+        addState(intArrayOf(android.R.attr.state_focused), Droplet(radiusPx, host.resources.displayMetrics.density))     // المحدد = قطرة الزجاج نفسها
         addState(intArrayOf(), Pane(host, radiusPx, backdrop = backdrop))
     }
 
@@ -261,9 +261,42 @@ object Glass {
      * قطرة الزجاج المنزلقة (مثل iOS 27): كل طرف له نابض — الطرف اللي باتجاه الحركة يسبق والخلفي يلحق،
      * فتتمطّط باتجاه حركتها وتنضغط من الجنبين، وتتجمّع على الهدف بارتداد. تلحق الهدف لو انتقل (تمرير).
      */
+    /** قطرة زجاج ثابتة (للأزرار المحددة): نفس شكل القطرة المنزلقة */
+    class Droplet(private val radiusPx: Float, private val density: Float) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val r = RectF(); private val path = Path(); private val shine = RectF()
+        override fun draw(c: Canvas) {
+            r.set(bounds); if (r.width() < 2 || r.height() < 2) return
+            val rad = minOf(radiusPx, r.height() / 2)
+            path.reset(); path.addRoundRect(r, rad, rad, Path.Direction.CW)
+            paint.shader = null; paint.color = 0x3DFFFFFF; c.drawPath(path, paint)
+            c.save(); c.clipPath(path)
+            paint.shader = android.graphics.RadialGradient(r.left + r.width() * 0.3f, r.top + r.height() * 0.1f, maxOf(r.width(), r.height()) * 0.75f,
+                intArrayOf(0x59FFFFFF, 0x0DFFFFFF, 0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(r, paint)
+            shine.set(r.left + r.width() * 0.12f, r.top + density * 3, r.left + r.width() * 0.5f, r.top + density * 3 + r.height() * 0.18f)
+            paint.shader = LinearGradient(0f, shine.top, 0f, shine.bottom, intArrayOf(0x8CFFFFFF.toInt(), 0), null, Shader.TileMode.CLAMP)
+            c.drawRoundRect(shine, shine.height() / 2, shine.height() / 2, paint)
+            paint.shader = null
+            c.restore()
+            stroke.strokeWidth = density * 1.2f
+            stroke.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xBFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            val i = stroke.strokeWidth / 2
+            c.drawRoundRect(r.left + i, r.top + i, r.right - i, r.bottom - i, rad, rad, stroke)
+            stroke.shader = null
+        }
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(cf: ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
+
     class Slider(private val host: View, private val radiusPx: Float, private val backdrop: Boolean,
                  /** عدسة فوق المحتوى: وسطها شفاف (الصورة تبان صافية) وحركتها أهدى */
-                 private val lens: Boolean = false) : Drawable() {
+                 private val lens: Boolean = false,
+                 /** القائمة الجانبية: أسرع */
+                 private val quick: Boolean = false) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         // الأطراف: يسار، فوق، يمين، تحت — المكان والسرعة والهدف
@@ -310,8 +343,8 @@ object Glass {
             // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمطّطها
             var moving = false
             for (i in 0..3) {
-                val k = if (lens) (if (lead[i]) 0.075f else 0.045f) else (if (lead[i]) 0.042f else 0.012f)
-                val d = if (lens) (if (lead[i]) 0.78f else 0.79f) else (if (lead[i]) 0.83f else 0.86f)
+                val k = when { quick -> if (lead[i]) 0.12f else 0.06f; lens -> if (lead[i]) 0.075f else 0.045f; else -> if (lead[i]) 0.042f else 0.012f }
+                val d = when { quick -> if (lead[i]) 0.74f else 0.76f; lens -> if (lead[i]) 0.78f else 0.79f; else -> if (lead[i]) 0.83f else 0.86f }
                 vel[i] = (vel[i] + (tgt[i] - pos[i]) * k) * d
                 pos[i] += vel[i]
                 if (kotlin.math.abs(tgt[i] - pos[i]) > 0.3f || kotlin.math.abs(vel[i]) > 0.3f) moving = true else { pos[i] = tgt[i]; vel[i] = 0f }
