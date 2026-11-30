@@ -30,8 +30,8 @@ object Glass {
      */
     val level get() = 1          // شفافية وحدة للتطبيق كله (الإعداد انشال)
     /** الزجاج الموحّد: نفس اللون والتثليج لكل لوح (القائمة، الصفحات، اللوحات، الفقاعات) */
-    const val TINT = 0x24FFFFFF
-    const val FROST = 0x8014161C.toInt()
+    const val TINT = 0x1CFFFFFF
+    const val FROST = 0x3314161C
     internal fun scaled(tint: Int): Int {
         val a = (tint ushr 24) * when (level) { 0 -> 0.55f; 2 -> 1.9f; else -> 1.25f }
         return (a.toInt().coerceIn(0, 255) shl 24) or (tint and 0xFFFFFF)
@@ -258,14 +258,18 @@ object Glass {
     const val CURRENT = 0x4D5A5A64
 
     /**
-     * فقاعة الزجاج المنزلقة (مثل شريط الآيفون): تتحرك لهدفها بنعومة مع مطّة خفيفة باتجاه الحركة،
-     * وتلحق الهدف لو انتقل (تمرير القائمة). تنرسم كخلفية (ورا المحتوى).
+     * قطرة الزجاج المنزلقة (مثل iOS 27): كل طرف له نابض — الطرف اللي باتجاه الحركة يسبق والخلفي يلحق،
+     * فتتمطّط باتجاه حركتها وتنضغط من الجنبين، وتتجمّع على الهدف بارتداد. تلحق الهدف لو انتقل (تمرير).
      */
     class Slider(private val host: View, private val radiusPx: Float, private val backdrop: Boolean) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        private val cur = RectF(); private val tgt = RectF(); private val drawR = RectF()
-        private val path = Path(); private val src = Rect(); private val loc = IntArray(2)
+        // الأطراف: يسار، فوق، يمين، تحت — المكان والسرعة والهدف
+        private val pos = FloatArray(4); private val vel = FloatArray(4); private val tgt = FloatArray(4)
+        /** لكل طرف: يسبق (سريع) ولا يلحق (بطيء) */
+        private val lead = BooleanArray(4) { true }
+        private val drawR = RectF(); private val path = Path(); private val src = Rect(); private val loc = IntArray(2)
+        private val shine = RectF()
         private var has = false
         var strong = true                       // مركّز (أوضح) أو القسم الحالي بس (أخف)
             set(v) { if (field != v) { field = v; invalidateSelf() } }
@@ -275,11 +279,17 @@ object Glass {
 
         /** هدف جديد (بإحداثيات المضيف). snap = بدون حركة */
         fun moveTo(l: Float, t: Float, r: Float, b: Float, snap: Boolean = false) {
-            // نفس الهدف؟ لا شي (يتنادى كل إطار — ما نبي نعيد الرسم على الفاضي)
-            if (has && visible && !snap && kotlin.math.abs(tgt.left - l) < 0.5f && kotlin.math.abs(tgt.top - t) < 0.5f &&
-                kotlin.math.abs(tgt.right - r) < 0.5f && kotlin.math.abs(tgt.bottom - b) < 0.5f) return
-            tgt.set(l, t, r, b)
-            if (!has || snap) { cur.set(tgt); has = true }
+            if (has && visible && !snap && kotlin.math.abs(tgt[0] - l) < 0.5f && kotlin.math.abs(tgt[1] - t) < 0.5f &&
+                kotlin.math.abs(tgt[2] - r) < 0.5f && kotlin.math.abs(tgt[3] - b) < 0.5f) return
+            val ocx = (tgt[0] + tgt[2]) / 2; val ocy = (tgt[1] + tgt[3]) / 2
+            val ncx = (l + r) / 2; val ncy = (t + b) / 2
+            if (has && !snap) {
+                // رايحة يسار؟ اليسار يسبق واليمين يلحق (وبالعكس) — ونفس الشي فوق/تحت
+                if (kotlin.math.abs(ncx - ocx) > 1f) { val toRight = ncx > ocx; lead[0] = !toRight; lead[2] = toRight }
+                if (kotlin.math.abs(ncy - ocy) > 1f) { val down = ncy > ocy; lead[1] = !down; lead[3] = down }
+            }
+            tgt[0] = l; tgt[1] = t; tgt[2] = r; tgt[3] = b
+            if (!has || snap || !visible && alpha < 0.05f) { for (i in 0..3) { pos[i] = tgt[i]; vel[i] = 0f }; has = true }
             visible = true
             invalidateSelf()
         }
@@ -287,24 +297,31 @@ object Glass {
 
         override fun draw(c: Canvas) {
             if (!has) return
-            // نقرّب الحالي من الهدف (مثل نابض) — كل إطار
-            val k = 0.24f
-            val dx = (tgt.centerX() - cur.centerX()); val dy = (tgt.centerY() - cur.centerY())
-            cur.left += (tgt.left - cur.left) * k; cur.top += (tgt.top - cur.top) * k
-            cur.right += (tgt.right - cur.right) * k; cur.bottom += (tgt.bottom - cur.bottom) * k
-            alpha += ((if (visible) 1f else 0f) - alpha) * 0.3f
-            val moving = kotlin.math.abs(dx) > 0.5f || kotlin.math.abs(dy) > 0.5f || kotlin.math.abs(alpha - (if (visible) 1f else 0f)) > 0.02f
-            if (alpha < 0.02f && !visible) { if (moving) invalidateSelf(); return }
-            // المطّة: تطول باتجاه الحركة وتنضغط بالثاني (مثل الآيفون)
-            val w = cur.width(); val h = cur.height()
-            val sx = 1f + (kotlin.math.abs(dx) / maxOf(w, 1f)).coerceAtMost(0.5f) * 0.28f
-            val sy = 1f + (kotlin.math.abs(dy) / maxOf(h, 1f)).coerceAtMost(0.5f) * 0.28f
-            val ew = w * sx / (if (sy > 1f) 1f + (sy - 1f) * 0.4f else 1f)
-            val eh = h * sy / (if (sx > 1f) 1f + (sx - 1f) * 0.4f else 1f)
-            drawR.set(cur.centerX() - ew / 2, cur.centerY() - eh / 2, cur.centerX() + ew / 2, cur.centerY() + eh / 2)
-            val rad = minOf(radiusPx, drawR.height() / 2)
+            // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمطّطها
+            var moving = false
+            for (i in 0..3) {
+                val k = if (lead[i]) 0.042f else 0.012f
+                val d = if (lead[i]) 0.83f else 0.86f
+                vel[i] = (vel[i] + (tgt[i] - pos[i]) * k) * d
+                pos[i] += vel[i]
+                if (kotlin.math.abs(tgt[i] - pos[i]) > 0.3f || kotlin.math.abs(vel[i]) > 0.3f) moving = true else { pos[i] = tgt[i]; vel[i] = 0f }
+            }
+            val targetA = if (visible) 1f else 0f
+            alpha += (targetA - alpha) * 0.22f
+            if (kotlin.math.abs(alpha - targetA) > 0.02f) moving = true else alpha = targetA
+            if (alpha <= 0.01f) { if (moving) invalidateSelf(); return }
+            // تمطّط على محور = انضغاط على الثاني (حجم القطرة ثابت تقريباً)
+            val tw = maxOf(tgt[2] - tgt[0], 1f); val th = maxOf(tgt[3] - tgt[1], 1f)
+            val w = pos[2] - pos[0]; val h = pos[3] - pos[1]
+            val sx = (kotlin.math.abs(w - tw) / tw).coerceAtMost(0.8f)
+            val sy = (kotlin.math.abs(h - th) / th).coerceAtMost(0.8f)
+            val shrinkY = h * sx * 0.32f / 2; val shrinkX = w * sy * 0.25f / 2
+            drawR.set(pos[0] + shrinkX, pos[1] + shrinkY, pos[2] - shrinkX, pos[3] - shrinkY)
+            if (drawR.width() < 2f || drawR.height() < 2f) { if (moving) invalidateSelf(); return }
+            val rad = minOf(radiusPx, drawR.height() / 2, drawR.width() / 2)
             path.reset(); path.addRoundRect(drawR, rad, rad, Path.Direction.CW)
             val a = (alpha * 255).toInt().coerceIn(0, 255)
+            fun withA(col: Int) = ((((col ushr 24) * alpha).toInt().coerceIn(0, 255)) shl 24) or (col and 0xFFFFFF)
             val bmp = blurred
             if (backdrop && bmp != null) {
                 host.getLocationOnScreen(loc)
@@ -313,17 +330,31 @@ object Glass {
                 src.set(((loc[0] + drawR.left) * fx).toInt(), ((loc[1] + drawR.top) * fy).toInt(),
                     ((loc[0] + drawR.right) * fx).toInt().coerceAtLeast(1), ((loc[1] + drawR.bottom) * fy).toInt().coerceAtLeast(1))
                 c.save(); c.clipPath(path)
-                paint.alpha = a; c.drawBitmap(bmp, src, drawR, paint)
+                paint.shader = null; paint.alpha = a; c.drawBitmap(bmp, src, drawR, paint)
                 c.restore()
             }
-            paint.alpha = 255
-            val fill = if (strong) 0x3DFFFFFF else 0x24FFFFFF
-            paint.color = ((((fill ushr 24) * alpha).toInt()) shl 24) or (fill and 0xFFFFFF)
+            // جسم القطرة: أبيض شفاف (أوضح وهي مركّزة)
+            paint.alpha = 255; paint.shader = null
+            paint.color = withA(if (strong) 0x38FFFFFF else 0x22FFFFFF)
             c.drawPath(path, paint)
-            // حافة زجاج ناعمة (مو حد أبيض)
-            stroke.strokeWidth = host.resources.displayMetrics.density
-            stroke.color = ((((0x40 * alpha).toInt())) shl 24) or 0xFFFFFF
-            c.drawRoundRect(drawR, rad, rad, stroke)
+            // لمعة الماء: ضوء فوق-يسار يتلاشى (هذا اللي يخليها قطرة مو مستطيل)
+            c.save(); c.clipPath(path)
+            paint.shader = android.graphics.RadialGradient(drawR.left + drawR.width() * 0.3f, drawR.top + drawR.height() * 0.12f,
+                maxOf(drawR.width(), drawR.height()) * 0.75f, intArrayOf(withA(0x52FFFFFF), withA(0x0DFFFFFF), 0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(drawR, paint)
+            // انعكاس صغير ساطع فوق
+            val d = host.resources.displayMetrics.density
+            shine.set(drawR.left + drawR.width() * 0.14f, drawR.top + d * 3, drawR.left + drawR.width() * 0.5f, drawR.top + d * 3 + drawR.height() * 0.14f)
+            paint.shader = LinearGradient(0f, shine.top, 0f, shine.bottom, intArrayOf(withA(0x8CFFFFFF.toInt()), 0), null, Shader.TileMode.CLAMP)
+            c.drawRoundRect(shine, shine.height() / 2, shine.height() / 2, paint)
+            paint.shader = null
+            c.restore()
+            // حافة القطرة: لامعة فوق وتخف تحت (مو حد أبيض صريح)
+            stroke.strokeWidth = d * 1.2f
+            stroke.shader = LinearGradient(0f, drawR.top, 0f, drawR.bottom, intArrayOf(withA(0xB3FFFFFF.toInt()), withA(0x33FFFFFF), withA(0x59FFFFFF)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            val inset = stroke.strokeWidth / 2
+            c.drawRoundRect(drawR.left + inset, drawR.top + inset, drawR.right - inset, drawR.bottom - inset, rad, rad, stroke)
+            stroke.shader = null
             if (moving) invalidateSelf()
         }
 

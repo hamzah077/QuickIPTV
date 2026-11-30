@@ -643,7 +643,31 @@ class MainActivity : Activity() {
         if (Glass.on) moveRailLens()
         if (f != null && f.getTag(R.id.own_focus_anim) == true && TvHero.isIn(content, f)) {
             bubbleTarget = java.lang.ref.WeakReference(f); updateBubble()
-        } else { bubbleTarget = null; bubble?.hide() }
+            spreadAround(f)
+        } else { bubbleTarget = null; bubble?.hide(); spreadAround(null) }
+    }
+
+    /** اللي جنب البطاقة المحددة (بنفس الصف) يبتعدون عنها لين يطلعون برا القطرة — ويرجعون لما تطلع */
+    private var spreadParent: java.lang.ref.WeakReference<android.view.ViewGroup>? = null
+    private val spreadInterp = android.view.animation.OvershootInterpolator(1.1f)
+    private fun spreadAround(f: View?) {
+        val parent = f?.parent as? android.view.ViewGroup
+        spreadParent?.get()?.let { old -> if (old !== parent) for (i in 0 until old.childCount) old.getChildAt(i).let { c ->
+            if (c.translationX != 0f) c.animate().translationX(0f).setDuration(520).setInterpolator(spreadInterp).start() } }
+        spreadParent = parent?.let { java.lang.ref.WeakReference(it) }
+        if (f == null || parent == null) return
+        val shift = maxOf(dpf(10f), f.width * 0.08f) + f.width * 0.05f + dpf(4f)
+        val fc = f.left + f.width / 2f
+        for (i in 0 until parent.childCount) {
+            val c = parent.getChildAt(i)
+            val tx = when {
+                c === f -> 0f
+                kotlin.math.abs(c.top - f.top) > f.height / 2 -> 0f          // صف ثاني بالشبكة: مكانه
+                c.left + c.width / 2f < fc -> -shift
+                else -> shift
+            }
+            if (c.translationX != tx) c.animate().translationX(tx).setDuration(520).setInterpolator(spreadInterp).start()
+        }
     }
 
     private val bLoc = IntArray(2); private val vLoc = IntArray(2)
@@ -708,7 +732,7 @@ class MainActivity : Activity() {
         screens[current]?.onHide()
         if (key == "live") MiniDock.undockLive()         // رجعت للمباشر: البث يرجع لشاشته
         current = key
-        bubbleTarget = null; bubble?.hide()
+        bubbleTarget = null; bubble?.hide(); spreadAround(null)
         if (Glass.on) nav.post { moveRailLens() }
         if (key != "home") setBackdrop(null)
         setBlur(0f)
