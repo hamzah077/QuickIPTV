@@ -148,6 +148,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val it = itemOf(o) ?: return
         if (shown?.key == it.key) return
         apply(it)
+        prefetchAround(p)
     }
 
     private fun itemOf(o: Any): Item? = when (o) {
@@ -183,7 +184,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         infoJob?.cancel()
         if (item.infoId.isEmpty() || cached != null) return
         infoJob = a.scope.launch {
-            delay(350)          // تتنقل بسرعة بين البوسترات؟ ما نطلب تفاصيل كل واحد
+            delay(150)          // تتنقل بسرعة بين البوسترات؟ ما نطلب تفاصيل كل واحد (أغلبها جاهز من التجهيز المسبق)
             val inf = withContext(Bg.io) { runCatching { fetch(item.infoId, item.infoSeries) }.getOrNull() } ?: return@launch
             if (infoCache.size > 300) infoCache.clear()          // ما تكبر بلا حد (ذاكرة التلفزيون محدودة)
             infoCache[ck(item)] = inf
@@ -191,6 +192,32 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
             meta.text = listOf(item.meta, inf.meta).filter { it.isNotBlank() }.joinToString(SEP)
             if (item.plot.isBlank()) plot.text = inf.plot
             if (inf.backdrop.isNotBlank() && a.current == screenKey) a.setBackdrop(inf.backdrop)
+        }
+    }
+
+    /**
+     * تجهيز مسبق: تفاصيل وصور خلفية البطاقات اللي جنب المحددة (3 يمين و3 يسار) — فلما توصل لها
+     * الصورة تتبدّل على طول بدل ما تنتظر السيرفر.
+     */
+    private var prefetchJob: kotlinx.coroutines.Job? = null
+    private fun prefetchAround(card: View) {
+        val row = card.parent as? ViewGroup ?: return
+        val idx = row.indexOfChild(card)
+        val near = (1..3).flatMap { listOf(idx + it, idx - it) }
+            .mapNotNull { i -> row.getChildAt(i)?.getTag(R.id.hero_item)?.let { itemOf(it) } }
+            .filter { it.infoId.isNotEmpty() }
+        if (near.isEmpty()) return
+        prefetchJob?.cancel()
+        prefetchJob = a.scope.launch {
+            delay(250)                                   // ما نجهّز وأنت تمر بسرعة — بس لما توقف شوي
+            val loader = coil.Coil.imageLoader(a)
+            for (it in near) {
+                val k = ck(it)
+                val inf = infoCache[k] ?: withContext(Bg.io) { runCatching { fetch(it.infoId, it.infoSeries) }.getOrNull() }?.also { inf -> infoCache[k] = inf } ?: continue
+                (inf.backdrop.ifBlank { it.image }).takeIf { u -> u.isNotBlank() }?.let { u ->
+                    loader.enqueue(coil.request.ImageRequest.Builder(a).data(u).size(1280, 720).build())
+                }
+            }
         }
     }
 

@@ -595,12 +595,12 @@ class MainActivity : Activity() {
         }
         val old = bd.drawable
         bd.load(u) {
-            size(1280, 720); crossfade(350)
+            size(1280, 720); crossfade(160)            // أسرع (الصورة جاهزة غالباً من التجهيز المسبق)
             placeholder(old); error(old)
             if (Glass.on) listener(onSuccess = { _, r -> Glass.setBackdrop(r.drawable) })
         }
-        bd.animate().alpha(if (Glass.on) 1f else 0.85f).setDuration(300).start()
-        backdropScrim?.animate()?.alpha(1f)?.setDuration(300)?.start()
+        bd.animate().alpha(if (Glass.on) 1f else 0.85f).setDuration(160).start()
+        backdropScrim?.animate()?.alpha(1f)?.setDuration(160)?.start()
     }
 
     /** القائمة الجانبية: تتوسّع بأسماء الأقسام لما يوقف عليها الريموت، وترجع أيقونات لما يطلع منها. */
