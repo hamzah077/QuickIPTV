@@ -68,7 +68,7 @@ final class GenreIndex {
     func record(_ id: String, _ raw: String) {
         guard !id.isEmpty, map[id] != raw else { return }
         map[id] = raw; dirty += 1
-        if dirty >= 50 { save() }
+        if dirty >= 300 { save() }          // الحفظ ينسخ القائمة كاملة: مو كل شوي
     }
 
     private func save() {
@@ -78,7 +78,7 @@ final class GenreIndex {
         Task.detached(priority: .utility) { try? JSONEncoder().encode(m).write(to: url, options: .atomic) }
     }
 
-    /// يبدأ (أو يكمّل) تجهيز أنواع الأفلام: الأحدث أول، 8 طلبات مع بعض (يهدّي لو السيرفر بدأ يرفض)، يوقف وأنت تتفرج
+    /// يبدأ (أو يكمّل) تجهيز أنواع الأفلام: الأحدث أول، 3 طلبات مع بعض، يوقف وأنت تتفرج
     func start(account acc: String, movies: [Vod], api: Xtream) {
         if acc != account {
             task?.cancel(); running = false
@@ -94,7 +94,7 @@ final class GenreIndex {
             while i < todo.count, !Task.isCancelled {
                 // وأنت تتفرج: ننتظر (السيرفر ما يتحمّل طلبات كثيرة مع البث)
                 while PlayerController.shared.req != nil, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)) }
-                let batch = Array(todo[i..<min(i + 8, todo.count)])
+                let batch = Array(todo[i..<min(i + 3, todo.count)])
                 i += batch.count
                 let res = await withTaskGroup(of: (String, String?).self) { g in
                     for id in batch { g.addTask { (id, (try? await api.vodInfo(id)).map { $0.str("genre") }) } }
@@ -104,9 +104,7 @@ final class GenreIndex {
                 }
                 guard let self, !Task.isCancelled else { return }
                 for (id, g) in res { if let g { self.record(id, g) } }      // فشل الطلب = نجرّبه المرة الجاية
-                // السيرفر بدأ يرفض (نص الطلبات فشلت)؟ نهدّي شوي — غير كذا نكمّل على طول
-                let failed = res.filter { $0.1 == nil }.count
-                try? await Task.sleep(for: failed * 2 >= res.count ? .seconds(3) : .milliseconds(60))
+                try? await Task.sleep(for: .milliseconds(400))
             }
             self?.save()
             self?.running = false
@@ -146,6 +144,7 @@ struct CategoryBrowser: View {
     @State private var groups: [String: [Vod]] = [:]
     @State private var chGroups: [String: [Channel]] = [:]
     @State private var groupedKind: Kind?
+    @State private var regroupTick = 0
     private var index: GenreIndex { GenreIndex.shared }
 
     var body: some View {
@@ -176,7 +175,8 @@ struct CategoryBrowser: View {
         }
         .task(id: kind) { await regroup() }
         // أنواع جديدة انعرفت (كل 100 فيلم): نعيد التقسيم
-        .onChange(of: index.map.count / 100) { _, _ in if kind == .movies { Task { await regroup() } } }
+        .onChange(of: index.map.count / 300) { _, _ in if kind == .movies { regroupTick += 1 } }
+        .task(id: regroupTick) { if regroupTick > 0 { await regroup() } }     // تقسيم واحد بس بنفس الوقت
         .onChange(of: kind) { _, _ in q = "" }
     }
 
