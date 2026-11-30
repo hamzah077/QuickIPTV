@@ -51,6 +51,16 @@
         }
       }
     },
+    "%lld من %lld شغّال": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld in use"
+          }
+        }
+      }
+    },
     "%lld٪": {
       "localizations": {
         "en": {
@@ -579,12 +589,42 @@
         }
       }
     },
+    "الاتصالات": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connections"
+          }
+        }
+      }
+    },
     "الاسم": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Name"
+          }
+        }
+      }
+    },
+    "الاشتراك": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription"
+          }
+        }
+      }
+    },
+    "الاشتراك ينتهي بعد": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription ends in"
           }
         }
       }
@@ -645,6 +685,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export opens the share sheet: choose Drive to save the backup to Google Drive. To import, pick the file from Drive in the Files app — it merges with your current history without deleting anything."
+          }
+        }
+      }
+    },
+    "الحالة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
           }
         }
       }
@@ -735,6 +785,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No History"
+          }
+        }
+      }
+    },
+    "السيرفر": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
           }
         }
       }
@@ -899,6 +959,26 @@
         }
       }
     },
+    "النوع": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type"
+          }
+        }
+      }
+    },
+    "انتهى الاشتراك": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription ended"
+          }
+        }
+      }
+    },
     "انضاف %lld عنصر لسجلك": {
       "localizations": {
         "en": {
@@ -929,6 +1009,26 @@
         }
       }
     },
+    "بدأ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started"
+          }
+        }
+      }
+    },
+    "بدأ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started %@"
+          }
+        }
+      }
+    },
     "بدون إنترنت · %@": {
       "localizations": {
         "en": {
@@ -939,12 +1039,42 @@
         }
       }
     },
+    "بدون انتهاء": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No expiry"
+          }
+        }
+      }
+    },
     "بعده: %@ %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Next: %@ %@"
+          }
+        }
+      }
+    },
+    "بيانات الدخول": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in details"
+          }
+        }
+      }
+    },
+    "تجريبي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trial"
           }
         }
       }
@@ -1145,6 +1275,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete"
+          }
+        }
+      }
+    },
+    "حذف %@؟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %@?"
+          }
+        }
+      }
+    },
+    "حذف الحساب": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete account"
           }
         }
       }
@@ -1359,6 +1509,16 @@
         }
       }
     },
+    "فعّال": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active"
+          }
+        }
+      }
+    },
     "فيلم": {
       "localizations": {
         "en": {
@@ -1539,6 +1699,26 @@
         }
       }
     },
+    "ما قدرنا نجيب بيانات الاشتراك. اسحب لتحت وجرّب مرة ثانية.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the subscription. Pull down to try again."
+          }
+        }
+      }
+    },
+    "ما قدرنا نوصل للسيرفر — آخر تحديث %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach the server — last updated %@"
+          }
+        }
+      }
+    },
     "متابعة": {
       "localizations": {
         "en": {
@@ -1585,6 +1765,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloaded"
+          }
+        }
+      }
+    },
+    "مدفوع": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid"
           }
         }
       }
@@ -1659,6 +1849,26 @@
         }
       }
     },
+    "منتهي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expired"
+          }
+        }
+      }
+    },
+    "موقوف": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suspended"
+          }
+        }
+      }
+    },
     "موقّف · %@": {
       "localizations": {
         "en": {
@@ -1685,6 +1895,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Preparing your lists…"
+          }
+        }
+      }
+    },
+    "نجيب بيانات الاشتراك…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading subscription…"
           }
         }
       }
@@ -1729,6 +1949,16 @@
         }
       }
     },
+    "يتحقق…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        }
+      }
+    },
     "يحمّل، اضغط للإيقاف": {
       "localizations": {
         "en": {
@@ -1749,12 +1979,62 @@
         }
       }
     },
+    "يفتح بيانات الحساب": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the account details"
+          }
+        }
+      }
+    },
     "يكمل من وين وقفت": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Resumes where you left off"
+          }
+        }
+      }
+    },
+    "ينتهي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires"
+          }
+        }
+      }
+    },
+    "ينتهي %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires %@"
+          }
+        }
+      }
+    },
+    "ينحذف من التطبيق بس (اشتراكك ما يتأثر)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from the app only (your subscription isn't affected)"
+          }
+        }
+      }
+    },
+    "يوم": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "days"
           }
         }
       }

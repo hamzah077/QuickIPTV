@@ -1130,6 +1130,7 @@ struct SettingsView: View {
     @State private var langChanged = false
     @State private var adding = false
     @State private var editing: Account?
+    @State private var viewing: Account?
     /// مفتوحة كنافذة من تحت (الجوال): نافذة التحديث لازم تطلع داخلها عشان تبان فوقها
     var inSheet = false
     /// رقم الإصدار من التطبيق نفسه (قبل: "1.0" ثابت)
@@ -1145,7 +1146,7 @@ struct SettingsView: View {
             SwiftUI.Section("الحسابات") {
                 ForEach(model.accounts) { a in
                     // الضغط يفتح الحساب للتعديل — التبديل بالسحب لليمين أو الضغط المطوّل
-                    Button { editing = a } label: {
+                    Button { viewing = a } label: {
                         HStack {
                             Label(a.name, systemImage: "person.crop.circle")
                             Spacer()
@@ -1153,7 +1154,7 @@ struct SettingsView: View {
                             Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
                         }
                     }
-                    .accessibilityHint("يفتح الحساب للتعديل")
+                    .accessibilityHint("يفتح بيانات الحساب")
                     .swipeActions(edge: .trailing) {
                         Button("حذف", role: .destructive) { model.removeAccount(a) }.tint(.red)     // أحمر (لون التطبيق العام كان يخليه أبيض)
                     }
@@ -1212,6 +1213,7 @@ struct SettingsView: View {
         .alert("أعد فتح التطبيق عشان تتغير اللغة", isPresented: $langChanged) { Button("تم", role: .cancel) {} }
         .sheet(isPresented: $adding) { LoginView() }
         .sheet(item: $editing) { a in LoginView(edit: a) }
+        .sheet(item: $viewing) { a in NavigationStack { AccountDetailsView(accountId: a.id) } }
         // نافذة تحديث القوائم فوق الإعدادات
         .overlay { if inSheet && model.updPopup { UpdatePopup().transition(.opacity) } }
         .animation(.easeOut(duration: 0.2), value: model.updPopup)
