@@ -438,6 +438,31 @@ object Glass {
      * ضبابية حيّة ورا لوح زجاج (أندرويد 12+): ترسم اللي ورا اللوح (الصورة والصفحة) وتمَوّهها،
      * بمقاس اللوح وحوافه. تتحدّث مع التمرير والتنقّل والحركات (مو كل إطار — عشان ما تثقّل).
      */
+    /**
+     * ضبابية حيّة للفيديو ورا لوح زجاج (أندرويد 12+، الفيديو لازم TextureView): منظر يجلس تحت [target] بنفس
+     * مكانه وحجمه وزواياه، يرسم الفيديو ممَوّه ويتحدّث كل إطار طول ما اللوح ظاهر.
+     */
+    fun videoBlur(container: ViewGroup, target: View, radiusPx: Float, blurPx: Float, sources: () -> List<View>) {
+        if (android.os.Build.VERSION.SDK_INT < 31 || target.parent !== container) return
+        val lb = LiveBlur(container.context, sources, radiusPx, blurPx)
+        lb.setTag(R.id.video_blur, true)
+        container.addView(lb, container.indexOfChild(target), android.widget.FrameLayout.LayoutParams(1, 1, android.view.Gravity.TOP or android.view.Gravity.LEFT))
+        container.viewTreeObserver.addOnPreDrawListener {
+            val on = target.isShown && target.alpha > 0.01f && target.width > 0
+            if (!on) { if (lb.visibility != View.GONE) lb.visibility = View.GONE }
+            else {
+                if (lb.visibility != View.VISIBLE) lb.visibility = View.VISIBLE
+                val lp = lb.layoutParams
+                if (lp.width != target.width || lp.height != target.height) { lp.width = target.width; lp.height = target.height; lb.layoutParams = lp }
+                if (lb.x != target.x) lb.x = target.x
+                if (lb.y != target.y) lb.y = target.y
+                if (lb.alpha != target.alpha) lb.alpha = target.alpha
+                lb.pulse(120)            // الفيديو يتحرك: نعيد الرسم كل إطار طول ما اللوح ظاهر
+            }
+            true
+        }
+    }
+
     @android.annotation.TargetApi(31)
     class LiveBlur(ctx: android.content.Context, private val sources: () -> List<View>, radiusPx: Float, blurPx: Float) : View(ctx) {
         private val own = IntArray(2); private val src = IntArray(2)

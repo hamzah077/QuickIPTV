@@ -596,6 +596,23 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         override fun run() { refresh(); postDelayed(this, 500) }
     }
 
+    /**
+     * ليكود جلاس (أندرويد 12+): ضبابية حيّة للفيديو ورا كبسولة الأزرار ونافذة الحلقات و«أنت تشاهد».
+     * [video] = صورة الفيديو (TextureView عشان تنرسم داخل الضبابية).
+     */
+    private var blurOn = false
+    fun enableVideoBlur(video: View) {
+        if (blurOn || !Glass.on || !act.isTv() || android.os.Build.VERSION.SDK_INT < 31) return
+        blurOn = true
+        val src = { listOf(video) }
+        val r = act.dpf(34f)
+        if (panel.background is Glass.Pane) Glass.videoBlur(this, panel, r, act.dpf(28f), src)
+        for ((host, rad) in listOf(epsView to 32f, pauseView to 30f)) {
+            val c = (0 until host.childCount).map { host.getChildAt(it) }.firstOrNull { it.getTag(R.id.video_blur) != true } ?: continue
+            if (c.background is Glass.Pane) Glass.videoBlur(host, c, act.dpf(rad), act.dpf(28f), src)
+        }
+    }
+
     /** ليكود جلاس (التلفزيون): قطرة منزلقة على الأزرار — تتمطّط باتجاه انتقالك من زر لزر */
     private var glide: Glass.FocusDroplet? = null
 
@@ -1220,12 +1237,12 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         if (Glass.on) {
             // ليكود جلاس: قائمة الحلقات و«أنت تشاهد» داخل ألواح زجاج داكنة
             epsView.setBackgroundColor(0x99000000.toInt())
-            (epsView.getChildAt(0) as? View)?.let { c ->
+            (0 until epsView.childCount).map { epsView.getChildAt(it) }.firstOrNull { it.getTag(R.id.video_blur) != true }?.let { c ->
                 c.background = Glass.Pane(c, act.dpf(32f), dark = true)
                 (c.layoutParams as? LayoutParams)?.let { it.setMargins(act.dp(36), act.dp(28), act.dp(36), act.dp(28)); c.layoutParams = it }
             }
             pauseView.background = android.graphics.drawable.ColorDrawable(0x66000000)
-            (pauseView.getChildAt(0) as? View)?.let { c ->
+            (0 until pauseView.childCount).map { pauseView.getChildAt(it) }.firstOrNull { it.getTag(R.id.video_blur) != true }?.let { c ->
                 c.background = Glass.Pane(c, act.dpf(30f), dark = true)
                 c.setPaddingRelative(act.dp(30), act.dp(26), act.dp(30), act.dp(26))
                 (c.layoutParams as? LayoutParams)?.let { it.marginEnd = act.dp(48); c.layoutParams = it }

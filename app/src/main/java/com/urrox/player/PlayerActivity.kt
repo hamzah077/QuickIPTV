@@ -89,7 +89,9 @@ class PlayerActivity : Activity() {
         returnsToPreview = live && LivePlayer.keepForPreview
 
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
-        pv = PlayerView(this).apply {
+        // ليكود جلاس (تلفزيون أندرويد 12+): الفيديو TextureView عشان ينرسم ممَوّه ورا ألواح الزجاج (الأزرار/الحلقات)
+        val blurVideo = Glass.on && isTv() && android.os.Build.VERSION.SDK_INT >= 31
+        pv = (if (blurVideo) layoutInflater.inflate(R.layout.mini_player, null) as PlayerView else PlayerView(this)).apply {
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(0xFF000000.toInt())
             setKeepContentOnPlayerReset(true)          // تغيير القناة: آخر صورة تبقى لين تجي الجديدة (بدل شاشة سودا)
@@ -126,6 +128,7 @@ class PlayerActivity : Activity() {
             }
         }
         root.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (blurVideo) bar.post { bar.enableVideoBlur(pv) }        // بعد ما ينرتّب الشريط (الكبسولة والنوافذ)
 
         // فوق: الاسم والبرنامج/الحلقة بس (بدون أزرار)
         topBar = LinearLayout(this).apply {
