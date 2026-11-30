@@ -114,6 +114,7 @@ final class PlayerController {
 
     func play(_ r0: PlayRequest) {
         var r = r0
+        Self.cancelWarm()
         // محمّل بالجهاز؟ نشغّله منه (بدون إنترنت)
         if r.type != "live", !r.url.isFileURL, let local = Downloads.shared.localURL(r.key) { r.url = local }
         saveNow()
@@ -334,8 +335,18 @@ final class PlayerController {
         rq.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
         // الاتصال يتسكّر بعد الطلب: سيرفرات IPTV تحسب كل اتصال مفتوح (اشتراك باتصال واحد = التشغيل الحقيقي ينتظر أو ينرفض)
         rq.setValue("close", forHTTPHeaderField: "Connection")
-        warmSession.dataTask(with: rq) { _, _, _ in }.resume()
+        // بعض السيرفرات تتجاهل "بايتين" وترسل الفيلم كامل: كان الطلب يحمّل الفيلم بالخلفية ويحجز اتصالك
+        // = الفيلم نفسه ما يشتغل. الحين: أول ما يرد السيرفر نقطع الطلب على طول
+        warmTask?.cancel()
+        let session = warmSession, request = rq
+        warmTask = Task.detached(priority: .utility) {
+            guard let (bytes, _) = try? await session.bytes(for: request) else { return }
+            bytes.task.cancel()
+        }
     }
+    @MainActor private static var warmTask: Task<Void, Never>?
+    /// التشغيل الحقيقي بدأ: أي طلب تجهيز باقي ينقطع (ما يزاحمه على اتصال السيرفر)
+    @MainActor static func cancelWarm() { warmTask?.cancel(); warmTask = nil }
 
     /// المباشر بصيغة TS على VLC (لو بث آبل تأخّر أو فشل مرة مع هالسيرفر) — ينحفظ
     static var liveTs: Bool {
