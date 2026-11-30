@@ -738,8 +738,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
             subtitle = "تلقائي: يعرف لحاله إذا الجهاز تلفزيون") { chooseUiMode() })
         if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; "netflix" -> "نتفلكس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
-        if (a.tv && Store.tvTheme == "glass") add(a.listRow(R.drawable.ic_settings, "شفافية الزجاج", glassName(Store.glassLevel),
-            subtitle = "مثل iOS 27: من واضح جداً لين ملوّن") { chooseGlassLevel() })
         if (a.tv) add(a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })

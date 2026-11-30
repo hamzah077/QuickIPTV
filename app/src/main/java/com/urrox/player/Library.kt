@@ -134,7 +134,8 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             val lm = grid.layoutManager as GridLayoutManager
             if (lm.spanCount != span) v.post { lm.spanCount = span }
         }
-        gridBox.setBackgroundColor(C.BG)
+        // ليكود جلاس (التلفزيون): شفاف — الزجاج وفقاعة التحديد تبان ورا البوسترات
+        gridBox.setBackgroundColor(if (Glass.on && a.tv) android.graphics.Color.TRANSPARENT else C.BG)
         gridBox.addView(grid, lp(MATCH, 0, 1f))
         root.addView(gridBox, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(loading, FrameLayout.LayoutParams(a.dp(40), a.dp(40), Gravity.CENTER))

@@ -45,6 +45,11 @@ class MainActivity : Activity() {
     private lateinit var nav: LinearLayout
     private val screens = HashMap<String, Screen>()
     private val navButtons = HashMap<String, View>()
+    /** ليكود جلاس: فقاعة القائمة الجانبية + فقاعة المحتوى (تنزلق مع التنقّل) */
+    private var railLens: Glass.Slider? = null
+    private var bubble: Glass.Slider? = null
+    private var bubbleView: View? = null
+    private var bubbleTarget: java.lang.ref.WeakReference<View>? = null
     var current: String = ""
         private set
 
@@ -188,6 +193,13 @@ class MainActivity : Activity() {
             }
             root.addView(backdropScrim, FrameLayout.LayoutParams(MATCH, MATCH))
             }
+            if (Glass.on) {
+                val bv = View(this)
+                val sl = Glass.Slider(bv, dpf(22f), backdrop = true)
+                bv.background = sl
+                bubble = sl; bubbleView = bv
+                root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
+            }
             root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
             railScrim = View(this).apply { setBackgroundColor(0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }
@@ -197,7 +209,10 @@ class MainActivity : Activity() {
                 // ليكود جلاس: القائمة كبسولة زجاج عائمة بالنص
                 // زجاج «مثلّج»: صورة ممَوّهة + طبقة غامقة كثيفة = ما يبان اللي وراها
                 // (أ) شريط جانبي زي iOS 27: زجاج يبان وراه المحتوى ممَوّه، والحساب فوق
-                nav.background = Glass.Pane(nav, dpf(30f), tint = 0x1FFFFFFF, frost = 0xA614161C.toInt())
+                val lens = Glass.Slider(nav, dpf(24f), backdrop = false)
+                railLens = lens
+                nav.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(nav, dpf(30f)), lens))
+                nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> moveRailLens() }
                 nav.setPaddingRelative(dp(8), dp(14), dp(8), dp(14))
                 root.addView(nav, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(14) })
             } else root.addView(nav, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.START))
@@ -231,6 +246,12 @@ class MainActivity : Activity() {
                 nav.addView(b)
             }
             setContentView(root)
+            if (Glass.on) {
+                // فقاعة المحتوى تلحق البطاقة المحددة (تنقّل، تمرير، تكبير البطاقة)
+                root.viewTreeObserver.addOnGlobalFocusChangeListener { _, f -> onFocusMoved(f) }
+                root.viewTreeObserver.addOnPreDrawListener { updateBubble(); true }
+                nav.post { moveRailLens(snap = true) }
+            }
             return
         }
         val root = LinearLayout(this).apply {
@@ -586,10 +607,8 @@ class MainActivity : Activity() {
             setEnterFadeDuration(120); setExitFadeDuration(100)
             // ليكود جلاس (iOS 27): المحدد زجاج ساطع بحافة لامعة (مو أبيض)، والضغط يخففه لحظة
             // ليكود جلاس: مثل قوائم الآيفون — المحدد رمادي غامق شفاف (بدون أبيض)، والضغط أغمق لحظة
-            if (Glass.on) addState(intArrayOf(android.R.attr.state_pressed), rounded(0x2EFFFFFF, dpf(24f)))
-            addState(intArrayOf(android.R.attr.state_focused), if (Glass.on) rounded(0x47FFFFFF, dpf(24f)) else rounded(C.FOCUS, dpf(24f)))      // التنقل: أبيض شفاف خفيف
-            // ليكود جلاس: القسم اللي أنت فيه كبسولة زجاج أوضح (بدل الكلام الأحمر)
-            if (Glass.on) addState(intArrayOf(android.R.attr.state_selected), rounded(0x4D5A5A64, dpf(24f)))       // القسم الحالي: رمادي أخف
+            // ليكود جلاس: التحديد فقاعة وحدة تنزلق بين الأزرار (railLens) — الزر نفسه بدون خلفية
+            if (!Glass.on) addState(intArrayOf(android.R.attr.state_focused), rounded(C.FOCUS, dpf(24f)))
             addState(intArrayOf(), rounded(android.graphics.Color.TRANSPARENT, dpf(24f)))
         }
         isFocusable = true
@@ -600,12 +619,44 @@ class MainActivity : Activity() {
         setOnClickListener { show(key) }
         setOnFocusChangeListener { v, has ->
             railTint(v, key, has)
+            if (Glass.on) nav.post { moveRailLens() }
             if (has) {
                 // دخلت القائمة من المحتوى؟ نوقّفك على القسم اللي أنت فيه (مثل Google TV)
                 if (!railOpen && key != current) navButtons[current]?.let { cur -> post { cur.requestFocus() } }
                 railExpand(true)
             } else nav.post { if (!nav.hasFocus()) railExpand(false) }
         }
+    }
+
+    /** فقاعة القائمة: على الزر المركّز (أوضح) أو على القسم الحالي (أخف) */
+    private fun moveRailLens(snap: Boolean = false) {
+        val lens = railLens ?: return
+        val focused = navButtons.values.firstOrNull { it.hasFocus() }
+        val b = focused ?: navButtons[current] ?: return
+        lens.strong = focused != null
+        if (b.width == 0) return
+        lens.moveTo(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), snap)
+    }
+
+    /** التركيز انتقل: بطاقة بالمحتوى = الفقاعة تنزلق لها، غير كذا تختفي */
+    private fun onFocusMoved(f: View?) {
+        if (Glass.on) moveRailLens()
+        if (f != null && f.getTag(R.id.own_focus_anim) == true && TvHero.isIn(content, f)) {
+            bubbleTarget = java.lang.ref.WeakReference(f); updateBubble()
+        } else { bubbleTarget = null; bubble?.hide() }
+    }
+
+    private val bLoc = IntArray(2); private val vLoc = IntArray(2)
+    /** مكان البطاقة المحددة (بعد التكبير والتمرير) → هدف الفقاعة، أكبر منها شوي والاسم داخلها */
+    private fun updateBubble() {
+        val sl = bubble ?: return; val host = bubbleView ?: return
+        val v = bubbleTarget?.get()
+        if (v == null || !v.isAttachedToWindow || !v.isShown || !v.hasFocus()) { if (v != null) { bubbleTarget = null; sl.hide() }; return }
+        host.getLocationOnScreen(bLoc); v.getLocationOnScreen(vLoc)
+        val w = v.width * v.scaleX; val h = v.height * v.scaleY
+        val l = (vLoc[0] - bLoc[0]).toFloat(); val t = (vLoc[1] - bLoc[1]).toFloat()
+        val px = maxOf(dpf(10f), w * 0.08f)
+        sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
 
     /** ألوان زر القائمة: مركّز = داكن على أبيض، القسم الحالي = أبيض، الباقي = رمادي. */
@@ -657,6 +708,8 @@ class MainActivity : Activity() {
         screens[current]?.onHide()
         if (key == "live") MiniDock.undockLive()         // رجعت للمباشر: البث يرجع لشاشته
         current = key
+        bubbleTarget = null; bubble?.hide()
+        if (Glass.on) nav.post { moveRailLens() }
         if (key != "home") setBackdrop(null)
         setBlur(0f)
         setBleed(false)

@@ -28,7 +28,10 @@ object Glass {
     /**
      * شفافية الزجاج (مثل سلايدر iOS 27): 0 واضح جداً · 1 افتراضي · 2 ملوّن (أوضح للقراءة).
      */
-    val level get() = Store.glassLevel.coerceIn(0, 2)
+    val level get() = 1          // شفافية وحدة للتطبيق كله (الإعداد انشال)
+    /** الزجاج الموحّد: نفس اللون والتثليج لكل لوح (القائمة، الصفحات، اللوحات، الفقاعات) */
+    const val TINT = 0x24FFFFFF
+    const val FROST = 0x8014161C.toInt()
     internal fun scaled(tint: Int): Int {
         val a = (tint ushr 24) * when (level) { 0 -> 0.55f; 2 -> 1.9f; else -> 1.25f }
         return (a.toInt().coerceIn(0, 255) shl 24) or (tint and 0xFFFFFF)
@@ -134,9 +137,8 @@ object Glass {
                 c.restore()
             }
             paint.shader = null
-            if (frost != 0) { paint.color = frost; c.drawPath(path, paint) }
-            if (!dark && level == 2) { paint.color = 0x8C10131A.toInt(); c.drawPath(path, paint) }     // «ملوّن»: أساس غامق
-            paint.color = if (dark) 0x8C0E1016.toInt() else scaled(tint)
+            if (!dark) { paint.color = FROST; c.drawPath(path, paint) }          // نفس التثليج لكل الألواح
+            paint.color = if (dark) 0x8C0E1016.toInt() else TINT
             c.drawPath(path, paint)
             if (dark) { paint.color = 0x14FFFFFF; c.drawPath(path, paint) }
             sheen(c, path, r, stroke, paint, radiusPx, host.resources.displayMetrics.density, dark)
@@ -187,8 +189,8 @@ object Glass {
             r.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
             path.reset(); path.addRoundRect(r, radiusPx, radiusPx, Path.Direction.CW)
             paint.shader = null
-            if (level == 2) { paint.color = 0x8C10131A.toInt(); c.drawPath(path, paint) }
-            paint.color = scaled(tint); c.drawPath(path, paint)
+            paint.color = FROST; c.drawPath(path, paint)
+            paint.color = TINT; c.drawPath(path, paint)
             sheen(c, path, r, stroke, paint, radiusPx, density, false)
         }
         override fun setAlpha(alpha: Int) {}
@@ -238,13 +240,9 @@ object Glass {
         root.background = null
         root.setTag(R.id.own_focus_anim, true)
         // الإطار ينحط مباشرة مع التحديد (قبل: كان مربوط بحالة ما توصل للصورة = ما يطلع أبداً)
-        val d = root.resources.displayMetrics.density
-        val ring = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = radiusPx; setColor(0); setStroke((d * 3f).toInt(), 0xFFFFFFFF.toInt())
-        }
         root.setOnFocusChangeListener { v, has ->
             v.raiseOnFocus(has)                       // فوق اللي جنبه (بدون ظل/توهّج)
-            box.foreground = if (has) ring else null
+            box.foreground = null                     // بدون حد أبيض: فقاعة الزجاج المنزلقة هي اللي تبيّن التحديد
             ((v as? ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) }.firstOrNull { it is android.widget.TextView } } as? android.widget.TextView)
                 ?.let { tv -> if (tv.typeface != Fonts.bold || tv.getTag(R.id.keep_clip) == true) { tv.setTag(R.id.keep_clip, true); tv.typeface = if (has) Fonts.bold else Fonts.regular } }      // الاسم عريض وهو محدد
             v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f).setDuration(140).start()
@@ -258,4 +256,80 @@ object Glass {
     const val FOCUS = 0x47FFFFFF
     const val PRESSED = 0x2EFFFFFF
     const val CURRENT = 0x4D5A5A64
+
+    /**
+     * فقاعة الزجاج المنزلقة (مثل شريط الآيفون): تتحرك لهدفها بنعومة مع مطّة خفيفة باتجاه الحركة،
+     * وتلحق الهدف لو انتقل (تمرير القائمة). تنرسم كخلفية (ورا المحتوى).
+     */
+    class Slider(private val host: View, private val radiusPx: Float, private val backdrop: Boolean) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val cur = RectF(); private val tgt = RectF(); private val drawR = RectF()
+        private val path = Path(); private val src = Rect(); private val loc = IntArray(2)
+        private var has = false
+        var strong = true                       // مركّز (أوضح) أو القسم الحالي بس (أخف)
+            set(v) { if (field != v) { field = v; invalidateSelf() } }
+        var visible = false
+            private set
+        private var alpha = 0f
+
+        /** هدف جديد (بإحداثيات المضيف). snap = بدون حركة */
+        fun moveTo(l: Float, t: Float, r: Float, b: Float, snap: Boolean = false) {
+            // نفس الهدف؟ لا شي (يتنادى كل إطار — ما نبي نعيد الرسم على الفاضي)
+            if (has && visible && !snap && kotlin.math.abs(tgt.left - l) < 0.5f && kotlin.math.abs(tgt.top - t) < 0.5f &&
+                kotlin.math.abs(tgt.right - r) < 0.5f && kotlin.math.abs(tgt.bottom - b) < 0.5f) return
+            tgt.set(l, t, r, b)
+            if (!has || snap) { cur.set(tgt); has = true }
+            visible = true
+            invalidateSelf()
+        }
+        fun hide() { visible = false; invalidateSelf() }
+
+        override fun draw(c: Canvas) {
+            if (!has) return
+            // نقرّب الحالي من الهدف (مثل نابض) — كل إطار
+            val k = 0.24f
+            val dx = (tgt.centerX() - cur.centerX()); val dy = (tgt.centerY() - cur.centerY())
+            cur.left += (tgt.left - cur.left) * k; cur.top += (tgt.top - cur.top) * k
+            cur.right += (tgt.right - cur.right) * k; cur.bottom += (tgt.bottom - cur.bottom) * k
+            alpha += ((if (visible) 1f else 0f) - alpha) * 0.3f
+            val moving = kotlin.math.abs(dx) > 0.5f || kotlin.math.abs(dy) > 0.5f || kotlin.math.abs(alpha - (if (visible) 1f else 0f)) > 0.02f
+            if (alpha < 0.02f && !visible) { if (moving) invalidateSelf(); return }
+            // المطّة: تطول باتجاه الحركة وتنضغط بالثاني (مثل الآيفون)
+            val w = cur.width(); val h = cur.height()
+            val sx = 1f + (kotlin.math.abs(dx) / maxOf(w, 1f)).coerceAtMost(0.5f) * 0.28f
+            val sy = 1f + (kotlin.math.abs(dy) / maxOf(h, 1f)).coerceAtMost(0.5f) * 0.28f
+            val ew = w * sx / (if (sy > 1f) 1f + (sy - 1f) * 0.4f else 1f)
+            val eh = h * sy / (if (sx > 1f) 1f + (sx - 1f) * 0.4f else 1f)
+            drawR.set(cur.centerX() - ew / 2, cur.centerY() - eh / 2, cur.centerX() + ew / 2, cur.centerY() + eh / 2)
+            val rad = minOf(radiusPx, drawR.height() / 2)
+            path.reset(); path.addRoundRect(drawR, rad, rad, Path.Direction.CW)
+            val a = (alpha * 255).toInt().coerceIn(0, 255)
+            val bmp = blurred
+            if (backdrop && bmp != null) {
+                host.getLocationOnScreen(loc)
+                val dm = host.resources.displayMetrics
+                val fx = bmp.width / dm.widthPixels.toFloat(); val fy = bmp.height / dm.heightPixels.toFloat()
+                src.set(((loc[0] + drawR.left) * fx).toInt(), ((loc[1] + drawR.top) * fy).toInt(),
+                    ((loc[0] + drawR.right) * fx).toInt().coerceAtLeast(1), ((loc[1] + drawR.bottom) * fy).toInt().coerceAtLeast(1))
+                c.save(); c.clipPath(path)
+                paint.alpha = a; c.drawBitmap(bmp, src, drawR, paint)
+                c.restore()
+            }
+            paint.alpha = 255
+            val fill = if (strong) 0x3DFFFFFF else 0x24FFFFFF
+            paint.color = ((((fill ushr 24) * alpha).toInt()) shl 24) or (fill and 0xFFFFFF)
+            c.drawPath(path, paint)
+            // حافة زجاج ناعمة (مو حد أبيض)
+            stroke.strokeWidth = host.resources.displayMetrics.density
+            stroke.color = ((((0x40 * alpha).toInt())) shl 24) or 0xFFFFFF
+            c.drawRoundRect(drawR, rad, rad, stroke)
+            if (moving) invalidateSelf()
+        }
+
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(cf: ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
 }
