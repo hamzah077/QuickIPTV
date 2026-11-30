@@ -36,6 +36,8 @@ struct Vod: Identifiable, Hashable, Codable {
     let rating: String
     let isSeries: Bool
     let added: Int
+    /// النوع (أكشن، دراما…) لو السيرفر يرسله بالقائمة (المسلسلات عادةً) — الأفلام تنعرف من صفحتها (GenreIndex)
+    var genre: String? = nil
 }
 
 struct Episode: Identifiable, Hashable {

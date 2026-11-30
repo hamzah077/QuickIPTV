@@ -364,6 +364,12 @@ struct HomeView: View {
                          title: isPad ? nil : model.greeting, largeTitle: true, shuffle: isPad ? nil : { surprise() },
                          categories: isPad ? nil : { browsing = true }))
         .sheet(isPresented: $browsing) { CategoryBrowser().presentationDragIndicator(.visible) }
+        // أنواع الأفلام (أكشن، دراما…) تنجهّز بالخلفية بعد ما تتحمّل القوائم
+        .task(id: model.movies.count) {
+            guard let a = model.current, let api = model.api, !model.movies.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(6))          // بعد ما يهدى التطبيق من التحميل
+            GenreIndex.shared.start(account: a.id, movies: model.movies, api: api)
+        }
     }
 
     /// "اختر لي": فيلم عشوائي (من اللي ما شفته، وإذا شفت كل شي من الكل)

@@ -93,13 +93,14 @@ final class Xtream: @unchecked Sendable {
         try await list("get_vod_streams", progress: progress).map {
             Vod(id: $0.str("stream_id"), name: $0.str("name"), icon: $0.str("stream_icon"), categoryId: $0.str("category_id"),
                 ext: $0.str("container_extension").isEmpty ? "mp4" : $0.str("container_extension"), rating: $0.str("rating"),
-                isSeries: false, added: $0.int("added"))
+                isSeries: false, added: $0.int("added"), genre: $0.str("genre").isEmpty ? nil : $0.str("genre"))
         }.uniqued()
     }
     func series(progress: Progress? = nil) async throws -> [Vod] {
         try await list("get_series", progress: progress).map {
             Vod(id: $0.str("series_id"), name: $0.str("name"), icon: $0.str("cover"), categoryId: $0.str("category_id"),
-                ext: "", rating: $0.str("rating"), isSeries: true, added: $0.int("last_modified"))
+                ext: "", rating: $0.str("rating"), isSeries: true, added: $0.int("last_modified"),
+                genre: $0.str("genre").isEmpty ? nil : $0.str("genre"))
         }.uniqued()
     }
 

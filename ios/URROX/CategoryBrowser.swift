@@ -1,5 +1,124 @@
 import SwiftUI
 
+// MARK: - الأنواع (أكشن، دراما…) بدل مجموعات السيرفر
+
+/// أسماء الأنواع: السيرفر يرسلها بالإنجليزي غالباً (Action, Sci-Fi…) أو بالعربي بكتابات مختلفة — نوحّدها
+enum Genre {
+    /// المفتاح الموحّد (إنجليزي) ← العربي
+    static let names: [(key: String, ar: String, en: String, aliases: [String])] = [
+        ("action", "أكشن", "Action", ["action", "اكشن", "أكشن", "حركة", "action & adventure"]),
+        ("adventure", "مغامرة", "Adventure", ["adventure", "مغامرة", "مغامرات"]),
+        ("animation", "رسوم متحركة", "Animation", ["animation", "animated", "رسوم متحركة", "انيميشن", "أنيميشن", "كرتون", "anime", "انمي", "أنمي"]),
+        ("comedy", "كوميدي", "Comedy", ["comedy", "كوميدي", "كوميديا"]),
+        ("crime", "جريمة", "Crime", ["crime", "جريمة", "جرائم"]),
+        ("documentary", "وثائقي", "Documentary", ["documentary", "وثائقي", "وثائقية"]),
+        ("drama", "دراما", "Drama", ["drama", "دراما", "درامي"]),
+        ("family", "عائلي", "Family", ["family", "عائلي", "عائلية", "kids", "اطفال", "أطفال"]),
+        ("fantasy", "فانتازيا", "Fantasy", ["fantasy", "فانتازيا", "خيال"]),
+        ("history", "تاريخي", "History", ["history", "historical", "تاريخي", "تاريخ"]),
+        ("horror", "رعب", "Horror", ["horror", "رعب"]),
+        ("music", "موسيقى", "Music", ["music", "musical", "موسيقى", "موسيقي"]),
+        ("mystery", "غموض", "Mystery", ["mystery", "غموض"]),
+        ("romance", "رومانسي", "Romance", ["romance", "رومانسي", "رومانسية", "رومانس"]),
+        ("scifi", "خيال علمي", "Sci-Fi", ["science fiction", "sci-fi", "scifi", "sci-fi & fantasy", "خيال علمي"]),
+        ("thriller", "إثارة", "Thriller", ["thriller", "اثارة", "إثارة", "تشويق"]),
+        ("war", "حرب", "War", ["war", "war & politics", "حرب", "حربي"]),
+        ("western", "غرب أمريكي", "Western", ["western", "ويسترن"]),
+        ("sport", "رياضة", "Sport", ["sport", "sports", "رياضة", "رياضي"]),
+        ("biography", "سيرة ذاتية", "Biography", ["biography", "سيرة ذاتية", "سيرة"]),
+        ("reality", "واقعي", "Reality", ["reality", "reality-tv", "واقعي", "تلفزيون الواقع"]),
+    ]
+    private static let lookup: [String: String] = {
+        var d: [String: String] = [:]
+        for g in names { for a in g.aliases { d[SearchNorm.norm(a)] = g.key } }
+        return d
+    }()
+    private static let display: [String: (ar: String, en: String)] = Dictionary(uniqueKeysWithValues: names.map { ($0.key, ($0.ar, $0.en)) })
+
+    /// "Action, Thriller / دراما" ← ["action", "thriller", "drama"] (اللي ما نعرفه ينترك)
+    static func keys(_ raw: String?) -> [String] {
+        guard let raw, !raw.isEmpty else { return [] }
+        var out: [String] = []
+        for part in raw.split(whereSeparator: { ",/|،;".contains($0) }) {
+            let n = SearchNorm.norm(String(part))
+            if let k = lookup[n], !out.contains(k) { out.append(k) }
+        }
+        return out
+    }
+    static func name(_ key: String) -> String { (AppLang.isArabic ? display[key]?.ar : display[key]?.en) ?? key }
+}
+
+/// نوع كل فيلم (من صفحته — get_vod_info): ينبني شوي شوي بالخلفية وينحفظ (مرة وحدة لكل فيلم)
+@MainActor @Observable
+final class GenreIndex {
+    static let shared = GenreIndex()
+    /// رقم الفيلم ← النص اللي يرسله السيرفر ("" = ما له نوع)
+    private(set) var map: [String: String] = [:]
+    private(set) var running = false
+    @ObservationIgnored private var account = ""
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var dirty = 0
+
+    private func file(_ acc: String) -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("genres-\(acc).json")
+    }
+
+    func genre(_ id: String) -> String? { map[id] }
+
+    func record(_ id: String, _ raw: String) {
+        guard !id.isEmpty, map[id] != raw else { return }
+        map[id] = raw; dirty += 1
+        if dirty >= 50 { save() }
+    }
+
+    private func save() {
+        guard !account.isEmpty else { return }
+        dirty = 0
+        let m = map, url = file(account)
+        Task.detached(priority: .utility) { try? JSONEncoder().encode(m).write(to: url, options: .atomic) }
+    }
+
+    /// يبدأ (أو يكمّل) تجهيز أنواع الأفلام: الأحدث أول، 3 طلبات مع بعض، يوقف وأنت تتفرج (ما يزاحم التشغيل)
+    func start(account acc: String, movies: [Vod], api: Xtream) {
+        if acc != account {
+            task?.cancel(); running = false
+            account = acc
+            map = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: file(acc)))) ?? [:]
+        }
+        guard !running else { return }
+        let todo = movies.filter { $0.genre == nil && map[$0.id] == nil }.map(\.id)
+        guard !todo.isEmpty else { return }
+        running = true
+        task = Task { [weak self] in
+            var i = 0
+            while i < todo.count, !Task.isCancelled {
+                // وأنت تتفرج: ننتظر (السيرفر ما يتحمّل طلبات كثيرة مع البث)
+                while PlayerController.shared.req != nil, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)) }
+                let batch = Array(todo[i..<min(i + 3, todo.count)])
+                i += batch.count
+                let res = await withTaskGroup(of: (String, String?).self) { g in
+                    for id in batch { g.addTask { (id, (try? await api.vodInfo(id)).map { $0.str("genre") }) } }
+                    var out: [(String, String?)] = []
+                    for await r in g { out.append(r) }
+                    return out
+                }
+                guard let self, !Task.isCancelled else { return }
+                for (id, g) in res { if let g { self.record(id, g) } }      // فشل الطلب = نجرّبه المرة الجاية
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            self?.save()
+            self?.running = false
+        }
+    }
+
+    /// كم فيلم انعرف نوعه (للشريط "نجهّز التصنيفات")
+    func progress(_ movies: [Vod]) -> Double {
+        guard !movies.isEmpty else { return 1 }
+        let known = movies.lazy.filter { $0.genre != nil || self.map[$0.id] != nil }.count
+        return Double(known) / Double(movies.count)
+    }
+}
+
 extension PlayerController {
     /// القناة تشتغل على طول (صفحة القناة فوق كل شي — نفس المباشر)
     func watchChannel(_ ch: Channel, list: [Channel], api: Xtream?) {
@@ -25,6 +144,7 @@ struct CategoryBrowser: View {
     @State private var groups: [String: [Vod]] = [:]
     @State private var chGroups: [String: [Channel]] = [:]
     @State private var groupedKind: Kind?
+    private var index: GenreIndex { GenreIndex.shared }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -53,16 +173,20 @@ struct CategoryBrowser: View {
             }
         }
         .task(id: kind) { await regroup() }
+        // أنواع جديدة انعرفت (كل 100 فيلم): نعيد التقسيم
+        .onChange(of: index.map.count / 100) { _, _ in if kind == .movies { Task { await regroup() } } }
         .onChange(of: kind) { _, _ in q = "" }
     }
 
     // MARK: التصنيفات
 
+    /// أفلام/مسلسلات: الأنواع (أكشن، دراما…) — المباشر: مجموعات السيرفر
     private var cats: [Category] {
         switch kind {
-        case .movies: model.movieCats
-        case .series: model.seriesCats
         case .live: model.liveCats
+        case .movies, .series:
+            groups.keys.map { Category(id: $0, name: Genre.name($0)) }
+                .sorted { (groups[$0.id]?.count ?? 0) > (groups[$1.id]?.count ?? 0) }
         }
     }
 
@@ -85,6 +209,15 @@ struct CategoryBrowser: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    if kind == .movies, index.running {
+                        let p = index.progress(model.movies)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("نجهّز أنواع الأفلام… \(Int(p * 100))٪").font(.footnote).foregroundStyle(Theme.muted)
+                            ProgressView(value: p)
+                        }
+                        .padding(12)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
                     if q.isEmpty && !recent.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("آخر تصنيفات فتحتها").font(.footnote).foregroundStyle(Theme.muted)
@@ -152,7 +285,14 @@ struct CategoryBrowser: View {
             chGroups = await Task.detached(priority: .userInitiated) { Dictionary(grouping: list) { $0.categoryId } }.value
         case .movies, .series:
             let list = kind == .movies ? model.movies : model.seriesList
-            groups = await Task.detached(priority: .userInitiated) { Dictionary(grouping: list) { $0.categoryId } }.value
+            let known = GenreIndex.shared.map
+            groups = await Task.detached(priority: .userInitiated) {
+                var d: [String: [Vod]] = [:]
+                for v in list {
+                    for k in Genre.keys(v.genre ?? known[v.id]) { d[k, default: []].append(v) }
+                }
+                return d
+            }.value
         }
         if !Task.isCancelled { groupedKind = kind }
     }
