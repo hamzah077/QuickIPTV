@@ -186,7 +186,7 @@ final class PlayerController {
         avStartTask?.cancel()
         let started = item
         avStartTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(r.type == "live" ? 3 : 4.5))
+            try? await Task.sleep(for: .seconds(3))          // 4) آبل ما بدأ خلال 3 ثواني = VLC (قبل: 4.5 للأفلام)
             guard !Task.isCancelled, let self, self.engine == .av, self.player.currentItem === started,
                   self.player.timeControlStatus != .playing, !self.userPaused, var rr = self.req else { return }
             if rr.type == "live", rr.url.pathExtension.lowercased() == "m3u8" {
@@ -219,6 +219,7 @@ final class PlayerController {
             m.addOption(":network-caching=3000")
             m.addOption(":http-reconnect")
             m.addOption(":http-user-agent=IPTVSmartersPro")
+            m.addOption(":no-sub-autodetect-file")
             vlcResumeAfterStart = r.start
             vlc.media = m
             vlc.play()
@@ -246,6 +247,19 @@ final class PlayerController {
             if r.url.pathExtension.lowercased() == "ts" { m.addOption(":demux=ts") }      // نعرف الصيغة: بدون فحص = يبدأ أسرع
         }
         m.addOption(":http-user-agent=IPTVSmartersPro")
+        // 1) لا يدوّر على ملف ترجمة بنفس الاسم على السيرفر (طلبات زيادة قبل ما يبدأ) — الترجمة اللي داخل الملف تبقى
+        m.addOption(":no-sub-autodetect-file")
+        // 2) يكمل من أقرب نقطة جاهزة قبل مكانك (أسرع بكثير من الثانية بالضبط)
+        m.addOption(":input-fast-seek")
+        // 3) نعرف نوع الملف من امتداده: VLC ما يضيّع وقت يفحصه
+        if r.type != "live" {
+            switch r.url.pathExtension.lowercased() {
+            case "mkv": m.addOption(":demux=mkv")
+            case "mp4", "m4v", "mov": m.addOption(":demux=mp4")
+            case "avi": m.addOption(":demux=avi")
+            default: break
+            }
+        }
         if r.start > 0 { m.addOption(":start-time=\(Int(r.start))") }
         vlc.media = m
         vlc.play()
