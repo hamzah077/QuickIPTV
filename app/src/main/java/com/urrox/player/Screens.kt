@@ -696,13 +696,30 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     override val view: View = ScrollView(a).apply { addView(col) }
     private var first: View? = null
 
-    private fun add(v: View) { col.addView(v, lp(MATCH, WRAP)); col.addView(a.divider()); if (first == null && v.isFocusable) first = v }
+    /** ليكود جلاس: قطرة زجاج وحدة تنزلق بين الصفوف (مثل القائمة الجانبية) */
+    private var slider: Glass.Slider? = null
+
+    private fun add(v: View) {
+        if (slider != null && v.isFocusable) {
+            v.background = null                                   // التحديد = القطرة المنزلقة (مو خلفية كل صف)
+            v.setOnFocusChangeListener { row, has -> if (has) moveSlider(row) else row.post { if (col.findFocus() == null) slider?.hide() } }
+        }
+        col.addView(v, lp(MATCH, WRAP)); col.addView(a.divider()); if (first == null && v.isFocusable) first = v
+    }
+
+    private fun moveSlider(row: View) {
+        val sl = slider ?: return
+        if (row.parent !== col || row.width == 0) { row.post { if (row.hasFocus() && row.width > 0) moveSlider(row) }; return }
+        sl.moveTo(row.left.toFloat(), row.top.toFloat(), row.right.toFloat(), row.bottom.toFloat())
+    }
 
     override fun onShow() {
         col.removeAllViews(); first = null
         if (a.tv && Glass.on && col.background == null) {
-            // ليكود جلاس: الإعدادات لوح زجاج واحد مثل القائمة الجانبية (خطوط بين الصفوف، والمحدد أبيض شفاف)
-            col.background = Glass.Pane(col, a.dpf(30f), tint = 0x1FFFFFFF, frost = 0xA614161C.toInt())
+            // ليكود جلاس: الإعدادات لوح زجاج واحد مثل القائمة الجانبية (خطوط بين الصفوف، والمحدد قطرة تنزلق)
+            val sl = Glass.Slider(col, a.dpf(22f), backdrop = false, quick = true)
+            slider = sl
+            col.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(col, a.dpf(30f)), sl))
             col.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(16))
             (col.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { it.setMargins(a.dp(4), a.dp(4), a.dp(4), a.dp(24)); col.layoutParams = it }
         }

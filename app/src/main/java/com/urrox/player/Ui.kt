@@ -114,7 +114,7 @@ fun Context.focusBg(
         if (tv && Glass.on) {
             // ليكود جلاس (إرشادات Apple TV): المحدد عدسة بيضاء واضحة، والضغط يغمّقها لحظة، والعادي زجاج بحافة
             addState(intArrayOf(android.R.attr.state_pressed), Glass.pressedLens(r))
-            addState(intArrayOf(android.R.attr.state_focused), Glass.lens(r))
+            addState(intArrayOf(android.R.attr.state_focused), Glass.Droplet(r, resources.displayMetrics.density))     // المحدد = قطرة الزجاج
             addState(intArrayOf(android.R.attr.state_selected), rounded(Glass.CURRENT, r))
             addState(intArrayOf(android.R.attr.state_activated), rounded(Glass.CURRENT, r))
             // العادي: شفاف يبقى شفاف — والملوّن ينقسم: «مختار» (أبيض قوي/لون أساسي) = زجاج أوضح، والباقي زجاج خفيف

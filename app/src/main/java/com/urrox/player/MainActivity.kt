@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     private var bubble: Glass.Slider? = null
     private var bubbleView: View? = null
     private var bubbleTarget: java.lang.ref.WeakReference<View>? = null
+    private var liveBlur: Glass.LiveBlur? = null
     var current: String = ""
         private set
 
@@ -215,6 +216,22 @@ class MainActivity : Activity() {
                 nav.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(nav, dpf(30f)), lens))
                 nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> moveRailLens() }
                 nav.setPaddingRelative(dp(8), dp(14), dp(8), dp(14))
+                // أندرويد 12+: ضبابية حيّة للي ورا القائمة (الصفحة نفسها، مو بس الصورة) — والقائمة شفافة فوقها
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val behind = ArrayList<View>()
+                    for (i in 0 until root.childCount) behind.add(root.getChildAt(i))
+                    val lb = Glass.LiveBlur(this, { behind }, dpf(30f), dpf(22f))
+                    liveBlur = lb
+                    root.addView(lb, FrameLayout.LayoutParams(0, 0, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(14) })
+                    nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                        val p = lb.layoutParams as FrameLayout.LayoutParams
+                        if (p.width != v.width || p.height != v.height) { p.width = v.width; p.height = v.height; lb.layoutParams = p }
+                        lb.pulse()
+                    }
+                    (nav.background as? android.graphics.drawable.LayerDrawable)?.let { ld ->
+                        ld.setDrawable(0, Glass.Pane(nav, dpf(30f), backdrop = false))       // الضبابية الحيّة تحتها بدل الصورة الثابتة
+                    }
+                }
                 root.addView(nav, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(14) })
             } else root.addView(nav, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.START))
             root.padForSystemBars()
@@ -249,7 +266,9 @@ class MainActivity : Activity() {
             setContentView(root)
             if (Glass.on) {
                 // فقاعة المحتوى تلحق البطاقة المحددة (تنقّل، تمرير، تكبير البطاقة)
-                root.viewTreeObserver.addOnGlobalFocusChangeListener { _, f -> onFocusMoved(f) }
+                root.viewTreeObserver.addOnGlobalFocusChangeListener { _, f -> onFocusMoved(f); liveBlur?.pulse() }
+                root.viewTreeObserver.addOnScrollChangedListener { liveBlur?.pulse(300) }
+                root.viewTreeObserver.addOnGlobalLayoutListener { liveBlur?.pulse(300) }
                 root.viewTreeObserver.addOnPreDrawListener { updateBubble(); true }
                 nav.post { moveRailLens(snap = true) }
             }
@@ -545,6 +564,7 @@ class MainActivity : Activity() {
 
     /** التلفزيون: الصورة الكبيرة خلف الشاشة (null = تختفي). تتبدّل بتلاشي ناعم. */
     fun setBackdrop(url: String?) {
+        liveBlur?.pulse(900)                   // الصورة تتغيّر بتلاشي: الضبابية الحيّة تلحقها
         val bd = backdrop ?: return
         val u = url?.takeIf { it.isNotBlank() }
         if (u == backdropUrl) return

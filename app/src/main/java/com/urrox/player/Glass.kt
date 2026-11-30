@@ -398,6 +398,16 @@ object Glass {
             c.drawRect(drawR, paint)
             paint.shader = null
             c.restore()
+            // سماكة الزجاج: حزام مثلّج من الحواف لجوّا (الوسط يبقى صافي) + لمعة ناعمة فوق
+            c.save(); c.clipPath(path)
+            val band = minOf(drawR.width(), drawR.height()) * 0.5f
+            paint.shader = android.graphics.RadialGradient(drawR.centerX(), drawR.centerY(), maxOf(drawR.width(), drawR.height()) * 0.62f,
+                intArrayOf(0, 0, withA(0x33FFFFFF), withA(0x4DFFFFFF)), floatArrayOf(0f, 0.55f, 0.85f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(drawR, paint)
+            paint.shader = LinearGradient(0f, drawR.top, 0f, drawR.top + band, intArrayOf(withA(0x2EFFFFFF), 0), null, Shader.TileMode.CLAMP)
+            c.drawRect(drawR, paint)
+            paint.shader = null
+            c.restore()
             // الحافة: لمعتين (فوق-يسار وتحت-يمين) والنص خافت — مثل زجاج iOS 27؛ تقوى وهي تتحرك
             stroke.strokeWidth = d * (1f + motion * 0.8f)
             stroke.shader = LinearGradient(drawR.left, drawR.top, drawR.right, drawR.bottom,
@@ -413,5 +423,39 @@ object Glass {
         override fun setColorFilter(cf: ColorFilter?) {}
         @Deprecated("Deprecated in Java")
         override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
+
+    /**
+     * ضبابية حيّة ورا لوح زجاج (أندرويد 12+): ترسم اللي ورا اللوح (الصورة والصفحة) وتمَوّهها،
+     * بمقاس اللوح وحوافه. تتحدّث مع التمرير والتنقّل والحركات (مو كل إطار — عشان ما تثقّل).
+     */
+    @android.annotation.TargetApi(31)
+    class LiveBlur(ctx: android.content.Context, private val sources: () -> List<View>, radiusPx: Float, blurPx: Float) : View(ctx) {
+        private val own = IntArray(2); private val src = IntArray(2)
+        private var pulseUntil = 0L
+        init {
+            setRenderEffect(android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP))
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, radiusPx) }
+            }
+            clipToOutline = true
+            isFocusable = false; isClickable = false
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        override fun onDraw(c: Canvas) {
+            getLocationOnScreen(own)
+            for (v in sources()) {
+                if (v.visibility != VISIBLE || v.alpha <= 0f) continue
+                v.getLocationOnScreen(src)
+                c.save()
+                c.translate((src[0] - own[0]).toFloat(), (src[1] - own[1]).toFloat())
+                if (v.alpha < 1f) c.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
+                v.draw(c)
+                c.restore()
+            }
+            if (android.os.SystemClock.uptimeMillis() < pulseUntil) postInvalidateOnAnimation()
+        }
+        /** حدّث الضبابية لفترة (حركات/انتقالات) */
+        fun pulse(ms: Long = 700) { pulseUntil = maxOf(pulseUntil, android.os.SystemClock.uptimeMillis() + ms); postInvalidateOnAnimation() }
     }
 }
