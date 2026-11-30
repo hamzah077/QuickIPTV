@@ -27,9 +27,41 @@ object Avatar {
     var onChange: (() -> Unit)? = null
 
     private fun prefs(c: Context) = c.getSharedPreferences("avatars", Context.MODE_PRIVATE)
-    /** رقم الصورة الجاهزة، أو -1 = أول حرف */
+    /** صورة من الجهاز (مقصوصة دائرة وجاهزة) */
+    const val CUSTOM = -2
+    fun file(c: Context, accId: String) = java.io.File(c.filesDir, "avatar-${accId.hashCode()}.png")
+
+    /** يحفظ صورة من الجهاز: نصغّرها (256) ونقصّها دائرة بحافة خفيفة */
+    fun saveCustom(c: Context, accId: String, uri: android.net.Uri): Boolean = runCatching {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        c.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+        var sample = 1
+        while (o.outWidth / (sample * 2) >= 256 && o.outHeight / (sample * 2) >= 256) sample *= 2
+        val src = c.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return false
+        val size = 256
+        val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(out)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+        val side = minOf(src.width, src.height)
+        val sr = android.graphics.Rect((src.width - side) / 2, (src.height - side) / 2, (src.width + side) / 2, (src.height + side) / 2)
+        cv.drawCircle(size / 2f, size / 2f, size / 2f, p)
+        p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
+        cv.drawBitmap(src, sr, android.graphics.Rect(0, 0, size, size), p)
+        p.xfermode = null; p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 6f; p.color = 0x8CFFFFFF.toInt()
+        cv.drawCircle(size / 2f, size / 2f, size / 2f - 3f, p)
+        src.recycle()
+        file(c, accId).outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        out.recycle()
+        prefs(c).edit().putInt(accId, CUSTOM).apply()          // التحديث على الواجهة بعدها (notify)
+        true
+    }.getOrDefault(false)
+
+    /** رقم الصورة الجاهزة، أو -1 = أول حرف، أو CUSTOM = من الجهاز */
     fun get(c: Context, accId: String): Int = prefs(c).getInt(accId, -1)
     fun set(c: Context, accId: String, i: Int) { prefs(c).edit().putInt(accId, i).apply(); onChange?.invoke() }
+    fun notifyChanged() { onChange?.invoke() }
 
     /** يرسم الصورة داخل دائرة (نص: حرف أو رمز) */
     fun apply(tv: TextView, accId: String, name: String, radiusPx: Float, letterSp: Float, emojiSp: Float) {
@@ -37,7 +69,11 @@ object Avatar {
         val p = presets.getOrNull(i)
         tv.gravity = Gravity.CENTER
         tv.includeFontPadding = false
-        if (p != null) {
+        val f = file(tv.context, accId)
+        if (i == CUSTOM && f.exists()) {
+            tv.text = ""
+            tv.background = android.graphics.drawable.BitmapDrawable(tv.resources, android.graphics.BitmapFactory.decodeFile(f.path))
+        } else if (p != null) {
             tv.text = p.second; tv.textSize = emojiSp
             tv.background = rounded(p.first, radiusPx, 0x8CFFFFFF.toInt(), (tv.resources.displayMetrics.density * 1.5f).toInt())
         } else {
@@ -207,7 +243,17 @@ object AccountPage {
             background = if (Glass.on) Glass.button(this, a.dpf(22f)) else a.focusBg(radius = 22)
             setOnClickListener { Avatar.set(a, accId, -1); done(); d.dismiss() }
         }
-        box.addView(initial, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, a.dp(46)).apply { topMargin = a.dp(14) })
+        val fromDevice = a.text("صورة من الجهاز", 15f, C.TEXT, bold = true).apply {
+            gravity = Gravity.CENTER; setPadding(a.dp(20), 0, a.dp(20), 0)
+            isFocusable = true; isClickable = true
+            background = if (Glass.on) Glass.button(this, a.dpf(22f)) else a.focusBg(radius = 22)
+            setOnClickListener { d.dismiss(); a.pickAvatarImage(accId) { done() } }
+        }
+        box.addView(LinearLayout(a).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            addView(fromDevice, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, a.dp(46)).apply { marginEnd = a.dp(12) })
+            addView(initial, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, a.dp(46)))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(14) })
         val frame = FrameLayout(a)
         frame.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         frame.setOnClickListener { d.dismiss() }

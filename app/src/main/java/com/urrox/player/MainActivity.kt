@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val REQ_AVATAR = 7731
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
 
         /** شاشة نفتحها أول ما نرجع (مثلاً التحميلات من صفحة الفيلم أو الإشعار). */
@@ -910,6 +911,42 @@ class MainActivity : Activity() {
         val a = IntArray(2); val b = IntArray(2)
         f.getLocationOnScreen(a); next.getLocationOnScreen(b)
         return b[0] >= a[0] + f.width / 2
+    }
+
+    /** صورة الحساب من الجهاز (مدير الملفات / المعرض) */
+    private var avatarPick: Pair<String, () -> Unit>? = null
+    fun pickAvatarImage(accId: String, done: () -> Unit) {
+        val open = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE); type = "image/*"
+        }
+        val get = android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE); type = "image/*"
+        }
+        val intent = listOf(open, get).firstOrNull { it.resolveActivity(packageManager) != null }
+        if (intent == null) {
+            android.widget.Toast.makeText(this, "ما فيه مدير ملفات بالجهاز — ثبّت واحد (مثل X-plore) وجرّب مرة ثانية", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        avatarPick = accId to done
+        runCatching { startActivityForResult(intent, REQ_AVATAR) }.onFailure {
+            avatarPick = null
+            android.widget.Toast.makeText(this, "ما قدرنا نفتح الملفات", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_AVATAR) return
+        val (accId, done) = avatarPick ?: return
+        avatarPick = null
+        val uri = data?.data ?: return
+        Thread {
+            val ok = Avatar.saveCustom(this, accId, uri)
+            runOnUiThread {
+                if (ok) { Avatar.notifyChanged(); done() } else android.widget.Toast.makeText(this, "ما قدرنا نقرا الصورة", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }.start()
     }
 
     @Deprecated("Deprecated in Java")
