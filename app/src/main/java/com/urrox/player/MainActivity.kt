@@ -199,12 +199,15 @@ class MainActivity : Activity() {
             backdropScrim = FrameLayout(this).apply {
                 alpha = 0f
                 addView(View(this@MainActivity).apply {
+                    // ليكود جلاس: جهة القائمة الجانبية (يمين) أفتح بكثير — تظليل خفيف يكفي للكلام فوق البلر
                     background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
-                        intArrayOf(bg or 0xF5000000.toInt(), bg or 0xB3000000.toInt(), bg or 0x26000000))
+                        if (Glass.on) intArrayOf(bg or 0x73000000, bg or 0x33000000, bg or 0x0D000000)
+                        else intArrayOf(bg or 0xF5000000.toInt(), bg or 0xB3000000.toInt(), bg or 0x26000000))
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(View(this@MainActivity).apply {
                     background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                        intArrayOf(bg or 0xFF000000.toInt(), bg or 0xE0000000.toInt(), bg))
+                        if (Glass.on) intArrayOf(bg or 0xD9000000.toInt(), bg or 0x8C000000.toInt(), bg)
+                        else intArrayOf(bg or 0xFF000000.toInt(), bg or 0xE0000000.toInt(), bg))
                 }, FrameLayout.LayoutParams(MATCH, (resources.displayMetrics.heightPixels * 0.62f).toInt(), Gravity.BOTTOM))
             }
             root.addView(backdropScrim, FrameLayout.LayoutParams(MATCH, MATCH))

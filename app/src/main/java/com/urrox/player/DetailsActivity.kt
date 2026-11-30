@@ -669,7 +669,7 @@ class DetailsActivity : Activity() {
         // تظليل: غامق من جهة الكلام (يمين) ومن تحت عشان الكتابة تنقرى فوق أي صورة
         root.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
-                if (Glass.on) intArrayOf(bg or 0xB3000000.toInt(), bg or 0x73000000, bg or 0x14000000)      // جلاس: أخف (الخلفية أفتح)
+                if (Glass.on) intArrayOf(bg or 0x73000000, bg or 0x33000000, bg or 0x0D000000)      // جلاس: جهة القائمة/الكلام أفتح
                 else intArrayOf(bg or 0xFA000000.toInt(), bg or 0xD9000000.toInt(), bg or 0x40000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(View(this).apply {
