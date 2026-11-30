@@ -894,7 +894,10 @@ class DetailsActivity : Activity() {
             val sub = text("", 11.5f, C.MUTED, lines = 1).apply { setPadding(dp(2), dp(2), dp(2), 0) }
             card.addView(title, lp(MATCH, WRAP)); card.addView(sub, lp(MATCH, WRAP))
             // ليكود جلاس: التحديد إطار أبيض على الصورة (والبطاقة تكبر) — والاسم تحت على زجاج
-            if (Glass.on) Glass.focusCard(card, frame, dpf(8f), scale = 1.06f)
+            // الفقاعة الزجاجية تتبع الحلقة المحددة (الخلفية لازم تبقى فاضية عشان الفقاعة تشتغل عليها)
+            if (Glass.on) Glass.focusCard(card, frame, dpf(8f), scale = 1.06f) { v, has ->
+                if (has) items.firstOrNull { "ep:${it.id}" == v.tag }?.let { showHeroEp(it) }
+            }
             return VH(card, thumb, title, sub, bar, dl)
         }
 
@@ -915,7 +918,10 @@ class DetailsActivity : Activity() {
             holder.row.tag = "ep:${e.id}"
             // الحلقة الحالية (شغّالة الحين أو آخر وحدة شفتها): خلفية مميّزة وإطار
             // الحلقة الحالية: رمادي خفيف بنفس ستايل التطبيق (والتحديد بالريموت يبقى تحديد التطبيق العادي)
-            holder.row.background = if (isTv() && Glass.on && tvCards) rounded(if (current) 0x2EFFFFFF else 0x14FFFFFF, dpf(14f), if (current) 0x59FFFFFF else 0x26FFFFFF, dp(2))
+            // ليكود جلاس: بدون خلفية (الفقاعة هي التحديد)، والحلقة الحالية حد خفيف على صورتها
+            if (isTv() && Glass.on && tvCards) (holder.thumb.parent as? FrameLayout)?.foreground =
+                if (current) rounded(0, dpf(8f), 0x8CFFFFFF.toInt(), dp(2)) else null
+            holder.row.background = if (isTv() && Glass.on && tvCards) null
             else if (isTv()) focusBg(radius = 12, normal = if (current) 0x1FFFFFFF else 0)      // التلفزيون: نفس تحديد القائمة الجانبية
             else if (current) android.graphics.drawable.LayerDrawable(arrayOf(
                 focusBg(radius = 10, normal = 0x1FFFFFFF),
@@ -944,7 +950,7 @@ class DetailsActivity : Activity() {
                 // التلفزيون: التحميل بضغطة طويلة على الحلقة، والأيقونة تطلع بس لو فيه تحميل
                 tvDlVis(holder.dl, e)
                 holder.row.setOnLongClickListener { episodeDlClick(e); true }
-                holder.row.setOnFocusChangeListener { _, has -> if (has) showHeroEp(e) }
+                if (!Glass.on) holder.row.setOnFocusChangeListener { _, has -> if (has) showHeroEp(e) }      // ليكود جلاس: نفس الشي من مستمع البطاقة (عشان ما يمسح التكبير)
                 holder.title.text = "${e.num}. ${e.title.ifEmpty { "الحلقة ${e.num}" }}"
             }
         }

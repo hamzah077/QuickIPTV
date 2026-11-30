@@ -236,16 +236,16 @@ object Glass {
      * تحديد البطاقات (بوستر/متابعة) بليكود جلاس: بدون خلفية رمادية خلف البطاقة —
      * الصورة نفسها تاخذ حافة زجاج بيضاء وتوهّج ناعم، والبطاقة تكبر وتطلع فوق جيرانها، والاسم يبقى أبيض.
      */
-    fun focusCard(root: View, box: android.widget.FrameLayout, radiusPx: Float, scale: Float = 1.06f) {
+    fun focusCard(root: View, box: android.widget.FrameLayout, radiusPx: Float, scale: Float = 1.06f, onFocus: ((View, Boolean) -> Unit)? = null) {
         root.background = null
         root.setTag(R.id.own_focus_anim, true)
         // الإطار ينحط مباشرة مع التحديد (قبل: كان مربوط بحالة ما توصل للصورة = ما يطلع أبداً)
         root.setOnFocusChangeListener { v, has ->
             v.raiseOnFocus(has)                       // فوق اللي جنبه (بدون ظل/توهّج)
-            box.foreground = null                     // بدون حد أبيض: فقاعة الزجاج المنزلقة هي اللي تبيّن التحديد
             ((v as? ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) }.firstOrNull { it is android.widget.TextView } } as? android.widget.TextView)
                 ?.let { tv -> if (tv.typeface != Fonts.bold || tv.getTag(R.id.keep_clip) == true) { tv.setTag(R.id.keep_clip, true); tv.typeface = if (has) Fonts.bold else Fonts.regular } }      // الاسم عريض وهو محدد
             v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f).setDuration(140).start()
+            onFocus?.invoke(v, has)
         }
     }
 
