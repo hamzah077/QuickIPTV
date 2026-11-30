@@ -507,6 +507,13 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
      */
     fun focusPlay() { endPeek(); show(); btnPlay.requestFocusFromTouch() }
 
+    /** بداية التشغيل (التلفزيون): الأزرار ظاهرة = التحديد على زر التشغيل، مخفية = ينركن (الأسهم تقدّم/تأخّر). */
+    fun startFocus() {
+        if (!act.isTv() || floatFocused() || overlayOpen()) return
+        if (live) { if (!hasFocus()) parkFocus(); return }        // المباشر: OK = قائمة القنوات (زي قبل)
+        if (barVisible) { if (!btnPlay.isFocused) btnPlay.requestFocusFromTouch() } else if (!hasFocus()) parkFocus()
+    }
+
     /** التحديد على أزرار الشريط (الظاهر). أزرار «تخطي المقدمة/الحلقة التالية» لحالها: floatFocused. */
     fun hasFocusInside() = panel.visibility == View.VISIBLE && !hiding && panel.hasFocus()
 
@@ -596,7 +603,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         super.onAttachedToWindow(); post(tick); if (autoHide) poke() else show()
         if (glide == null && Glass.on && act.isTv()) glide = Glass.FocusDroplet(this, this, cards = false)
         // التلفزيون: نطلع من وضع اللمس من أول لحظة عشان أول ضغطة بالريموت تشتغل على طول
-        if (act.isTv() && autoHide) post { if (!hasFocus()) parkFocus() }
+        // التلفزيون: أول ما يبدأ التشغيل والأزرار ظاهرة = التحديد على زر التشغيل على طول (قبل: كان ينركن برّا
+        // الأزرار، أو يمسكه شي ثاني بالشاشة، فما تقدر توصل لها لين تختفي وترجعها)
+        if (act.isTv() && autoHide) post { startFocus() }
     }
     override fun onDetachedFromWindow() { removeCallbacks(tick); removeCallbacks(hideRun); super.onDetachedFromWindow() }
 

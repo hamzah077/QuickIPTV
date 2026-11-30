@@ -94,6 +94,8 @@ class PlayerActivity : Activity() {
             setShutterBackgroundColor(0xFF000000.toInt())
             setKeepContentOnPlayerReset(true)          // تغيير القناة: آخر صورة تبقى لين تجي الجديدة (بدل شاشة سودا)
             useController = false                                  // أزرارنا الموحّدة (PlayerBar) بدل أزرار المكتبة
+            // الصورة نفسها ما تاخذ التحديد أبداً (كانت تقدر تمسكه أول ما تفتح = الريموت ما يوصل للأزرار)
+            isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
         root.addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
 
@@ -548,7 +550,10 @@ class PlayerActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) immersive()
+        // أول ما تجهز نافذة المشغّل: أندرويد يحط التحديد على أول عنصر يلقاه (مو بالضرورة الأزرار) — نرجّعه لزر التشغيل
+        if (hasFocus && !firstFocusDone && isTv() && ::bar.isInitialized) { firstFocusDone = true; bar.post { bar.startFocus() } }
     }
+    private var firstFocusDone = false
 
     override fun finish() {
         super.finish()
