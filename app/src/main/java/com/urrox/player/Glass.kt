@@ -438,6 +438,66 @@ object Glass {
      * ضبابية حيّة ورا لوح زجاج (أندرويد 12+): ترسم اللي ورا اللوح (الصورة والصفحة) وتمَوّهها،
      * بمقاس اللوح وحوافه. تتحدّث مع التمرير والتنقّل والحركات (مو كل إطار — عشان ما تثقّل).
      */
+    /** زر زجاج؟ (خلفيته فيها قطرة التحديد) */
+    fun hasDroplet(v: View): Boolean {
+        val bg = v.background as? android.graphics.drawable.StateListDrawable ?: return false
+        val st = bg.constantState as? android.graphics.drawable.DrawableContainer.DrawableContainerState ?: return false
+        return st.children.any { it is Droplet }
+    }
+
+    private class StretchState { var sx = 1f; var sy = 1f; var vx = 0f; var vy = 0f; var running = false }
+
+    /**
+     * الزر اللي يتحدد يتمطّط شوي باتجاه حركتك (يسار = يمتد يسار، فوق = يمتد فوق) وينضغط من الجنبين،
+     * وبعدها يرجع بارتداد ويبقى مكبّر شوي وهو محدد. [old] = اللي كان محدد (منه نعرف الاتجاه).
+     */
+    fun stretch(old: View?, new: View?) {
+        if (new == null || !hasDroplet(new)) return
+        val a = IntArray(2); val b = IntArray(2)
+        var dx = 0f; var dy = 0f
+        if (old != null && old.isAttachedToWindow) {
+            old.getLocationOnScreen(a); new.getLocationOnScreen(b)
+            val ox = a[0] + old.width / 2f; val oy = a[1] + old.height / 2f
+            val nx = b[0] + new.width / 2f; val ny = b[1] + new.height / 2f
+            if (kotlin.math.abs(nx - ox) >= kotlin.math.abs(ny - oy)) dx = kotlin.math.sign(nx - ox) else dy = kotlin.math.sign(ny - oy)
+        }
+        // بعد مستمعات التحديد الثانية (اللي تكبّر الزر بحركتها): نوقفها ونمسك الحركة
+        new.post {
+            if (!new.isFocused) return@post
+            new.animate().cancel()
+            val s = (new.getTag(R.id.stretch_state) as? StretchState) ?: StretchState().also { new.setTag(R.id.stretch_state, it) }
+            s.sx = new.scaleX; s.sy = new.scaleY
+            if (dx != 0f) { new.pivotX = if (dx < 0) new.width.toFloat() else 0f; new.pivotY = new.height / 2f; s.vx += 0.028f; s.vy -= 0.012f }
+            else if (dy != 0f) { new.pivotY = if (dy < 0) new.height.toFloat() else 0f; new.pivotX = new.width / 2f; s.vy += 0.05f; s.vx -= 0.015f }
+            else { new.pivotX = new.width / 2f; new.pivotY = new.height / 2f }
+            if (s.running) return@post
+            s.running = true
+            val base = 1.06f
+            fun step() {
+                if (!new.isFocused || !new.isAttachedToWindow) {
+                    s.running = false; s.vx = 0f; s.vy = 0f
+                    new.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                    return
+                }
+                s.vx = (s.vx + (base - s.sx) * 0.16f) * 0.78f; s.sx += s.vx
+                s.vy = (s.vy + (base - s.sy) * 0.16f) * 0.78f; s.sy += s.vy
+                new.scaleX = s.sx; new.scaleY = s.sy
+                if (kotlin.math.abs(base - s.sx) < 0.0008f && kotlin.math.abs(s.vx) < 0.0008f && kotlin.math.abs(base - s.sy) < 0.0008f && kotlin.math.abs(s.vy) < 0.0008f) {
+                    new.scaleX = base; new.scaleY = base; s.running = false; s.vx = 0f; s.vy = 0f
+                    // يرجع لحجمه لما يطلع منه التحديد (حتى الأزرار اللي ما لها حركة خاصة)
+                    new.viewTreeObserver.addOnGlobalFocusChangeListener(object : android.view.ViewTreeObserver.OnGlobalFocusChangeListener {
+                        override fun onGlobalFocusChanged(o: View?, n: View?) {
+                            if (o === new) { new.viewTreeObserver.removeOnGlobalFocusChangeListener(this); if (!new.isFocused) new.animate().scaleX(1f).scaleY(1f).setDuration(140).start() }
+                        }
+                    })
+                    return
+                }
+                new.postOnAnimation { step() }
+            }
+            step()
+        }
+    }
+
     /**
      * ضبابية حيّة للفيديو ورا لوح زجاج (أندرويد 12+، الفيديو لازم TextureView): منظر يجلس تحت [target] بنفس
      * مكانه وحجمه وزواياه، يرسم الفيديو ممَوّه ويتحدّث كل إطار طول ما اللوح ظاهر.
@@ -559,13 +619,8 @@ object Glass {
             val inside = f != null && inArea(f)
             val card = inside && (cards || f!!.getTag(R.id.glide_card) == true) && f!!.getTag(R.id.own_focus_anim) == true && f.background == null
             if ((card || inside) && host.indexOfChild(view) != host.childCount - 1) view.bringToFront()      // فوق أي لوح انضاف بعدنا (قائمة الحلقات…)
-            val drop = if (inside && !card) droplet(f!!) else null
             if (card) { cardT.set(f); spread(f) } else { cardT.set(null); spread(null) }
-            if (drop != null) {
-                drop.muted = true
-                bs.radiusPx = drop.radiusPx
-                btnT.set(f)
-            } else btnT.set(null)
+            // الأزرار: ما تنزلق لها قطرة — الزر نفسه يتمطّط باتجاه حركتك (Glass.stretch)
         }
 
         private fun spread(f: View?) {

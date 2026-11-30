@@ -503,6 +503,7 @@ fun android.app.Activity.installFocusMotion() {
         }
         marquee(old, false)
         marquee(new, true)
+        if (isTv() && Glass.on) Glass.stretch(old, new)          // ليكود جلاس: الزر يتمطّط باتجاه حركتك
     }
 }
 
