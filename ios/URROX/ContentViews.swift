@@ -1122,6 +1122,7 @@ struct SettingsView: View {
     @AppStorage("appLang") private var appLang = "auto"
     @State private var langChanged = false
     @State private var adding = false
+    @State private var editing: Account?
     /// مفتوحة كنافذة من تحت (الجوال): نافذة التحديث لازم تطلع داخلها عشان تبان فوقها
     var inSheet = false
     /// رقم الإصدار من التطبيق نفسه (قبل: "1.0" ثابت)
@@ -1136,10 +1137,31 @@ struct SettingsView: View {
         List {
             SwiftUI.Section("الحسابات") {
                 ForEach(model.accounts) { a in
-                    Button { model.open(a); Task { await model.loadAll(force: true) } } label: {
-                        HStack { Label(a.name, systemImage: "person.crop.circle"); Spacer(); if a.id == model.currentId { Image(systemName: "checkmark") } }
+                    // الضغط يفتح الحساب للتعديل — التبديل بالسحب لليمين أو الضغط المطوّل
+                    Button { editing = a } label: {
+                        HStack {
+                            Label(a.name, systemImage: "person.crop.circle")
+                            Spacer()
+                            if a.id == model.currentId { Image(systemName: "checkmark").foregroundStyle(.green).accessibilityLabel("الحساب الحالي") }
+                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                        }
                     }
-                    .swipeActions { Button("حذف", role: .destructive) { model.removeAccount(a) } }
+                    .accessibilityHint("يفتح الحساب للتعديل")
+                    .swipeActions(edge: .trailing) {
+                        Button("حذف", role: .destructive) { model.removeAccount(a) }.tint(.red)     // أحمر (لون التطبيق العام كان يخليه أبيض)
+                    }
+                    .swipeActions(edge: .leading) {
+                        if a.id != model.currentId {
+                            Button("استخدام") { model.open(a); Task { await model.loadAll(force: true) } }.tint(.green)
+                        }
+                    }
+                    .contextMenu {
+                        Button { editing = a } label: { Label("تعديل", systemImage: "pencil") }
+                        if a.id != model.currentId {
+                            Button { model.open(a); Task { await model.loadAll(force: true) } } label: { Label("استخدام هذا الحساب", systemImage: "checkmark.circle") }
+                        }
+                        Button(role: .destructive) { model.removeAccount(a) } label: { Label("حذف", systemImage: "trash") }
+                    }
                 }
                 Button { adding = true } label: { Label("إضافة حساب", systemImage: "person.badge.plus") }
             }
@@ -1182,6 +1204,7 @@ struct SettingsView: View {
         .navigationTitle("الإعدادات")
         .alert("أعد فتح التطبيق عشان تتغير اللغة", isPresented: $langChanged) { Button("تم", role: .cancel) {} }
         .sheet(isPresented: $adding) { LoginView() }
+        .sheet(item: $editing) { a in LoginView(edit: a) }
         // نافذة تحديث القوائم فوق الإعدادات
         .overlay { if inSheet && model.updPopup { UpdatePopup().transition(.opacity) } }
         .animation(.easeOut(duration: 0.2), value: model.updPopup)

@@ -224,6 +224,7 @@ struct IPadShell: View {
 
 struct LoginView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     var edit: Account? = nil
     @State private var name = ""
     @State private var user = ""
@@ -240,8 +241,9 @@ struct LoginView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("URROX PLAYER").font(focus == nil ? .largeTitle.weight(.bold) : .title2.weight(.bold)).padding(.top, focus == nil ? 40 : 12)
-                if focus == nil { Text("أضف حساب Xtream Codes للبدء").foregroundStyle(Theme.muted) }     // وقت الكتابة: مساحة أكثر
+                Text(edit == nil ? "URROX PLAYER" : String(localized: "تعديل الحساب"))
+                    .font(focus == nil ? .largeTitle.weight(.bold) : .title2.weight(.bold)).padding(.top, focus == nil ? 40 : 12)
+                if focus == nil { Text(edit == nil ? String(localized: "أضف حساب Xtream Codes للبدء") : String(localized: "عدّل البيانات واضغط حفظ")).foregroundStyle(Theme.muted) }     // وقت الكتابة: مساحة أكثر
                 field(String(localized: "الاسم"), String(localized: "أي اسم تبيه (يطلع في الترحيب)"), $name, icon: "person", content: .name)
                     .focused($focus, equals: .name).submitLabel(.next).onSubmit { focus = .user }.id(Field.name)
                 field(String(localized: "اسم المستخدم"), String(localized: "اسم المستخدم"), $user, ltr: true, icon: "at", content: .username)
@@ -255,7 +257,7 @@ struct LoginView: View {
                     .id(Field.server)
                 if let err { Text(err).font(.footnote).foregroundStyle(Theme.red) }
                 Button { focus = nil; Task { await submit() } } label: {
-                    HStack { if busy { ProgressView() }; Text("دخول").font(.headline) }
+                    HStack { if busy { ProgressView() }; Text(edit == nil ? String(localized: "دخول") : String(localized: "حفظ")).font(.headline) }
                         .frame(maxWidth: .infinity).frame(height: 52)
                         .background(Color.primary, in: Capsule()).foregroundStyle(Theme.bg)
                 }
@@ -335,8 +337,11 @@ struct LoginView: View {
         guard !user.isEmpty, !pass.isEmpty, !server.isEmpty else { err = String(localized: "عبّ كل الخانات"); return }
         busy = true; err = nil
         let a = Account(id: edit?.id ?? UUID().uuidString, name: name.isEmpty ? user : name, server: server, username: user, password: pass)
-        do { try await model.addAccount(a) } catch { err = error.localizedDescription }
-        busy = false
+        do {
+            if edit != nil { try await model.updateAccount(a) } else { try await model.addAccount(a) }
+            busy = false
+            dismiss()                    // نافذة الإضافة/التعديل تتسكّر (أول دخول: ما فيه نافذة، تجاهل)
+        } catch { err = error.localizedDescription; busy = false }
     }
 }
 
@@ -601,7 +606,7 @@ struct HomeDashboard: View {
         return Button { playChannel(ch, all: all) } label: {
             VStack(spacing: 6) {
                 Circle().fill(Theme.surface)
-                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit).padding(14).clipShape(Circle()) }
+                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fill).clipShape(Circle()) }     // الصورة تعبّي الدائرة
                     .overlay { Circle().strokeBorder(on ? Color.green : .clear, lineWidth: 2.5) }
                     .overlay(alignment: .topLeading) {
                         if fav {

@@ -141,6 +141,17 @@ final class AppModel {
         firstUpdate()           // أول دخول: صفحة التحديث بالعدّاد (المباشر ← الأفلام ← المسلسلات)
     }
 
+    /// تعديل حساب موجود: مكانه بالقائمة ما يتغير. السيرفر أو الدخول تغيّر؟ نتأكد منه، ولو هو الحالي نحدّث القوائم
+    func updateAccount(_ a: Account) async throws {
+        guard let i = accounts.firstIndex(where: { $0.id == a.id }) else { return try await addAccount(a) }
+        let old = accounts[i]
+        let creds = old.server != a.server || old.username != a.username || old.password != a.password
+        if creds { _ = try await Xtream(a).login() }
+        accounts[i] = a
+        saveAccounts()
+        if creds && a.id == currentId { open(a); firstUpdate() }
+    }
+
     func removeAccount(_ a: Account) {
         accounts.removeAll { $0.id == a.id }
         if currentId == a.id { if let f = accounts.first { open(f) } else { currentId = ""; api = nil } }

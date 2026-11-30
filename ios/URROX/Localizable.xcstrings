@@ -419,6 +419,26 @@
         }
       }
     },
+    "استخدام": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use"
+          }
+        }
+      }
+    },
+    "استخدام هذا الحساب": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this account"
+          }
+        }
+      }
+    },
     "استرجاع": {
       "localizations": {
         "en": {
@@ -625,6 +645,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export opens the share sheet: choose Drive to save the backup to Google Drive. To import, pick the file from Drive in the Files app — it merges with your current history without deleting anything."
+          }
+        }
+      }
+    },
+    "الحساب الحالي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current account"
           }
         }
       }
@@ -999,6 +1029,26 @@
         }
       }
     },
+    "تعديل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        }
+      }
+    },
+    "تعديل الحساب": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit account"
+          }
+        }
+      }
+    },
     "تعذّر تحميل المحتوى. تأكد من الاتصال والاشتراك.": {
       "localizations": {
         "en": {
@@ -1095,6 +1145,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete"
+          }
+        }
+      }
+    },
+    "حفظ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
           }
         }
       }
@@ -1235,6 +1295,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Please fill in all fields"
+          }
+        }
+      }
+    },
+    "عدّل البيانات واضغط حفظ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the details and tap Save"
           }
         }
       }
@@ -1665,6 +1735,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloading, tap to pause"
+          }
+        }
+      }
+    },
+    "يفتح الحساب للتعديل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the account for editing"
           }
         }
       }
