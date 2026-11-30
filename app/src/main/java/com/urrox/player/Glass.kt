@@ -349,8 +349,8 @@ object Glass {
             // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمطّطها
             var moving = false
             for (i in 0..3) {
-                val k = when { calm -> if (lead[i]) 0.07f else 0.032f; quick -> if (lead[i]) 0.12f else 0.06f; lens -> if (lead[i]) 0.075f else 0.045f; else -> if (lead[i]) 0.042f else 0.012f }
-                val d = when { calm -> if (lead[i]) 0.79f else 0.81f; quick -> if (lead[i]) 0.74f else 0.76f; lens -> if (lead[i]) 0.78f else 0.79f; else -> if (lead[i]) 0.83f else 0.86f }
+                val k = when { bright -> if (lead[i]) 0.13f else 0.035f; calm -> if (lead[i]) 0.07f else 0.032f; quick -> if (lead[i]) 0.12f else 0.06f; lens -> if (lead[i]) 0.075f else 0.045f; else -> if (lead[i]) 0.042f else 0.012f }
+                val d = when { bright -> if (lead[i]) 0.74f else 0.80f; calm -> if (lead[i]) 0.79f else 0.81f; quick -> if (lead[i]) 0.74f else 0.76f; lens -> if (lead[i]) 0.78f else 0.79f; else -> if (lead[i]) 0.83f else 0.86f }
                 vel[i] = (vel[i] + (tgt[i] - pos[i]) * k) * d
                 pos[i] += vel[i]
                 if (kotlin.math.abs(tgt[i] - pos[i]) > 0.3f || kotlin.math.abs(vel[i]) > 0.3f) moving = true else { pos[i] = tgt[i]; vel[i] = 0f }
@@ -364,7 +364,7 @@ object Glass {
             val w = pos[2] - pos[0]; val h = pos[3] - pos[1]
             val sx = (kotlin.math.abs(w - tw) / tw).coerceAtMost(0.8f)
             val sy = (kotlin.math.abs(h - th) / th).coerceAtMost(0.8f)
-            val sq = if (lens) 0.12f else 0.32f
+            val sq = if (lens) 0.12f else if (bright) 0.4f else 0.32f
             val shrinkY = h * sx * sq / 2; val shrinkX = w * sy * (if (lens) 0.1f else 0.25f) / 2
             drawR.set(pos[0] + shrinkX, pos[1] + shrinkY, pos[2] - shrinkX, pos[3] - shrinkY)
             if (drawR.width() < 2f || drawR.height() < 2f) { if (moving) invalidateSelf(); return }
@@ -536,6 +536,7 @@ object Glass {
             val drop = if (inside && !card) droplet(f!!) else null
             if (card) { cardT.set(f); spread(f) } else { cardT.set(null); spread(null) }
             if (drop != null) {
+                if (host.indexOfChild(view) != host.childCount - 1) view.bringToFront()      // فوق أي لوح انضاف بعدنا (قائمة الحلقات…)
                 drop.muted = true
                 bs.radiusPx = drop.radiusPx
                 btnT.set(f)

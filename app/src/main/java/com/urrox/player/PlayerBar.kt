@@ -1289,8 +1289,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         setTag(R.id.focus_room, true)
         addView(child)
     }
-    private val chipScroll = edgeScroll(chipRow).apply { setPadding(act.dp(8), act.dp(6), act.dp(8), act.dp(6)) }
-    private val cardScroll = edgeScroll(cardRow).apply { setPadding(act.dp(16), act.dp(16), act.dp(16), act.dp(16)) }
+    // تقص على حدودها (مع هامش للتكبير): الحلقات ما تطلع برّا نافذة القائمة وهي تتمرّر
+    private val chipScroll = edgeScroll(chipRow).apply { setPadding(act.dp(8), act.dp(6), act.dp(8), act.dp(6)); clipToPadding = true; setTag(R.id.keep_clip, true) }
+    private val cardScroll = edgeScroll(cardRow).apply { setPadding(act.dp(16), act.dp(16), act.dp(16), act.dp(16)); clipToPadding = true; setTag(R.id.keep_clip, true) }
     private val epsView = FrameLayout(act).apply {
         setBackgroundColor(0xE0000000.toInt())
         visibility = View.GONE
@@ -1320,7 +1321,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         panel.animate().cancel(); hiding = false; panel.visibility = View.GONE; panel.alpha = 1f
         hideTip(); bubble.visibility = View.INVISIBLE
         onVisibility?.invoke(false)
-        chipRow.removeAllViews()
+        chipRow.removeAllViews(); chipNormal.clear()
         for (sn in data.seasons) {
             val chip = act.text("الموسم $sn", 14f, 0xFFFFFFFF.toInt(), bold = true).apply {
                 gravity = Gravity.CENTER; maxLines = 1
@@ -1339,11 +1340,28 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         fillSeason(data.current, focusCard = true)
     }
 
+    /** ليكود جلاس: خلفية الموسم العادية (نغيّر لونها بمكانها — عشان القطرة المنزلقة تلقى زرها) */
+    private val chipNormal = HashMap<View, android.graphics.drawable.GradientDrawable>()
+
     private fun styleChips() {
         for (i in 0 until chipRow.childCount) {
             val c = chipRow.getChildAt(i) as TextView
             val sel = c.tag == epsSeason
             val f = c.isFocused
+            if (Glass.on && act.isTv()) {
+                // الموسم المحدد = قطرة الزجاج المنزلقة (تتمطّط باتجاهك)، والمختار رمادي أوضح
+                val n = chipNormal.getOrPut(c) {
+                    rounded(0x14FFFFFF, act.dpf(19f)).also { g ->
+                        c.background = android.graphics.drawable.StateListDrawable().apply {
+                            addState(intArrayOf(android.R.attr.state_focused), Glass.Droplet(act.dpf(19f), act.resources.displayMetrics.density))
+                            addState(intArrayOf(), g)
+                        }
+                    }
+                }
+                n.setColor(if (sel) 0x40FFFFFF else 0x14FFFFFF)
+                c.setTextColor(0xFFFFFFFF.toInt())
+                continue
+            }
             c.background = rounded(if (f) 0xFFFFFFFF.toInt() else if (sel) 0x40FFFFFF else 0x14FFFFFF, act.dpf(19f))
             c.setTextColor(if (f) 0xFF111214.toInt() else 0xFFFFFFFF.toInt())
         }
