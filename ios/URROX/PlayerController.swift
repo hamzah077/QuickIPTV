@@ -356,9 +356,18 @@ final class PlayerController {
         if Self.phone { withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { mini = true } } else { stop() }
     }
 
-    func stop() {
+    /// إغلاق المشغّل المصغّر (X): يتلاشى مكانه. mini يبقى لين يختفي (لو رجع false تكبر النافذة وهي تختفي)
+    func closeMini() {
+        withAnimation(.easeOut(duration: 0.22)) { stop(keepMini: true) }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            if req == nil { mini = false }
+        }
+    }
+
+    func stop(keepMini: Bool = false) {
         saveNow()
-        mini = false
+        if !keepMini { mini = false }
         watchVod = nil
         watchLive = nil
         stopVLC()

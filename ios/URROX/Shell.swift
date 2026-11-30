@@ -76,7 +76,8 @@ struct PhoneShell: View {
             if panelOn {
                 PanelHost(tab: $tab)
                     // تطلع من تحت، وتختفي (إغلاق/رجوع للمباشر) بتصغير خفيف وتلاشي — نفس الأندرويد
-                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .bottom), removal: .scale(scale: 0.85).combined(with: .opacity)))
+                    // المصغّر يتسكّر بتلاشي بس (بدون تكبير/تصغير)
+                    .transition(reduceMotion || pc.mini ? .opacity : .asymmetric(insertion: .move(edge: .bottom), removal: .scale(scale: 0.85).combined(with: .opacity)))
                     .zIndex(5)
             }
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }

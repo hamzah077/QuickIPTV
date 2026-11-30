@@ -29,15 +29,25 @@ final class NormCache: @unchecked Sendable {
         if map.count > 120_000 { map.removeAll(keepingCapacity: true) }
         let n = SearchNorm.norm(name); map[name] = n; return n
     }
+    /// كل أسماء القائمة بقفل واحد (قبل: قفل لكل اسم، و3 بحوث مع بعض تتزاحم عليه = لاق)
+    func getMany(_ names: [String]) -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        if map.count > 120_000 { map.removeAll(keepingCapacity: true) }
+        return names.map { name in
+            if let n = map[name] { return n }
+            let n = SearchNorm.norm(name); map[name] = n; return n
+        }
+    }
 }
 
 extension SearchNorm {
     /// الفلترة برّا الخيط الرئيسي: الكتابة والكيبورد ما يتأثرون مهما كبرت القوائم
     static func filter<T: Sendable>(_ items: [T], _ t: [String], limit: Int = .max, name: @escaping @Sendable (T) -> String) async -> [T] {
         await Task.detached(priority: .userInitiated) {
+            let names = cache.getMany(items.map(name))
             var out: [T] = []
-            for it in items where matches(name(it), t) {
-                out.append(it); if out.count >= limit { break }
+            for (i, n) in names.enumerated() where t.allSatisfy({ n.contains($0) }) {
+                out.append(items[i]); if out.count >= limit { break }
             }
             return out
         }.value
@@ -46,7 +56,8 @@ extension SearchNorm {
     static func warm(_ names: [String]) {
         Task.detached(priority: .background) {
             try? await Task.sleep(for: .seconds(4))                 // بعد ما يهدى التطبيق من التحميل
-            for n in names { _ = cache.get(n) }
+            // دفعات (قفل واحد لكل دفعة بدل قفل لكل اسم)
+            for i in stride(from: 0, to: names.count, by: 1000) { _ = cache.getMany(Array(names[i..<min(i + 1000, names.count)])) }
         }
     }
 }

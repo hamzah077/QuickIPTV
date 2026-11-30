@@ -154,7 +154,7 @@ struct WatchPanel: View {
             HStack {
                 smallButton(pc.isPlaying ? "pause.fill" : "play.fill", pc.isPlaying ? String(localized: "إيقاف مؤقت") : String(localized: "تشغيل")) { pc.togglePlay(); flashButtons() }
                 Spacer()
-                smallButton("xmark", String(localized: "إغلاق")) { withAnimation(.easeOut(duration: 0.2)) { pc.stop() } }
+                smallButton("xmark", String(localized: "إغلاق")) { pc.closeMini() }
             }
             .padding(5)
             .environment(\.layoutDirection, .leftToRight)
