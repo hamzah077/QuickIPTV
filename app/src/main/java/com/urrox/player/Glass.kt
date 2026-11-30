@@ -270,16 +270,17 @@ object Glass {
             r.set(bounds); if (r.width() < 2 || r.height() < 2) return
             val rad = minOf(radiusPx, r.height() / 2)
             path.reset(); path.addRoundRect(r, rad, rad, Path.Direction.CW)
-            paint.shader = null; paint.color = 0x33FFFFFF; c.drawPath(path, paint)
+            // المحدد لازم يبان من بعيد حتى فوق فيديو فاتح (المشغّل): أبيض أوضح من الزر العادي بكثير
+            paint.shader = null; paint.color = 0x66FFFFFF; c.drawPath(path, paint)
             c.save(); c.clipPath(path)
             paint.shader = android.graphics.RadialGradient(r.centerX(), r.centerY(), maxOf(r.width(), r.height()) * 0.7f,
-                intArrayOf(0, 0, 0x1AFFFFFF), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+                intArrayOf(0, 0, 0x33FFFFFF), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
             c.drawRect(r, paint)
             paint.shader = null
             c.restore()
-            stroke.strokeWidth = density * 1.1f
+            stroke.strokeWidth = density * 1.6f
             stroke.shader = LinearGradient(r.left, r.top, r.right, r.bottom,
-                intArrayOf(0xCCFFFFFF.toInt(), 0x1FFFFFFF, 0x1FFFFFFF, 0x99FFFFFF.toInt()), floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP)
+                intArrayOf(0xFFFFFFFF.toInt(), 0x66FFFFFF, 0x66FFFFFF, 0xE6FFFFFF.toInt()), floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP)
             val i = stroke.strokeWidth / 2
             c.drawRoundRect(r.left + i, r.top + i, r.right - i, r.bottom - i, rad, rad, stroke)
             stroke.shader = null
