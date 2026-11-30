@@ -589,8 +589,12 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         override fun run() { refresh(); postDelayed(this, 500) }
     }
 
+    /** ليكود جلاس (التلفزيون): قطرة منزلقة على الأزرار — تتمطّط باتجاه انتقالك من زر لزر */
+    private var glide: Glass.FocusDroplet? = null
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow(); post(tick); if (autoHide) poke() else show()
+        if (glide == null && Glass.on && act.isTv()) glide = Glass.FocusDroplet(this, this, cards = false)
         // التلفزيون: نطلع من وضع اللمس من أول لحظة عشان أول ضغطة بالريموت تشتغل على طول
         if (act.isTv() && autoHide) post { if (!hasFocus()) parkFocus() }
     }

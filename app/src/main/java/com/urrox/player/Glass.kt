@@ -262,12 +262,14 @@ object Glass {
      * فتتمطّط باتجاه حركتها وتنضغط من الجنبين، وتتجمّع على الهدف بارتداد. تلحق الهدف لو انتقل (تمرير).
      */
     /** قطرة زجاج ثابتة (للأزرار المحددة): نفس شكل القطرة المنزلقة */
-    class Droplet(private val radiusPx: Float, private val density: Float) : Drawable() {
+    class Droplet(val radiusPx: Float, private val density: Float) : Drawable() {
+        /** فقاعة منزلقة (FocusDroplet) ماسكة هالزر: هي اللي تبيّن التحديد، فالثابتة ما ترسم */
+        var muted = false
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val r = RectF(); private val path = Path(); private val shine = RectF()
         override fun draw(c: Canvas) {
-            r.set(bounds); if (r.width() < 2 || r.height() < 2) return
+            r.set(bounds); if (muted || r.width() < 2 || r.height() < 2) return
             val rad = minOf(radiusPx, r.height() / 2)
             path.reset(); path.addRoundRect(r, rad, rad, Path.Direction.CW)
             // المحدد لازم يبان من بعيد حتى فوق فيديو فاتح (المشغّل): أبيض أوضح من الزر العادي بكثير
@@ -291,13 +293,15 @@ object Glass {
         override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
-    class Slider(private val host: View, private val radiusPx: Float, private val backdrop: Boolean,
+    class Slider(private val host: View, var radiusPx: Float, private val backdrop: Boolean,
                  /** عدسة فوق المحتوى: وسطها شفاف (الصورة تبان صافية) وحركتها أهدى */
                  private val lens: Boolean = false,
                  /** القائمة الجانبية: أسرع */
                  private val quick: Boolean = false,
                  /** الإعدادات: أهدى من القائمة شوي (المسافات بين الصفوف أقصر فتبان أسرع) */
-                 private val calm: Boolean = false) : Drawable() {
+                 private val calm: Boolean = false,
+                 /** أزرار (المشغّل وصفحة الفلم): أوضح — نفس القطرة الثابتة، لازم تبان فوق الفيديو */
+                 private val bright: Boolean = false) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         // الأطراف: يسار، فوق، يمين، تحت — المكان والسرعة والهدف
@@ -390,7 +394,7 @@ object Glass {
             }
             // الجسم: واقفة = رمادي فاتح هادي، تتحرك = أصفى (عدسة)
             paint.alpha = 255; paint.shader = null
-            val body = if (lens) 0x0DFFFFFF else if (strong) 0x2EFFFFFF else 0x1FFFFFFF
+            val body = if (bright) 0x4DFFFFFF else if (lens) 0x0DFFFFFF else if (strong) 0x2EFFFFFF else 0x1FFFFFFF
             paint.color = withA(body, 1f - motion * 0.55f)
             c.drawPath(path, paint)
             val d = host.resources.displayMetrics.density
@@ -412,9 +416,11 @@ object Glass {
             paint.shader = null
             c.restore()
             // الحافة: لمعتين (فوق-يسار وتحت-يمين) والنص خافت — مثل زجاج iOS 27؛ تقوى وهي تتحرك
-            stroke.strokeWidth = d * (1f + motion * 0.8f)
+            stroke.strokeWidth = d * ((if (bright) 1.6f else 1f) + motion * 0.8f)
+            val mid = if (bright) 0x66FFFFFF else 0x1FFFFFFF
             stroke.shader = LinearGradient(drawR.left, drawR.top, drawR.right, drawR.bottom,
-                intArrayOf(withA(0xD9FFFFFF.toInt(), 0.75f + motion * 0.25f), withA(0x1FFFFFFF), withA(0x1FFFFFFF), withA(0xA6FFFFFF.toInt(), 0.7f + motion * 0.3f)),
+                intArrayOf(withA(if (bright) 0xFFFFFFFF.toInt() else 0xD9FFFFFF.toInt(), 0.75f + motion * 0.25f), withA(mid), withA(mid),
+                    withA(if (bright) 0xE6FFFFFF.toInt() else 0xA6FFFFFF.toInt(), 0.7f + motion * 0.3f)),
                 floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP)
             val inset = stroke.strokeWidth / 2
             c.drawRoundRect(drawR.left + inset, drawR.top + inset, drawR.right - inset, drawR.bottom - inset, rr, rr, stroke)
@@ -466,23 +472,48 @@ object Glass {
      * قطرة التحديد فوق صفحة كاملة (مثل الرئيسية) — لصفحات ثانية (صفحة الفيلم/المسلسل):
      * تلحق البطاقة المحددة وتمشي مع التمرير، واللي جنبها بنفس الصف يبتعدون عنها.
      */
-    class FocusDroplet(private val host: android.widget.FrameLayout, private val area: View) {
+    /**
+     * قطرة التحديد المنزلقة فوق صفحة: البطاقات (عدسة، والجيران يبتعدون) والأزرار الزجاجية (قطرة واضحة
+     * تتمطّط باتجاه انتقالك من زر لزر). [cards] = false: الأزرار بس (المشغّل).
+     */
+    class FocusDroplet(private val host: android.widget.FrameLayout, private val area: View, private val cards: Boolean = true) {
         private val view = View(host.context).apply {
             isFocusable = false; isClickable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         private val d = host.resources.displayMetrics.density
         private val sl = Slider(view, 22f * d, backdrop = false, lens = true)
-        private var target: WeakReference<View>? = null
-        private var last: View? = null; private var lastL = 0f; private var lastT = 0f
+        private val bs = Slider(view, 21f * d, backdrop = false, quick = true, bright = true)
         private val hLoc = IntArray(2); private val vLoc = IntArray(2)
         private var spreadParent: WeakReference<ViewGroup>? = null
         private val interp = android.view.animation.OvershootInterpolator(1.1f)
 
+        /** يلاحق هدف (ويمشي معه لو الصفحة تمرّرت) */
+        private inner class Track(val s: Slider, val card: Boolean) {
+            var target: WeakReference<View>? = null
+            var last: View? = null; var lastL = 0f; var lastT = 0f
+            fun set(v: View?) { target = v?.let { WeakReference(it) }; if (v == null) s.hide() else update() }
+            fun update() {
+                val v = target?.get()
+                if (v == null || !v.isAttachedToWindow || !v.isShown || !v.hasFocus()) { if (v != null) { target = null; s.hide() }; return }
+                view.getLocationOnScreen(hLoc); v.getLocationOnScreen(vLoc)
+                val w = v.width * v.scaleX; val h = v.height * v.scaleY
+                val l = (vLoc[0] - hLoc[0]).toFloat(); val t = (vLoc[1] - hLoc[1]).toFloat()
+                if (last === v) s.shift(l - lastL, t - lastT)          // تمرير: القطرة تمشي معها (ما تجي من عكس اتجاهك)
+                last = v; lastL = l; lastT = t
+                if (card) {
+                    val px = maxOf(8f * d, w * 0.05f)
+                    s.moveTo(l - px, t - 8f * d, l + w + px, t + h + 10f * d)
+                } else s.moveTo(l, t, l + w, t + h)
+            }
+        }
+        private val cardT = Track(sl, true)
+        private val btnT = Track(bs, false)
+
         init {
-            view.background = sl
+            view.background = android.graphics.drawable.LayerDrawable(arrayOf(sl, bs))
             host.addView(view, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             host.viewTreeObserver.addOnGlobalFocusChangeListener { _, f -> onFocus(f) }
-            host.viewTreeObserver.addOnPreDrawListener { update(); true }
+            host.viewTreeObserver.addOnPreDrawListener { cardT.update(); btnT.update(); true }
         }
 
         private fun inArea(v: View): Boolean {
@@ -491,22 +522,24 @@ object Glass {
             return false
         }
 
-        private fun onFocus(f: View?) {
-            if (f != null && f.getTag(R.id.own_focus_anim) == true && f.background == null && inArea(f)) {
-                target = WeakReference(f); update(); spread(f)
-            } else { target = null; sl.hide(); spread(null) }
+        /** زر زجاج (قطرته الثابتة ظاهرة وهو محدد)؟ نطفّيها والمنزلقة تاخذ مكانها */
+        private fun droplet(f: View): Droplet? {
+            // (مستمع التركيز العام يجي قبل ما الزر يحدّث حالته — فندوّر بكل حالاته مو بالحالية)
+            val bg = f.background as? android.graphics.drawable.StateListDrawable ?: return null
+            val st = bg.constantState as? android.graphics.drawable.DrawableContainer.DrawableContainerState ?: return null
+            return st.children.firstOrNull { it is Droplet } as? Droplet
         }
 
-        private fun update() {
-            val v = target?.get()
-            if (v == null || !v.isAttachedToWindow || !v.isShown || !v.hasFocus()) { if (v != null) { target = null; sl.hide() }; return }
-            view.getLocationOnScreen(hLoc); v.getLocationOnScreen(vLoc)
-            val w = v.width * v.scaleX; val h = v.height * v.scaleY
-            val l = (vLoc[0] - hLoc[0]).toFloat(); val t = (vLoc[1] - hLoc[1]).toFloat()
-            if (last === v) sl.shift(l - lastL, t - lastT)          // تمرير: القطرة تمشي معها (ما تجي من عكس اتجاهك)
-            last = v; lastL = l; lastT = t
-            val px = maxOf(8f * d, w * 0.05f)
-            sl.moveTo(l - px, t - 8f * d, l + w + px, t + h + 10f * d)
+        private fun onFocus(f: View?) {
+            val inside = f != null && inArea(f)
+            val card = cards && inside && f!!.getTag(R.id.own_focus_anim) == true && f.background == null
+            val drop = if (inside && !card) droplet(f!!) else null
+            if (card) { cardT.set(f); spread(f) } else { cardT.set(null); spread(null) }
+            if (drop != null) {
+                drop.muted = true
+                bs.radiusPx = drop.radiusPx
+                btnT.set(f)
+            } else btnT.set(null)
         }
 
         private fun spread(f: View?) {
