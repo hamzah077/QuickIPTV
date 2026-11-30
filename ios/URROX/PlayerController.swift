@@ -72,9 +72,6 @@ final class PlayerController {
     private var vlcTimer: Timer?
 
     private init() {
-        // مؤقت للتشخيص (أفلام MKV ما تشتغل): VLC يكتب سبب الفشل في كونسول Xcode — ينشال بعد ما نعرف السبب
-        VLCLibrary.shared().debugLogging = true
-        VLCLibrary.shared().debugLoggingLevel = 3
         vlc.drawable = vlcView
         avView.playerLayer.player = player
         avView.playerLayer.videoGravity = .resizeAspect
