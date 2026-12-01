@@ -865,6 +865,22 @@ class MainActivity : Activity() {
     private class Popup(val rows: List<View>, var idx: Int, val slider: Glass.Slider, val close: (after: (() -> Unit)?) -> Unit) {
         /** الضغطة الطويلة نفسها لسه ماسكة OK: ما نختار شي لين تشيل إصبعك وتضغط من جديد */
         var armed = false
+        var glass = true; var nfx = false
+    }
+
+    /** الكلاسيكي/نتفلكس: الخيار المحدد يتلوّن (بدل القطرة المنزلقة) */
+    private fun paintRows(rows: List<View>, sel: Int, nfx: Boolean) {
+        rows.forEachIndexed { i, r ->
+            val on = i == sel
+            r.background = if (!on) null else rounded(if (nfx) 0xFFFFFFFF.toInt() else 0xFFE8EAED.toInt(), dpf(if (nfx) 4f else 10f))
+            val ink = if (on) 0xFF111214.toInt() else 0xFFFFFFFF.toInt()
+            fun tint(v: View) {
+                if (v is android.widget.TextView && v.currentTextColor != C.LIVE) v.setTextColor(ink)
+                if (v is android.widget.ImageView && v.imageTintList?.defaultColor != C.LIVE) v.imageTintList = android.content.res.ColorStateList.valueOf(ink)
+                if (v is android.view.ViewGroup) for (k in 0 until v.childCount) tint(v.getChildAt(k))
+            }
+            tint(r)
+        }
     }
     private var popup: Popup? = null
     private var swallowBackUp = false
@@ -887,11 +903,19 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
+        // شكل النافذة حسب الثيم: ليكود جلاس = زجاج وبلر وقطرة تنزلق · الكلاسيكي = لوح رمادي غامق وتحديد رمادي فاتح ·
+        // نتفلكس = أسود بزوايا صغيرة وتحديد أبيض بكتابة سودا (بدون بلر — يناسب أندرويد 11)
+        val g = Glass.on
+        val nfx = !g && Store.tvTheme == "netflix"
+        val radius = if (g) 22f else if (nfx) 6f else 14f
         val sl = Glass.Slider(bubble, dpf(14f), backdrop = false, calm = true)
-        val glass = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dpf(22f); setColor(0x80101218.toInt()); setStroke(dp(1), 0x99FFFFFF.toInt())      // زجاج غامق شوي (والبلر تحته)
+        val panelBg = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dpf(radius)
+            if (g) { setColor(0x80101218.toInt()); setStroke(dp(1), 0x99FFFFFF.toInt()) }      // زجاج غامق شوي (والبلر تحته)
+            else if (nfx) { setColor(0xF2141414.toInt()); setStroke(dp(1), 0x33FFFFFF) }
+            else { setColor(0xF21C1F25.toInt()); setStroke(dp(1), 0x1FFFFFFF) }
         }
-        bubble.background = android.graphics.drawable.LayerDrawable(arrayOf(glass, sl))
+        bubble.background = if (g) android.graphics.drawable.LayerDrawable(arrayOf(panelBg, sl)) else panelBg
         val rows = ArrayList<View>()
         lateinit var close: (after: (() -> Unit)?) -> Unit
         items.forEach { (ic, label, act) ->
@@ -908,7 +932,7 @@ class MainActivity : Activity() {
         val tx = (from.centerX() - w / 2f).coerceIn(dpf(12f), sw - w - dpf(12f))
         val ty = (from.top - h - dpf(12f)).let { if (it >= dpf(12f)) it else from.bottom + dpf(12f) }
         val to = android.graphics.RectF(tx, ty, tx + w, ty + h)
-        val gb = if (android.os.Build.VERSION.SDK_INT >= 31) Glass.GlassBlur(this, { listOf(base) }, dpf(16f)).also {
+        val gb = if (g && android.os.Build.VERSION.SDK_INT >= 31) Glass.GlassBlur(this, { listOf(base) }, dpf(16f)).also {
             layer.addView(it, 0, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
         } else null
         val cur = android.graphics.RectF()
@@ -919,9 +943,10 @@ class MainActivity : Activity() {
             bubble.scaleX = (cur.width() / w).coerceAtLeast(0.01f); bubble.scaleY = (cur.height() / h).coerceAtLeast(0.01f)
             val ra = ((t - 0.45f) / 0.4f).coerceIn(0f, 1f)
             rows.forEach { it.alpha = ra }
-            gb?.place(cur, dpf(22f) * minOf(bubble.scaleX, bubble.scaleY).coerceAtMost(1f).coerceAtLeast(0.5f), 1f)
+            gb?.place(cur, dpf(radius) * minOf(bubble.scaleX, bubble.scaleY).coerceAtMost(1f).coerceAtLeast(0.5f), 1f)
         }
         fun moveSel(i: Int, snap: Boolean = false) {
+            if (!g) { paintRows(rows, i, nfx); return }
             val r = rows[i]; val d = dpf(2f)
             if (r.width == 0) { r.post { moveSel(i, snap) }; return }
             sl.moveTo(r.left + d, r.top + d, r.right - d, r.bottom - d, snap)
@@ -946,14 +971,16 @@ class MainActivity : Activity() {
         }
         frame(0f)
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 420; interpolator = android.view.animation.OvershootInterpolator(1.15f)
+            // الجلاس: نابضة · الثيمات الثانية: حركة أندرويد العادية (سريعة وبدون ارتداد)
+            duration = if (g) 420 else 220
+            interpolator = if (g) android.view.animation.OvershootInterpolator(1.15f) else android.view.animation.DecelerateInterpolator(1.6f)
             addUpdateListener { frame(it.animatedValue as Float) }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(an: android.animation.Animator) { moveSel(popup?.idx ?: 0, snap = true) }
             })
             start()
         }
-        popup = Popup(rows, 0, sl, close)
+        popup = Popup(rows, 0, sl, close).also { it.glass = g; it.nfx = nfx }
         bubble.post { moveSel(0, snap = true) }
     }
 
@@ -978,6 +1005,7 @@ class MainActivity : Activity() {
         return true
     }
     private fun selRow(p: Popup) {
+        if (!p.glass) { paintRows(p.rows, p.idx, p.nfx); return }
         val r = p.rows[p.idx]; val d = dpf(2f)
         p.slider.moveTo(r.left + d, r.top + d, r.right - d, r.bottom - d)
     }
