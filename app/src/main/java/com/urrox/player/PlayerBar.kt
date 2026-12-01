@@ -725,7 +725,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     /** الزر المنفصل فوق شريط الأزرار (أو تحت لو الشريط مخفي). */
     private fun placeNext() {
         val b = if (yt) act.dp(if (barVisible) 78 else 16)
-            else if (tvBig) (if (barVisible && panel.height > 0) panel.height + act.dp(12) else act.dp(28))
+            // التلفزيون: فوق الكبسولة بمسافة واضحة (نحسب هامشها السفلي بعد — كان يدخل فيها بالليكود جلاس)
+            else if (tvBig) (if (barVisible && panel.height > 0) panel.height + ((panel.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + act.dp(16) else act.dp(28))
             else if (barVisible && panel.height > 0) panel.height + act.dp(10) else act.dp(16)
         for (v in listOf<View>(nextFloat, introFloat)) {
             val lp = v.layoutParams as? LayoutParams ?: continue
