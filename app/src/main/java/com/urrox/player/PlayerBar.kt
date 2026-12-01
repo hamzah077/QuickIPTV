@@ -1464,6 +1464,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         if (!epsOpen) return
         epsOpen = false
         epsView.animate().cancel()
+        // قبل ما نخفي القائمة: التحديد يطلع منها لمكان معروف (قبل: الحلقة المحددة تختفي وهي ماسكة التحديد،
+        // وأندرويد يرميه على أي شي = الريموت ما يوصل للأزرار)
+        if (epsView.hasFocus() && !showBar) parkFocus()
         epsView.visibility = View.GONE
         if (showBar) { show(); nfEps.requestFocusFromTouch() } else poke()
     }

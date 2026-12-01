@@ -432,7 +432,8 @@ class PlayerActivity : Activity() {
         p.prepare()
         p.playWhenReady = true
         bar.nav = SeriesQueue.nav(key) { j -> switchEpisode(j) }
-        bar.show()
+        // التلفزيون: الحلقة الجديدة = التحديد على زر التشغيل على طول (تقدر تتحكم من أول ضغطة)
+        if (isTv() && !live) bar.post { bar.focusPlay() } else bar.show()
     }
 
     private var watchingVod = false
@@ -509,6 +510,9 @@ class PlayerActivity : Activity() {
 
     private fun handleKey(event: KeyEvent): Boolean {
         val k = event.keyCode
+        // شبكة أمان (التلفزيون): ما فيه شي محدد أبداً (اختفى اللي كان محدد) — أول ضغطة ترجّع التحديد لزر التشغيل
+        if (isTv() && !live && currentFocus == null && !bar.overlayOpen() && k in intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) { bar.focusPlay(); return true }
         // نمط نتفلكس: شاشة "أنت تشاهد" — OK/تشغيل = يكمل، أي زر ثاني = يرجّع الأزرار
         if (!live && bar.isPauseShown()) {
             bar.hidePause()
