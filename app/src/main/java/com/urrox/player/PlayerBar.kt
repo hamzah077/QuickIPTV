@@ -1184,6 +1184,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     }
 
     private val nfNext = nfButton(R.drawable.ic_skip_next, "التالي") { nav?.let { if (it.hasNext) { learnManualNext(); it.next() } } }.first
+    /** الحلقة السابقة (يطلع بس لو فيه حلقة قبل) */
+    private val nfPrev = nfButton(R.drawable.ic_skip_prev, "السابق") { nav?.let { if (it.hasPrev) it.prev() } }.first
     private val nfEps = nfButton(R.drawable.ic_episodes, "الحلقات") { openEpisodes() }.first
     private val nfAudio = nfButton(R.drawable.ic_cc, "الصوت والترجمة") { audioSubs() }.first
     private val nfSpeedPair = nfButton(R.drawable.ic_speed, "السرعة") { speedDialog() }
@@ -1199,7 +1201,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         netflix = true
         for (v in listOf<View>(nfProg, nfTitle, nfBtns)) (v.parent as? android.view.ViewGroup)?.removeView(v)
         for (g in listOf(nfProg, nfBtns)) g.removeAllViews()
-        for (v in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed)) (v.parent as? android.view.ViewGroup)?.removeView(v)
+        for (v in listOf<View>(nfPrev, nfNext, nfEps, nfAudio, nfSpeed)) (v.parent as? android.view.ViewGroup)?.removeView(v)
         panel.setPadding(act.dp(48), act.dp(120), act.dp(48), act.dp(30))
         val s = act.dp(44)
         tvStyle(btnPlay, 22f); btnPlay.visibility = View.VISIBLE; btnPlay.alpha = 1f
@@ -1209,14 +1211,14 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         panel.addView(nfProg, LinearLayout.LayoutParams(MATCH, WRAP))
         panel.addView(nfTitle, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
         val h = act.dp(42)
-        for (b in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed))
+        for (b in listOf<View>(nfPrev, nfNext, nfEps, nfAudio, nfSpeed))
             nfBtns.addView(b, LinearLayout.LayoutParams(WRAP, h).apply { marginStart = act.dp(6); marginEnd = act.dp(6) })
         if (Glass.on) {
             // ليكود جلاس: كل الأزرار والشريط داخل كبسولة زجاج داكنة عائمة تحت، والأزرار كبسولات زجاج
             panel.background = Glass.Pane(panel, act.dpf(34f), dark = true)
             panel.setPadding(act.dp(26), act.dp(16), act.dp(26), act.dp(16))
             (panel.layoutParams as? LayoutParams)?.let { it.setMargins(act.dp(40), 0, act.dp(40), act.dp(22)); panel.layoutParams = it }
-            for (b in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed)) b.background = Glass.button(b, act.dpf(21f), backdrop = false)
+            for (b in listOf<View>(nfPrev, nfNext, nfEps, nfAudio, nfSpeed)) b.background = Glass.button(b, act.dpf(21f), backdrop = false)
             // «تخطي المقدمة» و«الحلقة التالية»: كبسولة فاتحة، والمحددة عدسة بيضاء بحافة (نفس لغة التحديد)
             // زجاج داكن فوق الفيديو، والكتابة بيضاء — والمحدد يزيد عليه أبيض شفاف (نفس القائمة الجانبية)
             for (f in listOf<View>(introFloat, nextFloat)) {
@@ -1263,6 +1265,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         }
         val n = nav
         nfNext.visibility = if (n != null && n.hasNext) View.VISIBLE else View.GONE
+        nfPrev.visibility = if (n != null && n.hasPrev) View.VISIBLE else View.GONE
         nfEps.visibility = if (n != null && episodesProvider != null) View.VISIBLE else View.GONE
         val sp = p?.playbackParameters?.speed ?: 1f
         val lbl = if (sp == 1f) "السرعة (1x)" else "السرعة (${sp}x)"
