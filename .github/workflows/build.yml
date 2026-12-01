@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ramon:
+        description: "نسخة رامون (نفس التطبيق ويتثبّت فوق القديم، الفرق: شعار التلفزيون فيه for RaMoN)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write      # عشان ينشر الـ APK في صفحة Releases (رابط تنزيل مباشر)
@@ -23,10 +28,22 @@ jobs:
       # Android SDK موجود مسبقاً على أجهزة GitHub (ANDROID_HOME)، وGradle ينزّل الناقص تلقائياً
       - uses: gradle/actions/setup-gradle@v4
 
+      # نسخة رامون: نبدّل شعار التلفزيون بس (نفس الحزمة والتوقيع = تتثبّت فوق النسخة القديمة)
+      - name: RaMoN branding
+        if: ${{ inputs.ramon }}
+        run: cp -r branding/ramon/res/. app/src/main/res/
+
       - name: Build release APKs
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleRelease
+
+      - name: RaMoN universal only
+        if: ${{ inputs.ramon }}
+        run: |
+          cd app/build/outputs/apk/release
+          mv URROX-universal-release.apk URROX-RaMoN-universal-release.apk
+          find . -name '*.apk' ! -name 'URROX-RaMoN-universal-release.apk' -delete
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
@@ -35,7 +52,18 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
 
       # رابط تنزيل مباشر: github.com/<user>/URROX-Player/releases/latest
+      - name: Publish RaMoN release
+        if: ${{ inputs.ramon }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}-ramon
+          name: URROX Player for RaMoN 1.0.${{ github.run_number }}
+          make_latest: false
+          body: "- URROX-RaMoN-universal-release.apk: نسخة رامون — يشتغل على كل الأجهزة، ويتثبّت فوق النسخة القديمة"
+          files: app/build/outputs/apk/release/*.apk
+
       - name: Publish release
+        if: ${{ !inputs.ramon }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
