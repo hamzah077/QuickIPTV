@@ -1158,6 +1158,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         val det = detail ?: return
         val rows = (0 until det.childCount).map { det.getChildAt(it) }.filter { it.isFocusable }
         val i = rows.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
+        // قبل ما نمسح الصفوف: التحديد يروح للقسم نفسه (لو تركناه أندرويد يرميه على القائمة الجانبية = يطلع من الصفحة)
+        catViews.getOrNull(catIdx)?.requestFocus()
         fillDetail()
         val now = (0 until det.childCount).map { det.getChildAt(it) }.filter { it.isFocusable }
         (now.getOrNull(i) ?: now.firstOrNull())?.let { r -> r.requestFocus(); r.post { r.requestFocus() } }
