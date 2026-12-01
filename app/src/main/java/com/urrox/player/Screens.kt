@@ -616,9 +616,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 val sl = slots().firstOrNull { TvHero.isIn(it, f) }
                 val more = sl?.findViewWithTag<View>("more")
                 if (more != null && more.isShown) {
-                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && more !== f) { more.requestFocus(); return true }
+                    // الصفحة ما تتحرك (قبل: الصفحة تتمرّر وتحط «السجل/الكل» بالنص وكل شي فوق يطلع من مكانه)
+                    val y = scroll.scrollY
+                    fun keep() { scroll.scrollTo(scroll.scrollX, y); scroll.post { scroll.scrollTo(scroll.scrollX, y) } }
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && more !== f) { more.requestFocus(); keep(); return true }
                     if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && more === f) {
-                        TvHero.rowIn(sl)?.let { TvHero.focusItem(it, lastPos[sl] ?: 0); return true }
+                        TvHero.rowIn(sl)?.let { TvHero.focusItem(it, lastPos[sl] ?: 0); keep(); return true }
                     }
                 }
             }
