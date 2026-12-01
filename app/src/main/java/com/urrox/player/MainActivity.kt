@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private var railLens: Glass.Slider? = null
     private var bubble: Glass.Slider? = null
     private var bubbleView: View? = null
+    private var bubbleBlur: Glass.GlassBlur? = null
     private var bubbleTarget: java.lang.ref.WeakReference<View>? = null
     private var liveBlur: Glass.LiveBlur? = null
     var current: String = ""
@@ -224,6 +225,17 @@ class MainActivity : Activity() {
                 val sl = Glass.Slider(bv, dpf(22f), backdrop = false, lens = true)
                 bv.background = sl
                 bubble = sl; bubbleView = bv
+                // زجاج كامل متصل ورا البوستر المحدد: البوستر فوقه صافي، والزجاج يموّه ويلوّن اللي ورا (أندرويد 12+)
+                sl.plain = true
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val behind = ArrayList<View>()
+                    for (i in 0 until root.childCount) behind.add(root.getChildAt(i))       // الخلفية + المحتوى (اللي تحت القطرة)
+                    val gb = Glass.GlassBlur(this, { behind }, dpf(12f))
+                    bubbleBlur = gb
+                    root.addView(gb, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+                    val tmp = android.graphics.RectF()
+                    sl.onFrame = { r, rad, a -> tmp.set(r); tmp.offset(bv.left.toFloat(), bv.top.toFloat()); gb.place(tmp, rad, a) }
+                }
                 root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             }
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
@@ -744,6 +756,9 @@ class MainActivity : Activity() {
         if (bubbleLastView === v) sl.shift(l - bubbleLastL, t - bubbleLastT)
         bubbleLastView = v; bubbleLastL = l; bubbleLastT = t
         val px = maxOf(dpf(8f), w * 0.05f)
+        // البوستر فوق الزجاج: نقص مكانه من القطرة ومن ضبابيتها
+        sl.hole.set(l, t, l + w, t + h); sl.holeR = dpf(10f); sl.holeOn = true
+        bubbleBlur?.let { gb -> gb.hole.set(l + host.left, t + host.top, l + w + host.left, t + h + host.top); gb.holeR = dpf(10f); gb.holeOn = true }
         sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
 

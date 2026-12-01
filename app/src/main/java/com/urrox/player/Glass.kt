@@ -320,6 +320,13 @@ object Glass {
         private var motion = 0f                 // 0 واقفة · 1 تتحرك بسرعة
         var strong = true                       // مركّز (أوضح) أو القسم الحالي بس (أخف)
             set(v) { if (field != v) { field = v; invalidateSelf() } }
+        /** مكان البوستر المحدد (بإحداثيات المضيف): الزجاج ما يترسم فوقه = الفقاعة تبان ورا البوستر */
+        val hole = RectF(); var holeR = 0f; var holeOn = false
+        /** زجاج كامل متصل: بدون الحزام والتوهّج الداخلي (الضبابية الحيّة تعطي الزجاج) — حافة رفيعة بس */
+        var plain = false
+        /** كل إطار: مكان القطرة وزواياها وشفافيتها (للضبابية الحيّة اللي تحتها) */
+        var onFrame: ((RectF, Float, Float) -> Unit)? = null
+        private val holePath = Path()
         var visible = false
             private set
         private var alpha = 0f
@@ -364,7 +371,7 @@ object Glass {
             val targetA = if (visible) 1f else 0f
             alpha += (targetA - alpha) * 0.22f
             if (kotlin.math.abs(alpha - targetA) > 0.02f) moving = true else alpha = targetA
-            if (alpha <= 0.01f) { if (moving) invalidateSelf(); return }
+            if (alpha <= 0.01f) { onFrame?.invoke(drawR, 0f, 0f); if (moving) invalidateSelf(); return }
             // تمطّط على محور = انضغاط على الثاني (حجم القطرة ثابت تقريباً)
             val tw = maxOf(tgt[2] - tgt[0], 1f); val th = maxOf(tgt[3] - tgt[1], 1f)
             val w = pos[2] - pos[0]; val h = pos[3] - pos[1]
@@ -386,6 +393,14 @@ object Glass {
             drawR.set(cx - drawR.width() * grow / 2, cy - drawR.height() * grow / 2, cx + drawR.width() * grow / 2, cy + drawR.height() * grow / 2)
             val rr = minOf(radiusPx * grow, drawR.height() / 2, drawR.width() / 2)
             path.reset(); path.addRoundRect(drawR, rr, rr, Path.Direction.CW)
+            onFrame?.invoke(drawR, rr, alpha)
+            // البوستر المحدد فوق الزجاج: نقص مكانه من كل طبقات القطرة
+            val saved = c.save()
+            if (holeOn) {
+                holePath.reset(); holePath.addRoundRect(hole, holeR, holeR, Path.Direction.CW)
+                if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutPath(holePath)
+                else @Suppress("DEPRECATION") c.clipPath(holePath, android.graphics.Region.Op.DIFFERENCE)
+            }
             val a = (alpha * 255).toInt().coerceIn(0, 255)
             fun withA(col: Int, extra: Float = 1f) = ((((col ushr 24) * alpha * extra).toInt().coerceIn(0, 255)) shl 24) or (col and 0xFFFFFF)
             val bmp = blurred
@@ -401,10 +416,23 @@ object Glass {
             }
             // الجسم: واقفة = رمادي فاتح هادي، تتحرك = أصفى (عدسة)
             paint.alpha = 255; paint.shader = null
-            val body = if (bright) 0x4DFFFFFF else if (lens) 0x0DFFFFFF else if (strong) 0x2EFFFFFF else 0x1FFFFFFF
+            val body = if (bright) 0x4DFFFFFF else if (plain) 0x1AFFFFFF else if (lens) 0x0DFFFFFF else if (strong) 0x2EFFFFFF else 0x1FFFFFFF
             paint.color = withA(body, 1f - motion * 0.55f)
             c.drawPath(path, paint)
             val d = host.resources.displayMetrics.density
+            if (plain) {
+                // زجاج كامل: لمعة ناعمة من فوق + حافة رفيعة وحدة (بدون حزام = ما تبان حدود منفصلة)
+                c.save(); c.clipPath(path)
+                paint.shader = LinearGradient(0f, drawR.top, 0f, drawR.top + drawR.height() * 0.45f, intArrayOf(withA(0x1FFFFFFF), 0), null, Shader.TileMode.CLAMP)
+                c.drawRect(drawR, paint); paint.shader = null
+                c.restore()
+                stroke.strokeWidth = d
+                stroke.shader = null; stroke.color = withA(0x8CFFFFFF.toInt(), 0.8f + motion * 0.2f)
+                c.drawRoundRect(drawR.left + d / 2, drawR.top + d / 2, drawR.right - d / 2, drawR.bottom - d / 2, rr, rr, stroke)
+                c.restoreToCount(saved)
+                if (moving) invalidateSelf()
+                return
+            }
             // توهّج داخلي خفيف من الحواف (يعطي سماكة الزجاج)
             c.save(); c.clipPath(path)
             paint.shader = android.graphics.RadialGradient(drawR.centerX(), drawR.centerY(), maxOf(drawR.width(), drawR.height()) * 0.7f,
@@ -432,6 +460,7 @@ object Glass {
             val inset = stroke.strokeWidth / 2
             c.drawRoundRect(drawR.left + inset, drawR.top + inset, drawR.right - inset, drawR.bottom - inset, rr, rr, stroke)
             stroke.shader = null
+            c.restoreToCount(saved)
             if (moving) invalidateSelf()
         }
 
@@ -540,6 +569,65 @@ object Glass {
             }
             true
         }
+    }
+
+    /**
+     * الضبابية الحيّة داخل فقاعة الزجاج (أندرويد 12+): تتبع القطرة كل إطار (مكانها وزواياها)، ترسم اللي ورا
+     * ممَوّه ومشبّع الألوان، وتترك مكان البوستر المحدد فاضي (البوستر فوق الزجاج).
+     */
+    @android.annotation.TargetApi(31)
+    class GlassBlur(ctx: android.content.Context, private val sources: () -> List<View>, blurPx: Float) : View(ctx) {
+        private val own = IntArray(2); private val src = IntArray(2)
+        private var rad = 0f
+        val hole = RectF(); var holeR = 0f; var holeOn = false
+        private val hp = Path()
+        init {
+            val sat = android.graphics.ColorMatrix().apply { setSaturation(1.7f) }
+            val bright = android.graphics.ColorMatrix(floatArrayOf(1.15f, 0f, 0f, 0f, 8f, 0f, 1.15f, 0f, 0f, 8f, 0f, 0f, 1.15f, 0f, 8f, 0f, 0f, 0f, 1f, 0f))
+            sat.postConcat(bright)
+            setRenderEffect(android.graphics.RenderEffect.createChainEffect(
+                android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sat)),
+                android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)))
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) }
+            }
+            clipToOutline = true
+            isFocusable = false; isClickable = false
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = GONE
+        }
+        /** مكان القطرة (بإحداثيات الأب) */
+        fun place(r: RectF, radius: Float, a: Float) {
+            if (a <= 0.01f || r.width() < 2f) { if (visibility != GONE) visibility = GONE; return }
+            if (visibility != VISIBLE) visibility = VISIBLE
+            val l = r.left.toInt(); val t = r.top.toInt(); val rr = r.right.toInt(); val b = r.bottom.toInt()
+            if (left != l || top != t || right != rr || bottom != b) { own_ = true; layout(l, t, rr, b); own_ = false }
+            if (rad != radius) { rad = radius; invalidateOutline() }
+            alpha = a
+            invalidate()
+        }
+        override fun onDraw(c: Canvas) {
+            getLocationOnScreen(own)
+            val save = c.save()
+            if (holeOn) {
+                hp.reset(); hp.addRoundRect(hole.left - left, hole.top - top, hole.right - left, hole.bottom - top, holeR, holeR, Path.Direction.CW)
+                c.clipOutPath(hp)
+            }
+            for (v in sources()) {
+                if (v.visibility != VISIBLE || v.alpha <= 0f) continue
+                v.getLocationOnScreen(src)
+                c.save()
+                c.translate((src[0] - own[0]).toFloat(), (src[1] - own[1]).toFloat())
+                if (v.alpha < 1f) c.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
+                v.draw(c)
+                c.restore()
+            }
+            c.restoreToCount(save)
+        }
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {}
+        // مكانها نحدده إحنا كل إطار (مو الأب): لو الصفحة رتّبت نفسها ما ترجع لمكان/مقاس غلط
+        private var own_ = false
+        override fun layout(l: Int, t: Int, r: Int, b: Int) { if (own_ || width == 0) super.layout(l, t, r, b) }
     }
 
     @android.annotation.TargetApi(31)
