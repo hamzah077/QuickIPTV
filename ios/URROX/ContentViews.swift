@@ -478,6 +478,18 @@ struct DetailsView: View {
     @State private var loaded: Bool
     @State private var didLoad = false
     @State private var playTaps = 0
+    /// التريلر (يوتيوب) من بيانات السيرفر
+    @State private var trailer = ""
+    @Environment(\.openURL) private var openURL
+    @MainActor static var trailers: [String: String] = [:]
+    private var trailerID: String {
+        let t = (trailer.isEmpty ? (Self.trailers[key] ?? "") : trailer).trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return "" }
+        if let r = t.range(of: #"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{6,})"#, options: .regularExpression) {
+            let m = String(t[r]); return m.components(separatedBy: CharacterSet(charactersIn: "=/")).last ?? ""
+        }
+        return t.contains("/") ? "" : t
+    }
 
     private var key: String { vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)" }
     /// المشغّل داخل الصفحة: الآيباد بس (الجوال: صفحة التشغيل فوق تعرضه)
@@ -584,6 +596,17 @@ struct DetailsView: View {
             .sensoryFeedback(.impact(weight: .light), trigger: playTaps)      // تحس إن الضغطة وصلت
             if !vod.isSeries {
                 DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)").glassCircle()
+            }
+            if !trailerID.isEmpty {
+                // التريلر: تطبيق يوتيوب لو موجود، وإلا المتصفح
+                Button {
+                    let id = trailerID
+                    if let app = URL(string: "youtube://watch?v=\(id)"), UIApplication.shared.canOpenURL(app) { openURL(app) }
+                    else if let web = URL(string: "https://www.youtube.com/watch?v=\(id)") { openURL(web) }
+                } label: {
+                    Image(systemName: "film").font(.title3).frame(width: 50, height: 50)
+                }.glassCircle()
+                .accessibilityLabel(String(localized: "التريلر"))
             }
             Button { model.toggleFav(key) } label: {
                 Image(systemName: model.isFav(key) ? "heart.fill" : "heart").font(.title3).frame(width: 50, height: 50)
@@ -709,6 +732,7 @@ struct DetailsView: View {
             if let res = try? await api.seriesInfo(vod.id) {
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
+                trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
                 meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 seasons = s
@@ -717,6 +741,7 @@ struct DetailsView: View {
         } else if let info = try? await api.vodInfo(vod.id) {
             GenreIndex.shared.record(vod.id, info.str("genre"))
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
+            trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
         }

@@ -153,6 +153,7 @@ class DetailsActivity : Activity() {
                 if (series) {
                     val (info, s) = withContext(Dispatchers.IO) { api.seriesInfo(id) }
                     plot = info.optString("plot")
+                    trailer = info.optString("youtube_trailer")
                     backdrop = info.optJSONArray("backdrop_path")?.optString(0).orEmpty()
                     kicker = meta(info.optString("releaseDate").take(4), info.optString("genre"), info.optString("rating"))
                     seasons = s
@@ -166,6 +167,7 @@ class DetailsActivity : Activity() {
                 } else {
                     val info = withContext(Dispatchers.IO) { api.vodInfo(id) }
                     plot = info.optString("plot").ifEmpty { info.optString("description") }
+                    trailer = info.optString("youtube_trailer").ifEmpty { info.optString("trailer") }
                     kicker = meta(info.optString("releasedate").take(4), info.optString("genre"), info.optString("rating"), info.optString("duration"))
                 }
             } catch (e: Exception) {
@@ -178,6 +180,20 @@ class DetailsActivity : Activity() {
     }
 
     private var pendingPlay: Episode? = null
+    /** التريلر (يوتيوب) من بيانات السيرفر — فاضي = ما فيه */
+    private var trailer = ""
+
+    /** يفتح التريلر: تطبيق يوتيوب (التلفزيون/الجوال)، ولو ما فيه = المتصفح */
+    private fun openTrailer() {
+        val t = trailer.trim()
+        if (t.isEmpty()) return
+        val vid = Regex("(?:v=|youtu\\.be/|embed/)([A-Za-z0-9_-]{6,})").find(t)?.groupValues?.get(1) ?: t.takeIf { !it.contains('/') }
+        val tries = listOfNotNull(vid?.let { "vnd.youtube:$it" }, vid?.let { "https://www.youtube.com/watch?v=$it" } ?: t.takeIf { it.startsWith("http") })
+        for (u in tries) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); return } catch (e: Exception) {}
+        }
+        toast("ما قدرت أفتح التريلر")
+    }
 
     /** تبديل حلقة: نحدّث القائمة بس (التحديد والتقدّم) بدل ما نبني الصفحة كلها من جديد. */
     private fun refreshEpisodes(oldSeason: Int) {
@@ -593,6 +609,7 @@ class DetailsActivity : Activity() {
             }.apply { tag = "primary" }, lp(MATCH, WRAP))
             if (seasons.isNotEmpty()) addSec(button(if (compact) "الموسم" else "تحميل الموسم", R.drawable.ic_download) { downloadSeason() }.apply { tag = "dlseason" }, 1.4f)
         }
+        if (trailer.isNotBlank()) addSec(button("التريلر", R.drawable.ic_play) { openTrailer() }.apply { tag = "trailer" })
         val kind = if (series) "series" else "movie"
         val fav = Store.isFav(kind, id)
         addSec(button(if (fav) "مفضّل" else "المفضلة", R.drawable.ic_heart) { Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render() }.apply {
@@ -791,6 +808,8 @@ class DetailsActivity : Activity() {
             row.addView(button("تحميل", R.drawable.ic_download) { movieDlClick() }.apply { tag = "dl" }.also { dlBtn = it },
                 lp(WRAP, WRAP).apply { marginStart = dp(10) })
         }
+        if (trailer.isNotBlank()) row.addView(button("التريلر", R.drawable.ic_play) { openTrailer() }.apply { tag = "trailer" },
+            lp(WRAP, WRAP).apply { marginStart = dp(10) })
         val kind = if (series) "series" else "movie"
         val fav = Store.isFav(kind, id)
         row.addView(button(if (fav) "مفضّل" else "المفضلة", R.drawable.ic_heart) { Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render() }.apply {
