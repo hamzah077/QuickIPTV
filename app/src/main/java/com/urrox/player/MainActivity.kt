@@ -862,7 +862,10 @@ class MainActivity : Activity() {
     }
 
     // ---------- قائمة الضغطة الطويلة (ليكود جلاس): فقاعة زجاج تطلع من البطاقة نفسها ----------
-    private class Popup(val rows: List<View>, var idx: Int, val slider: Glass.Slider, val close: (after: (() -> Unit)?) -> Unit)
+    private class Popup(val rows: List<View>, var idx: Int, val slider: Glass.Slider, val close: (after: (() -> Unit)?) -> Unit) {
+        /** الضغطة الطويلة نفسها لسه ماسكة OK: ما نختار شي لين تشيل إصبعك وتضغط من جديد */
+        var armed = false
+    }
     private var popup: Popup? = null
     private var swallowBackUp = false
 
@@ -886,7 +889,7 @@ class MainActivity : Activity() {
         }
         val sl = Glass.Slider(bubble, dpf(14f), backdrop = false, calm = true)
         val glass = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dpf(22f); setColor(0x24FFFFFF); setStroke(dp(1), 0xCCFFFFFF.toInt())
+            cornerRadius = dpf(22f); setColor(0x80101218.toInt()); setStroke(dp(1), 0x99FFFFFF.toInt())      // زجاج غامق شوي (والبلر تحته)
         }
         bubble.background = android.graphics.drawable.LayerDrawable(arrayOf(glass, sl))
         val rows = ArrayList<View>()
@@ -961,7 +964,11 @@ class MainActivity : Activity() {
             if (swallowBackUp && event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) { swallowBackUp = false; return true }
             return false
         }
+        val ok = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
+        // (قبل: ضغطة OK الطويلة اللي فتحت القائمة تكرّر نفسها = تختار «نقل» على طول وتختفي الفقاعة)
+        if (ok && event.action == KeyEvent.ACTION_UP) { p.armed = true; return true }
         if (event.action != KeyEvent.ACTION_DOWN) return true
+        if (ok && (!p.armed || event.repeatCount > 0)) return true
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> if (p.idx > 0) { p.idx--; selRow(p) }
             KeyEvent.KEYCODE_DPAD_DOWN -> if (p.idx < p.rows.size - 1) { p.idx++; selRow(p) }
