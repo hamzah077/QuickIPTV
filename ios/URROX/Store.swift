@@ -258,8 +258,13 @@ final class AppModel {
     // MARK: النسخة الاحتياطية لسجل المشاهدة (ملف يتصدّر/يتستورد — مثلاً من قوقل درايف)
 
     /// ملف النسخة: سجل المشاهدة للحساب الحالي
-    func historyBackupData() -> Data? {
-        let b = HistoryBackup(created: Date(), account: current?.name ?? "", history: history)
+    func historyBackupData(withAccount: Bool = UserDefaults.standard.object(forKey: "backupWithAcc") as? Bool ?? true) -> Data? {
+        var b = HistoryBackup(created: Date(), account: current?.name ?? "", history: history)
+        b.version = 2
+        b.favs = Array(favs)
+        b.settings = ["autoUpdDays": String(autoUpdateDays)]
+        b.server = current?.server; b.username = current?.username
+        if withAccount { b.password = current?.password }
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try? e.encode(b)
     }
@@ -270,6 +275,18 @@ final class AppModel {
         if let b = try? dec.decode(HistoryBackup.self, from: d) { return b }
         if let list = try? dec.decode([HistoryItem].self, from: d) { return HistoryBackup(created: Date(), account: "", history: list) }
         return nil
+    }
+
+    /// يرجّع النسخة كاملة: السجل (دمج) + المفضلة + الإعدادات
+    @discardableResult
+    func applyBackup(_ b: HistoryBackup) -> Int {
+        let n = mergeHistory(b.history)
+        if let f = b.favs, let a = current {
+            favs.formUnion(f)
+            Persist.save("favs:\(a.id)", Array(favs))
+        }
+        if let d = b.settings?["autoUpdDays"].flatMap(Int.init) { autoUpdateDays = d }
+        return n
     }
 
     /// يدمج النسخة مع السجل الحالي: ما ينحذف شي، ولو نفس العمل موجود ناخذ الأحدث

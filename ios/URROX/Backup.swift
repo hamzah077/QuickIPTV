@@ -11,11 +11,17 @@ struct BackupView: View {
     @State private var importing = false
     @State private var pending: HistoryBackup?
     @State private var message: String?
+    /// النسخة تشمل كلمة المرور (تقدر ترجّع الحساب كامل من شاشة الدخول)
+    @AppStorage("backupWithAcc") private var withAccount = true
 
     var body: some View {
         List {
             SwiftUI.Section {
                 LabeledContent("سجل المشاهدة", value: String(localized: "\(model.history.count) عنصر"))
+                LabeledContent("المفضلة", value: String(localized: "\(model.favs.count) عنصر"))
+                Toggle("مع بيانات الحساب", isOn: $withAccount)
+            } footer: {
+                Text("اسم المستخدم وكلمة المرور والسيرفر — تقدر ترجّع الحساب كامل من شاشة الدخول. لا ترسل الملف لأحد.")
             }
             SwiftUI.Section {
                 if let u = exportURL {
@@ -34,7 +40,7 @@ struct BackupView: View {
         }
         .navigationTitle("النسخة الاحتياطية")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: model.history.count) { makeFile() }
+        .task(id: "\(model.history.count)-\(model.favs.count)-\(withAccount)") { makeFile() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
             guard case .success(let url) = result else { return }
             let ok = url.startAccessingSecurityScopedResource()
@@ -46,7 +52,7 @@ struct BackupView: View {
             pending = b
         }
         .modifier(RestoreAlert(pending: $pending) { b in
-            let n = model.mergeHistory(b.history)
+            let n = model.applyBackup(b)
             message = n > 0 ? String(localized: "انضاف \(n) عنصر لسجلك") : String(localized: "سجلك فيه كل اللي بالنسخة")
         })
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -56,9 +62,9 @@ struct BackupView: View {
 
     /// يجهّز ملف النسخة (اسمه فيه التاريخ) عشان زر المشاركة يكون جاهز
     private func makeFile() {
-        guard let d = model.historyBackupData() else { exportURL = nil; return }
+        guard let d = model.historyBackupData(withAccount: withAccount) else { exportURL = nil; return }
         let day = Date().formatted(.iso8601.year().month().day())
-        let u = FileManager.default.temporaryDirectory.appendingPathComponent("URROX-history-\(day).json")
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("URROX-backup-\(day).json")
         do { try d.write(to: u, options: .atomic); exportURL = u } catch { exportURL = nil }
     }
 }

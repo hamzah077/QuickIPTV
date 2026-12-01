@@ -89,6 +89,12 @@ struct HistoryBackup: Codable {
     var created: Date
     var account: String
     var history: [HistoryItem]
+    // النسخة الكاملة (الإصدار 2): المفضلة والإعدادات، وبيانات الحساب (كلمة المرور بس لو اخترت «مع بيانات الحساب»)
+    var favs: [String]? = nil
+    var settings: [String: String]? = nil
+    var server: String? = nil
+    var username: String? = nil
+    var password: String? = nil
 }
 
 /// طلب تشغيل فيلم/حلقة/قناة

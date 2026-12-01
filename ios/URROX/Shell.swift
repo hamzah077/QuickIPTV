@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// الصفحات اللي شريطها مخفي (كبسولة البحث): سحبة الرجوع من الطرف تبقى شغّالة
 extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
@@ -237,6 +238,10 @@ struct LoginView: View {
     /// الخانة اللي تكتب فيها: الصفحة تتمرّر لها فوق الكيبورد، و"التالي" ينقلك للي بعدها
     enum Field: Hashable { case name, user, pass, server }
     @FocusState private var focus: Field?
+    /// استرجاع نسخة احتياطية من شاشة الدخول
+    @State private var importing = false
+    @State private var picked: HistoryBackup?
+    @State private var pendingBackup: HistoryBackup?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -265,6 +270,14 @@ struct LoginView: View {
                 .disabled(busy)
                 .padding(.top, 6)
                 .id("go")
+                if edit == nil {
+                    // استرجاع نسخة احتياطية: يطلع اسم المستخدم والسيرفر اللي فيها، ويرجّع الحساب وإعداداته
+                    Button { importing = true } label: {
+                        Label("استرجاع نسخة احتياطية", systemImage: "arrow.counterclockwise")
+                            .font(.headline).frame(maxWidth: .infinity).frame(height: 50)
+                    }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                }
             }
             .padding(24)
             .frame(maxWidth: 520)
@@ -282,6 +295,31 @@ struct LoginView: View {
         .animation(.easeOut(duration: 0.2), value: focus == nil)
         }
         .onAppear { if let e = edit { name = e.name; user = e.username; pass = e.password; server = e.server } }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
+            guard case .success(let url) = result else { return }
+            let ok = url.startAccessingSecurityScopedResource()
+            defer { if ok { url.stopAccessingSecurityScopedResource() } }
+            guard let d = try? Data(contentsOf: url), let b = AppModel.readHistoryBackup(d) else {
+                err = String(localized: "الملف هذا مو نسخة احتياطية من URROX"); return
+            }
+            picked = b
+        }
+        .alert("استرجاع النسخة", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } })) {
+            Button((picked?.password ?? "").isEmpty ? String(localized: "تعبئة البيانات") : String(localized: "استرجاع ودخول")) {
+                guard let b = picked else { return }
+                pendingBackup = b
+                if let u = b.username { user = u }
+                if let s = b.server { server = s }
+                if !b.account.isEmpty { name = b.account }
+                if let p = b.password, !p.isEmpty { pass = p; Task { await submit() } } else { focus = .pass }
+                picked = nil
+            }
+            Button("إلغاء", role: .cancel) { picked = nil }
+        } message: {
+            if let b = picked {
+                Text("اسم المستخدم: \(b.username ?? "—")\nالسيرفر: \(b.server ?? "—")\n\(b.history.count) بالسجل · \(b.favs?.count ?? 0) مفضلة" + ((b.password ?? "").isEmpty ? "\n\nالنسخة ما فيها كلمة المرور — اكتبها واضغط دخول." : ""))
+            }
+        }
     }
 
     private func field(_ label: String, _ hint: String, _ v: Binding<String>, ltr: Bool = false, secure: Bool = false,
@@ -340,6 +378,7 @@ struct LoginView: View {
         let a = Account(id: edit?.id ?? UUID().uuidString, name: name.isEmpty ? user : name, server: server, username: user, password: pass)
         do {
             if edit != nil { try await model.updateAccount(a) } else { try await model.addAccount(a) }
+            if let b = pendingBackup { model.applyBackup(b); pendingBackup = nil }      // النسخة الاحتياطية
             busy = false
             dismiss()                    // نافذة الإضافة/التعديل تتسكّر (أول دخول: ما فيه نافذة، تجاهل)
         } catch { err = error.localizedDescription; busy = false }
