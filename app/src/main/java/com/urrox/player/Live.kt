@@ -687,6 +687,13 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         if (full) when (keyCode) {
             // القنوات ← لا شي يسارها (البث ورا اللوحة)، والتصنيفات فوقها
             KeyEvent.KEYCODE_DPAD_LEFT -> if (chList.hasFocus()) return true
+            // فوق داخل القنوات (كل الثيمات): القناة اللي فوقها مباشرة، ومن أول قناة = التصنيف المختار
+            // (القوائم الطويلة مثل "كل القنوات" كان فوق يعلّق في الكلاسيكي)
+            KeyEvent.KEYCODE_DPAD_UP -> if (a.tv && chList.hasFocus()) {
+                val pos = chList.focusedChild?.let { chList.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
+                if (pos == 0) { focusCategories(); return true }
+                if (pos > 0) { focusAt(chList, pos - 1); return true }
+            }
         }
         // ز: القائمة (والتصنيف فوقها) ↔ المشغّل الكبير
         if (style == "z") when (keyCode) {
