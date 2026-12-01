@@ -627,7 +627,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     override fun onDetachedFromWindow() { removeCallbacks(tick); removeCallbacks(hideRun); super.onDetachedFromWindow() }
 
     fun refresh() {
-        if (netflix) refreshNetflix()
+        if (netflix) refreshNetflix() else if (tvBig && !live) refreshClassic()
         if (tvBig) titleProvider?.invoke()?.let { (t, sub) ->
             if (tvTitle.text.toString() != t) tvTitle.text = t
             if (tvSub.text.toString() != sub) { tvSub.text = sub; tvSub.visibility = if (sub.isBlank()) View.GONE else View.VISIBLE }
@@ -880,14 +880,20 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         val g = act.dp(10)
         leftGroup.addView(btnPlay, LinearLayout.LayoutParams(s, s).apply { marginEnd = g })
         if (live) leftGroup.addView(btnLive, LinearLayout.LayoutParams(WRAP, s))
-        else if (nav != null) {
-            leftGroup.addView(btnPrev, LinearLayout.LayoutParams(s, s).apply { marginEnd = g })
-            leftGroup.addView(btnNext, LinearLayout.LayoutParams(s, s))
+        else {
+            // الكلاسيكي: السابق/التالي بأسمائهم (يطلعون بس لو فيه حلقة قبل/بعد)
+            for (b in listOf<View>(nfPrev, nfNext)) {
+                (b.parent as? android.view.ViewGroup)?.removeView(b)
+                leftGroup.addView(b, LinearLayout.LayoutParams(WRAP, s).apply { marginEnd = g })
+            }
         }
         if (live) { if (onChannels != null) rightGroup.addView(btnChannels, LinearLayout.LayoutParams(WRAP, s)) }
         else {
-            rightGroup.addView(btnCC, LinearLayout.LayoutParams(s, s).apply { marginEnd = g })
-            rightGroup.addView(btnSettings, LinearLayout.LayoutParams(s, s))
+            // الكلاسيكي: الحلقات (كل المواسم) + الصوت والترجمة + السرعة — أزرار مباشرة
+            for (b in listOf<View>(nfEps, nfAudio, nfSpeed)) {
+                (b.parent as? android.view.ViewGroup)?.removeView(b)
+                rightGroup.addView(b, LinearLayout.LayoutParams(WRAP, s).apply { marginStart = g })
+            }
         }
         for (b in listOf(btnPlay, btnPrev, btnNext, btnCC, btnSettings)) { tvStyle(b, 22f); b.visibility = View.VISIBLE; b.alpha = 1f }
         tvStyle(btnLive, 22f); tvStyle(btnChannels, 22f)
@@ -897,6 +903,11 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         panel.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP))
         panel.addView(rowBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(18) })
         rowBox.visibility = View.GONE
+        if (!live) {
+            // الكلاسيكي: قائمة الحلقات بالمواسم وشاشة «أنت تشاهد» (نفس اللي بنتفلكس)
+            if (epsView.parent == null) addView(epsView, LayoutParams(MATCH, MATCH))
+            if (pauseView.parent == null) addView(pauseView, LayoutParams(MATCH, MATCH))
+        }
         refresh()
     }
 
@@ -1254,6 +1265,19 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         refresh()
     }
 
+    /** الكلاسيكي: أزرار السابق/التالي/الحلقات/السرعة + «أنت تشاهد» */
+    private fun refreshClassic() {
+        val p = player
+        val n = nav
+        nfNext.visibility = if (n != null && n.hasNext) View.VISIBLE else View.GONE
+        nfPrev.visibility = if (n != null && n.hasPrev) View.VISIBLE else View.GONE
+        nfEps.visibility = if (n != null && episodesProvider != null) View.VISIBLE else View.GONE
+        val sp = p?.playbackParameters?.speed ?: 1f
+        val lbl = if (sp == 1f) "السرعة (1x)" else "السرعة (${sp}x)"
+        if (nfSpeedPair.second.text.toString() != lbl) nfSpeedPair.second.text = lbl
+        updatePause(p)
+    }
+
     private fun refreshNetflix() {
         val p = player
         val d = duration()
@@ -1282,15 +1306,18 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         if (!peeking) return
         peeking = false
         nfTitle.visibility = View.VISIBLE; nfBtns.visibility = View.VISIBLE; btnPlay.visibility = View.VISIBLE
+        btnRow.visibility = View.VISIBLE; tvTitleBox.visibility = View.VISIBLE          // (الكلاسيكي)
         if (!seekLine.isFocused) bubble.visibility = View.INVISIBLE
     }
 
     /** الريموت يمين/يسار والفيديو بدون أزرار (نمط نتفلكس). ضغط مطوّل = أسرع. */
     fun peekSeek(forward: Boolean, repeat: Int) {
-        if (!netflix) { seek(forward); show(); return }
+        val classic = !netflix && tvBig && !live
+        if (!netflix && !classic) { seek(forward); show(); return }
         if (!barVisible || peeking) {
             peeking = true
             nfTitle.visibility = View.INVISIBLE; nfBtns.visibility = View.INVISIBLE; btnPlay.visibility = View.INVISIBLE
+            if (classic) { btnRow.visibility = View.INVISIBLE; tvTitleBox.visibility = View.INVISIBLE }      // الكلاسيكي: الشريط والوقت بس
             show()
         }
         remoteSeek(forward, repeat)
