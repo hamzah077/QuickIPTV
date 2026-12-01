@@ -1022,19 +1022,25 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         val last = Store.lastBackup.takeIf { it > 0 }?.let { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) }
         return listOf(
             a.listRow(R.drawable.ic_download, "حفظ نسخة", subtitle = "بالتحميلات ← URROX · آخر نسخة: ${last ?: "ما فيه"}") {
-                a.backupSave { if (a.tv) { fillDetail(); focusDetail() } else onShow() }
+                a.backupSave { refreshKeep() }
             },
             a.listRow(R.drawable.ic_user, "مع بيانات الحساب", if (Store.backupWithAccount) "تشغيل" else "إيقاف",
                 subtitle = "اسم المستخدم وكلمة المرور والسيرفر — تقدر ترجّع الحساب من شاشة الدخول") {
                 Store.backupWithAccount = !Store.backupWithAccount
-                if (a.tv) { fillDetail(); focusDetail() } else onShow()
+                refreshKeep()
             },
             a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "ترجع الإعدادات والمفضلة والسجل") {
                 a.backupPick { o ->
                     AlertDialog.Builder(a, dialogTheme)
                         .setTitle("استرجاع النسخة؟")
                         .setMessage("${Backup.summary(o)}\nإعدادات الحساب الحالي تتبدّل باللي بالنسخة.")
-                        .setPositiveButton("استرجاع") { _, _ -> Store.current?.let { Backup.apply(a, o, it.id) }; a.recreate() }
+                        .setPositiveButton("استرجاع") { _, _ ->
+                            val look = Store.tvTheme to Store.uiMode
+                            Store.current?.let { Backup.apply(a, o, it.id) }
+                            // الثيم أو شكل الواجهة تغيّر: لازم تنبني من جديد — وإلا نبقى بنفس الصفحة
+                            if (look != (Store.tvTheme to Store.uiMode)) a.recreate()
+                            else { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) }; refreshKeep(); a.toast("رجعت النسخة") }
+                        }
                         .setNegativeButton("إلغاء", null).show()
                 }
             },
@@ -1145,6 +1151,17 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     /** لوح الكلاسيكي (رمادي غامق) / نتفلكس (أسود بزوايا صغيرة) */
     private fun themePane(r: Float) = if (nfx) rounded(0xF2141414.toInt(), a.dpf(6f), 0x26FFFFFF, a.dp(1))
         else rounded(0xF21C1F25.toInt(), a.dpf(r), 0x1AFFFFFF, a.dp(1))
+
+    /** يحدّث الصفحة ويبقي التحديد على نفس الخيار (ما يطلع منها) */
+    private fun refreshKeep() {
+        if (!a.tv) { onShow(); return }
+        val det = detail ?: return
+        val rows = (0 until det.childCount).map { det.getChildAt(it) }.filter { it.isFocusable }
+        val i = rows.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
+        fillDetail()
+        val now = (0 until det.childCount).map { det.getChildAt(it) }.filter { it.isFocusable }
+        (now.getOrNull(i) ?: now.firstOrNull())?.let { r -> r.requestFocus(); r.post { r.requestFocus() } }
+    }
 
     /** خط فاصل خفيف بين عناصر القائمة */
     private fun thinLine(): View = View(a).apply {
