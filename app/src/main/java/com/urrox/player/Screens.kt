@@ -337,7 +337,9 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         spinner.visibility = if (newMovies == null && newSeries == null && quickLive == null && live == null) View.VISIBLE else View.GONE
         if (a.nf) pickFeatured(cont)
-        if (a.current == "home" && a.currentFocus == null) focusDefault()
+        // أول ما ينفتح التطبيق: لو ما فيه شي محدد فعلاً (أو التحديد على الصفحة نفسها) نحدد أول عنصر
+        val cf = a.currentFocus
+        if (a.current == "home" && (cf == null || cf is ScrollView || cf === view || !cf.isShown)) focusDefault()
     }
 
     /** يعيد بناء قسم واحد بس لو تغيّرت بصمته. */
@@ -542,7 +544,11 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 
     override fun focusDefault() {
         heroBox?.let { h -> if (h.hasFeatured) { setRows(false); h.play.requestFocus(); return } }
-        firstItem()?.requestFocus() ?: view.requestFocus()
+        // المحتوى لسه ما انبنى (أول فتح للتطبيق): نحاول شوي بعد بدل ما نحط التحديد على الصفحة نفسها (ما يبان شي محدد)
+        firstItem()?.requestFocus() ?: view.postDelayed({
+            val cf = a.currentFocus
+            if (a.current == "home" && (cf == null || cf is ScrollView || cf === view)) firstItem()?.requestFocus()
+        }, 400)
     }
 
     private fun firstItem(): View? {
