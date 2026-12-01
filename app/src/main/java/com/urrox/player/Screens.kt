@@ -721,7 +721,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             // ليكود جلاس: الإعدادات لوح زجاج واحد مثل القائمة الجانبية (خطوط بين الصفوف، والمحدد قطرة تنزلق)
             val sl = Glass.Slider(col, a.dpf(22f), backdrop = false, calm = true)
             slider = sl
-            col.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(col, a.dpf(30f)), sl))
+            // لوح زجاج داكن (الصفحة نفسها غامقة وممَوّهة وراه — MainActivity.settingsDim)
+            col.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(col, a.dpf(30f), dark = true), sl))
             col.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(16))
             (col.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { it.setMargins(a.dp(4), a.dp(4), a.dp(4), a.dp(24)); col.layoutParams = it }
         }

@@ -211,6 +211,11 @@ class MainActivity : Activity() {
                 }, FrameLayout.LayoutParams(MATCH, (resources.displayMetrics.heightPixels * 0.62f).toInt(), Gravity.BOTTOM))
             }
             root.addView(backdropScrim, FrameLayout.LayoutParams(MATCH, MATCH))
+            if (Glass.on) {
+                // الإعدادات: الصفحة كلها غامقة فوق الصورة الممَوّهة
+                settingsDim = View(this).apply { setBackgroundColor(0xB8050609.toInt()); alpha = 0f; visibility = View.GONE }
+                root.addView(settingsDim, FrameLayout.LayoutParams(MATCH, MATCH))
+            }
             }
             root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             if (Glass.on) {
@@ -546,6 +551,18 @@ class MainActivity : Activity() {
     private var railOpen = false
     private var backdrop: ImageView? = null
     private var backdropScrim: View? = null
+    private var settingsDim: View? = null
+
+    /** ليكود جلاس (التلفزيون): الإعدادات = آخر صورة تبقى ممَوّهة وعليها تظليل غامق. */
+    private fun settingsLook(on: Boolean) {
+        val v = settingsDim ?: return
+        v.animate().cancel()
+        if (on) {
+            backdrop?.let { bd -> if (bd.drawable != null) bd.animate().alpha(1f).setDuration(200).start() }
+            v.visibility = View.VISIBLE; v.animate().alpha(1f).setDuration(220).start()
+        } else if (v.visibility == View.VISIBLE) v.animate().alpha(0f).setDuration(180).withEndAction { v.visibility = View.GONE }.start()
+        liveBlur?.pulse(700)
+    }
     private var railScrim: View? = null
     private var backdropUrl: String? = null
     private var blurView: ImageView? = null
@@ -781,7 +798,9 @@ class MainActivity : Activity() {
         current = key
         bubbleTarget = null; bubble?.hide(); spreadAround(null)
         if (Glass.on) nav.post { moveRailLens() }
-        if (key != "home") setBackdrop(null)
+        val dark = tv && Glass.on && key == "settings"
+        if (key != "home" && !dark) setBackdrop(null)
+        settingsLook(dark)
         setBlur(0f)
         setBleed(false)
         val s = screen(key)
