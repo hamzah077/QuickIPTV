@@ -454,6 +454,7 @@ class PlayerActivity : Activity() {
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
         val handled = handleKey(event)
         if (handled) swallowUp = event.keyCode
+        if (!handled && axisLocked(event)) return true          // يمين/يسار ما يطلع فوق/تحت، والعكس
         return handled || super.dispatchKeyEvent(event)
     }
 

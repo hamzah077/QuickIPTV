@@ -65,6 +65,12 @@ class DetailsActivity : Activity() {
     private val episodes = EpisodeAdapter()
     private val dlListener: (Dl?) -> Unit = { refreshDl() }
 
+    /** التلفزيون: يمين/يسار ما يطلع فوق/تحت، والعكس */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (axisLocked(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Glass.tv = isTv()

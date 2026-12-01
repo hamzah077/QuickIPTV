@@ -905,6 +905,7 @@ class MainActivity : Activity() {
             if (back != null && back.isAttachedToWindow && back.isShown && TvHero.isIn(content, back) && back.requestFocus()) return true
             screens[current]?.focusDefault(); return true
         }
+        if (axisLocked(event)) return true          // يمين/يسار ما يطلع فوق/تحت، والعكس
         return super.dispatchKeyEvent(event)
     }
 

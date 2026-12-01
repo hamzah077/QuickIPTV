@@ -478,6 +478,54 @@ fun View.fadeOut(dy: Int = 0, dur: Long = 140, end: () -> Unit) {
  * تكبير خفيف للعنصر المحدد في كل الشاشة (مستمع واحد للنافذة كاملة):
  * الأزرار والبطاقات 5%، والصفوف العريضة 1.5% بس (عشان ما تطلع عن مكانها).
  */
+/**
+ * التلفزيون (كل الصفحات): يمين/يسار ما يطلع فوق أو تحت، وفوق/تحت ما يروح يمين أو يسار.
+ * true = الحركة انمنعت (الضغطة انستهلكت). الاتجاهات اللي محددة يدوياً (nextFocus…) ما نلمسها.
+ */
+fun android.app.Activity.axisLocked(event: android.view.KeyEvent): Boolean {
+    if (event.action != android.view.KeyEvent.ACTION_DOWN || !isTv()) return false
+    val dir = when (event.keyCode) {
+        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+        android.view.KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+        else -> return false
+    }
+    val f = currentFocus ?: return false
+    val user = when (dir) { View.FOCUS_LEFT -> f.nextFocusLeftId; View.FOCUS_RIGHT -> f.nextFocusRightId; View.FOCUS_UP -> f.nextFocusUpId; else -> f.nextFocusDownId }
+    if (user != View.NO_ID) return false
+    val root = window.decorView as? ViewGroup ?: return false
+    // داخل قائمة تقدر تتمرّر بنفس الاتجاه (العنصر اللي بعده ما انرسم للحين): نخلي القائمة تتصرّف (تمرّر وتكمل)
+    run {
+        var p = f.parent
+        val sign = if (dir == View.FOCUS_LEFT || dir == View.FOCUS_UP) -1 else 1
+        val rtl = f.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        while (p is ViewGroup) {
+            if (p is RecyclerView || p is android.widget.ScrollView || p is android.widget.HorizontalScrollView || p is androidx.core.widget.NestedScrollView) {
+                val can = if (dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT) p.canScrollHorizontally(sign) || p.canScrollHorizontally(if (rtl) -sign else sign)
+                          else p.canScrollVertically(sign)
+                if (can) return false
+            }
+            p = p.parent
+        }
+    }
+    val next = android.view.FocusFinder.getInstance().findNextFocus(root, f, dir) ?: return false
+    val a = IntArray(2); val b = IntArray(2)
+    f.getLocationOnScreen(a); next.getLocationOnScreen(b)
+    val fT = a[1]; val fB = a[1] + f.height; val nT = b[1]; val nB = b[1] + next.height
+    val fL = a[0]; val fR = a[0] + f.width; val nL = b[0]; val nR = b[0] + next.width
+    val overlapV = minOf(fB, nB) - maxOf(fT, nT)
+    val horizontal = dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT
+    if (horizontal) {
+        // يمين/يسار: اللي بعده لازم يكون بنفس السطر (يتقاطع معه بالطول) — وإلا ما نتحرك
+        return overlapV <= 0
+    }
+    // فوق/تحت: اللي بعده لازم يكون فوق/تحت فعلاً — لو بنفس السطر (جنبه) ما نتحرك
+    val minH = minOf(f.height, next.height).coerceAtLeast(1)
+    val sideways = overlapV > minH / 2 && (nR <= fL || nL >= fR)
+    return sideways
+}
+
 fun android.app.Activity.installFocusMotion() {
     val screenW = resources.displayMetrics.widthPixels
     val interp = android.view.animation.DecelerateInterpolator()
