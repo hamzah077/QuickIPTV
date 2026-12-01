@@ -609,6 +609,15 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> return true
             }
         }
+        // الكلاسيكي: فوق من صف = «الكل» حق نفس الصف أول (قبل: يقفز للصف اللي فوقه ويتخطّاه)
+        if (a.tv && !a.nf && keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+            val f = a.currentFocus
+            if (f != null) {
+                val sl = slots().firstOrNull { TvHero.isIn(it, f) }
+                val more = sl?.findViewWithTag<View>("more")
+                if (more != null && more !== f && more.isShown && !TvHero.isIn(more, f)) { more.requestFocus(); return true }
+            }
+        }
         val h = heroBox ?: return false
         if (!h.hasFeatured) return false
         val f = a.currentFocus ?: return false
