@@ -228,14 +228,14 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     // التلفزيون: التمرير الرأسي كله منّا (الصف المحدد يطلع لأول الشاشة) — نوقف تمرير ScrollView التلقائي عشان ما يتعاركون
     private val scroll = object : ScrollView(a) {
         override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int =
-            if (a.nf) 0 else super.computeScrollDeltaToGetChildRectOnScreen(rect)
+            if (a.nf) 0
+            // الكلاسيكي (التلفزيون): اللي عليه التحديد يصير بنص الشاشة (أول الصفحة/آخرها يوقفون لحالهم = اللي فوق يبان كامل)
+            else if (a.tv) rect.centerY() - (scrollY + height / 2)
+            else super.computeScrollDeltaToGetChildRectOnScreen(rect)
         override fun getBottomFadingEdgeStrength(): Float = if (a.nf) 0f else super.getBottomFadingEdgeStrength()
     }.apply {
         addView(col); isFillViewport = true; isVerticalScrollBarEnabled = false
-        // الكلاسيكي: التحديد على أول صف (متابعة المشاهدة) = الصفحة ترجع لفوق كامل — الصف يصير بالنص واللي فوقه يبان كامل
-        if (a.tv && !a.nf) viewTreeObserver.addOnGlobalFocusChangeListener { _, n ->
-            if (n != null && a.current == "home" && slots().firstOrNull()?.let { TvHero.isIn(it, n) } == true) post { smoothScrollTo(0, 0) }
-        }
+
         if (a.nf) {
             // الصفوف تقص على حدودها (ما تطلع فوق الإعلان) والصف اللي فوق يذوب بنعومة
             clipToPadding = true; setTag(R.id.keep_clip, true)
@@ -620,12 +620,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 val sl = slots().firstOrNull { TvHero.isIn(it, f) }
                 val more = sl?.findViewWithTag<View>("more")
                 if (more != null && more.isShown) {
-                    // الصفحة ما تتحرك (قبل: الصفحة تتمرّر وتحط «السجل/الكل» بالنص وكل شي فوق يطلع من مكانه)
-                    val y = scroll.scrollY
-                    fun keep() {
-                        if (sl === slots().firstOrNull()) return          // أول صف: التمرير لفوق كامل (firstRowTop)
-                        scroll.scrollTo(scroll.scrollX, y); scroll.post { scroll.scrollTo(scroll.scrollX, y) }
-                    }
+                    fun keep() {}          // (التمرير: الصفحة تحط المحدد بالنص — computeScrollDeltaToGetChildRectOnScreen)
                     if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && more !== f) { more.requestFocus(); keep(); return true }
                     if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && more === f) {
                         TvHero.rowIn(sl)?.let { TvHero.focusItem(it, lastPos[sl] ?: 0); keep(); return true }
