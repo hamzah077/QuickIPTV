@@ -381,7 +381,7 @@ object Glass {
             val speed = maxOf(kotlin.math.abs(vel[0]), kotlin.math.abs(vel[1]), kotlin.math.abs(vel[2]), kotlin.math.abs(vel[3]))
             motion += ((speed / 6f).coerceIn(0f, 1f) - motion) * 0.25f
             if (motion > 0.02f) moving = true
-            val grow = 1f + motion * 0.06f
+            val grow = if (calm) 1f else 1f + motion * 0.06f          // الإعدادات: ما تكبر من الجوانب — تمطّط باتجاه الحركة بس
             val cx = drawR.centerX(); val cy = drawR.centerY()
             drawR.set(cx - drawR.width() * grow / 2, cy - drawR.height() * grow / 2, cx + drawR.width() * grow / 2, cy + drawR.height() * grow / 2)
             val rr = minOf(radiusPx * grow, drawR.height() / 2, drawR.width() / 2)

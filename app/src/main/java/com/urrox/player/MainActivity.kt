@@ -798,7 +798,7 @@ class MainActivity : Activity() {
         current = key
         bubbleTarget = null; bubble?.hide(); spreadAround(null)
         if (Glass.on) nav.post { moveRailLens() }
-        val dark = tv && Glass.on && key == "settings"
+        val dark = tv && Glass.on && (key == "settings" || key == "search")          // الإعدادات والبحث: غامق وممَوّه
         if (key != "home" && !dark) setBackdrop(null)
         settingsLook(dark)
         setBlur(0f)

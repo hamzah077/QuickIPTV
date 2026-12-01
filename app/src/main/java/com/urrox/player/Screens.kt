@@ -596,7 +596,13 @@ class SearchScreen(private val a: MainActivity) : Screen {
     private var job: Job? = null
     override val view: View
 
+    /** ليكود جلاس (التلفزيون): بحث بتصميم زجاج — حقل كبسولة بأيقونة، نتائج بألواح، وشاشة فاضية ترشدك */
+    private val glass = a.tv && Glass.on
+    private val sections = ArrayList<View>()
+    private var empty: View? = null
+
     init {
+        if (glass) { initGlass(); view = glassRoot!! } else {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(16), a.dp(16), 0) }
         col.addView(input, lp(MATCH, WRAP))
         col.addView(status.apply { setPadding(a.dp(4), a.dp(10), 0, a.dp(6)) })
@@ -609,6 +615,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
         col.addView(a.text("القنوات", 15f, C.TEXT, bold = true).apply { setPadding(a.dp(4), a.dp(10), 0, a.dp(4)) })
         col.addView(chList, lp(MATCH, 0, 1f))
         view = col
+        }
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) = search(s?.toString() ?: "")
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
@@ -632,7 +639,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
         val api = Session.api ?: return
         job = a.scope.launch {
             val nq = SearchIndex.tokens(q).joinToString("")
-            if (nq.length < 2) { chResults = emptyList(); chAdapter.items = emptyList(); vodAdapter.items = emptyList(); status.text = ""; return@launch }
+            if (nq.length < 2) { chResults = emptyList(); chAdapter.items = emptyList(); vodAdapter.items = emptyList(); status.text = ""; showSections(false, false); return@launch }
             delay(if (SearchIndex.readyFor(api)) 120 else 250)
             if (!SearchIndex.readyFor(api)) status.text = "جاري تجهيز البحث…"
             val idx = withContext(Bg.io) { SearchIndex.build(api) }
@@ -641,10 +648,76 @@ class SearchScreen(private val a: MainActivity) : Screen {
             chAdapter.items = ch
             vodAdapter.items = vods
             status.text = if (ch.isEmpty() && vods.isEmpty()) "ما فيه نتائج لـ \"$q\"" else "${ch.size} قناة · ${vods.size} فيلم ومسلسل"
+            showSections(vods.isNotEmpty(), ch.isNotEmpty())
         }
     }
 
     override fun focusDefault() { input.requestFocus() }
+
+    private var glassRoot: View? = null
+    private fun initGlass() {
+        val d = a.resources.displayMetrics.density
+        // الحقل: كبسولة زجاج كبيرة بأيقونة بحث، والمحدد قطرة الزجاج
+        input.apply {
+            textSize = 18f; minimumHeight = a.dp(58)
+            setPaddingRelative(a.dp(22), a.dp(14), a.dp(22), a.dp(14))
+            background = a.focusBg(normal = 0x14FFFFFF, radius = 29)
+            val ic = a.getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(0xFFC9CDD3.toInt()); setBounds(0, 0, a.dp(22), a.dp(22)) }
+            setCompoundDrawablesRelative(ic, null, null, null)
+            compoundDrawablePadding = a.dp(14)
+        }
+        status.apply {
+            textSize = 12.5f; setTextColor(0xFFC9CDD3.toInt())
+            background = rounded(0x1AFFFFFF, a.dpf(14f)); setPadding(a.dp(14), a.dp(6), a.dp(14), a.dp(6))
+        }
+        val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(20), a.dp(8), a.dp(20), a.dp(12)); clipChildren = false; clipToPadding = false }
+        col.addView(input, lp(MATCH, WRAP))
+        col.addView(FrameLayout(a).apply { addView(status, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START)) }, lp(MATCH, WRAP).apply { topMargin = a.dp(12) })
+        // الشاشة الفاضية: أيقونة كبيرة وإرشاد
+        val hint = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            addView(FrameLayout(a).apply {
+                background = Glass.Sheet(a.dpf(44f), 0x1FFFFFFF, d)
+                addView(a.icon(R.drawable.ic_search, 0xFFFFFFFF.toInt(), 34), FrameLayout.LayoutParams(a.dp(34), a.dp(34), Gravity.CENTER))
+            }, lp(a.dp(88), a.dp(88)))
+            addView(a.text("ابحث عن قناة أو فيلم أو مسلسل", 19f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, a.dp(16), 0, a.dp(4)) })
+            addView(a.text("اكتب حرفين على الأقل — النتائج تطلع وأنت تكتب", 13f, 0xFFA8ADB5.toInt()).apply { gravity = Gravity.CENTER })
+        }
+        empty = hint
+        col.addView(hint, lp(MATCH, 0, 1f))
+        // النتائج: الأفلام والمسلسلات صف بوسترات، والقنوات داخل لوح زجاج داكن (ما يطلع منه شي)
+        val vodTitle = a.text("الأفلام والمسلسلات", 17f, C.TEXT, bold = true).apply { setPadding(a.dp(4), a.dp(14), 0, a.dp(6)) }
+        val grid = RecyclerView(a).apply { layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL); adapter = vodAdapter; clipToPadding = false }
+        val chTitle = a.text("القنوات", 17f, C.TEXT, bold = true).apply { setPadding(a.dp(4), a.dp(10), 0, a.dp(6)) }
+        val chList = RecyclerView(a).apply {
+            layoutManager = SmoothLM(a); adapter = chAdapter
+            setTag(R.id.keep_clip, true); clipToPadding = true; setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(8))
+        }
+        val chBox = FrameLayout(a).apply {
+            background = Glass.Pane(this, a.dpf(24f), dark = true)
+            val rad = a.dpf(24f)
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) }
+            }
+            clipToOutline = true
+            addView(chList, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        col.addView(vodTitle); col.addView(grid, lp(MATCH, WRAP)); col.addView(chTitle); col.addView(chBox, lp(MATCH, 0, 1f).apply { bottomMargin = a.dp(8) })
+        sections += listOf(vodTitle, grid, chTitle, chBox)
+        showSections(vods = false, chans = false)
+        glassRoot = col
+    }
+
+    /** ليكود جلاس: نعرض الأقسام اللي فيها نتائج بس، والشاشة الفاضية لما ما فيه بحث */
+    private fun showSections(vods: Boolean, chans: Boolean) {
+        if (!glass || sections.size < 4) return
+        sections[0].visibility = if (vods) View.VISIBLE else View.GONE
+        sections[1].visibility = if (vods) View.VISIBLE else View.GONE
+        sections[2].visibility = if (chans) View.VISIBLE else View.GONE
+        sections[3].visibility = if (chans) View.VISIBLE else View.GONE
+        empty?.visibility = if (vods || chans) View.GONE else View.VISIBLE
+        status.visibility = if (status.text.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+    }
 }
 
 // =====================================================================
