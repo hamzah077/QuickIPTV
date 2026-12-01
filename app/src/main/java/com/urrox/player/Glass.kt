@@ -222,12 +222,18 @@ object Glass {
     }
 
     /** زر زجاج: عادي = زجاج، محدد = أبيض (كبسولة). */
-    fun button(host: View, radiusPx: Float, backdrop: Boolean = true): Drawable = android.graphics.drawable.StateListDrawable().apply {
+    fun button(host: View, radiusPx: Float, backdrop: Boolean = true): Drawable = markDroplet(android.graphics.drawable.StateListDrawable().apply {
         setEnterFadeDuration(120); setExitFadeDuration(120)
+        val dn = host.resources.displayMetrics.density
         addState(intArrayOf(android.R.attr.state_pressed), pressedLens(radiusPx))     // ضغطة OK: العدسة تغمق لحظة (إحساس الضغط)
-        addState(intArrayOf(android.R.attr.state_focused), Droplet(radiusPx, host.resources.displayMetrics.density))     // المحدد = قطرة الزجاج نفسها
-        addState(intArrayOf(), Pane(host, radiusPx, backdrop = backdrop))
-    }
+        addState(intArrayOf(android.R.attr.state_focused), Droplet(radiusPx, dn))     // المحدد = قطرة الزجاج نفسها
+        // العادي: نفس زجاج كل أزرار البرنامج (موحّد — كانت بعضها لوح بخلفية ممَوّهة وبعضها رمادي مسطّح)
+        addState(intArrayOf(), Sheet(radiusPx, TINT, dn))
+    })
+
+    /** خلفيات أزرار الزجاج (فيها قطرة التحديد): نعرف منها الزر عشان حركة التمطّط. */
+    private val dropletBgs: MutableSet<Drawable> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
+    fun <T : Drawable> markDroplet(d: T): T { dropletBgs.add(d); return d }
 
     /** العدسة وقت الضغط: أغمق شوي. */
     fun pressedLens(radiusPx: Float): Drawable = rounded(PRESSED, radiusPx)
@@ -441,9 +447,11 @@ object Glass {
      */
     /** زر زجاج؟ (خلفيته فيها قطرة التحديد) */
     fun hasDroplet(v: View): Boolean {
-        val bg = v.background as? android.graphics.drawable.StateListDrawable ?: return false
-        val st = bg.constantState as? android.graphics.drawable.DrawableContainer.DrawableContainerState ?: return false
-        return st.children.any { it is Droplet }
+        // (قبل: كنا ندوّر بـ constantState — ويرجع null لأن رسوماتنا ما لها ConstantState = التمطّط ما اشتغل أبداً)
+        val bg = v.background ?: return false
+        if (bg !in dropletBgs) return false
+        val w = v.resources.displayMetrics.widthPixels
+        return v.width in 1..(w * 0.4f).toInt()          // أزرار بس — مو الصفوف العريضة (القنوات/الإعدادات)
     }
 
     private class StretchState { var sx = 1f; var sy = 1f; var vx = 0f; var vy = 0f; var t = 0f; var vt = 0f; var horiz = true; var running = false }

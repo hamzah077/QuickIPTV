@@ -1221,7 +1221,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             for (f in listOf<View>(introFloat, nextFloat)) {
                 val r = act.dpf(22f)
                 fun layer(top: Int) = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(f, r, dark = true), rounded(top, r)))
-                f.background = android.graphics.drawable.StateListDrawable().apply {
+                f.background = Glass.markDroplet(android.graphics.drawable.StateListDrawable()).apply {
                     setEnterFadeDuration(110); setExitFadeDuration(110)
                     addState(intArrayOf(android.R.attr.state_pressed), layer(Glass.PRESSED))
                     addState(intArrayOf(android.R.attr.state_focused), Glass.Droplet(r, act.resources.displayMetrics.density))     // القطرة المنزلقة تجيه من الأزرار
@@ -1376,7 +1376,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 // الموسم المحدد = قطرة الزجاج المنزلقة (تتمطّط باتجاهك)، والمختار رمادي أوضح
                 val n = chipNormal.getOrPut(c) {
                     rounded(0x14FFFFFF, act.dpf(19f)).also { g ->
-                        c.background = android.graphics.drawable.StateListDrawable().apply {
+                        c.background = Glass.markDroplet(android.graphics.drawable.StateListDrawable()).apply {
                             addState(intArrayOf(android.R.attr.state_focused), Glass.Droplet(act.dpf(19f), act.resources.displayMetrics.density))
                             addState(intArrayOf(), g)
                         }

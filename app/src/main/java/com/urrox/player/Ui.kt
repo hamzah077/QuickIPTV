@@ -108,6 +108,7 @@ fun Context.focusBg(
     val sw = dp(2)
     val tv = isTv()
     val states = (if (tv) TvFocusDrawable() else StateListDrawable()).apply {
+        if (tv && Glass.on) Glass.markDroplet(this)
         // التحديد يظهر ويختفي بتلاشي ناعم بدل ما يقفز
         setEnterFadeDuration(130)
         setExitFadeDuration(110)
@@ -122,7 +123,8 @@ fun Context.focusBg(
             val strong = normal == C.PRIMARY || ((normal and 0xFFFFFF) == 0xFFFFFF && a8 >= 0x26)
             addState(intArrayOf(), when {
                 normal == Color.TRANSPARENT -> rounded(Color.TRANSPARENT, r)
-                strong -> rounded(Glass.CURRENT, r)          // «مختار» = رمادي (نفس القسم الحالي بالقائمة)
+                // «مختار»/أساسي: نفس زجاج باقي الأزرار (موحّد) بس أفتح شوي عشان يبان إنه المختار
+                strong -> android.graphics.drawable.LayerDrawable(arrayOf(Glass.Sheet(r, 0x1FFFFFFF, resources.displayMetrics.density), rounded(0x1AFFFFFF, r)))
                 else -> Glass.Sheet(r, 0x1FFFFFFF, resources.displayMetrics.density)
             })
             return@apply
