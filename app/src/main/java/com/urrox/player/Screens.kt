@@ -601,6 +601,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
     private val glass = a.tv && Glass.on
     private val sections = ArrayList<View>()
     private var empty: View? = null
+    private var glassRoot: View? = null
 
     init {
         if (glass) { initGlass(); view = glassRoot!! } else {
@@ -655,7 +656,6 @@ class SearchScreen(private val a: MainActivity) : Screen {
 
     override fun focusDefault() { input.requestFocus() }
 
-    private var glassRoot: View? = null
     private fun initGlass() {
         val d = a.resources.displayMetrics.density
         // الحقل: كبسولة زجاج كبيرة بأيقونة بحث، والمحدد قطرة الزجاج
