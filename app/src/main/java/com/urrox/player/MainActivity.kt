@@ -238,7 +238,9 @@ class MainActivity : Activity() {
                     val tmp = android.graphics.RectF()
                     sl.onFrame = { r, rad, a -> tmp.set(r); tmp.offset(bv.left.toFloat(), bv.top.toFloat()); gb.place(tmp, rad, a) }
                 }
-                root.addView(bv, root.indexOfChild(content), FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
+                // الحافة واللمعة فوق المحتوى (تبان دايماً) — بس مقصوص مكان البطاقة (البوستر واسمه ما يتغطّون)،
+                // والضبابية تحت المحتوى (تبان ورا البطاقة وحولها)
+                root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             }
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
             railScrim = View(this).apply { setBackgroundColor(if (Glass.on) 0x4D000000 else 0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }      // جلاس: تغميق خفيف جداً
@@ -759,8 +761,9 @@ class MainActivity : Activity() {
         if (bubbleLastView === v) sl.shift(l - bubbleLastL, t - bubbleLastT)
         bubbleLastView = v; bubbleLastL = l; bubbleLastT = t
         val px = maxOf(dpf(8f), w * 0.05f)
-        // (الزجاج صار تحت المحتوى: ما نحتاج نقص مكان البوستر)
-        sl.holeOn = false; bubbleBlur?.holeOn = false
+        // البطاقة كاملة (البوستر واسمه) فوق الزجاج: نقص مكانها من طبقة الحافة اللي فوق المحتوى
+        sl.hole.set(l, t, l + w, t + h); sl.holeR = dpf(12f); sl.holeOn = true
+        bubbleBlur?.holeOn = false
         sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
 
