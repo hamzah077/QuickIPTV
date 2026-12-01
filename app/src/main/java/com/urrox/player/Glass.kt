@@ -479,22 +479,22 @@ object Glass {
             val d = new.resources.displayMetrics.density
             s.horiz = dx != 0f
             // الدفعة: تمطّط واضح باتجاه الحركة (والطرف الثاني ثابت) + انضغاط خفيف بالمحور الثاني + زحفة صغيرة لنفس الجهة
-            if (dx != 0f) { new.pivotX = if (dx < 0) new.width.toFloat() else 0f; new.pivotY = new.height / 2f; s.vx += 0.07f; s.vy -= 0.025f; s.vt += dx * d * 2.2f }
-            else if (dy != 0f) { new.pivotY = if (dy < 0) new.height.toFloat() else 0f; new.pivotX = new.width / 2f; s.vy += 0.09f; s.vx -= 0.03f; s.vt += dy * d * 2.2f }
+            if (dx != 0f) { new.pivotX = if (dx < 0) new.width.toFloat() else 0f; new.pivotY = new.height / 2f; s.vx += 0.03f; s.vy -= 0.01f; s.vt += dx * d * 0.9f }
+            else if (dy != 0f) { new.pivotY = if (dy < 0) new.height.toFloat() else 0f; new.pivotX = new.width / 2f; s.vy += 0.04f; s.vx -= 0.012f; s.vt += dy * d * 0.9f }
             else { new.pivotX = new.width / 2f; new.pivotY = new.height / 2f }
             if (s.running) return@post
             s.running = true
-            val base = 1.06f
+            val base = 1.05f
             fun step() {
                 if (!new.isFocused || !new.isAttachedToWindow) {
                     s.running = false; s.vx = 0f; s.vy = 0f; s.vt = 0f; s.t = 0f
                     new.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(140).start()
                     return
                 }
-                // نابض أنعم شوي (يطوّل التمطّط لين يبان) ثم يرجع بارتداد
-                s.vx = (s.vx + (base - s.sx) * 0.13f) * 0.80f; s.sx += s.vx
-                s.vy = (s.vy + (base - s.sy) * 0.13f) * 0.80f; s.sy += s.vy
-                s.vt = (s.vt + (0f - s.t) * 0.13f) * 0.80f; s.t += s.vt
+                // خفيف واحترافي: نابض هادي ومخمّد (تمطّط بسيط يرجع بنعومة بدون ارتداد واضح)
+                s.vx = (s.vx + (base - s.sx) * 0.075f) * 0.80f; s.sx += s.vx
+                s.vy = (s.vy + (base - s.sy) * 0.075f) * 0.80f; s.sy += s.vy
+                s.vt = (s.vt + (0f - s.t) * 0.075f) * 0.80f; s.t += s.vt
                 new.scaleX = s.sx; new.scaleY = s.sy
                 if (s.horiz) new.translationX = s.t else new.translationY = s.t
                 if (kotlin.math.abs(base - s.sx) < 0.0008f && kotlin.math.abs(s.vx) < 0.0008f && kotlin.math.abs(base - s.sy) < 0.0008f && kotlin.math.abs(s.vy) < 0.0008f &&
