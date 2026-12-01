@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -789,6 +790,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     }
 
     override fun onShow() {
+        if (a.tv && Glass.on) { buildGlass(); return }          // ليكود جلاس (التلفزيون): عمودين — الأقسام وتفاصيلها
         col.removeAllViews(); first = null
         if (a.tv && Glass.on && col.background == null) {
             // ليكود جلاس: الإعدادات لوح زجاج واحد مثل القائمة الجانبية (خطوط بين الصفوف، والمحدد قطرة تنزلق)
@@ -847,6 +849,178 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 .setPositiveButton("حذف") { _, _ -> acc?.let { Store.removeAccount(it.id) }; Store.current?.let { a.enter(it, true) } ?: a.showLogin() }
                 .setNegativeButton("إلغاء", null).show()
         })
+    }
+
+    // ---------- ليكود جلاس (التلفزيون): أقسام يمين، وتفاصيل القسم يسار بلوح زجاج داكن ----------
+    private class Cat(val title: String, val sub: String, val icon: Int, val rows: () -> List<View>)
+    private var catIdx = 0
+    private val catViews = ArrayList<View>()
+    private var detail: LinearLayout? = null
+    private var catSl: Glass.Slider? = null
+    private var detSl: Glass.Slider? = null
+    private var cats: List<Cat> = emptyList()
+
+    private fun glassCats(): List<Cat> {
+        val acc = Store.current
+        val ui = Session.userInfo
+        val exp = ui?.optString("exp_date")?.toLongOrNull()?.let {
+            java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(it * 1000))
+        } ?: "—"
+        return listOf(
+            Cat("الحساب", "اشتراكك ومعلومات الدخول", R.drawable.ic_user) { listOf(
+                a.listRow(R.drawable.ic_user, acc?.name ?: "", subtitle = "ينتهي $exp · الاتصالات ${ui?.optString("active_cons") ?: "?"} من ${ui?.optString("max_connections") ?: "?"}") { AccountPage.show(a) },
+                a.listRow(R.drawable.ic_user, "تعديل الحساب / حساب آخر") { a.showLogin(acc) },
+                a.listRow(R.drawable.ic_logout, "تسجيل خروج", chevron = false, danger = true) {
+                    AlertDialog.Builder(a, dialogTheme)
+                        .setMessage("حذف الحساب من الجهاز؟")
+                        .setPositiveButton("حذف") { _, _ -> acc?.let { Store.removeAccount(it.id) }; Store.current?.let { a.enter(it, true) } ?: a.showLogin() }
+                        .setNegativeButton("إلغاء", null).show()
+                },
+            ) },
+            Cat("مكتبتي", "التحميلات وسجل المشاهدة", R.drawable.ic_download) {
+                val dls = Downloads.snapshot().filter { it.accId == Store.currentId }
+                val act = dls.count { it.active }
+                listOf(
+                    a.listRow(R.drawable.ic_download, "التحميلات",
+                        value = if (act > 0) "$act قيد التحميل" else if (dls.isNotEmpty()) "${dls.count { it.status == "completed" }}" else "",
+                        subtitle = "شاهد الأفلام والحلقات بدون إنترنت") { a.openExtra("downloads") },
+                    a.listRow(R.drawable.ic_history, "سجل المشاهدة") { a.openExtra("history") },
+                )
+            },
+            Cat("البث المباشر", "شكل الصفحة والصيغة والدليل", R.drawable.ic_live) { listOf(
+                a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() },
+                a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() },
+                a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") },
+            ) },
+            Cat("الواجهة", "الشكل والثيم", R.drawable.ic_settings) { listOf(
+                a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
+                    subtitle = "تلقائي: يعرف لحاله إذا الجهاز تلفزيون") { chooseUiMode() },
+                a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; "netflix" -> "نتفلكس"; else -> "الكلاسيكي" }) { chooseTvTheme() },
+            ) },
+            Cat("القوائم", "تحديث القنوات والأفلام", R.drawable.ic_refresh) { listOf(
+                a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجيب آخر القنوات والأفلام من السيرفر") {
+                    a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
+                },
+                a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() },
+            ) },
+            Cat("عن التطبيق", "URROX PLAYER", R.drawable.ic_info) { listOf(
+                a.listRow(R.drawable.ic_info, "URROX PLAYER", "1.0", chevron = false),
+                a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false),
+            ) },
+        )
+    }
+
+    private fun buildGlass() {
+        col.removeAllViews(); first = null; catViews.clear()
+        col.background = null
+        col.setPadding(a.dp(4), a.dp(2), a.dp(4), a.dp(20))
+        (view as? ScrollView)?.isFillViewport = true
+        cats = glassCats()
+        if (catIdx !in cats.indices) catIdx = 0
+        val acc = Store.current
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        // يمين: صورتك واسمك، وتحتها الأقسام بلوح زجاج داكن
+        val side = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(14))
+            addView(TextView(a).also { Avatar.apply(it, acc?.id.orEmpty(), acc?.name ?: "?", a.dpf(24f), 18f, 24f) }, lp(a.dp(48), a.dp(48)).apply { marginEnd = a.dp(12) })
+            val days = Session.userInfo?.optString("exp_date")?.toLongOrNull()?.let { ((it * 1000 - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0) }
+            addView(LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(a.text(acc?.name ?: "", 16f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                if (days != null) addView(a.text("باقي $days يوم", 12.5f, 0xFFA8ADB5.toInt()))
+            }, lp(0, WRAP, 1f))
+        }
+        side.addView(head)
+        val catPane = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(8))
+        }
+        val cslReal = Glass.Slider(catPane, a.dpf(16f), backdrop = false, calm = true)
+        catSl = cslReal
+        catPane.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(catPane, a.dpf(24f), dark = true), cslReal))
+        cats.forEachIndexed { i, c ->
+            val v = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                id = View.generateViewId()
+                isFocusable = true; isClickable = true
+                minimumHeight = a.dp(50)
+                setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10))
+                addView(a.icon(c.icon, 0xFFE6E8EB.toInt(), 20), lp(a.dp(20), a.dp(20)).apply { marginEnd = a.dp(12) })
+                addView(a.text(c.title, 15f, C.TEXT).apply { maxLines = 1 }, lp(0, WRAP, 1f))
+                setOnFocusChangeListener { cv, has ->
+                    if (has) {
+                        cslReal.strong = true; detSl?.hide()
+                        moveSl(cslReal, cv)
+                        if (catIdx != i) { catIdx = i; fillDetail() }
+                    }
+                }
+                setOnClickListener { focusDetail() }
+            }
+            catViews += v
+            catPane.addView(v, lp(MATCH, WRAP))
+        }
+        side.addView(catPane, lp(MATCH, WRAP))
+        row.addView(side, lp(a.dp(250), MATCH).apply { marginEnd = a.dp(14) })
+        // يسار: تفاصيل القسم
+        val det = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(a.dp(18), a.dp(18), a.dp(18), a.dp(16))
+        }
+        val dsl = Glass.Slider(det, a.dpf(16f), backdrop = false, calm = true)
+        detSl = dsl
+        det.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(det, a.dpf(28f), dark = true), dsl))
+        detail = det
+        row.addView(det, lp(0, MATCH, 1f))
+        col.addView(row, lp(MATCH, MATCH))
+        fillDetail()
+        first = catViews.getOrNull(catIdx)
+        catViews.getOrNull(catIdx)?.let { cv -> cv.post { moveSl(cslReal, cv); cslReal.strong = !(detail?.hasFocus() ?: false) } }
+    }
+
+    private fun fillDetail() {
+        val det = detail ?: return
+        val c = cats.getOrNull(catIdx) ?: return
+        det.removeAllViews()
+        det.addView(a.text(c.title, 21f, C.TEXT, bold = true).apply { setPadding(a.dp(6), 0, a.dp(6), a.dp(2)) })
+        det.addView(a.text(c.sub, 13f, 0xFFA8ADB5.toInt()).apply { setPadding(a.dp(6), 0, a.dp(6), a.dp(14)) })
+        val catId = catViews.getOrNull(catIdx)?.id ?: View.NO_ID
+        var firstId = View.NO_ID
+        for (r in c.rows()) {
+            r.background = null
+            if (r.isFocusable) {
+                r.id = View.generateViewId()
+                if (firstId == View.NO_ID) firstId = r.id
+                r.nextFocusRightId = catId                         // يمين = يرجع للقسم
+                r.setOnFocusChangeListener { rv, has ->
+                    if (has) { catSl?.strong = false; detSl?.let { moveSl(it, rv) } }
+                    else rv.post { if (det.findFocus() == null) { detSl?.hide(); catSl?.strong = true } }
+                }
+            }
+            det.addView(r, lp(MATCH, WRAP))
+        }
+        catViews.getOrNull(catIdx)?.nextFocusLeftId = firstId     // يسار من القسم = أول إعداد فيه
+    }
+
+    private fun focusDetail() {
+        val det = detail ?: return
+        (0 until det.childCount).map { det.getChildAt(it) }.firstOrNull { it.isFocusable }?.requestFocus()
+    }
+
+    private fun moveSl(sl: Glass.Slider, v: View) {
+        if (v.width == 0) { v.post { if (v.hasFocus() || sl.visible) moveSl(sl, v) }; return }
+        val i = a.dpf(3f)
+        sl.moveTo(v.left + i, v.top + i, v.right - i, v.bottom - i)
+    }
+
+    override fun onKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (!(a.tv && Glass.on)) return false
+        val det = detail ?: return false
+        // يمين/يسار بين العمودين (ثابت: يرجع للقسم المختار، ويدخل على أول إعداد)
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && catViews.any { it.hasFocus() }) { focusDetail(); return true }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && det.hasFocus()) { catViews.getOrNull(catIdx)?.requestFocus(); return true }
+        return false
     }
 
     private fun chooseUiMode() {
