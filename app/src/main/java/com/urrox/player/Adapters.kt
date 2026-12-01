@@ -198,7 +198,20 @@ class CategoryAdapter(
     var items: List<Category> = emptyList()
         set(v) { field = v; notifyDataSetChanged() }
     var selectedId: String = ""
-        set(v) { field = v; notifyDataSetChanged() }
+        set(v) {
+            field = v
+            // نحدّث الظاهر بمكانه (بدون notify): الكبسولة المحددة ما تنعاد بنايتها، فالتحديد ما يضيع والريموت يكمل
+            val r = rv
+            if (r == null || r.isComputingLayout) { notifyDataSetChanged(); return }
+            for (i in 0 until r.childCount) {
+                val h = r.getChildViewHolder(r.getChildAt(i)) as? VH ?: continue
+                val pos = h.bindingAdapterPosition
+                if (pos in items.indices) onBindViewHolder(h, pos)
+            }
+        }
+    private var rv: RecyclerView? = null
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) { rv = recyclerView }
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) { if (rv === recyclerView) rv = null }
 
     class VH(val t: TextView) : RecyclerView.ViewHolder(t)
 

@@ -106,6 +106,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     init {
         catList.layoutManager = SmoothLM(a, if (a.tv) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL)
         catList.adapter = catAdapter
+        catList.itemAnimator = null          // تحديث الكبسولات بدون حركة تبديل (كانت تضيّع التحديد)
         catSide.layoutManager = SmoothLM(a)
         catSide.adapter = catSideAdapter
         catSide.setHasFixedSize(true)
@@ -374,6 +375,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun selectCategory(id: String) {
+        val fromChip = a.tv && (catList.hasFocus() || catSide.hasFocus())
         catId = id
         catAdapter.selectedId = id
         catSideAdapter.selectedId = id
@@ -389,6 +391,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         chList.scrollToPosition(0)
         val i = catAdapter.items.indexOfFirst { it.id == id }
         if (i >= 0) { catList.scrollToPosition(i); catSide.scrollToPosition(i) }
+        // اخترت التصنيف بالريموت: التحديد يبقى على الكبسولة (لو ضاع وهي تتحدّث نرجّعه)
+        if (fromChip) catList.post { if (!catList.hasFocus() && !chList.hasFocus()) focusCategories() }
     }
 
     private fun applyFilter() {
@@ -681,6 +685,12 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_MENU) { current?.let { channelMenu(it) }; return true }
+        // التلفزيون: التحديد ضاع (بعد اختيار تصنيف طويل مثل "كل القنوات") = أي سهم يرجّعه للقنوات بدل ما الريموت يوقف
+        if (a.tv && !(full && panelHidden) && keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            val f = a.currentFocus
+            if (f == null || f === root || (f.parent == null && !f.isAttachedToWindow)) { focusChannels(); return true }
+        }
         // أ: اللوحة مخفية = أي سهم أو OK يرجّعها
         if (full && panelHidden && keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) { showPanel(true); return true }
