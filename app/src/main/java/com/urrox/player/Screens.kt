@@ -856,7 +856,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     }
 
     override fun onShow() {
-        if (a.tv && Glass.on) { buildGlass(); return }          // ليكود جلاس (التلفزيون): عمودين — الأقسام وتفاصيلها
+        if (a.tv) { buildGlass(); return }          // التلفزيون (كل الثيمات): عمودين — الأقسام وتفاصيلها (بشكل كل ثيم)
         col.removeAllViews(); first = null
         if (a.tv && Glass.on && col.background == null) {
             // ليكود جلاس: الإعدادات لوح زجاج واحد مثل القائمة الجانبية (خطوط بين الصفوف، والمحدد قطرة تنزلق)
@@ -1005,7 +1005,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         }
         val cslReal = Glass.Slider(catPane, a.dpf(16f), backdrop = false, calm = true)
         catSl = cslReal
-        catPane.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(catPane, a.dpf(24f), dark = true), cslReal))
+        catPane.background = if (Glass.on) android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(catPane, a.dpf(24f), dark = true), cslReal)) else themePane(24f)
         cats.forEachIndexed { i, c ->
             val v = LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -1015,11 +1015,13 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10))
                 addView(a.icon(c.icon, 0xFFE6E8EB.toInt(), 20), lp(a.dp(20), a.dp(20)).apply { marginEnd = a.dp(12) })
                 addView(a.text(c.title, 15f, C.TEXT).apply { maxLines = 1 }, lp(0, WRAP, 1f))
+                // الكلاسيكي/نتفلكس: تحديد الثيم نفسه (والقسم المختار يبقى مبيّن وأنت بالتفاصيل)
+                if (!Glass.on) { background = a.focusBg(radius = if (nfx) 4 else 12); isActivated = i == catIdx }
                 setOnFocusChangeListener { cv, has ->
                     if (has) {
                         cslReal.strong = true; detSl?.hide()
                         moveSl(cslReal, cv)
-                        if (catIdx != i) { catIdx = i; fillDetail() }
+                        if (catIdx != i) { catIdx = i; fillDetail(); if (!Glass.on) catViews.forEachIndexed { k, x -> x.isActivated = k == i } }
                     }
                 }
                 setOnClickListener { focusDetail() }
@@ -1038,7 +1040,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         }
         val dsl = Glass.Slider(det, a.dpf(16f), backdrop = false, calm = true)
         detSl = dsl
-        det.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(det, a.dpf(28f), dark = true), dsl))
+        det.background = if (Glass.on) android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(det, a.dpf(28f), dark = true), dsl)) else themePane(28f)
         detail = det
         row.addView(det, lp(0, MATCH, 1f))
         col.addView(row, lp(MATCH, MATCH))
@@ -1058,7 +1060,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         var n = 0
         for (r in c.rows()) {
             if (n++ > 0) det.addView(thinLine())
-            r.background = null
+            r.background = if (Glass.on) null else a.focusBg(radius = if (nfx) 4 else 12)
             if (r.isFocusable) {
                 r.id = View.generateViewId()
                 if (firstId == View.NO_ID) firstId = r.id
@@ -1073,6 +1075,11 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         catViews.getOrNull(catIdx)?.nextFocusLeftId = firstId     // يسار من القسم = أول إعداد فيه
         rtlAll(det)
     }
+
+    private val nfx get() = !Glass.on && Store.tvTheme == "netflix"
+    /** لوح الكلاسيكي (رمادي غامق) / نتفلكس (أسود بزوايا صغيرة) */
+    private fun themePane(r: Float) = if (nfx) rounded(0xF2141414.toInt(), a.dpf(6f), 0x26FFFFFF, a.dp(1))
+        else rounded(0xF21C1F25.toInt(), a.dpf(r), 0x1AFFFFFF, a.dp(1))
 
     /** خط فاصل خفيف بين عناصر القائمة */
     private fun thinLine(): View = View(a).apply {
@@ -1102,7 +1109,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     }
 
     override fun onKey(keyCode: Int, event: KeyEvent): Boolean {
-        if (!(a.tv && Glass.on)) return false
+        if (!a.tv) return false
         val det = detail ?: return false
         // يمين/يسار بين العمودين (ثابت: يرجع للقسم المختار، ويدخل على أول إعداد)
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && catViews.any { it.hasFocus() }) { focusDetail(); return true }
