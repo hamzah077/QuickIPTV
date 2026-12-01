@@ -275,6 +275,32 @@ object Store {
         return out
     }
 
+    /** مدخل بالسجل للعرض: المسلسل كله مدخل واحد */
+    private fun histGroup(h: HistoryItem) = if (h.type == "episode" && h.seriesId.isNotEmpty()) "s:${h.seriesId}" else h.key
+
+    /** يحذف من السجل (المسلسل: كل حلقاته — عشان ما يطلع مكانها حلقة ثانية منه). */
+    fun removeHistory(h: HistoryItem) = synchronized(histLock) {
+        val g = histGroup(h)
+        writeHistory(history().filter { histGroup(it) != g })
+    }
+
+    /** يبدّل مكان مدخل مع مدخل ثاني بالسجل (نقل يمين/يسار) — الترتيب ينحفظ. */
+    fun swapHistory(a: HistoryItem, b: HistoryItem) = synchronized(histLock) {
+        val all = history()
+        val ga = histGroup(a); val gb = histGroup(b)
+        if (ga == gb) return@synchronized
+        val order = ArrayList<String>()
+        all.forEach { val g = histGroup(it); if (g !in order) order.add(g) }
+        val ia = order.indexOf(ga); val ib = order.indexOf(gb)
+        if (ia < 0 || ib < 0) return@synchronized
+        order[ia] = gb; order[ib] = ga
+        val byG = all.groupBy { histGroup(it) }
+        val top = (all.maxOfOrNull { it.ts } ?: System.currentTimeMillis())
+        val out = ArrayList<HistoryItem>()
+        order.forEachIndexed { rank, g -> byG[g]?.forEachIndexed { j, it -> out.add(it.copy(ts = top - rank * 1000L - j)) } }
+        writeHistory(out)
+    }
+
     /** نقطة الاستئناف بالثواني (0 = من البداية أو خلص تقريباً). */
     fun resumePoint(key: String): Long {
         val h = history().firstOrNull { it.key == key } ?: return 0

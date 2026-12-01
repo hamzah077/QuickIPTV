@@ -446,8 +446,17 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             background = a.focusBg(radius = 12)
             isFocusable = true; isClickable = true
             focusScale()
-            setOnClickListener { a.playHistory(h) }
+            setOnClickListener { if (moving == null) a.playHistory(h) }
             setTag(R.id.hero_item, h)
+            // ضغطة طويلة: نقل (يمين/يسار) أو حذف من السجل
+            setOnLongClickListener { v ->
+                a.longPressMenu(v, listOf(
+                    Triple(R.drawable.ic_refresh, "نقل", false to { startMove(h) }),
+                    Triple(R.drawable.ic_trash, "حذف من السجل", true to { Store.removeHistory(h); refresh(); firstItem()?.requestFocus() }),
+                    Triple(R.drawable.ic_close, "إلغاء", false to {}),
+                ))
+                true
+            }
         }
         if (first == null) first = card
         val box = FrameLayout(a).apply { background = rounded(C.SURFACE2, a.dpf(9f)); clipToOutline = true }
@@ -551,7 +560,62 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         if (!on) scroll.smoothScrollTo(0, 0)
     }
 
+    // ---------- نقل بطاقة «متابعة المشاهدة» (ضغطة طويلة ← نقل): يمين/يسار يحرّكها، OK/رجوع = تم ----------
+    private var moving: HistoryItem? = null
+    private var movingList: List<HistoryItem> = emptyList()
+
+    private fun contItems() = Store.continueWatching().ifEmpty { Store.displayHistory().filter { it.type != "live" } }.take(15)
+
+    private fun startMove(h: HistoryItem) {
+        moving = h; movingList = contItems()
+        a.toast("◀ ▶ حرّك البطاقة · OK = تم")
+        markMoving()
+    }
+
+    /** البطاقة اللي تتحرك: مرفوعة شوي وحولها إطار أبيض (والتحديد عليها) */
+    private fun markMoving() {
+        val m = moving ?: return
+        contSlot.post {
+            val card = findCard(contSlot, m.key) ?: return@post
+            card.requestFocus()
+            if (android.os.Build.VERSION.SDK_INT >= 23) card.foreground = rounded(0, a.dpf(14f), 0xE6FFFFFF.toInt(), a.dp(2))
+            card.animate().translationY(-a.dpf(6f)).scaleX(1.08f).scaleY(1.08f).setDuration(160).start()
+        }
+    }
+
+    private fun findCard(v: View, key: String): View? {
+        if ((v.getTag(R.id.hero_item) as? HistoryItem)?.key == key) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findCard(v.getChildAt(i), key)?.let { return it }
+        return null
+    }
+
+    private fun endMove() {
+        val m = moving ?: return
+        moving = null
+        findCard(contSlot, m.key)?.let { c -> if (android.os.Build.VERSION.SDK_INT >= 23) c.foreground = null; c.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(140).start() }
+    }
+
+    override fun onBack(): Boolean { if (moving != null) { endMove(); return true }; return false }
+
     override fun onKey(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        moving?.let { m ->
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    val list = movingList
+                    val i = list.indexOfFirst { it.key == m.key }
+                    // الصف من اليمين لليسار: يسار = للي بعده
+                    val j = if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) i + 1 else i - 1
+                    if (i >= 0 && j in list.indices) {
+                        Store.swapHistory(m, list[j])
+                        movingList = list.toMutableList().also { l -> val t = l[i]; l[i] = l[j]; l[j] = t }
+                        refresh(); markMoving()
+                    }
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> { endMove(); return true }
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> return true
+            }
+        }
         val h = heroBox ?: return false
         if (!h.hasFeatured) return false
         val f = a.currentFocus ?: return false
@@ -1219,6 +1283,14 @@ class HistoryScreen(private val a: MainActivity) : Screen {
                 load(h.image.ifEmpty { null }) { size(160, 100) }
             }
             row.addView(img, 0, lp(a.dp(64), a.dp(40)).apply { marginEnd = a.dp(12) })
+            // ضغطة طويلة (التلفزيون): حذف من السجل
+            if (a.tv) row.setOnLongClickListener { v ->
+                a.longPressMenu(v, listOf(
+                    Triple(R.drawable.ic_trash, "حذف من السجل", true to { Store.removeHistory(h); onShow(); focusDefault() }),
+                    Triple(R.drawable.ic_close, "إلغاء", false to {}),
+                ))
+                true
+            }
             col.addView(row); col.addView(a.divider())
             if (first == null) first = row
         }
@@ -1228,6 +1300,52 @@ class HistoryScreen(private val a: MainActivity) : Screen {
 }
 
 /** قائمة اختيار مع بحث (للتصنيفات): ترجع المعرّف المختار. */
+/**
+ * قائمة الضغطة المطوّلة (التلفزيون): نافذة صغيرة زجاج داكن فوق البطاقة نفسها، واللي وراها ممَوّه وغامق شوي.
+ * [items]: (أيقونة، النص، أحمر؟، الفعل).
+ */
+fun MainActivity.longPressMenu(anchor: View, items: List<Triple<Int, String, Pair<Boolean, () -> Unit>>>) {
+    val d = android.app.Dialog(this)
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+    val box = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        background = if (Glass.on) Glass.Pane(this, dpf(22f), dark = true) else rounded(0xF21C1F25.toInt(), dpf(18f))
+        val rad = dpf(22f)
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) }
+        }
+        clipToOutline = true                      // ما يطلع شي من النافذة
+    }
+    var firstRow: View? = null
+    items.forEach { (ic, label, act) ->
+        val row = listRow(ic, label, chevron = false, danger = act.first) { d.dismiss(); act.second() }
+        row.minimumHeight = dp(48)
+        row.background = focusBg(normal = 0, radius = 14)
+        box.addView(row, lp(MATCH, WRAP))
+        if (firstRow == null) firstRow = row
+    }
+    d.setContentView(box)
+    val w = dp(230)
+    box.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+    val h = box.measuredHeight
+    val loc = IntArray(2); anchor.getLocationOnScreen(loc)
+    val sw = resources.displayMetrics.widthPixels
+    // فوق البطاقة بالنص (ولو ما فيه مكان فوق: تحتها) — وما تطلع برا الشاشة
+    val x = (loc[0] + anchor.width / 2 - w / 2).coerceIn(dp(12), sw - w - dp(12))
+    val above = loc[1] - h - dp(10)
+    val y = if (above >= dp(12)) above else loc[1] + anchor.height + dp(10)
+    d.window?.apply {
+        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        setGravity(Gravity.TOP or Gravity.LEFT)
+        attributes = attributes.also { it.x = x; it.y = y; it.width = w; it.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT; it.dimAmount = 0.35f }
+        addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+    }
+    Glass.blurDialog(d, 14f)
+    d.show()
+    firstRow?.requestFocus()
+}
+
 fun pickDialog(a: MainActivity, title: String, items: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
     var shown = items
     val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(6), a.dp(16), 0) }
