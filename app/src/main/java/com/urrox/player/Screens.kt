@@ -55,7 +55,8 @@ fun MainActivity.sectionTitle(t: String): TextView = text(t, 17f, C.TEXT, bold =
 /** صف أفقي من البوسترات (للرئيسية). */
 fun MainActivity.posterRow(items: List<Vod>, posterW: Int, onClick: (Vod) -> Unit): RecyclerView =
     RecyclerView(this).apply {
-        layoutManager = SmoothLM(this@posterRow, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = nf }
+        // ليكود جلاس: الفقاعة تمشي لين نص الشاشة وبعدها تثبت والصف يتحرك (نتفلكس: المحدد أول الصف)
+        layoutManager = SmoothLM(this@posterRow, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = nf && !Glass.on }
         setRecycledViewPool(posterPool(posterW))
         adapter = PosterAdapter(this@posterRow, posterW, onClick).also { it.items = items }
         setHasFixedSize(true)
@@ -397,6 +398,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         val sc = object : HorizontalScrollView(a) {
             override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int {
                 if (!a.nf) return super.computeScrollDeltaToGetChildRectOnScreen(rect)
+                // ليكود جلاس: المحدد يمشي لين النص وبعدها يثبت بالنص (والصف يتحرك) — حواف الصف توقف لحالها
+                if (Glass.on) return rect.centerX() - (scrollX + width / 2)
                 return if (layoutDirection == View.LAYOUT_DIRECTION_RTL) rect.right + a.dp(6) - (scrollX + width - paddingRight)
                 else rect.left - a.dp(6) - (scrollX + paddingLeft)
             }
