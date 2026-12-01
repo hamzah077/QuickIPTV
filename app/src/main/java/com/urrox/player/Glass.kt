@@ -256,6 +256,7 @@ object Glass {
     fun focusCard(root: View, box: android.widget.FrameLayout, radiusPx: Float, scale: Float = 1.06f, onFocus: ((View, Boolean) -> Unit)? = null) {
         root.background = null
         root.setTag(R.id.own_focus_anim, true)
+        root.setTag(R.id.poster_box, box); root.setTag(R.id.poster_radius, radiusPx)     // فقاعة الزجاج: الصورة بس فوق الزجاج
         // الإطار ينحط مباشرة مع التحديد (قبل: كان مربوط بحالة ما توصل للصورة = ما يطلع أبداً)
         root.setOnFocusChangeListener { v, has ->
             v.raiseOnFocus(has)                       // فوق اللي جنبه (بدون ظل/توهّج)

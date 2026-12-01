@@ -757,9 +757,14 @@ class MainActivity : Activity() {
         if (bubbleLastView === v) sl.shift(l - bubbleLastL, t - bubbleLastT)
         bubbleLastView = v; bubbleLastL = l; bubbleLastT = t
         val px = maxOf(dpf(8f), w * 0.05f)
-        // البوستر فوق الزجاج: نقص مكانه من القطرة ومن ضبابيتها
-        sl.hole.set(l, t, l + w, t + h); sl.holeR = dpf(10f); sl.holeOn = true
-        bubbleBlur?.let { gb -> gb.hole.set(l + host.left, t + host.top, l + w + host.left, t + h + host.top); gb.holeR = dpf(10f); gb.holeOn = true }
+        // صورة البوستر بس فوق الزجاج (الاسم والوقت تحتها على الزجاج نفسه): نقص مكان الصورة من القطرة ومن ضبابيتها
+        val box = (v.getTag(R.id.poster_box) as? View)?.takeIf { it.isShown } ?: v
+        val hr = (v.getTag(R.id.poster_radius) as? Float) ?: dpf(10f)
+        box.getLocationOnScreen(vLoc)
+        val bl = (vLoc[0] - bLoc[0]).toFloat(); val bt = (vLoc[1] - bLoc[1]).toFloat()
+        val bw = box.width * v.scaleX * box.scaleX; val bh = box.height * v.scaleY * box.scaleY
+        sl.hole.set(bl, bt, bl + bw, bt + bh); sl.holeR = hr * v.scaleX; sl.holeOn = true
+        bubbleBlur?.let { gb -> gb.hole.set(bl + host.left, bt + host.top, bl + bw + host.left, bt + bh + host.top); gb.holeR = hr * v.scaleX; gb.holeOn = true }
         sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
 
