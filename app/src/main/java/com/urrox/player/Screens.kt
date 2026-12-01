@@ -384,7 +384,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         val h = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(padH, a.dp(if (a.tv) 12 else 18), a.dp(8), a.dp(if (a.tv) 6 else 8)) }
         if (dot) h.addView(View(a).apply { background = rounded(C.LIVE, a.dpf(4f)) }, lp(a.dp(8), a.dp(8)).apply { marginEnd = a.dp(8) })
         h.addView(a.text(title, if (a.tv) 14f else 16.5f, C.TEXT, bold = true), lp(0, WRAP, 1f))
-        if (onMore != null && !a.nf) h.addView(a.text("$more  ‹", 13f, C.ACCENT).apply {
+        if (onMore != null) h.addView(a.text("$more  ‹", 13f, if (a.nf) C.TEXT2 else C.ACCENT).apply {      // «الكل» بكل الثيمات
             tag = "more"          // التلفزيون: الدخول من القائمة الجانبية يتخطّاه ويروح لأول عنصر
             setPadding(a.dp(10), a.dp(6), a.dp(10), a.dp(6)); background = a.focusBg(radius = 8)
             isFocusable = true; isClickable = true; setOnClickListener { onMore() }
@@ -609,13 +609,18 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> return true
             }
         }
-        // الكلاسيكي: فوق من صف = «الكل» حق نفس الصف أول (قبل: يقفز للصف اللي فوقه ويتخطّاه)
-        if (a.tv && !a.nf && keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+        // كل الثيمات: فوق من صف = «الكل» حق نفس الصف أول (يفتح كل المحتوى)، وتحت من «الكل» = نفس الصف
+        if (a.tv && (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN)) {
             val f = a.currentFocus
             if (f != null) {
                 val sl = slots().firstOrNull { TvHero.isIn(it, f) }
                 val more = sl?.findViewWithTag<View>("more")
-                if (more != null && more !== f && more.isShown && !TvHero.isIn(more, f)) { more.requestFocus(); return true }
+                if (more != null && more.isShown) {
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && more !== f) { more.requestFocus(); return true }
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && more === f) {
+                        TvHero.rowIn(sl)?.let { TvHero.focusItem(it, lastPos[sl] ?: 0); return true }
+                    }
+                }
             }
         }
         val h = heroBox ?: return false
