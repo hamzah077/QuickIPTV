@@ -183,16 +183,10 @@ class DetailsActivity : Activity() {
     /** التريلر (يوتيوب) من بيانات السيرفر — فاضي = ما فيه */
     private var trailer = ""
 
-    /** يفتح التريلر: تطبيق يوتيوب (التلفزيون/الجوال)، ولو ما فيه = المتصفح */
+    /** يفتح التريلر داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح) */
     private fun openTrailer() {
         val t = trailer.trim()
-        if (t.isEmpty()) return
-        val vid = Regex("(?:v=|youtu\\.be/|embed/)([A-Za-z0-9_-]{6,})").find(t)?.groupValues?.get(1) ?: t.takeIf { !it.contains('/') }
-        val tries = listOfNotNull(vid?.let { "vnd.youtube:$it" }, vid?.let { "https://www.youtube.com/watch?v=$it" } ?: t.takeIf { it.startsWith("http") })
-        for (u in tries) {
-            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); return } catch (e: Exception) {}
-        }
-        toast("ما قدرت أفتح التريلر")
+        if (t.isNotEmpty()) TrailerActivity.open(this, t)
     }
 
     /** تبديل حلقة: نحدّث القائمة بس (التحديد والتقدّم) بدل ما نبني الصفحة كلها من جديد. */

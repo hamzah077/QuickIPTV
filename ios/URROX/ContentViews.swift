@@ -480,6 +480,7 @@ struct DetailsView: View {
     @State private var playTaps = 0
     /// التريلر (يوتيوب) من بيانات السيرفر
     @State private var trailer = ""
+    @State private var showTrailer = false
     @Environment(\.openURL) private var openURL
     @MainActor static var trailers: [String: String] = [:]
     private var trailerID: String {
@@ -598,15 +599,12 @@ struct DetailsView: View {
                 DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)").glassCircle()
             }
             if !trailerID.isEmpty {
-                // التريلر: تطبيق يوتيوب لو موجود، وإلا المتصفح
-                Button {
-                    let id = trailerID
-                    if let app = URL(string: "youtube://watch?v=\(id)"), UIApplication.shared.canOpenURL(app) { openURL(app) }
-                    else if let web = URL(string: "https://www.youtube.com/watch?v=\(id)") { openURL(web) }
-                } label: {
+                // التريلر: يشتغل داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح)
+                Button { showTrailer = true } label: {
                     Image(systemName: "film").font(.title3).frame(width: 50, height: 50)
                 }.glassCircle()
                 .accessibilityLabel(String(localized: "التريلر"))
+                .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
             }
             Button { model.toggleFav(key) } label: {
                 Image(systemName: model.isFav(key) ? "heart.fill" : "heart").font(.title3).frame(width: 50, height: 50)

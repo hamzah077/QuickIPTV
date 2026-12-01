@@ -1,0 +1,94 @@
+import SwiftUI
+import WebKit
+
+/// التريلر داخل التطبيق: يوتيوب مضمّن بملء الشاشة بدل ما يطلع لتطبيق يوتيوب.
+/// لو يوتيوب رفض التضمين نفتحه بالطريقة القديمة (تطبيق يوتيوب/المتصفح).
+struct TrailerPlayer: View {
+    let videoID: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.ignoresSafeArea()
+            TrailerWeb(videoID: videoID, onEnd: { dismiss() }, onFail: fallback)
+                .ignoresSafeArea()
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
+            }
+            .glassCircle()
+            .padding(16)
+            .accessibilityLabel(String(localized: "إغلاق"))
+        }
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+    }
+
+    private func fallback() {
+        dismiss()
+        if let app = URL(string: "youtube://watch?v=\(videoID)"), UIApplication.shared.canOpenURL(app) { openURL(app) }
+        else if let web = URL(string: "https://www.youtube.com/watch?v=\(videoID)") { openURL(web) }
+    }
+}
+
+private struct TrailerWeb: UIViewRepresentable {
+    let videoID: String
+    let onEnd: () -> Void
+    let onFail: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onEnd: onEnd, onFail: onFail) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.allowsInlineMediaPlayback = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.userContentController.add(context.coordinator, name: "urrox")
+        let w = WKWebView(frame: .zero, configuration: cfg)
+        w.isOpaque = false
+        w.backgroundColor = .black
+        w.scrollView.isScrollEnabled = false
+        w.scrollView.contentInsetAdjustmentBehavior = .never
+        // أصل ثابت (يوتيوب يرفض التضمين بدون مصدر معروف)
+        w.loadHTMLString(Self.html(videoID), baseURL: URL(string: "https://urrox.app/"))
+        return w
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "urrox")
+        uiView.loadHTMLString("", baseURL: nil)
+    }
+
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        let onEnd: () -> Void
+        let onFail: () -> Void
+        private var done = false
+        init(onEnd: @escaping () -> Void, onFail: @escaping () -> Void) { self.onEnd = onEnd; self.onFail = onFail }
+        func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard !done, let s = message.body as? String else { return }
+            done = true
+            DispatchQueue.main.async { s == "ended" ? self.onEnd() : self.onFail() }
+        }
+    }
+
+    static func html(_ id: String) -> String { """
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%}</style></head>
+<body><div id="p"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+var player;
+function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
+function onYouTubeIframeAPIReady(){
+  player=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',host:'https://www.youtube.com',
+    playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,origin:'https://urrox.app'},
+    events:{onReady:function(e){e.target.playVideo();},
+            onStateChange:function(e){if(e.data===0)post('ended');},
+            onError:function(e){post('failed');}}});
+}
+setTimeout(function(){if(!player||!player.getPlayerState)post('failed');},15000);
+</script></body></html>
+""" }
+}
