@@ -239,7 +239,7 @@ class MainActivity : Activity() {
                 root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             }
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
-            railScrim = View(this).apply { setBackgroundColor(0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }
+            railScrim = View(this).apply { setBackgroundColor(if (Glass.on) 0x2E000000 else 0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }      // جلاس: تغميق خفيف جداً
             root.addView(railScrim, FrameLayout.LayoutParams(MATCH, MATCH))
             if (nf) nav.setBackgroundColor(android.graphics.Color.TRANSPARENT)
             if (Glass.on) {
@@ -655,9 +655,9 @@ class MainActivity : Activity() {
         nav.elevation = if (open) dp(12).toFloat() else 0f
         if (Glass.on) {
             setBlur(blurLevel)
-            // أندرويد 12+: المحتوى نفسه يتموّه وراء القائمة المفتوحة (Blur حقيقي)
-            if (android.os.Build.VERSION.SDK_INT >= 31) content.setRenderEffect(
-                if (open) android.graphics.RenderEffect.createBlurEffect(dpf(14f), dpf(14f), android.graphics.Shader.TileMode.CLAMP) else null)
+            // الصفحة وراء القائمة المفتوحة تبقى واضحة — البلر داخل القائمة بس (ضبابيتها الحيّة)
+            if (android.os.Build.VERSION.SDK_INT >= 31) content.setRenderEffect(null)
+            liveBlur?.pulse(400)
         }
         railScrim?.let { sc ->
             sc.animate().cancel()
