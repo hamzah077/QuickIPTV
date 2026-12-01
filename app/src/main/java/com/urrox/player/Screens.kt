@@ -56,7 +56,7 @@ fun MainActivity.sectionTitle(t: String): TextView = text(t, 17f, C.TEXT, bold =
 fun MainActivity.posterRow(items: List<Vod>, posterW: Int, onClick: (Vod) -> Unit): RecyclerView =
     RecyclerView(this).apply {
         // ليكود جلاس: الفقاعة تمشي لين نص الشاشة وبعدها تثبت والصف يتحرك (نتفلكس: المحدد أول الصف)
-        layoutManager = SmoothLM(this@posterRow, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = nf && !Glass.on }
+        layoutManager = SmoothLM(this@posterRow, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = false }      // كل الثيمات: التحديد يمشي لين النص وبعدها الصف يتحرك
         setRecycledViewPool(posterPool(posterW))
         adapter = PosterAdapter(this@posterRow, posterW, onClick).also { it.items = items }
         setHasFixedSize(true)
@@ -397,9 +397,9 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         // التلفزيون (نتفلكس): المحدد يبقى أول الصف والصف يتحرك
         val sc = object : HorizontalScrollView(a) {
             override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int {
+                // التلفزيون (كل الثيمات): المحدد يمشي لين النص وبعدها يثبت بالنص (والصف يتحرك) — حواف الصف توقف لحالها
+                if (a.tv) return rect.centerX() - (scrollX + width / 2)
                 if (!a.nf) return super.computeScrollDeltaToGetChildRectOnScreen(rect)
-                // ليكود جلاس: المحدد يمشي لين النص وبعدها يثبت بالنص (والصف يتحرك) — حواف الصف توقف لحالها
-                if (Glass.on) return rect.centerX() - (scrollX + width / 2)
                 return if (layoutDirection == View.LAYOUT_DIRECTION_RTL) rect.right + a.dp(6) - (scrollX + width - paddingRight)
                 else rect.left - a.dp(6) - (scrollX + paddingLeft)
             }
@@ -1298,7 +1298,7 @@ class HistoryScreen(private val a: MainActivity) : Screen {
  * [items]: (أيقونة، النص، أحمر؟، الفعل).
  */
 fun MainActivity.longPressMenu(anchor: View, items: List<Triple<Int, String, Pair<Boolean, () -> Unit>>>) {
-    if (tv && Glass.on) { bubbleMenu(anchor, items); return }          // ليكود جلاس: فقاعة تطلع من البطاقة
+    if (tv) { bubbleMenu(anchor, items); return }          // التلفزيون (كل الثيمات): فقاعة تطلع من البطاقة
     val d = android.app.Dialog(this)
     d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     val box = LinearLayout(this).apply {
