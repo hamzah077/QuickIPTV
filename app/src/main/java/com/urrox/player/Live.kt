@@ -55,7 +55,9 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private val catSideAdapter = CategoryAdapter(a, horizontal = false) { selectCategory(it.id) }
     private val catSide = RecyclerView(a)
     private val chList = RecyclerView(a)
-    private val playerView = PlayerView(a)
+    /** ليكود جلاس (تلفزيون أندرويد 12+): TextureView عشان البث ينرسم ممَوّه ورا الألواح */
+    private val blurLive = Glass.on && a.tv && android.os.Build.VERSION.SDK_INT >= 31
+    private val playerView: PlayerView = if (blurLive) a.layoutInflater.inflate(R.layout.mini_player, null) as PlayerView else PlayerView(a)
     private val title = a.text("", 15f, C.TEXT, bold = true)
     private val nowText = a.text("", 12.5f, C.TEXT2, lines = 2)
     private val epgBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
@@ -248,18 +250,31 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val p = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(14), a.dp(27), a.dp(10), a.dp(27)) }
         if (Glass.on) {
             // ليكود جلاس: لوحة القنوات زجاج كثيف عائم فوق البث (والتظليل أخف)
-            p.background = Glass.Pane(p, a.dpf(28f), tint = 0x14FFFFFF, backdrop = false, frost = 0xD914161C.toInt())
+            // (أندرويد 12+ البث ممَوّه وراها: تثليج أخف عشان البلر يبان)
+            p.background = Glass.Pane(p, a.dpf(28f), tint = 0x14FFFFFF, backdrop = false, frost = if (blurLive) 0x9914161C.toInt() else 0xD914161C.toInt())
             p.setPadding(a.dp(14), a.dp(18), a.dp(14), a.dp(18))
             shade.alpha = 0.55f
         }
         // التصنيفات كبسولات بسطر واحد فوق القنوات
         catList.layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL)
         catList.clipToPadding = false
+        if (Glass.on) {
+            // ما يطلع شي من اللوحة: التصنيفات والقنوات تنقص على حدودها (مع هامش للتحديد)، واللوحة تقص على زواياها
+            for (l in listOf(catList, chList)) { l.setTag(R.id.keep_clip, true); l.clipToPadding = true }
+            catList.setPadding(a.dp(4), a.dp(3), a.dp(4), a.dp(3))
+            val rad = a.dpf(28f)
+            p.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) }
+            }
+            p.clipToOutline = true
+        }
         p.addView(catList, lp(MATCH, a.dp(44)).apply { bottomMargin = a.dp(8) })
         p.addView(chList, lp(MATCH, 0, 1f))
-        root.addView(p, FrameLayout.LayoutParams((sw * 0.36f).toInt(), MATCH, Gravity.START).apply {
+        val pw = (sw * 0.36f).toInt()
+        root.addView(p, FrameLayout.LayoutParams(pw, MATCH, Gravity.START).apply {
             if (Glass.on) setMargins(a.dp(16), a.dp(20), a.dp(16), a.dp(20))
         })
+        if (blurLive) Glass.videoBlur(root, p, a.dpf(28f), a.dpf(28f)) { listOf(playerView) }
         panel = p
         val info = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -273,7 +288,13 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         info.addView(title.apply { setPadding(0, 0, 0, a.dp(2)); textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
         info.addView(nowText.apply { setPadding(0, 0, 0, 0) })
-        root.addView(info, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(a.dp(48), 0, a.dp(48), a.dp(27)) })
+        // ما يدخل على لوحة القنوات: يبدأ بعدها (والنص الطويل ينقص بـ "…" بدل ما يمد الشريط فوقها)
+        root.addView(info, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(a.dp(48), 0, a.dp(48), a.dp(27))
+            if (Glass.on) marginStart = pw + a.dp(16 + 20)
+        })
+        if (Glass.on) for (t in listOf(title, nowText)) { t.maxLines = 1; t.ellipsize = android.text.TextUtils.TruncateAt.END }
+        if (blurLive) Glass.videoBlur(root, info, a.dpf(22f), a.dpf(28f)) { listOf(playerView) }
         infoBox = info
         // لما اللوحة مخفية: التركيز على الصفحة نفسها (عشان أي زر يرجّع اللوحة)
         root.isFocusable = true
