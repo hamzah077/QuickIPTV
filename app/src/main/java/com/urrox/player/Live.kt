@@ -258,18 +258,18 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         // التصنيفات كبسولات بسطر واحد فوق القنوات
         catList.layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL)
         catList.clipToPadding = false
-        if (Glass.on) {
-            // ما يطلع شي من اللوحة: التصنيفات والقنوات تنقص على حدودها (مع هامش للتحديد)، واللوحة تقص على زواياها
+        if (a.tv) {
+            // (كل الثيمات) ما يطلع شي من اللوحة: التصنيفات والقنوات تنقص على حدودها (مع هامش للتحديد)، واللوحة تقص على زواياها
             for (l in listOf(catList, chList)) { l.setTag(R.id.keep_clip, true); l.clipToPadding = true }
             catList.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6))
-            val rad = a.dpf(28f)
+            val rad = a.dpf(if (Glass.on) 28f else 0f)
             p.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) }
             }
             p.clipToOutline = true
         }
         // ليكود جلاس: ارتفاع التصنيفات على قدها (كانت تنقص من تحت)
-        p.addView(catList, lp(MATCH, if (Glass.on) WRAP else a.dp(44)).apply { bottomMargin = a.dp(if (Glass.on) 4 else 8) })
+        p.addView(catList, lp(MATCH, if (a.tv) WRAP else a.dp(44)).apply { bottomMargin = a.dp(if (a.tv) 4 else 8) })      // ارتفاع التصنيفات على قدها
         p.addView(chList, lp(MATCH, 0, 1f))
         val pw = (sw * 0.36f).toInt()
         root.addView(p, FrameLayout.LayoutParams(pw, MATCH, Gravity.START).apply {
@@ -292,9 +292,9 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         // ما يدخل على لوحة القنوات: يبدأ بعدها (والنص الطويل ينقص بـ "…" بدل ما يمد الشريط فوقها)
         root.addView(info, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply {
             setMargins(a.dp(48), 0, a.dp(48), a.dp(27))
-            if (Glass.on) marginStart = pw + a.dp(16 + 20)
+            if (Glass.on) marginStart = pw + a.dp(16 + 20) else if (a.tv) marginStart = pw + a.dp(20)
         })
-        if (Glass.on) for (t in listOf(title, nowText)) { t.maxLines = 1; t.ellipsize = android.text.TextUtils.TruncateAt.END }
+        if (a.tv) for (t in listOf(title, nowText)) { t.maxLines = 1; t.ellipsize = android.text.TextUtils.TruncateAt.END }
         if (blurLive) Glass.videoBlur(root, info, a.dpf(22f), a.dpf(28f)) { listOf(playerView) }
         infoBox = info
         // لما اللوحة مخفية: التركيز على الصفحة نفسها (عشان أي زر يرجّع اللوحة)
