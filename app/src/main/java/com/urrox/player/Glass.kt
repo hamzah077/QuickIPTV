@@ -450,6 +450,8 @@ object Glass {
         // (قبل: كنا ندوّر بـ constantState — ويرجع null لأن رسوماتنا ما لها ConstantState = التمطّط ما اشتغل أبداً)
         val bg = v.background ?: return false
         if (bg !in dropletBgs) return false
+        // عناصر القوائم (قنوات/تصنيفات/صفوف) ما تتمطّط: تطلع من مكانها وتنقص على حدود القائمة
+        if (v.parent is androidx.recyclerview.widget.RecyclerView) return false
         val w = v.resources.displayMetrics.widthPixels
         return v.width in 1..(w * 0.4f).toInt()          // أزرار بس — مو الصفوف العريضة (القنوات/الإعدادات)
     }

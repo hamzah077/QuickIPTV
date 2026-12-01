@@ -261,14 +261,15 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         if (Glass.on) {
             // ما يطلع شي من اللوحة: التصنيفات والقنوات تنقص على حدودها (مع هامش للتحديد)، واللوحة تقص على زواياها
             for (l in listOf(catList, chList)) { l.setTag(R.id.keep_clip, true); l.clipToPadding = true }
-            catList.setPadding(a.dp(4), a.dp(3), a.dp(4), a.dp(3))
+            catList.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6))
             val rad = a.dpf(28f)
             p.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) }
             }
             p.clipToOutline = true
         }
-        p.addView(catList, lp(MATCH, a.dp(44)).apply { bottomMargin = a.dp(8) })
+        // ليكود جلاس: ارتفاع التصنيفات على قدها (كانت تنقص من تحت)
+        p.addView(catList, lp(MATCH, if (Glass.on) WRAP else a.dp(44)).apply { bottomMargin = a.dp(if (Glass.on) 4 else 8) })
         p.addView(chList, lp(MATCH, 0, 1f))
         val pw = (sw * 0.36f).toInt()
         root.addView(p, FrameLayout.LayoutParams(pw, MATCH, Gravity.START).apply {
