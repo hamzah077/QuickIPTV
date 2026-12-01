@@ -108,7 +108,7 @@ fun Context.focusBg(
     val sw = dp(2)
     val tv = isTv()
     val states = (if (tv) TvFocusDrawable() else StateListDrawable()).apply {
-        if (tv) Glass.markDroplet(this)          // التلفزيون (كل الثيمات): زر = يتمطّط باتجاه حركتك
+        if (tv && Glass.on) Glass.markDroplet(this)          // ليكود جلاس: زر = يتمطّط باتجاه حركتك (الثيمات الثانية: حركتها الخاصة)
         // التحديد يظهر ويختفي بتلاشي ناعم بدل ما يقفز
         setEnterFadeDuration(130)
         setExitFadeDuration(110)
@@ -553,7 +553,7 @@ fun android.app.Activity.installFocusMotion() {
         }
         marquee(old, false)
         marquee(new, true)
-        if (isTv()) Glass.stretch(old, new)          // التلفزيون (كل الثيمات): الزر يتمطّط باتجاه حركتك
+        if (isTv() && Glass.on) Glass.stretch(old, new)          // ليكود جلاس بس: الزر يتمطّط باتجاه حركتك
     }
 }
 
