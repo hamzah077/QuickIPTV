@@ -900,7 +900,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         col.addView(a.sectionHeader("الإعدادات"))
         add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
             subtitle = "تلقائي: يعرف لحاله إذا الجهاز تلفزيون") { chooseUiMode() })
-        if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; "netflix" -> "نتفلكس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
+        if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
         if (a.tv) add(a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
@@ -966,7 +966,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             Cat("الواجهة", "الشكل والثيم", R.drawable.ic_settings) { listOf(
                 a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
                     subtitle = "تلقائي: يعرف لحاله إذا الجهاز تلفزيون") { chooseUiMode() },
-                a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; "netflix" -> "نتفلكس"; else -> "الكلاسيكي" }) { chooseTvTheme() },
+                a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() },
             ) },
             Cat("القوائم", "تحديث القنوات والأفلام", R.drawable.ic_refresh) { listOf(
                 a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجيب آخر القنوات والأفلام من السيرفر") {
@@ -1161,8 +1161,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
 
     /** ثيم التلفزيون: الكلاسيكي (الافتراضي) أو نتفلكس أو ليكود جلاس — الواجهة تنبني من جديد. */
     private fun chooseTvTheme() {
-        val keys = listOf("classic", "netflix", "glass")
-        val opts = arrayOf("الكلاسيكي (الافتراضي)", "نتفلكس", "ليكود جلاس")
+        val keys = listOf("classic", "glass")
+        val opts = arrayOf("الكلاسيكي (الافتراضي)", "ليكود جلاس (Android 12+)")
         AlertDialog.Builder(a, dialogTheme)
             .setTitle("ثيم التلفزيون")
             .setSingleChoiceItems(opts, keys.indexOf(Store.tvTheme).coerceAtLeast(0)) { d, w ->
