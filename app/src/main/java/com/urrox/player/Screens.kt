@@ -132,6 +132,8 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         col.addView(err, lp(MATCH, WRAP).apply { bottomMargin = a.dp(8) })
         val ok = a.button("دخول", R.drawable.ic_play, primary = true) { submit() }
         col.addView(ok, lp(MATCH, WRAP))
+        // استرجاع نسخة احتياطية: يطلع اسم المستخدم والسيرفر اللي فيها، ويرجّع الحساب وكل إعداداته
+        col.addView(a.button("استرجاع نسخة احتياطية", R.drawable.ic_refresh) { restoreBackup() }, lp(MATCH, WRAP).apply { topMargin = a.dp(8) })
         val others = Store.accounts.filter { it.id != id }
         if (others.isNotEmpty()) {
             col.addView(a.sectionTitle("حساباتك"))
@@ -196,6 +198,30 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         }
     }
 
+    /** نسخة احتياطية مختارة من شاشة الدخول: تنطبق أول ما ينجح الدخول */
+    private var pendingBackup: org.json.JSONObject? = null
+
+    private fun restoreBackup() {
+        a.backupPick { o ->
+            val acc = Backup.account(o)
+            val info = buildString {
+                append("اسم المستخدم: ${acc?.username.orEmpty().ifEmpty { "—" }}\n")
+                append("السيرفر: ${acc?.server.orEmpty().ifEmpty { "—" }}\n")
+                append(Backup.summary(o))
+                if (acc != null && acc.password.isEmpty()) append("\n\nالنسخة ما فيها كلمة المرور — اكتبها واضغط دخول.")
+            }
+            AlertDialog.Builder(a, dialogTheme)
+                .setTitle("استرجاع النسخة")
+                .setMessage(info)
+                .setPositiveButton(if (acc?.password.isNullOrEmpty()) "تعبئة البيانات" else "استرجاع ودخول") { _, _ ->
+                    pendingBackup = o
+                    acc?.let { name.setText(it.name); user.setText(it.username); server.setText(it.server); if (it.password.isNotEmpty()) pass.setText(it.password) }
+                    if (!acc?.password.isNullOrEmpty()) submit() else pass.requestFocus()
+                }
+                .setNegativeButton("إلغاء", null).show()
+        }
+    }
+
     private fun submit() {
         splitLink()
         val s = server.text.toString().trim()
@@ -210,6 +236,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
                 Store.saveAccount(acc)
                 Session.userInfo = info.optJSONObject("user_info")
                 Store.currentId = acc.id
+                pendingBackup?.let { o -> withContext(Dispatchers.IO) { Backup.apply(a, o, acc.id) }; pendingBackup = null }      // النسخة الاحتياطية
                 a.showFirstUpdate(acc)          // أول دخول: صفحة التحديث (المباشر ← الأفلام ← المسلسلات) ثم التطبيق
             } catch (e: Exception) {
                 err.setTextColor(C.LIVE); err.text = e.message ?: "تعذر الدخول"
@@ -916,6 +943,9 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         add(a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() })
         add(a.listRow(R.drawable.ic_user, "تعديل الحساب / حساب آخر") { a.showLogin(acc) })
 
+        col.addView(a.sectionHeader("النسخة الاحتياطية"))
+        backupRows().forEach { add(it) }
+
         col.addView(a.sectionHeader("عن التطبيق"))
         add(a.listRow(R.drawable.ic_info, "URROX PLAYER", "1.0", chevron = false))
         add(a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false))
@@ -979,10 +1009,35 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 },
                 a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() },
             ) },
+            Cat("النسخة الاحتياطية", "كل الإعدادات والمفضلة وسجل المشاهدة في ملف", R.drawable.ic_download) { backupRows() },
             Cat("عن التطبيق", "URROX PLAYER", R.drawable.ic_info) { listOf(
                 a.listRow(R.drawable.ic_info, "URROX PLAYER", "1.0", chevron = false),
                 a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false),
             ) },
+        )
+    }
+
+    /** صفوف النسخة الاحتياطية (التلفزيون والجوال) */
+    private fun backupRows(): List<View> {
+        val last = Store.lastBackup.takeIf { it > 0 }?.let { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) }
+        return listOf(
+            a.listRow(R.drawable.ic_download, "حفظ نسخة", subtitle = "بالتحميلات ← URROX · آخر نسخة: ${last ?: "ما فيه"}") {
+                a.backupSave { if (a.tv) { fillDetail(); focusDetail() } else onShow() }
+            },
+            a.listRow(R.drawable.ic_user, "مع بيانات الحساب", if (Store.backupWithAccount) "تشغيل" else "إيقاف",
+                subtitle = "اسم المستخدم وكلمة المرور والسيرفر — تقدر ترجّع الحساب من شاشة الدخول") {
+                Store.backupWithAccount = !Store.backupWithAccount
+                if (a.tv) { fillDetail(); focusDetail() } else onShow()
+            },
+            a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "ترجع الإعدادات والمفضلة والسجل") {
+                a.backupPick { o ->
+                    AlertDialog.Builder(a, dialogTheme)
+                        .setTitle("استرجاع النسخة؟")
+                        .setMessage("${Backup.summary(o)}\nإعدادات الحساب الحالي تتبدّل باللي بالنسخة.")
+                        .setPositiveButton("استرجاع") { _, _ -> Store.current?.let { Backup.apply(a, o, it.id) }; a.recreate() }
+                        .setNegativeButton("إلغاء", null).show()
+                }
+            },
         )
     }
 

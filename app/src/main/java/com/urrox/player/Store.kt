@@ -132,6 +132,15 @@ object Store {
         if (currentId == id) currentId = accounts.firstOrNull()?.id ?: ""
     }
 
+    // ---------- النسخة الاحتياطية ----------
+    /** النسخة تشمل بيانات الحساب (اسم المستخدم وكلمة المرور والسيرفر) */
+    var backupWithAccount: Boolean
+        get() = p.getBoolean("backupWithAcc", true)
+        set(v) = p.edit().putBoolean("backupWithAcc", v).apply()
+    var lastBackup: Long
+        get() = p.getLong("lastBackup", 0L)
+        set(v) = p.edit().putLong("lastBackup", v).apply()
+
     // ---------- إعدادات عامة ----------
     /** شكل الواجهة: auto | phone | tv */
     var uiMode: String
@@ -195,6 +204,9 @@ object Store {
     fun putString(k: String, v: String) = p.edit().putString(k, v).apply()
 
     private fun accKey(k: String) = "$k:${currentId}"
+
+    /** بعد استرجاع نسخة احتياطية: ننسى اللي بالذاكرة ونقرا من جديد */
+    fun reloadCaches() { histCache = null; epgMapCache = null; skipCache.clear() }
 
     // ---------- المفضلة ----------
     fun favs(kind: String): MutableList<String> {

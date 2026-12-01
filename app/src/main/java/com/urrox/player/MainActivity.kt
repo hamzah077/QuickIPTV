@@ -104,6 +104,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_AVATAR = 7731
+        private const val REQ_BACKUP = 7732
         /** درجة البلر الموحّدة (الخلفية + القائمة الجانبية + صفحة الفيلم) — «3» */
         const val BACK_BLUR = 15f
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
@@ -1141,9 +1142,68 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- النسخة الاحتياطية ----------
+    private var backupPicked: ((org.json.JSONObject) -> Unit)? = null
+
+    /** يحفظ نسخة (كل الإعدادات، ومع بيانات الحساب لو مختار) بالتحميلات ← URROX — يشتغل على كل الأجهزة */
+    fun backupSave(done: () -> Unit = {}) {
+        if (Backup.needWrite(this)) {
+            if (android.os.Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 41)
+            toast("اسمح بالوصول للملفات، وبعدها اضغط «حفظ نسخة» مرة ثانية"); return
+        }
+        Thread {
+            val where = runCatching { Backup.save(this, Backup.build(this, Store.backupWithAccount)) }.getOrNull()
+            runOnUiThread {
+                if (where == null) toast("ما قدرنا نحفظ النسخة")
+                else { Store.lastBackup = System.currentTimeMillis(); toast("انحفظت النسخة: $where"); done() }
+            }
+        }.start()
+    }
+
+    /** يختار نسخة: اللي لقيناها بالجهاز (الأحدث أول) أو ملف تختاره بنفسك (لو الجهاز فيه نافذة ملفات) */
+    fun backupPick(onPicked: (org.json.JSONObject) -> Unit) {
+        if (Backup.needRead(this)) {
+            if (android.os.Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), 42)
+            toast("اسمح بالوصول للملفات، وبعدها اضغط «استرجاع» مرة ثانية"); return
+        }
+        Thread {
+            val found = runCatching { Backup.find(this) }.getOrDefault(emptyList())
+            runOnUiThread {
+                val labels = found.map { f ->
+                    val acc = f.json.optJSONObject("account")
+                    "${acc?.optString("username").orEmpty().ifEmpty { "نسخة" }} · ${Backup.summary(f.json)}"
+                } + "اختيار ملف من الجهاز…"
+                android.app.AlertDialog.Builder(this, dialogTheme)
+                    .setTitle(if (found.isEmpty()) "ما لقينا نسخ بالتحميلات ← URROX" else "اختر النسخة")
+                    .setItems(labels.toTypedArray()) { _, w ->
+                        if (w < found.size) onPicked(found[w].json) else pickBackupFile(onPicked)
+                    }
+                    .setNegativeButton("إلغاء", null).show()
+            }
+        }.start()
+    }
+
+    private fun pickBackupFile(onPicked: (org.json.JSONObject) -> Unit) {
+        val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE); type = "*/*"
+        }
+        if (i.resolveActivity(packageManager) == null) { toast("الجهاز ما فيه نافذة اختيار ملفات — حط الملف بالتحميلات ← URROX"); return }
+        backupPicked = onPicked
+        runCatching { startActivityForResult(i, REQ_BACKUP) }.onFailure { backupPicked = null; toast("ما قدرنا نفتح الملفات") }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_BACKUP) {
+            val cb = backupPicked; backupPicked = null
+            val uri = data?.data ?: return
+            Thread {
+                val o = Backup.read(this, uri)
+                runOnUiThread { if (o == null) toast("الملف هذا مو نسخة احتياطية من URROX") else cb?.invoke(o) }
+            }.start()
+            return
+        }
         if (requestCode != REQ_AVATAR) return
         val (accId, done) = avatarPick ?: return
         avatarPick = null

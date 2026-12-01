@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- النسخة الاحتياطية بمجلد التحميلات: أندرويد 9 وأقدم يحتاج إذن الكتابة، و12 وأقدم إذن القراءة (يلقى نسخ قبل مسح التطبيق) -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- يشتغل على الجوال والتلفزيون: اللمس والـ Leanback اختياريين -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
