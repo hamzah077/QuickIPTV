@@ -861,7 +861,122 @@ class MainActivity : Activity() {
         s.onShow()
     }
 
+    // ---------- قائمة الضغطة الطويلة (ليكود جلاس): فقاعة زجاج تطلع من البطاقة نفسها ----------
+    private class Popup(val rows: List<View>, var idx: Int, val slider: Glass.Slider, val close: (after: (() -> Unit)?) -> Unit)
+    private var popup: Popup? = null
+    private var swallowBackUp = false
+
+    /** فقاعة زجاج (بلر بس — الصفحة ما تغمق) تطلع من صورة البطاقة وتكبر فوقها، والريموت ينتقل لها. */
+    fun bubbleMenu(anchor: View, items: List<Triple<Int, String, Pair<Boolean, () -> Unit>>>) {
+        if (popup != null) return
+        val host = findViewById<FrameLayout>(android.R.id.content) ?: return
+        val base = host.getChildAt(0) ?: return
+        val layer = FrameLayout(this)
+        host.addView(layer, FrameLayout.LayoutParams(MATCH, MATCH))
+        val box = (anchor.getTag(R.id.poster_box) as? View)?.takeIf { it.isShown } ?: anchor
+        val hl = IntArray(2); host.getLocationOnScreen(hl)
+        val bl = IntArray(2); box.getLocationOnScreen(bl)
+        val sx = anchor.scaleX; val sy = anchor.scaleY
+        val from = android.graphics.RectF((bl[0] - hl[0]).toFloat(), (bl[1] - hl[1]).toFloat(),
+            (bl[0] - hl[0]) + box.width * sx, (bl[1] - hl[1]) + box.height * sy)
+        val w = dp(220)
+        val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val sl = Glass.Slider(bubble, dpf(14f), backdrop = false, calm = true)
+        val glass = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dpf(22f); setColor(0x24FFFFFF); setStroke(dp(1), 0xCCFFFFFF.toInt())
+        }
+        bubble.background = android.graphics.drawable.LayerDrawable(arrayOf(glass, sl))
+        val rows = ArrayList<View>()
+        lateinit var close: (after: (() -> Unit)?) -> Unit
+        items.forEach { (ic, label, act) ->
+            val row = listRow(ic, label, chevron = false, danger = act.first) { close(act.second) }
+            row.background = null; row.isFocusable = false; row.minimumHeight = dp(46)
+            rows += row
+            bubble.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        bubble.pivotX = 0f; bubble.pivotY = 0f
+        layer.addView(bubble, FrameLayout.LayoutParams(w, WRAP, Gravity.TOP or Gravity.LEFT))
+        bubble.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val h = bubble.measuredHeight
+        val sw = resources.displayMetrics.widthPixels
+        val tx = (from.centerX() - w / 2f).coerceIn(dpf(12f), sw - w - dpf(12f))
+        val ty = (from.top - h - dpf(12f)).let { if (it >= dpf(12f)) it else from.bottom + dpf(12f) }
+        val to = android.graphics.RectF(tx, ty, tx + w, ty + h)
+        val gb = if (android.os.Build.VERSION.SDK_INT >= 31) Glass.GlassBlur(this, { listOf(base) }, dpf(16f)).also {
+            layer.addView(it, 0, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+        } else null
+        val cur = android.graphics.RectF()
+        fun frame(t: Float) {
+            cur.set(from.left + (to.left - from.left) * t, from.top + (to.top - from.top) * t,
+                from.right + (to.right - from.right) * t, from.bottom + (to.bottom - from.bottom) * t)
+            bubble.x = cur.left; bubble.y = cur.top
+            bubble.scaleX = (cur.width() / w).coerceAtLeast(0.01f); bubble.scaleY = (cur.height() / h).coerceAtLeast(0.01f)
+            val ra = ((t - 0.45f) / 0.4f).coerceIn(0f, 1f)
+            rows.forEach { it.alpha = ra }
+            gb?.place(cur, dpf(22f) * minOf(bubble.scaleX, bubble.scaleY).coerceAtMost(1f).coerceAtLeast(0.5f), 1f)
+        }
+        fun moveSel(i: Int, snap: Boolean = false) {
+            val r = rows[i]; val d = dpf(2f)
+            if (r.width == 0) { r.post { moveSel(i, snap) }; return }
+            sl.moveTo(r.left + d, r.top + d, r.right - d, r.bottom - d, snap)
+        }
+        var closing = false
+        close = { after ->
+            if (!closing) {
+                closing = true
+                popup = null
+                android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+                    duration = 260; interpolator = android.view.animation.AccelerateInterpolator(1.2f)
+                    addUpdateListener { frame(it.animatedValue as Float) }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(an: android.animation.Animator) {
+                            host.removeView(layer)
+                            after?.invoke()
+                        }
+                    })
+                    start()
+                }
+            }
+        }
+        frame(0f)
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 420; interpolator = android.view.animation.OvershootInterpolator(1.15f)
+            addUpdateListener { frame(it.animatedValue as Float) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(an: android.animation.Animator) { moveSel(popup?.idx ?: 0, snap = true) }
+            })
+            start()
+        }
+        popup = Popup(rows, 0, sl, close)
+        bubble.post { moveSel(0, snap = true) }
+    }
+
+    /** الفقاعة مفتوحة: فوق/تحت بين الخيارات، OK يختار، رجوع يقفل — وباقي الأزرار ما تطلع منها */
+    private fun popupKey(event: KeyEvent): Boolean {
+        val p = popup
+        if (p == null) {
+            if (swallowBackUp && event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) { swallowBackUp = false; return true }
+            return false
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (p.idx > 0) { p.idx--; selRow(p) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (p.idx < p.rows.size - 1) { p.idx++; selRow(p) }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> p.rows[p.idx].performClick()
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { swallowBackUp = true; p.close(null) }
+        }
+        return true
+    }
+    private fun selRow(p: Popup) {
+        val r = p.rows[p.idx]; val d = dpf(2f)
+        p.slider.moveTo(r.left + d, r.top + d, r.right - d, r.bottom - d)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (popupKey(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN && !tv && Store.uiMode == "auto" && !Store.tvAsked && event.keyCode in DPAD_KEYS) {
             Store.tvAsked = true
             android.app.AlertDialog.Builder(this, dialogTheme)

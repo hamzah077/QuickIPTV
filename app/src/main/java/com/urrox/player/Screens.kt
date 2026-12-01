@@ -454,7 +454,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             // ضغطة طويلة: نقل (يمين/يسار) أو حذف من السجل
             setOnLongClickListener { v ->
                 a.longPressMenu(v, listOf(
-                    Triple(R.drawable.ic_refresh, "نقل", false to { startMove(h) }),
+                    Triple(R.drawable.ic_move_lr, "نقل", false to { startMove(h) }),
                     Triple(R.drawable.ic_trash, "حذف من السجل", true to { Store.removeHistory(h); refresh(); firstItem()?.requestFocus() }),
                     Triple(R.drawable.ic_close, "إلغاء", false to {}),
                 ))
@@ -572,18 +572,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun startMove(h: HistoryItem) {
         moving = h; movingList = contItems()
         a.toast("◀ ▶ حرّك البطاقة · OK = تم")
-        markMoving()
-    }
-
-    /** البطاقة اللي تتحرك: مرفوعة شوي وحولها إطار أبيض (والتحديد عليها) */
-    private fun markMoving() {
-        val m = moving ?: return
-        contSlot.post {
-            val card = findCard(contSlot, m.key) ?: return@post
-            card.requestFocus()
-            if (android.os.Build.VERSION.SDK_INT >= 23) card.foreground = rounded(0, a.dpf(14f), 0xE6FFFFFF.toInt(), a.dp(2))
-            card.animate().translationY(-a.dpf(6f)).scaleX(1.08f).scaleY(1.08f).setDuration(160).start()
-        }
+        // البطاقة اللي تتحرك: مرفوعة شوي بس (بدون إطار، بدون حركات زايدة) والتحديد عليها
+        contSlot.post { findCard(contSlot, h.key)?.let { c -> c.requestFocus(); c.animate().translationY(-a.dpf(4f)).setDuration(180).start() } }
     }
 
     private fun findCard(v: View, key: String): View? {
@@ -595,7 +585,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun endMove() {
         val m = moving ?: return
         moving = null
-        findCard(contSlot, m.key)?.let { c -> if (android.os.Build.VERSION.SDK_INT >= 23) c.foreground = null; c.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(140).start() }
+        findCard(contSlot, m.key)?.animate()?.translationY(0f)?.setDuration(180)?.start()
     }
 
     override fun onBack(): Boolean { if (moving != null) { endMove(); return true }; return false }
@@ -604,15 +594,15 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         moving?.let { m ->
             when (keyCode) {
                 android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    val list = movingList
-                    val i = list.indexOfFirst { it.key == m.key }
-                    // الصف من اليمين لليسار: يسار = للي بعده
+                    // نبدّل مكان البطاقة بالصف نفسه (بدون ما نبني الصف من جديد = حركة هادية) — يسار = للي بعده
+                    val card = findCard(contSlot, m.key) ?: return true
+                    val row = card.parent as? android.view.ViewGroup ?: return true
+                    val i = row.indexOfChild(card)
                     val j = if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) i + 1 else i - 1
-                    if (i >= 0 && j in list.indices) {
-                        Store.swapHistory(m, list[j])
-                        movingList = list.toMutableList().also { l -> val t = l[i]; l[i] = l[j]; l[j] = t }
-                        refresh(); markMoving()
-                    }
+                    val other = row.getChildAt(j)?.getTag(R.id.hero_item) as? HistoryItem ?: return true
+                    Store.swapHistory(m, other)
+                    row.removeView(card); row.addView(card, j)
+                    card.requestFocus()
                     return true
                 }
                 android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> { endMove(); return true }
@@ -1308,6 +1298,7 @@ class HistoryScreen(private val a: MainActivity) : Screen {
  * [items]: (أيقونة، النص، أحمر؟، الفعل).
  */
 fun MainActivity.longPressMenu(anchor: View, items: List<Triple<Int, String, Pair<Boolean, () -> Unit>>>) {
+    if (tv && Glass.on) { bubbleMenu(anchor, items); return }          // ليكود جلاس: فقاعة تطلع من البطاقة
     val d = android.app.Dialog(this)
     d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     val box = LinearLayout(this).apply {
