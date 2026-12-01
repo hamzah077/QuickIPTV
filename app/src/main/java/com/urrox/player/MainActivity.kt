@@ -225,18 +225,20 @@ class MainActivity : Activity() {
                 val sl = Glass.Slider(bv, dpf(22f), backdrop = false, lens = true)
                 bv.background = sl
                 bubble = sl; bubbleView = bv
-                // زجاج كامل متصل ورا البوستر المحدد: البوستر فوقه صافي، والزجاج يموّه ويلوّن اللي ورا (أندرويد 12+)
+                // زجاج كامل متصل «ورا» البطاقة المحددة (تحت المحتوى): البوستر واسمه فوقه صافيين، والزجاج يموّه
+                // ويلوّن الخلفية اللي وراه (أندرويد 12+). (قبل: كان فوق المحتوى = يغطّي الاسم ويخربطه)
                 sl.plain = true
+                val ci = root.indexOfChild(content)
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     val behind = ArrayList<View>()
-                    for (i in 0 until root.childCount) behind.add(root.getChildAt(i))       // الخلفية + المحتوى (اللي تحت القطرة)
+                    for (i in 0 until ci) behind.add(root.getChildAt(i))       // الخلفية بس (اللي ورا المحتوى)
                     val gb = Glass.GlassBlur(this, { behind }, dpf(12f))
                     bubbleBlur = gb
-                    root.addView(gb, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+                    root.addView(gb, ci, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
                     val tmp = android.graphics.RectF()
                     sl.onFrame = { r, rad, a -> tmp.set(r); tmp.offset(bv.left.toFloat(), bv.top.toFloat()); gb.place(tmp, rad, a) }
                 }
-                root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
+                root.addView(bv, root.indexOfChild(content), FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             }
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
             railScrim = View(this).apply { setBackgroundColor(if (Glass.on) 0x4D000000 else 0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }      // جلاس: تغميق خفيف جداً
@@ -757,14 +759,8 @@ class MainActivity : Activity() {
         if (bubbleLastView === v) sl.shift(l - bubbleLastL, t - bubbleLastT)
         bubbleLastView = v; bubbleLastL = l; bubbleLastT = t
         val px = maxOf(dpf(8f), w * 0.05f)
-        // صورة البوستر بس فوق الزجاج (الاسم والوقت تحتها على الزجاج نفسه): نقص مكان الصورة من القطرة ومن ضبابيتها
-        val box = (v.getTag(R.id.poster_box) as? View)?.takeIf { it.isShown } ?: v
-        val hr = (v.getTag(R.id.poster_radius) as? Float) ?: dpf(10f)
-        box.getLocationOnScreen(vLoc)
-        val bl = (vLoc[0] - bLoc[0]).toFloat(); val bt = (vLoc[1] - bLoc[1]).toFloat()
-        val bw = box.width * v.scaleX * box.scaleX; val bh = box.height * v.scaleY * box.scaleY
-        sl.hole.set(bl, bt, bl + bw, bt + bh); sl.holeR = hr * v.scaleX; sl.holeOn = true
-        bubbleBlur?.let { gb -> gb.hole.set(bl + host.left, bt + host.top, bl + bw + host.left, bt + bh + host.top); gb.holeR = hr * v.scaleX; gb.holeOn = true }
+        // (الزجاج صار تحت المحتوى: ما نحتاج نقص مكان البوستر)
+        sl.holeOn = false; bubbleBlur?.holeOn = false
         sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
 
