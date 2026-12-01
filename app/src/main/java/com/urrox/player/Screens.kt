@@ -1017,34 +1017,36 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         )
     }
 
-    /** صفوف النسخة الاحتياطية (التلفزيون والجوال) */
+    /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدّث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
     private fun backupRows(): List<View> {
-        val last = Store.lastBackup.takeIf { it > 0 }?.let { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) }
-        return listOf(
-            a.listRow(R.drawable.ic_download, "حفظ نسخة", subtitle = "بالتحميلات ← URROX · آخر نسخة: ${last ?: "ما فيه"}") {
-                a.backupSave { refreshKeep() }
-            },
-            a.listRow(R.drawable.ic_user, "مع بيانات الحساب", if (Store.backupWithAccount) "تشغيل" else "إيقاف",
-                subtitle = "اسم المستخدم وكلمة المرور والسيرفر — تقدر ترجّع الحساب من شاشة الدخول") {
-                Store.backupWithAccount = !Store.backupWithAccount
-                refreshKeep()
-            },
-            a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "ترجع الإعدادات والمفضلة والسجل") {
-                a.backupPick { o ->
-                    AlertDialog.Builder(a, dialogTheme)
-                        .setTitle("استرجاع النسخة؟")
-                        .setMessage("${Backup.summary(o)}\nإعدادات الحساب الحالي تتبدّل باللي بالنسخة.")
-                        .setPositiveButton("استرجاع") { _, _ ->
-                            val look = Store.tvTheme to Store.uiMode
-                            Store.current?.let { Backup.apply(a, o, it.id) }
-                            // الثيم أو شكل الواجهة تغيّر: لازم تنبني من جديد — وإلا نبقى بنفس الصفحة
-                            if (look != (Store.tvTheme to Store.uiMode)) a.recreate()
-                            else { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) }; refreshKeep(); a.toast("رجعت النسخة") }
-                        }
-                        .setNegativeButton("إلغاء", null).show()
-                }
-            },
-        )
+        fun lastText() = "بالتحميلات ← URROX · آخر نسخة: " + (Store.lastBackup.takeIf { it > 0 }
+            ?.let { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "ما فيه")
+        lateinit var saveRow: LinearLayout
+        lateinit var accRow: LinearLayout
+        saveRow = a.listRow(R.drawable.ic_download, "حفظ نسخة", subtitle = lastText()) {
+            a.backupSave { (((saveRow.getChildAt(2) as? LinearLayout)?.getChildAt(1)) as? TextView)?.text = lastText() }
+        }
+        accRow = a.listRow(R.drawable.ic_user, "مع بيانات الحساب", if (Store.backupWithAccount) "تشغيل" else "إيقاف",
+            subtitle = "اسم المستخدم وكلمة المرور والسيرفر — تقدر ترجّع الحساب من شاشة الدخول") {
+            Store.backupWithAccount = !Store.backupWithAccount
+            accRow.findViewWithTag<TextView>("value")?.text = if (Store.backupWithAccount) "تشغيل" else "إيقاف"
+        }
+        val restoreRow = a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "ترجع الإعدادات والمفضلة والسجل") {
+            a.backupPick { o ->
+                AlertDialog.Builder(a, dialogTheme)
+                    .setTitle("استرجاع النسخة؟")
+                    .setMessage("${Backup.summary(o)}\nإعدادات الحساب الحالي تتبدّل باللي بالنسخة.")
+                    .setPositiveButton("استرجاع") { _, _ ->
+                        val look = Store.tvTheme to Store.uiMode
+                        Store.current?.let { Backup.apply(a, o, it.id) }
+                        // الثيم أو شكل الواجهة تغيّر: لازم تنبني من جديد — وإلا نبقى بنفس الصفحة ونفس الخيار
+                        if (look != (Store.tvTheme to Store.uiMode)) a.recreate()
+                        else { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) }; accRow.findViewWithTag<TextView>("value")?.text = if (Store.backupWithAccount) "تشغيل" else "إيقاف"; a.toast("رجعت النسخة") }
+                    }
+                    .setNegativeButton("إلغاء", null).show()
+            }
+        }
+        return listOf(saveRow, accRow, restoreRow)
     }
 
     private fun buildGlass() {
