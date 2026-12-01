@@ -958,10 +958,12 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 }
                 setOnClickListener { focusDetail() }
             }
+            if (i > 0) catPane.addView(thinLine())
             catViews += v
             catPane.addView(v, lp(MATCH, WRAP))
         }
         side.addView(catPane, lp(MATCH, WRAP))
+        rtlAll(side)
         row.addView(side, lp(a.dp(250), MATCH).apply { marginEnd = a.dp(14) })
         // يسار: تفاصيل القسم
         val det = LinearLayout(a).apply {
@@ -987,7 +989,9 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         det.addView(a.text(c.sub, 13f, 0xFFA8ADB5.toInt()).apply { setPadding(a.dp(6), 0, a.dp(6), a.dp(14)) })
         val catId = catViews.getOrNull(catIdx)?.id ?: View.NO_ID
         var firstId = View.NO_ID
+        var n = 0
         for (r in c.rows()) {
+            if (n++ > 0) det.addView(thinLine())
             r.background = null
             if (r.isFocusable) {
                 r.id = View.generateViewId()
@@ -1001,6 +1005,23 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             det.addView(r, lp(MATCH, WRAP))
         }
         catViews.getOrNull(catIdx)?.nextFocusLeftId = firstId     // يسار من القسم = أول إعداد فيه
+        rtlAll(det)
+    }
+
+    /** خط فاصل خفيف بين عناصر القائمة */
+    private fun thinLine(): View = View(a).apply {
+        setBackgroundColor(0x14FFFFFF)
+        layoutParams = lp(MATCH, maxOf(1, a.dp(1) / 2)).apply { setMargins(a.dp(14), a.dp(1), a.dp(14), a.dp(1)) }
+    }
+
+    /**
+     * المحاذاة: كل النصوص تبدأ من اليمين (العربي والإنجليزي) — قبل: النص الإنجليزي (اسم الحساب، URROX PLAYER…)
+     * كان ينحاذى يسار لأن اتجاهه يتحدد من أول حرف فيه.
+     */
+    private fun rtlAll(v: View) {
+        v.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        if (v is TextView) { v.textDirection = View.TEXT_DIRECTION_RTL; v.textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) rtlAll(v.getChildAt(i))
     }
 
     private fun focusDetail() {
