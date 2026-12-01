@@ -286,7 +286,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         slot("live", hist.filter { it.type == "live" }.take(16).joinToString { it.key } + "|" + Store.favs("live").joinToString() +
             "|" + (live?.size ?: -1) + "|" + (quickLive?.size ?: -1), liveSlot!!) { fillLive(it) }
-        val w = a.dp(if (a.tv) 124 else 100)      // نفس عرض صفحة الأفلام = نفس الخانات المعاد استخدامها
+        val w = a.dp(if (a.tv) 96 else 100)      // التلفزيون: أصغر (يطلع محتوى أكثر بالشاشة)
         slot("mov", newMovies?.joinToString { it.id } ?: "", movSlot) { v ->
             newMovies?.takeIf { it.isNotEmpty() }?.let { l ->
                 v.addView(header("أحدث الأفلام") { a.show("movie") }); v.addView(a.posterRow(l, w) { a.openDetails(it) })
@@ -380,9 +380,9 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun header(title: String, dot: Boolean = false, more: String = "الكل", onMore: (() -> Unit)? = null): View {
-        val h = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(padH, a.dp(18), a.dp(8), a.dp(8)) }
+        val h = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(padH, a.dp(if (a.tv) 12 else 18), a.dp(8), a.dp(if (a.tv) 6 else 8)) }
         if (dot) h.addView(View(a).apply { background = rounded(C.LIVE, a.dpf(4f)) }, lp(a.dp(8), a.dp(8)).apply { marginEnd = a.dp(8) })
-        h.addView(a.text(title, 16.5f, C.TEXT, bold = true), lp(0, WRAP, 1f))
+        h.addView(a.text(title, if (a.tv) 14f else 16.5f, C.TEXT, bold = true), lp(0, WRAP, 1f))
         if (onMore != null && !a.nf) h.addView(a.text("$more  ‹", 13f, C.ACCENT).apply {
             tag = "more"          // التلفزيون: الدخول من القائمة الجانبية يتخطّاه ويروح لأول عنصر
             setPadding(a.dp(10), a.dp(6), a.dp(10), a.dp(6)); background = a.focusBg(radius = 8)
@@ -437,7 +437,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun continueCard(h: HistoryItem): View {
-        val w = a.dp(if (a.tv) 230 else 172)
+        val w = a.dp(if (a.tv) 170 else 172)          // التلفزيون: أصغر (كان 230)
         val ih = w * 9 / 16
         val card = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -472,12 +472,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             FrameLayout.LayoutParams(MATCH, a.dp(3), Gravity.BOTTOM))
         card.addView(box, lp(MATCH, ih))
         if (Glass.on && a.tv) Glass.focusCard(card, box, a.dpf(9f))
-        card.addView(a.text(h.title, 13.5f, C.TEXT, bold = true).apply { setPadding(a.dp(2), a.dp(7), a.dp(2), 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+        card.addView(a.text(h.title, if (a.tv) 12f else 13.5f, C.TEXT, bold = true).apply { setPadding(a.dp(2), a.dp(6), a.dp(2), 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         val sub = listOfNotNull(
             h.sub.replace("الموسم ", "م").replace(" · الحلقة ", " ح").takeIf { it.isNotEmpty() },
             if (h.dur > 0 && h.pos < h.dur - 60) "متبقي ${fmtTime(h.dur - h.pos)}" else if (h.type == "episode" && h.finished) "الحلقة التالية" else null,
         ).joinToString(" · ")
-        if (sub.isNotEmpty()) card.addView(a.text(sub, 11.5f, C.MUTED).apply { setPadding(a.dp(2), a.dp(2), a.dp(2), 0) })
+        if (sub.isNotEmpty()) card.addView(a.text(sub, if (a.tv) 10f else 11.5f, C.MUTED).apply { setPadding(a.dp(2), a.dp(2), a.dp(2), 0); maxLines = 1 })
         return card
     }
 

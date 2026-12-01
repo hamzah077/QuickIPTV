@@ -227,9 +227,9 @@ class MainActivity : Activity() {
                 bubble = sl; bubbleView = bv
                 // زجاج كامل متصل «ورا» البطاقة المحددة (تحت المحتوى): البوستر واسمه فوقه صافيين، والزجاج يموّه
                 // ويلوّن الخلفية اللي وراه (أندرويد 12+). (قبل: كان فوق المحتوى = يغطّي الاسم ويخربطه)
-                sl.plain = true
+                // (تجربة الزجاج الكامل/الضبابية ورا البطاقة: متوقفة — رجعنا العدسة الأصلية)
                 val ci = root.indexOfChild(content)
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (false && android.os.Build.VERSION.SDK_INT >= 31) {
                     val behind = ArrayList<View>()
                     for (i in 0 until ci) behind.add(root.getChildAt(i))       // الخلفية بس (اللي ورا المحتوى)
                     val gb = Glass.GlassBlur(this, { behind }, dpf(12f))
@@ -762,8 +762,7 @@ class MainActivity : Activity() {
         bubbleLastView = v; bubbleLastL = l; bubbleLastT = t
         val px = maxOf(dpf(8f), w * 0.05f)
         // البطاقة كاملة (البوستر واسمه) فوق الزجاج: نقص مكانها من طبقة الحافة اللي فوق المحتوى
-        sl.hole.set(l, t, l + w, t + h); sl.holeR = dpf(12f); sl.holeOn = true
-        bubbleBlur?.holeOn = false
+        sl.holeOn = false; bubbleBlur?.holeOn = false
         sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
 
