@@ -239,7 +239,7 @@ class MainActivity : Activity() {
                 root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             }
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
-            railScrim = View(this).apply { setBackgroundColor(if (Glass.on) 0x2E000000 else 0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }      // جلاس: تغميق خفيف جداً
+            railScrim = View(this).apply { setBackgroundColor(if (Glass.on) 0x4D000000 else 0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }      // جلاس: تغميق خفيف جداً
             root.addView(railScrim, FrameLayout.LayoutParams(MATCH, MATCH))
             if (nf) nav.setBackgroundColor(android.graphics.Color.TRANSPARENT)
             if (Glass.on) {
