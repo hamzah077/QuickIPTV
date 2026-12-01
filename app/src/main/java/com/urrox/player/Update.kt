@@ -188,7 +188,8 @@ fun MainActivity.showUpdatePopup(onDone: () -> Unit) {
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
         setPadding(dp(16), dp(16), dp(16), dp(14))
-        background = rounded(0xFF1C1F25.toInt(), dpf(20f))
+        background = if (Glass.on && tv) Glass.Pane(this, dpf(20f), dark = true) else rounded(0xFF1C1F25.toInt(), dpf(20f))
+        clipToOutline = true                // ما يطلع شي من النافذة
     }
     val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     head.addView(text("تحديث القوائم", 16f, C.TEXT, bold = true), lp(0, WRAP, 1f))
@@ -202,6 +203,7 @@ fun MainActivity.showUpdatePopup(onDone: () -> Unit) {
     d.window?.setBackgroundDrawable(ColorDrawable(0))
     d.window?.setLayout(minOf(dp(if (tv) 460 else 380), resources.displayMetrics.widthPixels - dp(32)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
     d.setOnDismissListener { ListsUpdate.listen(null) }
+    Glass.blurDialog(d)                    // ليكود جلاس: اللي ورا النافذة ممَوّه
     d.show()
     hide.requestFocus()
     ListsUpdate.listen { pct.text = "${ListsUpdate.total}٪"; rows.refresh() }

@@ -95,6 +95,7 @@ object AccountPage {
         val d = Dialog(a, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
         d.window?.setBackgroundDrawable(ColorDrawable(0xB3000000.toInt()))
+        Glass.blurDialog(d)                 // اللي ورا النافذة ممَوّه
         val glass = Glass.on
 
         fun panel(v: View, r: Float) { v.background = if (glass) Glass.Pane(v, a.dpf(r)) else rounded(C.SURFACE2, a.dpf(r)) }
@@ -213,6 +214,7 @@ object AccountPage {
         val d = Dialog(a, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
         d.window?.setBackgroundDrawable(ColorDrawable(0x80000000.toInt()))
+        Glass.blurDialog(d)
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(a.dp(28), a.dp(22), a.dp(28), a.dp(22))

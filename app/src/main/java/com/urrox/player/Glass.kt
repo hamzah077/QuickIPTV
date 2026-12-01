@@ -221,6 +221,17 @@ object Glass {
         ))
     }
 
+    /**
+     * نافذة منبثقة (مو AlertDialog — هذيك بلرها من الثيم): كل اللي وراها يتموّه (أندرويد 12+).
+     * نستدعيها قبل show().
+     */
+    fun blurDialog(d: android.app.Dialog, radiusDp: Float = 22f) {
+        if (!on || android.os.Build.VERSION.SDK_INT < 31) return
+        val w = d.window ?: return
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        w.attributes = w.attributes.also { it.blurBehindRadius = (radiusDp * w.context.resources.displayMetrics.density).toInt() }
+    }
+
     /** زر زجاج: عادي = زجاج، محدد = أبيض (كبسولة). */
     fun button(host: View, radiusPx: Float, backdrop: Boolean = true): Drawable = markDroplet(android.graphics.drawable.StateListDrawable().apply {
         setEnterFadeDuration(120); setExitFadeDuration(120)
