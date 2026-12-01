@@ -655,8 +655,9 @@ class MainActivity : Activity() {
         nav.elevation = if (open) dp(12).toFloat() else 0f
         if (Glass.on) {
             setBlur(blurLevel)
-            // الصفحة وراء القائمة المفتوحة تبقى واضحة — البلر داخل القائمة بس (ضبابيتها الحيّة)
-            if (android.os.Build.VERSION.SDK_INT >= 31) content.setRenderEffect(null)
+            // الصفحة وراء القائمة المفتوحة: بلر خفيف وتغميق خفيف (والقائمة نفسها ضبابيتها أقوى)
+            if (android.os.Build.VERSION.SDK_INT >= 31) content.setRenderEffect(
+                if (open) android.graphics.RenderEffect.createBlurEffect(dpf(4f), dpf(4f), android.graphics.Shader.TileMode.CLAMP) else null)      // بلر خفيف بس
             liveBlur?.pulse(400)
         }
         railScrim?.let { sc ->
