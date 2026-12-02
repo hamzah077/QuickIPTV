@@ -1306,7 +1306,7 @@ class EpgScreen(private val a: MainActivity) : Screen {
             val row = a.listRow(R.drawable.ic_link, u.removePrefix("https://").removePrefix("http://"), chevron = false) {
                 AlertDialog.Builder(a, dialogTheme)
                     .setMessage("حذف هذا الرابط؟\n$u")
-                    .setPositiveButton("حذف") { _, _ -> Store.epgUrls = Store.epgUrls - u; onShow() }
+                    .setPositiveButton("حذف") { _, _ -> Store.epgUrls = Store.epgUrls - u; refresh() }      // يمسح برامجه على طول
                     .setNegativeButton("إلغاء", null).show()
             }
             ((row.getChildAt(2) as? LinearLayout)?.getChildAt(0) as? TextView)?.apply {
@@ -1338,7 +1338,7 @@ class EpgScreen(private val a: MainActivity) : Screen {
     }
 
     private fun refresh() {
-        a.toast("جاري تحديث الدليل…")
+        a.toast(if (Store.epgUrls.isEmpty()) "جاري مسح الدليل…" else "جاري تحديث الدليل…")
         a.scope.launch {
             withContext(Bg.io) { Epg.load(Store.epgUrls, a.cacheDir, force = true) }
             if (a.current == "epg") onShow()
