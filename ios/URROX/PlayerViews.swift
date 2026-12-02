@@ -255,6 +255,8 @@ struct PlayerOverlay: View {
                 Spacer()
 
                 // تحت: ملء الشاشة = كبسولة بسطر واحد (الوقت · شريط التقدّم · المتبقي · تصغير)
+                // ملء الشاشة (المباشر): البرنامج الحالي والتالي من دليل البرامج — فوق الشريط
+                if !compact && pc.isLive { LiveNowCard().padding(.horizontal, 16).padding(.bottom, 8) }
                 if compact { bottomCompact } else { bottomCapsule }
             }
             .foregroundStyle(.white)
@@ -812,5 +814,44 @@ struct PlaybackScrubber: View {
             }
         }
         .frame(height: 24)
+    }
+}
+
+/// المباشر (ملء الشاشة): الآن + شريط تقدّم البرنامج + بعده — من دليل البرامج (ما يطلع لو القناة مو بالدليل)
+struct LiveNowCard: View {
+    @Environment(PlayerController.self) private var pc
+
+    var body: some View {
+        let ch = pc.channels.first { "live:\($0.id)" == pc.req?.key }
+        let progs = ch.flatMap { Guide.shared.programs(for: $0) } ?? []
+        if let now = progs.first(where: { $0.isNow }) {
+            let next = progs.first { $0.start >= now.end }
+            TimelineView(.periodic(from: .now, by: 30)) { t in
+                let total = now.end.timeIntervalSince(now.start)
+                let p = total > 0 ? min(1, max(0, t.date.timeIntervalSince(now.start) / total)) : 0
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("الآن: \(now.title)").font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text("\(now.start.formatted(date: .omitted, time: .shortened)) – \(now.end.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
+                    }
+                    GeometryReader { g in
+                        Capsule().fill(.white.opacity(0.22))
+                            .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: g.size.width * p) }
+                    }
+                    .frame(height: 3)
+                    .environment(\.layoutDirection, .leftToRight)
+                    if let next {
+                        Text("بعده: \(next.title) · \(next.start.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .frame(maxWidth: 560, alignment: .leading)
+                .glass(16)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
