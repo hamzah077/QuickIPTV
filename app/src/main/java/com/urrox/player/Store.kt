@@ -220,8 +220,36 @@ object Store {
         val f = favs(kind)
         val now = if (id in f) { f.remove(id); false } else { f.add(0, id); true }
         p.edit().putString(accKey("fav_$kind"), JSONArray(f).toString()).apply()
+        setFavTimes(favTimes() + ("$kind:$id" to System.currentTimeMillis()))      // للمزامنة: الأحدث يفوز
+        Sync.kick()
         return now
     }
+
+    fun setFavs(kind: String, ids: List<String>) = p.edit().putString(accKey("fav_$kind"), JSONArray(ids).toString()).apply()
+
+    // ---------- المزامنة ----------
+    /** رابط خادم المزامنة (Cloudflare Worker) — واحد لكل الحسابات */
+    var syncUrl: String
+        get() = p.getString("syncUrl", "") ?: ""
+        set(v) = p.edit().putString("syncUrl", v).apply()
+    var syncOn: Boolean
+        get() = p.getBoolean("syncOn", false)
+        set(v) = p.edit().putBoolean("syncOn", v).apply()
+    var lastSync: Long
+        get() = p.getLong(accKey("lastSync"), 0)
+        set(v) = p.edit().putLong(accKey("lastSync"), v).apply()
+    private fun longMap(k: String): Map<String, Long> {
+        val o = JSONObject(p.getString(accKey(k), "{}") ?: "{}")
+        return o.keys().asSequence().associateWith { o.optLong(it) }
+    }
+    private fun putLongMap(k: String, m: Map<String, Long>) = p.edit().putString(accKey(k), JSONObject(m as Map<*, *>).toString()).apply()
+    /** وقت آخر تغيير لكل مفضلة ("live:123" → ms) */
+    fun favTimes() = longMap("favTs")
+    fun setFavTimes(m: Map<String, Long>) = putLongMap("favTs", m)
+    /** المحذوف من السجل (عشان ما يرجع من جهاز ثاني) */
+    fun syncRemoved() = longMap("syncRemoved")
+    fun setSyncRemoved(m: Map<String, Long>) = putLongMap("syncRemoved", m)
+    fun replaceHistory(list: List<HistoryItem>) = synchronized(histLock) { writeHistory(list) }
 
     // ---------- السجل والاستئناف ----------
     // السجل في الذاكرة (ما نقرا ونحلّل JSON كل مرة) + قفل واحد لكل التعديلات (ما تتضارب)
@@ -294,7 +322,10 @@ object Store {
     /** يحذف من السجل (المسلسل: كل حلقاته — عشان ما يطلع مكانها حلقة ثانية منه). */
     fun removeHistory(h: HistoryItem) = synchronized(histLock) {
         val g = histGroup(h)
+        val now = System.currentTimeMillis()
+        setSyncRemoved(syncRemoved() + history().filter { histGroup(it) == g }.map { it.key to now })     // للمزامنة
         writeHistory(history().filter { histGroup(it) != g })
+        Sync.kick()
     }
 
     /** يبدّل مكان مدخل مع مدخل ثاني بالسجل (نقل يمين/يسار) — الترتيب ينحفظ. */

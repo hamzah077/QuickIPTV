@@ -225,6 +225,16 @@ final class AppModel {
     func toggleFav(_ key: String) {
         if favs.contains(key) { favs.remove(key) } else { favs.insert(key) }
         if let a = current { Persist.save("favs:\(a.id)", Array(favs)) }
+        SyncService.shared.touchFav(key)          // للمزامنة: الأحدث يفوز
+        SyncService.shared.kick()
+    }
+
+    /// المزامنة: المدموج من الخادم يصير هو اللي عندنا
+    func applySync(history h: [HistoryItem], favs f: Set<String>) {
+        history = Array(h.sorted { $0.ts > $1.ts }.prefix(200))
+        favs = f
+        if let a = current { Persist.save("favs:\(a.id)", Array(favs)) }
+        flushHistory()
     }
 
     // MARK: السجل
@@ -347,6 +357,7 @@ final class AppModel {
         h.pos = pos; h.dur = dur; h.ts = Date()
         if i == 0 { history[0] = h } else { history.remove(at: i); history.insert(h, at: 0) }
         saveHistory()
+        SyncService.shared.kick(after: 8)          // يتأجّل وهو يشتغل، ويتزامن بعد ما توقف
     }
 
     func resumePoint(_ key: String) -> Double {

@@ -597,6 +597,7 @@ class PlayerActivity : Activity() {
     override fun onPause() {
         super.onPause()
         saveProgress()
+        Sync.kick()                    // وين وقفت يوصل للأجهزة الثانية
         // رجوع للمشغّل المصغّر: نسلّمه نفس المشغّل وهو شغّال (قبل ما تكمل الصفحة اللي تحت)
         if (handedOff && isFinishing && VodHandoff.ownerAlive && player?.playbackState != Player.STATE_ENDED) {
             val p = player!!

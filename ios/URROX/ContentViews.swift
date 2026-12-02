@@ -1228,6 +1228,7 @@ struct SettingsView: View {
                     Text("كل شهر").tag(30)
                 } label: { Label("التحديث التلقائي للقوائم", systemImage: "clock.arrow.2.circlepath") }
             }
+            SyncSettingsSection()
             SwiftUI.Section {
                 Picker(selection: $appearance) {
                     Text(verbatim: "Auto").tag("auto")

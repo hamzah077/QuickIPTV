@@ -1260,6 +1260,9 @@ class MainActivity : Activity() {
             Glass.setBackdrop(d ?: Glass.ambient())
         }
         if (MiniDock.live) LivePlayer.player?.playWhenReady = true     // رجعت للتطبيق: البث الصغير يكمل
+        // المزامنة: نسحب آخر سجل ومفضلة من الأجهزة الثانية، والصفحة الحالية تتحدّث بعدها
+        Sync.onSynced = { if (current == "home" || current == "history" || current == "favorites") screens[current]?.onShow() }
+        Sync.kick(300)
         refreshDock()
         val p = pendingOpen
         if (p != null && current != "") { pendingOpen = null; if (p != current) { openExtra(p); return } }

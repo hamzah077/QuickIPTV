@@ -942,6 +942,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         if (a.tv) add(a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
+        syncRows().forEach { add(it) }
         add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
             // نافذة منبثقة بالعدّاد، ولما يخلص: الأقسام تنبني من جديد بالقوائم الجديدة
             a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
@@ -1015,6 +1016,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 },
                 a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() },
             ) },
+            Cat("المزامنة", "سجل المشاهدة والمفضلة بين كل أجهزتك", R.drawable.ic_refresh) { syncRows() },
             Cat("النسخة الاحتياطية", "كل الإعدادات والمفضلة وسجل المشاهدة في ملف", R.drawable.ic_download) { backupRows() },
             Cat("عن التطبيق", "URROX PLAYER", R.drawable.ic_info) { listOf(
                 a.listRow(R.drawable.ic_info, "URROX PLAYER", "1.0", chevron = false),
@@ -1064,6 +1066,45 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             withContext(Bg.io) { Epg.load(Store.epgUrls, a.cacheDir, force = true) }
             if (a.current == "settings") refreshKeep()
         }
+    }
+
+    /** المزامنة (التلفزيون والجوال): الصفوف تتحدّث بمكانها — ما تنبني الصفحة من جديد */
+    private fun syncRows(): List<LinearLayout> {
+        fun last() = Store.lastSync.takeIf { it > 0 }?.let { "آخر مزامنة: " + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "لم تتم المزامنة بعد"
+        fun host() = Store.syncUrl.removePrefix("https://").removePrefix("http://").ifEmpty { "غير مضبوط" }
+        lateinit var onRow: LinearLayout
+        lateinit var urlRow: LinearLayout
+        lateinit var nowRow: LinearLayout
+        fun setVal(r: LinearLayout, t: String) { r.findViewWithTag<TextView>("value")?.text = t }
+        fun setSub(r: LinearLayout, t: String) { (((r.getChildAt(2) as? LinearLayout)?.getChildAt(1)) as? TextView)?.text = t }
+        fun syncNow() {
+            if (Store.syncUrl.isBlank()) { a.toast("أدخل رابط المزامنة أولاً"); return }
+            setSub(nowRow, "جارٍ المزامنة…")
+            a.scope.launch {
+                val ok = withContext(Bg.io) { Sync.run() }
+                setSub(nowRow, if (ok) last() else "تعذّرت المزامنة — تأكد من الرابط والإنترنت")
+                if (ok) listOf("home", "history", "favorites").forEach { a.dropScreen(it) }
+            }
+        }
+        onRow = a.listRow(R.drawable.ic_refresh, "مزامنة السجل والمفضلة", if (Store.syncOn) "تشغيل" else "إيقاف",
+            subtitle = "الأجهزة التي فيها الاشتراك نفسه تتشارك سجل المشاهدة والمفضلة") {
+            Store.syncOn = !Store.syncOn
+            setVal(onRow, if (Store.syncOn) "تشغيل" else "إيقاف")
+            if (Store.syncOn) syncNow()
+        }
+        urlRow = a.listRow(R.drawable.ic_link, "رابط المزامنة", subtitle = host(), chevron = false) {
+            val input = a.field("https://urrox-sync.xxx.workers.dev", Store.syncUrl)
+            AlertDialog.Builder(a, dialogTheme)
+                .setTitle("رابط المزامنة (Cloudflare Worker)").setView(input)
+                .setPositiveButton("حفظ") { _, _ ->
+                    Store.syncUrl = input.text.toString().trim().trimEnd('/')
+                    setSub(urlRow, host())
+                    if (Store.syncOn) syncNow()
+                }
+                .setNegativeButton("إلغاء", null).show()
+        }
+        nowRow = a.listRow(R.drawable.ic_refresh, "زامن الآن", subtitle = last(), chevron = false) { syncNow() }
+        return listOf(onRow, urlRow, nowRow)
     }
 
     /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدّث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
