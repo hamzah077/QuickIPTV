@@ -16,7 +16,6 @@ import java.util.zip.GZIPInputStream
  * القراءة بالتدفق (XmlPullParser) وما نحفظ إلا برامج اليوم تقريباً → ذاكرة قليلة.
  */
 object Epg {
-object Epg {
     /** الدليل الوحيد (كل الأدلة القديمة انحذفت): دليل beIN */
     const val GUIDE_URL = "https://raw.githubusercontent.com/m3bdelaziz-netizen/amwaj-epg/main/bein.com.xml"
     val DEFAULT_URLS = listOf(GUIDE_URL)
