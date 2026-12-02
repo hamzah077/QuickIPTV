@@ -381,7 +381,7 @@ object Epg {
             Thread.sleep(150)
             warmPosted = false
             val list = warmQ.values.toList(); warmQ.clear()
-            list.forEach { c -> if (c.id !in matchCache) matchCache[c.id] = match(c.epgId, c.name) ?: "" }
+            list.forEach { c -> if (!matchCache.containsKey(c.id)) matchCache[c.id] = match(c.epgId, c.name) ?: "" }
             if (list.isNotEmpty()) mainH.post { onWarm?.invoke() }
         }
     }
@@ -389,7 +389,7 @@ object Epg {
     /** يطابق كل القنوات بالخلفية مرة وحدة (بعد تحميل الدليل) */
     fun warm(chans: List<Channel>) {
         if (!loaded || programs.isEmpty()) return
-        chans.forEach { c -> if (c.id !in matchCache) matchCache[c.id] = match(c.epgId, c.name) ?: "" }
+        chans.forEach { c -> if (!matchCache.containsKey(c.id)) matchCache[c.id] = match(c.epgId, c.name) ?: "" }
     }
 
     fun mode(ch: Channel): String {
