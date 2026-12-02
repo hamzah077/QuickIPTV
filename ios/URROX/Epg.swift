@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// دليل البرامج (XMLTV خارجي) + تعرّف تلقائي على القنوات.
 /// نفس قواعد نسخة الأندرويد (Epg.kt): يتجاهل _ و - والجودة (HD/4K/1080p) و"Backup"، ويوحّد Sports/Sport،
@@ -8,9 +9,31 @@ import Observation
 final class Guide {
     static let shared = Guide()
 
-    /// الدليل الوحيد (كل الأدلة القديمة انحذفت): دليل beIN
-    nonisolated static let url = URL(string: "https://raw.githubusercontent.com/m3bdelaziz-netizen/amwaj-epg/main/bein.com.xml")!
     private nonisolated static let ttl: TimeInterval = 12 * 3600
+    private static let urlsKey = "epgUrls"
+
+    /// روابط الأدلة (تنضاف يدوي من الإعدادات ← دليل البرامج)
+    var urls: [String] = UserDefaults.standard.stringArray(forKey: Guide.urlsKey) ?? [] {
+        didSet { UserDefaults.standard.set(urls, forKey: Guide.urlsKey) }
+    }
+    /// حالة الدليل للإعدادات
+    private(set) var status = ""
+    private(set) var busy = false
+
+    func add(_ u: String) {
+        let t = u.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, URL(string: t)?.scheme?.hasPrefix("http") == true, !urls.contains(t) else { return }
+        urls.append(t)
+        Task { await load(force: true) }
+    }
+    func remove(_ u: String) {
+        urls.removeAll { $0 == u }
+        Task { await load(force: true) }
+    }
+    /// كم قناة تعرّفنا عليها من قنوات الحساب
+    func stats(_ chans: [Channel]) -> (Int, Int) {
+        (chans.reduce(0) { $0 + ((programs(for: $1)?.isEmpty == false) ? 1 : 0) }, chans.count)
+    }
 
     /// يتغيّر لما يتحمّل الدليل (الصفحات تعيد عرض البرامج)
     private(set) var version = 0
@@ -33,34 +56,63 @@ final class Guide {
     /// يحمّل الدليل: المحفوظ بالجهاز أول (لو جديد)، وإلا من النت — كله بالخلفية
     func load(force: Bool = false) async {
         guard !loading else { return }
-        loading = true
-        defer { loading = false }
-        let parsed = await Task.detached(priority: .utility) { () -> GuideData? in
+        loading = true; busy = true
+        defer { loading = false; busy = false }
+        let list = urls
+        let parsed = await Task.detached(priority: .utility) { () -> (GuideData, Int) in
             let fm = FileManager.default
-            guard let dir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("guide", isDirectory: true) else { return nil }
+            guard let dir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("guide", isDirectory: true) else { return (GuideData(), 0) }
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let file = dir.appendingPathComponent("bein.xml")
-            // ملفات الأدلة القديمة: تنحذف
-            for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where f != "bein.xml" {
+            let files = list.map { u in (u, dir.appendingPathComponent(Guide.fileName(u))) }
+            // ملفات الأدلة اللي انحذفت روابطها (والقديمة كلها): تنمسح
+            let keep = Set(files.map { $0.1.lastPathComponent })
+            for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !keep.contains(f) {
                 try? fm.removeItem(at: dir.appendingPathComponent(f))
             }
-            let age = ((try? fm.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date).map { Date().timeIntervalSince($0) } ?? .infinity
-            if force || age > Guide.ttl {
-                var req = URLRequest(url: Guide.url, timeoutInterval: 60)
-                req.cachePolicy = .reloadIgnoringLocalCacheData
-                if let res = try? await URLSession.shared.data(for: req),
-                   ((res.1 as? HTTPURLResponse)?.statusCode ?? 200) < 400, res.0.count > 100 {
-                    try? res.0.write(to: file, options: .atomic)
+            var errors = 0
+            var datas: [Data] = []
+            for (u, file) in files {
+                let age = ((try? fm.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date).map { Date().timeIntervalSince($0) } ?? .infinity
+                if force || age > Guide.ttl, let url = URL(string: u) {
+                    var req = URLRequest(url: url, timeoutInterval: 90)
+                    req.cachePolicy = .reloadIgnoringLocalCacheData
+                    if let res = try? await URLSession.shared.data(for: req),
+                       ((res.1 as? HTTPURLResponse)?.statusCode ?? 200) < 400, res.0.count > 100 {
+                        try? Guide.unzip(res.0).write(to: file, options: .atomic)
+                    }
                 }
+                if let d = try? Data(contentsOf: file) { datas.append(d) } else { errors += 1 }
             }
-            guard let d = try? Data(contentsOf: file) else { return nil }
-            return GuideData.parse(d)
+            return (GuideData.parse(datas), errors)
         }.value
-        if let parsed, !parsed.programs.isEmpty {
-            data = parsed
-            cache = [:]
-            version += 1
-        }
+        data = parsed.0
+        cache = [:]
+        version += 1
+        status = list.isEmpty ? String(localized: "ما فيه دليل — أضف رابط")
+            : !data.programs.isEmpty ? String(localized: "الدليل فيه \(data.programs.count) قناة")
+            : parsed.1 >= list.count ? String(localized: "تعذّر تحميل الدليل") : String(localized: "الدليل فاضي")
+    }
+
+    nonisolated static func fileName(_ u: String) -> String {
+        var h: UInt64 = 1469598103934665603                    // FNV-1a (ثابت بين التشغيلات)
+        for b in u.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return "\(h).xml"
+    }
+
+    /// ملف .gz: نفكّه (رأس gzip + deflate) — وإلا يرجع زي ما هو
+    nonisolated static func unzip(_ d: Data) -> Data {
+        guard d.count > 18, d[d.startIndex] == 0x1f, d[d.startIndex + 1] == 0x8b else { return d }
+        let b = [UInt8](d)
+        let flg = b[3]
+        var i = 10
+        if flg & 4 != 0, i + 2 <= b.count { i += 2 + Int(b[i]) + Int(b[i + 1]) << 8 }
+        if flg & 8 != 0 { while i < b.count, b[i] != 0 { i += 1 }; i += 1 }
+        if flg & 16 != 0 { while i < b.count, b[i] != 0 { i += 1 }; i += 1 }
+        if flg & 2 != 0 { i += 2 }
+        guard i < b.count - 8 else { return d }
+        let raw = Data(b[i..<(b.count - 8)]) as NSData
+        if let o = try? raw.decompressed(using: .zlib) { return o as Data }
+        return d
     }
 }
 
@@ -74,11 +126,13 @@ struct GuideData: Sendable {
 
     // MARK: قراءة XMLTV
 
-    static func parse(_ d: Data) -> GuideData {
-        let p = XMLParser(data: d)
+    static func parse(_ ds: [Data]) -> GuideData {
         let h = XMLTVHandler()
-        p.delegate = h
-        p.parse()
+        for d in ds {
+            let p = XMLParser(data: d)
+            p.delegate = h
+            p.parse()
+        }
         var g = GuideData()
         for (k, v) in h.progs { g.programs[k] = v.sorted { $0.start < $1.start } }
         for cid in g.programs.keys { best(&g.byId, Keys.idKey(cid), cid) }
@@ -295,5 +349,54 @@ enum Keys {
         let l = cid.lowercased()
         let cc = group(rxRegion, l, 1), reg = group(rxRegion, l, 2)
         return (cc == "sa" ? 0 : arab.contains(cc) ? 1 : 3) + (home.contains(reg) ? 0 : 3)
+    }
+}
+
+// MARK: - الإعدادات ← دليل البرامج (الروابط يدوي)
+
+struct EpgSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var text = ""
+    private var guide: Guide { Guide.shared }
+
+    var body: some View {
+        List {
+            SwiftUI.Section {
+                let (m, t) = guide.stats(model.channels)
+                LabeledContent("القنوات اللي تعرّفنا عليها") { Text("\(m) من \(t)").monospacedDigit() }
+                if !guide.status.isEmpty { Text(guide.status).font(.footnote).foregroundStyle(.secondary) }
+            }
+            SwiftUI.Section {
+                ForEach(guide.urls, id: \.self) { u in
+                    Text(u).font(.footnote).lineLimit(2).textSelection(.enabled)
+                        .environment(\.layoutDirection, .leftToRight)
+                        .swipeActions { Button("حذف", role: .destructive) { guide.remove(u) }.tint(.red) }
+                }
+                HStack {
+                    TextField(String(localized: "https://…/epg.xml"), text: $text)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .environment(\.layoutDirection, .leftToRight)
+                        .onSubmit(add)
+                    Button("إضافة", action: add).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } header: {
+                Text("روابط الدليل")
+            } footer: {
+                Text("أضف رابط دليل XMLTV (.xml أو .xml.gz). التطبيق يتعرّف على القنوات لحاله، ويحدّث الدليل كل 12 ساعة.")
+            }
+            SwiftUI.Section {
+                Button { Task { await guide.load(force: true) } } label: {
+                    HStack { Label("تحديث الدليل الحين", systemImage: "arrow.clockwise"); Spacer(); if guide.busy { ProgressView() } }
+                }
+                .disabled(guide.busy || guide.urls.isEmpty)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .navigationTitle("دليل البرامج")
+    }
+
+    private func add() {
+        guide.add(text)
+        text = ""
     }
 }

@@ -16,9 +16,8 @@ import java.util.zip.GZIPInputStream
  * القراءة بالتدفق (XmlPullParser) وما نحفظ إلا برامج اليوم تقريباً → ذاكرة قليلة.
  */
 object Epg {
-    /** الدليل الوحيد (كل الأدلة القديمة انحذفت): دليل beIN */
-    const val GUIDE_URL = "https://raw.githubusercontent.com/m3bdelaziz-netizen/amwaj-epg/main/bein.com.xml"
-    val DEFAULT_URLS = listOf(GUIDE_URL)
+    /** ما فيه دليل جاهز: الروابط تنضاف يدوي من الإعدادات ← دليل البرامج */
+    val DEFAULT_URLS = emptyList<String>()
     private const val TTL = 12 * 3600 * 1000L
 
     @Volatile private var programs: Map<String, List<Program>> = emptyMap()
@@ -121,6 +120,12 @@ object Epg {
     fun load(urls: List<String>, cacheDir: File, force: Boolean = false): String {
         val dir = File(cacheDir, "epg").apply { mkdirs() }
         val files = urls.map { u -> u to File(dir, "${u.hashCode().toUInt()}.xml") }
+        if (urls.isEmpty()) {                       // ما فيه روابط: نمسح كل شي
+            dir.listFiles()?.forEach { it.delete() }
+            apply(emptyMap(), emptyMap(), HashMap(), HashMap(), HashMap())
+            status = "ما فيه دليل — أضف رابط"
+            return status
+        }
         var errors = 0
         // ملفات الأدلة القديمة (روابط ما عادت مستخدمة): تنحذف
         val keep = files.map { it.second.name }.toSet()

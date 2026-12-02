@@ -328,16 +328,16 @@ object Store {
     var epgUrls: List<String>
         get() {
             dropOldEpg()
-            val raw = p.getString(accKey("epgUrls2"), null) ?: return Epg.DEFAULT_URLS
+            val raw = p.getString(accKey("epgUrls3"), null) ?: return Epg.DEFAULT_URLS
             val a = JSONArray(raw)
             return (0 until a.length()).map { a.getString(it) }
         }
-        set(v) = p.edit().putString(accKey("epgUrls2"), JSONArray(v).toString()).apply()
+        set(v) = p.edit().putString(accKey("epgUrls3"), JSONArray(v).toString()).apply()
 
-    /** الأدلة القديمة وربطها اليدوي انحذفت كلها (الدليل الجديد معرّفاته مختلفة) — مرة وحدة لكل حساب */
+    /** كل الأدلة القديمة وربطها اليدوي انمسحت (الروابط صارت تنضاف يدوي) — مرة وحدة لكل حساب */
     private fun dropOldEpg() {
-        if (p.contains(accKey("epgUrls")) || p.contains(accKey("epgMap")))
-            p.edit().remove(accKey("epgUrls")).remove(accKey("epgMap")).apply()
+        val old = listOf("epgUrls", "epgMap", "epgUrls2", "epgMap2").map { accKey(it) }.filter { p.contains(it) }
+        if (old.isNotEmpty()) p.edit().apply { old.forEach { remove(it) } }.apply()
     }
 
     /** الربط اليدوي: stream_id → معرّف قناة الدليل ("" = بدون دليل). */
@@ -345,7 +345,7 @@ object Store {
     @Volatile private var epgMapCache: Pair<String, Map<String, String>>? = null
 
     fun epgMap(): Map<String, String> {
-        val k = accKey("epgMap2")
+        val k = accKey("epgMap3")
         epgMapCache?.takeIf { it.first == k }?.let { return it.second }
         dropOldEpg()
         val o = JSONObject(p.getString(k, "{}"))
@@ -358,8 +358,8 @@ object Store {
     fun setEpgMap(streamId: String, cid: String?) {
         val m = HashMap(epgMap())
         if (cid == null) m.remove(streamId) else m[streamId] = cid
-        p.edit().putString(accKey("epgMap2"), JSONObject(m as Map<*, *>).toString()).apply()
-        epgMapCache = accKey("epgMap2") to m
+        p.edit().putString(accKey("epgMap3"), JSONObject(m as Map<*, *>).toString()).apply()
+        epgMapCache = accKey("epgMap3") to m
     }
 
     fun lastCategory(kind: String): String = p.getString(accKey("cat_$kind"), "") ?: ""
