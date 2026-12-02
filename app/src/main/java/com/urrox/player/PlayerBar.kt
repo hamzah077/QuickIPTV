@@ -580,7 +580,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     fun seek(forward: Boolean) {
         val p = player ?: return
         if (live) {
-            if (!p.liveSeek(forward)) android.widget.Toast.makeText(act, "هذا البث ما يدعم التقديم والتأخير", android.widget.Toast.LENGTH_SHORT).show()
+            if (!p.liveSeek(forward)) android.widget.Toast.makeText(act, "هذا البث لا يدعم التقديم والتأخير", android.widget.Toast.LENGTH_SHORT).show()
             p.playWhenReady = true
         } else if (forward) p.seekForward() else p.seekBack()
         refresh(); poke()
@@ -776,7 +776,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             }
         }
         if (names.isEmpty() || (type == MC.TRACK_TYPE_TEXT && names.size == 1)) {
-            android.widget.Toast.makeText(act, if (type == MC.TRACK_TYPE_AUDIO) "ما فيه أكثر من صوت" else "ما فيه ترجمة", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(act, if (type == MC.TRACK_TYPE_AUDIO) "لا يوجد أكثر من مسار صوتي" else "لا توجد ترجمة", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         AlertDialog.Builder(act, dialogTheme).setTitle(if (type == MC.TRACK_TYPE_AUDIO) "الصوت" else "الترجمة")
@@ -1107,7 +1107,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 p.seekTo((p.currentPosition + if (forward) step else -step).coerceAtLeast(0))
             } else if (System.currentTimeMillis() - noSeekToast > 4000) {
                 noSeekToast = System.currentTimeMillis()
-                android.widget.Toast.makeText(act, "هذا الملف ما يدعم التقديم من السيرفر", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(act, "هذا الملف لا يدعم التقديم من الخادم", android.widget.Toast.LENGTH_SHORT).show()
             }
             poke(); return
         }
@@ -1359,7 +1359,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             addView(epsTitle, LinearLayout.LayoutParams(MATCH, WRAP).apply { marginStart = act.dp(8) })
             addView(chipScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
             addView(cardScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
-            addView(act.text("◀ ▶ تتنقل بين الحلقات  ·  ▲ المواسم  ·  رجوع = يقفل القائمة", 12.5f, 0xFF8A8F98.toInt()).apply {
+            addView(act.text("◀ ▶ للتنقل بين الحلقات  ·  ▲ المواسم  ·  رجوع = إغلاق القائمة", 12.5f, 0xFF8A8F98.toInt()).apply {
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(6) })
         }
@@ -1528,9 +1528,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 background = if (glass) Glass.Droplet(act.dpf(22f), act.resources.displayMetrics.density) else rounded(0xFFFFFFFF.toInt(), act.dpf(6f))
                 val ink = if (glass) 0xFFFFFFFF.toInt() else 0xFF111214.toInt()
                 addView(act.icon(R.drawable.ic_play, ink, 20), LinearLayout.LayoutParams(act.dp(20), act.dp(20)))
-                addView(act.text("كمّل", 16f, ink, bold = true).apply { setPaddingRelative(act.dp(8), 0, 0, 0) })
+                addView(act.text("أكمل", 16f, ink, bold = true).apply { setPaddingRelative(act.dp(8), 0, 0, 0) })
             }, LinearLayout.LayoutParams(WRAP, act.dp(44)).apply { topMargin = act.dp(22) })
-            addView(act.text("متوقف مؤقتاً · أي زر يرجعك", 12.5f, 0xFF8A8F98.toInt()), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(12) })
+            addView(act.text("متوقف مؤقتاً · اضغط أي زر للعودة", 12.5f, 0xFF8A8F98.toInt()), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(12) })
         }
         addView(col, LayoutParams((act.resources.displayMetrics.widthPixels * 0.5f).toInt(), WRAP, Gravity.CENTER_VERTICAL or Gravity.END))
     }

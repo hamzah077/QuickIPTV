@@ -102,7 +102,7 @@ object Backup {
             prefs?.optJSONObject("fav_$k:$ACC")?.optString("v")?.let { v -> runCatching { JSONArray(v).length() }.getOrElse { v.split(',').count { it.isNotBlank() } } } ?: 0
         }
         val day = java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(o.optLong("created")))
-        return "$day · $hist بالسجل" + if (favs > 0) " · $favs مفضلة" else ""
+        return "$day · $hist في السجل" + if (favs > 0) " · $favs مفضلة" else ""
     }
 
     // ---------- الحفظ ----------

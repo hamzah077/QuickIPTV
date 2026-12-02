@@ -21,7 +21,7 @@ struct BackupView: View {
                 LabeledContent("المفضلة", value: String(localized: "\(model.favs.count) عنصر"))
                 Toggle("مع بيانات الحساب", isOn: $withAccount)
             } footer: {
-                Text("اسم المستخدم وكلمة المرور والسيرفر — تقدر ترجّع الحساب كامل من شاشة الدخول. لا ترسل الملف لأحد.")
+                Text("اسم المستخدم وكلمة المرور والخادم — يمكنك استعادة الحساب كاملاً من شاشة الدخول. لا ترسل الملف لأحد.")
             }
             SwiftUI.Section {
                 if let u = exportURL {
@@ -35,7 +35,7 @@ struct BackupView: View {
                     Label("استيراد من ملف…", systemImage: "square.and.arrow.down")
                 }
             } footer: {
-                Text("التصدير يفتح قائمة المشاركة: اختر Drive عشان تنحفظ النسخة في قوقل درايف. والاستيراد تختار الملف من Drive داخل تطبيق الملفات، ويندمج مع سجلك الحالي بدون ما ينحذف شي.")
+                Text("يفتح التصدير قائمة المشاركة: اختر Drive لحفظ النسخة في Google Drive. وعند الاستيراد اختر الملف من Drive داخل تطبيق الملفات، وسيُدمج مع سجلك الحالي دون حذف أي شيء.")
             }
         }
         .navigationTitle("النسخة الاحتياطية")
@@ -46,14 +46,14 @@ struct BackupView: View {
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
             guard let d = try? Data(contentsOf: url), let b = AppModel.readHistoryBackup(d) else {
-                message = String(localized: "الملف هذا مو نسخة سجل مشاهدة من URROX")
+                message = String(localized: "هذا الملف ليس نسخة سجل مشاهدة من URROX")
                 return
             }
             pending = b
         }
         .modifier(RestoreAlert(pending: $pending) { b in
             let n = model.applyBackup(b)
-            message = n > 0 ? String(localized: "انضاف \(n) عنصر لسجلك") : String(localized: "سجلك فيه كل اللي بالنسخة")
+            message = n > 0 ? String(localized: "أُضيف \(n) عنصر إلى سجلك") : String(localized: "سجلك يحتوي على كل ما في النسخة")
         })
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("تم", role: .cancel) { message = nil }
@@ -75,7 +75,7 @@ private struct RestoreAlert: ViewModifier {
     let restore: (HistoryBackup) -> Void
 
     private func info(_ b: HistoryBackup) -> Text {
-        Text("نسخة \(b.created.formatted(date: .abbreviated, time: .shortened)) · \(b.history.count) عنصر\nتندمج مع سجلك الحالي (ما ينحذف شي)")
+        Text("نسخة \(b.created.formatted(date: .abbreviated, time: .shortened)) · \(b.history.count) عنصر\nتُدمج مع سجلك الحالي (لن يُحذف شيء)")
     }
 
     func body(content: Content) -> some View {

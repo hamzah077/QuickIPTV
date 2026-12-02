@@ -91,7 +91,7 @@ class UpdateRows(private val a: MainActivity, big: Boolean) {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
         top.addView(a.text(s.title, if (big) 15f else 14f, C.TEXT, bold = true), lp(0, WRAP, 1f))
-        val cnt = a.text("بالانتظار", 12.5f, C.MUTED)
+        val cnt = a.text("في الانتظار", 12.5f, C.MUTED)
         top.addView(cnt)
         col.addView(top)
         val bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -116,9 +116,9 @@ class UpdateRows(private val a: MainActivity, big: Boolean) {
             }
             r.count.text = when (s.state) {
                 2 -> "%,d ${s.unit}".format(java.util.Locale.US, s.count)
-                1 -> if (s.frac >= 0.9f) "نرتّب…" else if (s.bytes > 0) "%.1f م.ب".format(java.util.Locale.US, s.bytes / 1_048_576.0) else "نتصل…"
-                3 -> "تعذّر — بنستخدم الموجود"
-                else -> "بالانتظار"
+                1 -> if (s.frac >= 0.9f) "جارٍ الترتيب…" else if (s.bytes > 0) "%.1f م.ب".format(java.util.Locale.US, s.bytes / 1_048_576.0) else "جارٍ الاتصال…"
+                3 -> "تعذّر — سيُستخدم الموجود"
+                else -> "في الانتظار"
             }
             r.bar.progress = ((if (s.state >= 2) 1f else s.frac) * 1000).toInt()
         }
@@ -129,7 +129,7 @@ class UpdateRows(private val a: MainActivity, big: Boolean) {
 fun MainActivity.showFirstUpdate(acc: Account) {
     Session.open(this, acc)
     val pct = text("0٪", 40f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER }
-    val sub = text("نجهّز قوائمك…", 14f, C.MUTED).apply { gravity = Gravity.CENTER }
+    val sub = text("جارٍ تجهيز قوائمك…", 14f, C.MUTED).apply { gravity = Gravity.CENTER }
     val rows = UpdateRows(this, big = true)
     val root = FrameLayout(this).apply { setBackgroundColor(C.BG); layoutDirection = View.LAYOUT_DIRECTION_RTL }
     if (tv) {
@@ -144,12 +144,12 @@ fun MainActivity.showFirstUpdate(acc: Account) {
         col.addView(pct, lp(MATCH, WRAP)); col.addView(sub, lp(MATCH, WRAP).apply { topMargin = dp(4); bottomMargin = dp(28) })
         col.addView(rows.view, lp(MATCH, WRAP))
         root.addView(col, FrameLayout.LayoutParams(minOf(dp(520), resources.displayMetrics.widthPixels), WRAP, Gravity.CENTER_HORIZONTAL))
-        root.addView(text("أول مرة بس — بعدها يفتح على طول", 12.5f, C.MUTED).apply { gravity = Gravity.CENTER },
+        root.addView(text("في المرة الأولى فقط — بعدها يُفتح مباشرة", 12.5f, C.MUTED).apply { gravity = Gravity.CENTER },
             FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = dp(28) })
     }
     // السيرفر بطيء؟ تخطّي = تدخل التطبيق والتحديث يكمل بالخلفية
     var entered = false
-    val skip = button("تخطّي — كمّل بالخلفية") {
+    val skip = button("تخطٍّ — أكمل في الخلفية") {
         if (entered) return@button
         entered = true; ListsUpdate.listen(null); enter(acc, checkLogin = false)
     }
@@ -161,7 +161,7 @@ fun MainActivity.showFirstUpdate(acc: Account) {
     ListsUpdate.start(this) {
         if (entered) {             // دخلت قبل: نحدّث الأقسام بالقوائم الجديدة بس
             listOf("home", "live", "movie", "series").forEach { dropScreen(it) }
-            toast("تحدّثت القوائم")
+            toast("تم تحديث القوائم")
             return@start
         }
         ListsUpdate.listen(null)
@@ -175,7 +175,7 @@ fun MainActivity.autoUpdateIfDue(acc: Account): Boolean {
     if (!Store.autoUpdateDue(acc.id)) return false
     ListsUpdate.start(this) {
         listOf("home", "live", "movie", "series").forEach { dropScreen(it) }
-        toast("تحدّثت القوائم تلقائياً")
+        toast("تم تحديث القوائم تلقائياً")
     }
     return true
 }
@@ -210,6 +210,6 @@ fun MainActivity.showUpdatePopup(onDone: () -> Unit) {
     ListsUpdate.start(this) {
         onDone()
         if (d.isShowing) { pct.text = "100٪"; scope.launch { delay(1200); if (d.isShowing) d.dismiss() } }
-        toast("تحدّثت القوائم")
+        toast("تم تحديث القوائم")
     }
 }

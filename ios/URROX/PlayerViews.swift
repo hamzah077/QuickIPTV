@@ -471,8 +471,8 @@ struct PlayerOverlay: View {
 
     /// الصوت/الترجمة: لو ما فيه خيارات نقول لك بدل قائمة فاضية (نفس الأندرويد)
     private func openMenu(_ m: PMenu) {
-        if m == .audio && pc.tracks(audio: true).count < 2 { showToast(String(localized: "ما فيه أكثر من صوت")); return }
-        if m == .subs && pc.tracks(audio: false).isEmpty { showToast(String(localized: "ما فيه ترجمة")); return }
+        if m == .audio && pc.tracks(audio: true).count < 2 { showToast(String(localized: "لا يوجد أكثر من مسار صوتي")); return }
+        if m == .subs && pc.tracks(audio: false).isEmpty { showToast(String(localized: "لا توجد ترجمة")); return }
         menu = m
     }
 
@@ -570,7 +570,7 @@ struct PlayerOverlay: View {
 
     /// ±10 ثواني (المباشر: لو البث ما يدعم، نقول لك)
     private func seekTen(_ dir: Double) {
-        if pc.isLive && !pc.liveSeekable { showToast(String(localized: "هذا البث ما يدعم التقديم والتأخير")); return }
+        if pc.isLive && !pc.liveSeekable { showToast(String(localized: "هذا البث لا يدعم التقديم والتأخير")); return }
         let from = pc.position
         pc.seek(by: dir * 10)
         if !pc.isLive { pc.learnFromSeek(from: from, to: pc.position) }
@@ -655,7 +655,7 @@ struct InlinePlayer: View {
         .scaleEffect(s, anchor: .topLeading)
         .offset(x: (to.minX - from.minX) * t, y: (to.minY - from.minY) * t)
         .zIndex(t > 0 ? 10 : 0)
-        .opacity(pc.fullscreen ? 0 : 1)                 // وقت ملء الشاشة الفيديو "طالع" من هنا
+        .opacity(pc.fullscreen ? 0 : 1)                 // وقت ملء الشاشة الفيديو "يخرج" من هنا
         .background(GeometryReader { g in
             Color.clear
                 .onAppear { pc.inlineFrame = g.frame(in: .global) }

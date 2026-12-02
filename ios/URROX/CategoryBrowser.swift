@@ -98,7 +98,7 @@ struct CategoryBrowser: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if q.isEmpty && !recent.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("آخر تصنيفات فتحتها").font(.footnote).foregroundStyle(Theme.muted)
+                            Text("آخر التصنيفات التي فتحتها").font(.footnote).foregroundStyle(Theme.muted)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
                                     ForEach(recent) { c in

@@ -282,7 +282,7 @@ object LivePlayer {
 
 /**
  * يربط المشغّل بالشاشة أول ما يكون سطح العرض جاهز. لو ربطناه قبل، المشغّل يترك الشاشة القديمة
- * ويعرض على "لا شي" لحظة = ومضة سودا. كذا الصورة تبقى على القديمة لين الجديدة تجهز.
+ * ويعرض على "لا شيء" لحظة = ومضة سودا. كذا الصورة تبقى على القديمة لين الجديدة تجهز.
  */
 fun androidx.media3.ui.PlayerView.attachSmooth(p: androidx.media3.common.Player) {
     val sv = videoSurfaceView as? android.view.SurfaceView

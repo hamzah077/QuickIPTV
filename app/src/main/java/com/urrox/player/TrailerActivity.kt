@@ -44,7 +44,7 @@ class TrailerActivity : Activity() {
             for (u in tries) {
                 try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); return } catch (_: Exception) {}
             }
-            android.widget.Toast.makeText(ctx, "ما قدرت أفتح التريلر", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, "تعذّر فتح الإعلان", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

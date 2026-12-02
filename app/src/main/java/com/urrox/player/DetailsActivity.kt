@@ -598,12 +598,12 @@ class DetailsActivity : Activity() {
             addSec(button("تحميل", R.drawable.ic_download) { movieDlClick() }.apply { tag = "dl" }.also { dlBtn = it }, 1.3f)
         } else {
             val r = seriesResume()
-            box.addView(button(r?.second ?: (if (loaded) "ما فيه حلقات" else "تشغيل"), R.drawable.ic_play, primary = true) {
+            box.addView(button(r?.second ?: (if (loaded) "لا توجد حلقات" else "تشغيل"), R.drawable.ic_play, primary = true) {
                 r?.first?.let { playEpisode(it) }
             }.apply { tag = "primary" }, lp(MATCH, WRAP))
             if (seasons.isNotEmpty()) addSec(button(if (compact) "الموسم" else "تحميل الموسم", R.drawable.ic_download) { downloadSeason() }.apply { tag = "dlseason" }, 1.4f)
         }
-        if (trailer.isNotBlank()) addSec(button("التريلر", R.drawable.ic_play) { openTrailer() }.apply { tag = "trailer" })
+        if (trailer.isNotBlank()) addSec(button("الإعلان", R.drawable.ic_play) { openTrailer() }.apply { tag = "trailer" })
         val kind = if (series) "series" else "movie"
         val fav = Store.isFav(kind, id)
         addSec(button(if (fav) "مفضّل" else "المفضلة", R.drawable.ic_heart) { Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render() }.apply {
@@ -786,7 +786,7 @@ class DetailsActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         if (series) {
             val r = seriesResume()
-            row.addView(button(r?.second ?: (if (loaded) "ما فيه حلقات" else "تشغيل"), R.drawable.ic_play, primary = true) {
+            row.addView(button(r?.second ?: (if (loaded) "لا توجد حلقات" else "تشغيل"), R.drawable.ic_play, primary = true) {
                 r?.first?.let { playEpisode(it) }
             }.apply { tag = "primary" }, lp(WRAP, WRAP))
         } else {
@@ -802,7 +802,7 @@ class DetailsActivity : Activity() {
             row.addView(button("تحميل", R.drawable.ic_download) { movieDlClick() }.apply { tag = "dl" }.also { dlBtn = it },
                 lp(WRAP, WRAP).apply { marginStart = dp(10) })
         }
-        if (trailer.isNotBlank()) row.addView(button("التريلر", R.drawable.ic_play) { openTrailer() }.apply { tag = "trailer" },
+        if (trailer.isNotBlank()) row.addView(button("الإعلان", R.drawable.ic_play) { openTrailer() }.apply { tag = "trailer" },
             lp(WRAP, WRAP).apply { marginStart = dp(10) })
         val kind = if (series) "series" else "movie"
         val fav = Store.isFav(kind, id)
@@ -1034,7 +1034,7 @@ class DetailsActivity : Activity() {
         if (d == null) {
             val api = Session.api ?: return
             Downloads.add("movie:$id", "movie", name, api.vodUrl(id, ext), ext, icon)?.let { toast(it) } ?: run {
-                toast("انضاف للتحميلات"); askNotify()
+                toast("أُضيف إلى التحميلات"); askNotify()
             }
             refreshDl()
         } else openDownloads()
@@ -1047,7 +1047,7 @@ class DetailsActivity : Activity() {
             d.status == "downloading" || d.status == "queued" -> Downloads.pause(d.id)
             d.status == "paused" -> Downloads.resume(d.id)
             d.status == "completed" -> AlertDialog.Builder(this, dialogTheme)
-                .setMessage("الحلقة محمّلة وتشتغل بدون إنترنت.\nحذفها من الجهاز؟")
+                .setMessage("الحلقة محمّلة وتعمل دون إنترنت.\nهل تريد حذفها من الجهاز؟")
                 .setPositiveButton("حذف") { _, _ -> Downloads.remove(d.id) }
                 .setNegativeButton("إلغاء", null).show()
         }
@@ -1063,7 +1063,7 @@ class DetailsActivity : Activity() {
     private fun downloadSeason() {
         val list = seasons[season] ?: return
         val n = list.count { Downloads.find("ep:${it.id}") == null && addEpisode(it) }
-        toast(if (n > 0) "انضافت $n حلقة للتحميلات" else "كل حلقات الموسم في التحميلات")
+        toast(if (n > 0) "أُضيفت $n حلقة إلى التحميلات" else "كل حلقات الموسم في التحميلات")
         if (n > 0) askNotify()
         refreshDl()
     }
@@ -1085,7 +1085,7 @@ class DetailsActivity : Activity() {
                 d.status == "completed" -> R.drawable.ic_check to "محمّل"
                 d.status == "paused" -> R.drawable.ic_pause to "متوقف ${(d.frac * 100).toInt()}%"
                 d.waiting -> R.drawable.ic_download to "بانتظار"
-                else -> R.drawable.ic_download to (if (d.total > 0) "${(d.frac * 100).toInt()}%" else "جاري…")
+                else -> R.drawable.ic_download to (if (d.total > 0) "${(d.frac * 100).toInt()}%" else "جارٍ…")
             }
             (b.getChildAt(0) as? ImageView)?.setImageResource(ic)
             (b.getChildAt(b.childCount - 1) as? TextView)?.text = label

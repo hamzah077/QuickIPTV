@@ -104,9 +104,9 @@ final class Guide {
         data = parsed.0
         cache = [:]
         version += 1
-        status = list.isEmpty ? String(localized: "ما فيه دليل — أضف رابط")
+        status = list.isEmpty ? String(localized: "لا يوجد دليل — أضف رابطاً")
             : !data.programs.isEmpty ? String(localized: "الدليل فيه \(data.programs.count) قناة")
-            : parsed.1 >= list.count ? String(localized: "تعذّر تحميل الدليل") : String(localized: "الدليل فاضي")
+            : parsed.1 >= list.count ? String(localized: "تعذّر تحميل الدليل") : String(localized: "الدليل فارغ")
     }
 
     nonisolated static func fileName(_ u: String) -> String {
@@ -381,7 +381,7 @@ struct EpgSettingsView: View {
         List {
             SwiftUI.Section {
                 let (m, t) = guide.stats(model.channels)
-                LabeledContent("القنوات اللي تعرّفنا عليها") { Text("\(m) من \(t)").monospacedDigit() }
+                LabeledContent("القنوات التي تم التعرّف عليها") { Text("\(m) من \(t)").monospacedDigit() }
                 if !guide.status.isEmpty { Text(guide.status).font(.footnote).foregroundStyle(.secondary) }
             }
             SwiftUI.Section {
@@ -400,11 +400,11 @@ struct EpgSettingsView: View {
             } header: {
                 Text("روابط الدليل")
             } footer: {
-                Text("أضف رابط دليل XMLTV (.xml أو .xml.gz). التطبيق يتعرّف على القنوات لحاله، ويحدّث الدليل كل 12 ساعة.")
+                Text("أضف رابط دليل XMLTV ‏(.xml أو .xml.gz). يتعرّف التطبيق على القنوات تلقائياً، ويحدّث الدليل كل 12 ساعة.")
             }
             SwiftUI.Section {
                 Button { Task { await guide.load(force: true) } } label: {
-                    HStack { Label("تحديث الدليل الحين", systemImage: "arrow.clockwise"); Spacer(); if guide.busy { ProgressView() } }
+                    HStack { Label("تحديث الدليل الآن", systemImage: "arrow.clockwise"); Spacer(); if guide.busy { ProgressView() } }
                 }
                 .disabled(guide.busy || guide.urls.isEmpty)
             }
@@ -431,14 +431,14 @@ struct EpgLinkSheet: View {
         NavigationStack {
             List {
                 SwiftUI.Section {
-                    row(String(localized: "تلقائي"), sub: String(localized: "التطبيق يتعرّف على القناة لحاله"), on: guide.manual[ch.id] == nil) { guide.link(ch, to: nil) }
+                    row(String(localized: "تلقائي"), sub: String(localized: "يتعرّف التطبيق على القناة تلقائياً"), on: guide.manual[ch.id] == nil) { guide.link(ch, to: nil) }
                     row(String(localized: "بدون دليل"), sub: nil, on: guide.manual[ch.id] == "") { guide.link(ch, to: "") }
                 }
                 SwiftUI.Section("قنوات الدليل") {
                     let all = guide.guideChannels
                     let k = Keys.keys(q).0
                     let shown = k.isEmpty ? all : all.filter { Keys.keys($0.name).0.contains(k) || $0.id.lowercased().contains(q.lowercased()) }
-                    if all.isEmpty { Text("ما فيه دليل — أضف رابط من الإعدادات ← دليل البرامج").foregroundStyle(.secondary) }
+                    if all.isEmpty { Text("لا يوجد دليل — أضف رابطاً من الإعدادات ← دليل البرامج").foregroundStyle(.secondary) }
                     ForEach(shown, id: \.id) { c in
                         let now = guide.programsOf(c.id).first { $0.isNow }
                         row(c.name, sub: now.map { String(localized: "الآن: \($0.title)") } ?? c.id, on: guide.manual[ch.id] == c.id) { guide.link(ch, to: c.id) }

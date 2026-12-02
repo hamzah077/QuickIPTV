@@ -231,7 +231,7 @@ final class PlayerController {
                 try? await Task.sleep(for: .seconds(20))
                 guard let self, !Task.isCancelled, self.engine == .vlc, self.req?.key == key, self.lastVlcT < 0 else { return }
                 self.buffering = false
-                self.failed = String(localized: "ما اشتغل. جرّب مرة ثانية أو محتوى ثاني.")
+                self.failed = String(localized: "تعذّر التشغيل. حاول مرة أخرى أو جرّب محتوى آخر.")
             }
             return
         }
@@ -331,7 +331,7 @@ final class PlayerController {
             if let r = req, r.type != "live", !r.url.isFileURL, lastVlcT < 0, !vlcSafeTried {
                 playVLC(r, safe: true); return
             }
-            failed = String(localized: "ما اشتغل. جرّب مرة ثانية أو محتوى ثاني.")
+            failed = String(localized: "تعذّر التشغيل. حاول مرة أخرى أو جرّب محتوى آخر.")
         }
         if st == .ended || st == .stopped && duration > 0 && position >= duration - 2 {
             if !vlcEndHandled { vlcEndHandled = true; ended() }

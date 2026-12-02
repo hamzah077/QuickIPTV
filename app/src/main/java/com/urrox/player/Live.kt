@@ -451,8 +451,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 triedTs = true
                 Session.api?.let { playUrl(it.liveUrl(ch.id, "ts"), force = true) }
             } else if (LivePlayer.recover(a, error)) {
-                showStatus("انقطع البث — نعيد الاتصال…")            // انقطاع مؤقت: يرجع لحاله
-            } else showStatus("القناة ما اشتغلت (${error.errorCodeName}). جرّب مرة ثانية أو قناة ثانية.")
+                showStatus("انقطع البث — جارٍ إعادة الاتصال…")            // انقطاع مؤقت: يرجع لحاله
+            } else showStatus("تعذّر تشغيل القناة (${error.errorCodeName}). حاول مرة أخرى أو جرّب قناة أخرى.")
         }
     }
 
@@ -632,7 +632,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             epgBox.removeAllViews()
             if (!a.tv) return@launch
             val upcoming = progs.filter { it.end > System.currentTimeMillis() / 1000 }.take(14)
-            if (upcoming.isEmpty()) epgBox.addView(a.text("ما فيه برامج لهذي القناة بالدليل", 13f, C.MUTED).apply { setPadding(a.dp(4), a.dp(6), 0, 0) })
+            if (upcoming.isEmpty()) epgBox.addView(a.text("لا توجد برامج لهذه القناة في الدليل", 13f, C.MUTED).apply { setPadding(a.dp(4), a.dp(6), 0, 0) })
             upcoming.forEach { p ->
                 val row = LinearLayout(a).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -678,7 +678,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                     val ch = visible[n - 1]
                     chList.scrollToPosition(n - 1)
                     preview(ch)
-                } else a.toast("ما فيه قناة رقم $n")
+                } else a.toast("لا توجد قناة برقم $n")
             }
             return true
         }
@@ -784,7 +784,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 /** ربط قناة بدليل البرامج يدوياً: بحث + قائمة، أو رجوع للتلقائي، أو بدون دليل. */
 fun remapDialog(a: MainActivity, ch: Channel, done: () -> Unit) {
     val all = Epg.channels()
-    if (all.isEmpty()) { a.toast("ما فيه دليل برامج محمّل. أضف رابط من الإعدادات"); return }
+    if (all.isEmpty()) { a.toast("لا يوجد دليل برامج محمّل. أضف رابطاً من الإعدادات"); return }
     val (_, core) = Epg.keys(ch.name)
     val sorted = all.sortedBy { (_, n) -> if (Epg.keys(n).second.startsWith(core.take(5))) 0 else 1 }
     var shown = sorted

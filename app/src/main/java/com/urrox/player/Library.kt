@@ -179,7 +179,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         cats.forEach { c -> byCat[c.id]?.takeIf { it.isNotEmpty() }?.let { list.add(Shelf(c.id, c.name, it)) } }
         shelfAdapter.items = list.filter { it.items.isNotEmpty() }
         hero?.setFeatured(all.maxByOrNull { it.added })
-        empty.text = "ما فيه $title"
+        empty.text = "لا يوجد $title"
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
     }
 

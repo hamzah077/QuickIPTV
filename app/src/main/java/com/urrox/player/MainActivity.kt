@@ -1017,7 +1017,7 @@ class MainActivity : Activity() {
             Store.tvAsked = true
             android.app.AlertDialog.Builder(this, dialogTheme)
                 .setTitle("واجهة التلفزيون")
-                .setMessage("شكلك تستخدم ريموت. تبغى واجهة التلفزيون؟ (خط أكبر وتنقّل بالأسهم)\nتقدر تغيّرها بعدين من الإعدادات ← شكل الواجهة.")
+                .setMessage("يبدو أنك تستخدم جهاز تحكم عن بُعد. هل تريد واجهة التلفزيون؟ (خط أكبر وتنقّل بالأسهم)\nيمكنك تغييرها لاحقاً من الإعدادات ← شكل الواجهة.")
                 .setPositiveButton("نعم") { _, _ -> setUiMode("tv") }
                 .setNegativeButton("لا", null).show()
         }
@@ -1132,13 +1132,13 @@ class MainActivity : Activity() {
         }
         val intent = listOf(open, get).firstOrNull { it.resolveActivity(packageManager) != null }
         if (intent == null) {
-            android.widget.Toast.makeText(this, "ما فيه مدير ملفات بالجهاز — ثبّت واحد (مثل X-plore) وجرّب مرة ثانية", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, "لا يوجد مدير ملفات في الجهاز — ثبّت واحداً (مثل X-plore) وحاول مرة أخرى", android.widget.Toast.LENGTH_LONG).show()
             return
         }
         avatarPick = accId to done
         runCatching { startActivityForResult(intent, REQ_AVATAR) }.onFailure {
             avatarPick = null
-            android.widget.Toast.makeText(this, "ما قدرنا نفتح الملفات", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "تعذّر فتح الملفات", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1149,13 +1149,13 @@ class MainActivity : Activity() {
     fun backupSave(done: () -> Unit = {}) {
         if (Backup.needWrite(this)) {
             if (android.os.Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 41)
-            toast("اسمح بالوصول للملفات، وبعدها اضغط «حفظ نسخة» مرة ثانية"); return
+            toast("اسمح بالوصول إلى الملفات، ثم اضغط «حفظ نسخة» مرة أخرى"); return
         }
         Thread {
             val where = runCatching { Backup.save(this, Backup.build(this, Store.backupWithAccount)) }.getOrNull()
             runOnUiThread {
-                if (where == null) toast("ما قدرنا نحفظ النسخة")
-                else { Store.lastBackup = System.currentTimeMillis(); toast("انحفظت النسخة: $where"); done() }
+                if (where == null) toast("تعذّر حفظ النسخة")
+                else { Store.lastBackup = System.currentTimeMillis(); toast("تم حفظ النسخة: $where"); done() }
             }
         }.start()
     }
@@ -1164,7 +1164,7 @@ class MainActivity : Activity() {
     fun backupPick(onPicked: (org.json.JSONObject) -> Unit) {
         if (Backup.needRead(this)) {
             if (android.os.Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), 42)
-            toast("اسمح بالوصول للملفات، وبعدها اضغط «استرجاع» مرة ثانية"); return
+            toast("اسمح بالوصول إلى الملفات، ثم اضغط «استرجاع» مرة أخرى"); return
         }
         Thread {
             val found = runCatching { Backup.find(this) }.getOrDefault(emptyList())
@@ -1174,7 +1174,7 @@ class MainActivity : Activity() {
                     "${acc?.optString("username").orEmpty().ifEmpty { "نسخة" }} · ${Backup.summary(f.json)}"
                 } + "اختيار ملف من الجهاز…"
                 android.app.AlertDialog.Builder(this, dialogTheme)
-                    .setTitle(if (found.isEmpty()) "ما لقينا نسخ بالتحميلات ← URROX" else "اختر النسخة")
+                    .setTitle(if (found.isEmpty()) "لم نعثر على نسخ في التحميلات ← URROX" else "اختر النسخة")
                     .setItems(labels.toTypedArray()) { _, w ->
                         if (w < found.size) onPicked(found[w].json) else pickBackupFile(onPicked)
                     }
@@ -1187,9 +1187,9 @@ class MainActivity : Activity() {
         val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(android.content.Intent.CATEGORY_OPENABLE); type = "*/*"
         }
-        if (i.resolveActivity(packageManager) == null) { toast("الجهاز ما فيه نافذة اختيار ملفات — حط الملف بالتحميلات ← URROX"); return }
+        if (i.resolveActivity(packageManager) == null) { toast("لا يحتوي الجهاز على نافذة لاختيار الملفات — ضع الملف في التحميلات ← URROX"); return }
         backupPicked = onPicked
-        runCatching { startActivityForResult(i, REQ_BACKUP) }.onFailure { backupPicked = null; toast("ما قدرنا نفتح الملفات") }
+        runCatching { startActivityForResult(i, REQ_BACKUP) }.onFailure { backupPicked = null; toast("تعذّر فتح الملفات") }
     }
 
     @Deprecated("Deprecated in Java")
@@ -1200,7 +1200,7 @@ class MainActivity : Activity() {
             val uri = data?.data ?: return
             Thread {
                 val o = Backup.read(this, uri)
-                runOnUiThread { if (o == null) toast("الملف هذا مو نسخة احتياطية من URROX") else cb?.invoke(o) }
+                runOnUiThread { if (o == null) toast("هذا الملف ليس نسخة احتياطية من URROX") else cb?.invoke(o) }
             }.start()
             return
         }
@@ -1211,7 +1211,7 @@ class MainActivity : Activity() {
         Thread {
             val ok = Avatar.saveCustom(this, accId, uri)
             runOnUiThread {
-                if (ok) { Avatar.notifyChanged(); done() } else android.widget.Toast.makeText(this, "ما قدرنا نقرا الصورة", android.widget.Toast.LENGTH_SHORT).show()
+                if (ok) { Avatar.notifyChanged(); done() } else android.widget.Toast.makeText(this, "تعذّرت قراءة الصورة", android.widget.Toast.LENGTH_SHORT).show()
             }
         }.start()
     }
@@ -1228,18 +1228,18 @@ class MainActivity : Activity() {
         }
     }
 
-    /** التلفزيون: أول رجوع = تنبيه، الثاني خلال ثانيتين = "افا بتخرج؟" (الاختيار يبدأ على "لا") */
+    /** التلفزيون: أول رجوع = تنبيه، الثاني خلال ثانيتين = "هل تريد الخروج؟" (الاختيار يبدأ على "لا") */
     private fun confirmExit() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastBack > 2000) {
             lastBack = now
-            android.widget.Toast.makeText(this, "اضغط رجوع مرة ثانية للخروج", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "اضغط رجوع مرة أخرى للخروج", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         lastBack = 0L
         val d = android.app.AlertDialog.Builder(this, dialogTheme)
-            .setTitle("افا بتخرج؟")
-            .setPositiveButton("ايه") { _, _ -> finish() }
+            .setTitle("هل تريد الخروج؟")
+            .setPositiveButton("نعم") { _, _ -> finish() }
             .setNegativeButton("لا", null)
             .show()
         d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.requestFocus()

@@ -95,7 +95,7 @@ struct AccountDetailsView: View {
                                     }
                                 }
                                 .accessibilityHidden(true)
-                                Text("\(i.activeCons) من \(i.maxCons) شغّال").monospacedDigit()
+                                Text("\(i.activeCons) من \(i.maxCons) يعمل").monospacedDigit()
                             }
                         }
                     }
@@ -116,7 +116,7 @@ struct AccountDetailsView: View {
                     }
                     .environment(\.layoutDirection, .leftToRight)
                 }
-                LabeledContent("السيرفر") {
+                LabeledContent("الخادم") {
                     Text(URL(string: a.server)?.host.map { h in URL(string: a.server)?.port.map { "\(h):\($0)" } ?? h } ?? a.server)
                         .lineLimit(1).truncationMode(.middle)
                         .textSelection(.enabled)
@@ -137,7 +137,7 @@ struct AccountDetailsView: View {
                     .frame(maxWidth: .infinity)
             } footer: {
                 if let i = info, loadFailed {
-                    Text("ما قدرنا نوصل للسيرفر — آخر تحديث \(i.fetched.formatted(.relative(presentation: .named)))")
+                    Text("تعذّر الوصول إلى الخادم — آخر تحديث \(i.fetched.formatted(.relative(presentation: .named)))")
                 }
             }
         }
@@ -147,7 +147,7 @@ struct AccountDetailsView: View {
             Button("حذف الحساب", role: .destructive) { model.removeAccount(a); dismiss() }
             Button("إلغاء", role: .cancel) {}
         } message: {
-            Text("ينحذف من التطبيق بس (اشتراكك ما يتأثر)")
+            Text("يُحذف من التطبيق فقط (لا يتأثر اشتراكك)")
         }
     }
 
@@ -160,7 +160,7 @@ struct AccountDetailsView: View {
         let text = [i.map(statusText), current ? String(localized: "الحساب الحالي") : nil].compactMap { $0 }.joined(separator: " · ")
         return HStack(spacing: 6) {
             Circle().fill(color).frame(width: 7, height: 7)
-            Text(text.isEmpty ? (loading ? String(localized: "يتحقق…") : "—") : text)
+            Text(text.isEmpty ? (loading ? String(localized: "جارٍ التحقق…") : "—") : text)
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(color == .secondary ? Color.secondary : color)
@@ -196,9 +196,9 @@ struct AccountDetailsView: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
         } else if loading {
-            HStack { ProgressView(); Text("نجيب بيانات الاشتراك…").foregroundStyle(Theme.muted) }
+            HStack { ProgressView(); Text("جارٍ جلب بيانات الاشتراك…").foregroundStyle(Theme.muted) }
         } else {
-            Label("ما قدرنا نجيب بيانات الاشتراك. اسحب لتحت وجرّب مرة ثانية.", systemImage: "wifi.exclamationmark")
+            Label("تعذّر جلب بيانات الاشتراك. اسحب للأسفل وحاول مرة أخرى.", systemImage: "wifi.exclamationmark")
                 .foregroundStyle(Theme.muted)
         }
     }

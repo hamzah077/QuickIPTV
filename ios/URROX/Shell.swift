@@ -276,14 +276,14 @@ struct LoginView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(edit == nil ? "URROX PLAYER" : String(localized: "تعديل الحساب"))
                     .font(focus == nil ? .largeTitle.weight(.bold) : .title2.weight(.bold)).padding(.top, focus == nil ? 40 : 12)
-                if focus == nil { Text(edit == nil ? String(localized: "أضف حساب Xtream Codes للبدء") : String(localized: "عدّل البيانات واضغط حفظ")).foregroundStyle(Theme.muted) }     // وقت الكتابة: مساحة أكثر
-                field(String(localized: "الاسم"), String(localized: "أي اسم تبيه (يطلع في الترحيب)"), $name, icon: "person", content: .name)
+                if focus == nil { Text(edit == nil ? String(localized: "أضف حساب Xtream Codes للبدء") : String(localized: "عدّل البيانات ثم اضغط حفظ")).foregroundStyle(Theme.muted) }     // وقت الكتابة: مساحة أكثر
+                field(String(localized: "الاسم"), String(localized: "أي اسم تريده (يظهر في الترحيب)"), $name, icon: "person", content: .name)
                     .focused($focus, equals: .name).submitLabel(.next).onSubmit { focus = .user }.id(Field.name)
                 field(String(localized: "اسم المستخدم"), String(localized: "اسم المستخدم"), $user, ltr: true, icon: "at", content: .username)
                     .focused($focus, equals: .user).submitLabel(.next).onSubmit { focus = .pass }.id(Field.user)
                 field(String(localized: "كلمة المرور"), String(localized: "كلمة المرور"), $pass, secure: true, icon: "lock", content: .password)
                     .focused($focus, equals: .pass).submitLabel(.next).onSubmit { focus = .server }.id(Field.pass)
-                field(String(localized: "عنوان السيرفر"), String(localized: "http://example.com:8080 أو الصق رابط الاشتراك"), $server, ltr: true, icon: "globe", content: .URL, keyboard: .URL)
+                field(String(localized: "عنوان الخادم"), String(localized: "http://example.com:8080 أو الصق رابط الاشتراك"), $server, ltr: true, icon: "globe", content: .URL, keyboard: .URL)
                     .focused($focus, equals: .server)
                     .submitLabel(.go)
                     .onSubmit { focus = nil; Task { await submit() } }        // زر "انتقال" في الكيبورد يدخل مباشرة
@@ -327,7 +327,7 @@ struct LoginView: View {
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
             guard let d = try? Data(contentsOf: url), let b = AppModel.readHistoryBackup(d) else {
-                err = String(localized: "الملف هذا مو نسخة احتياطية من URROX"); return
+                err = String(localized: "هذا الملف ليس نسخة احتياطية من URROX"); return
             }
             picked = b
         }
@@ -344,7 +344,7 @@ struct LoginView: View {
             Button("إلغاء", role: .cancel) { picked = nil }
         } message: {
             if let b = picked {
-                Text("اسم المستخدم: \(b.username ?? "—")\nالسيرفر: \(b.server ?? "—")\n\(b.history.count) بالسجل · \(b.favs?.count ?? 0) مفضلة" + ((b.password ?? "").isEmpty ? "\n\nالنسخة ما فيها كلمة المرور — اكتبها واضغط دخول." : ""))
+                Text("اسم المستخدم: \(b.username ?? "—")\nالخادم: \(b.server ?? "—")\n\(b.history.count) في السجل · \(b.favs?.count ?? 0) مفضلة" + ((b.password ?? "").isEmpty ? "\n\nلا تحتوي النسخة على كلمة المرور — اكتبها ثم اضغط دخول." : ""))
             }
         }
     }
@@ -400,7 +400,7 @@ struct LoginView: View {
 
     private func submit() async {
         splitLink()
-        guard !user.isEmpty, !pass.isEmpty, !server.isEmpty else { err = String(localized: "عبّ كل الخانات"); return }
+        guard !user.isEmpty, !pass.isEmpty, !server.isEmpty else { err = String(localized: "املأ جميع الحقول"); return }
         busy = true; err = nil
         let a = Account(id: edit?.id ?? UUID().uuidString, name: name.isEmpty ? user : name, server: server, username: user, password: pass)
         do {
@@ -426,7 +426,7 @@ struct HomeView: View {
             else if isPad { home }
             else { HomeDashboard() }                                     // الجوال: كل شي بشاشة وحدة بدون تمرير
         }
-        .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شي: قنوات، أفلام، مسلسلات"), home: true,
+        .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شيء: قنوات، أفلام، مسلسلات"), home: true,
                          title: isPad ? nil : model.greeting, largeTitle: true, shuffle: isPad ? nil : { surprise() },
                          categories: isPad ? nil : { browsing = true }))
         .sheet(isPresented: $browsing) { CategoryBrowser().presentationDragIndicator(.visible) }
@@ -479,8 +479,8 @@ struct HomeView: View {
                 let favV = model.favoriteVods
                 posterRow(String(localized: "مفضلتك"), favV)
                 if !model.loading && model.error == nil && model.movies.isEmpty && model.seriesList.isEmpty && model.channels.isEmpty {
-                    ContentUnavailableView("ما فيه محتوى للحين", systemImage: "play.rectangle",
-                                           description: Text("اسحب الصفحة لتحت عشان تحدّث القوائم"))
+                    ContentUnavailableView("لا يوجد محتوى بعد", systemImage: "play.rectangle",
+                                           description: Text("اسحب الصفحة للأسفل لتحديث القوائم"))
                         .padding(.top, 40)
                 }
             }
@@ -525,7 +525,7 @@ struct ContinueCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("يكمل من وين وقفت")
+        .accessibilityHint("يُكمل من حيث توقفت")
     }
 
     private var sub: String { h.continueText }
@@ -605,7 +605,7 @@ struct HomeDashboard: View {
             }
 
             if !model.loading && model.error == nil && cont.isEmpty && recentAll.isEmpty && favCh.isEmpty {
-                ContentUnavailableView("ما فيه محتوى للحين", systemImage: "play.rectangle",
+                ContentUnavailableView("لا يوجد محتوى بعد", systemImage: "play.rectangle",
                                        description: Text("حدّث القوائم من الإعدادات"))
                     .padding(.top, 40)
             }
@@ -737,7 +737,7 @@ private struct ContinueTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("يكمل من وين وقفت")
+        .accessibilityHint("يُكمل من حيث توقفت")
     }
 }
 
@@ -782,7 +782,7 @@ private struct RecentPoster: View {
             }
             .buttonStyle(.plain)
             .sensoryFeedback(.selection, trigger: fav)
-            .accessibilityLabel(fav ? String(localized: "شيل من المفضلة") : String(localized: "أضف للمفضلة"))
+            .accessibilityLabel(fav ? String(localized: "إزالة من المفضلة") : String(localized: "أضف للمفضلة"))
         }
     }
 }

@@ -26,7 +26,7 @@ final class Downloads: NSObject {
         var frac: Double { total > 0 ? Double(received) / Double(total) : 0 }
         /// السيرفر ما يرسل حجم الملف (كثير من سيرفرات IPTV) — النسبة ما تنحسب، نعرض كم نزل بدلها
         var sizeUnknown: Bool { total <= 0 }
-        /// النص تحت التحميل: "45٪" لو الحجم معروف، أو "120 ميقا" لو مو معروف
+        /// النص تحت التحميل: "45٪" لو الحجم معروف، أو "120 ميغابايت" لو مو معروف
         var progressText: String {
             sizeUnknown ? ByteCountFormatter.string(fromByteCount: received, countStyle: .file) : String(localized: "\(Int(frac * 100))٪")
         }
@@ -228,8 +228,8 @@ struct DownloadButton: View {
 
     static func label(_ status: String?, frac: Double) -> String {
         switch status {
-        case "running": return String(localized: "يحمّل، اضغط للإيقاف")
-        case "paused": return String(localized: "التحميل موقف، اضغط للإكمال")
+        case "running": return String(localized: "جارٍ التحميل، اضغط للإيقاف")
+        case "paused": return String(localized: "التحميل متوقف، اضغط للإكمال")
         case "done": return String(localized: "محمّل")
         default: return String(localized: "تحميل")
         }
@@ -245,8 +245,8 @@ struct DownloadsView: View {
     var body: some View {
         List {
             if dl.items.isEmpty {
-                ContentUnavailableView("ما فيه تحميلات", systemImage: "arrow.down.circle",
-                                       description: Text("اضغط زر التحميل في صفحة أي فيلم أو حلقة، وتقدر تشوفه بدون نت"))
+                ContentUnavailableView("لا توجد تحميلات", systemImage: "arrow.down.circle",
+                                       description: Text("اضغط زر التحميل في صفحة أي فيلم أو حلقة لمشاهدته دون إنترنت"))
                     .listRowBackground(Color.clear)
             }
             ForEach(dl.items) { it in
@@ -258,10 +258,10 @@ struct DownloadsView: View {
                             if !it.sub.isEmpty { Text(it.sub).font(.caption).foregroundStyle(Theme.muted) }
                             switch it.status {
                             case "done": Text("جاهز · \(ByteCountFormatter.string(fromByteCount: it.total, countStyle: .file))").font(.caption).foregroundStyle(.green.opacity(0.8))
-                            case "failed": Text("فشل — اضغط إعادة").font(.caption).foregroundStyle(Theme.red)
+                            case "failed": Text("فشل — اضغط إعادة المحاولة المحاولة المحاولة").font(.caption).foregroundStyle(Theme.red)
                             default:
                                 if !it.sizeUnknown { ProgressView(value: it.frac).tint(Color.primary) }
-                                Text(it.status == "paused" ? String(localized: "موقّف · \(it.progressText)") : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                                Text(it.status == "paused" ? String(localized: "متوقف · \(it.progressText)") : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
                             }
                         }
                         Spacer()

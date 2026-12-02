@@ -109,7 +109,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                         u = URL(URL(u), c.getHeaderField("Location") ?: throw XtreamError("تحويل بدون رابط")).toString()
                         return@repeat
                     }
-                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غلط" else "السيرفر رد بخطأ $code")
+                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غير صحيحة" else "ردّ الخادم بخطأ $code")
                     val ins = if ("gzip".equals(c.contentEncoding, true)) GZIPInputStream(c.inputStream) else c.inputStream
                     return ins.use { it.readBytes() }
                 } finally {
@@ -135,7 +135,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                         u = URL(URL(u), c.getHeaderField("Location") ?: throw XtreamError("تحويل بدون رابط")).toString()
                         return@repeat
                     }
-                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غلط" else "السيرفر رد بخطأ $code")
+                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غير صحيحة" else "ردّ الخادم بخطأ $code")
                     val ins = if ("gzip".equals(c.contentEncoding, true)) GZIPInputStream(c.inputStream) else c.inputStream
                     out.parentFile?.mkdirs()
                     val tmp = File(out.path + ".tmp")
@@ -152,7 +152,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                             progress(got, total)
                         }
                     } }
-                    if (tmp.length() < 2) throw XtreamError("رد فاضي من السيرفر")
+                    if (tmp.length() < 2) throw XtreamError("ردّ فارغ من الخادم")
                     tmp.renameTo(out)
                     return
                 } finally {
@@ -271,8 +271,8 @@ class Xtream(val acc: Account, private val cacheDir: File) {
 
     private fun friendly(e: Exception): String = when (e) {
         is XtreamError -> e.message ?: "خطأ"
-        is java.net.UnknownHostException -> "ما قدرنا نوصل للسيرفر. تأكد من الرابط والإنترنت"
-        is java.net.SocketTimeoutException -> "السيرفر ما رد في الوقت. جرّب مرة ثانية"
+        is java.net.UnknownHostException -> "تعذّر الوصول إلى الخادم. تأكد من الرابط والإنترنت"
+        is java.net.SocketTimeoutException -> "لم يستجب الخادم في الوقت المحدد. حاول مرة أخرى"
         else -> "تعذر الاتصال: ${e.message ?: e.javaClass.simpleName}"
     }
 
@@ -284,9 +284,9 @@ class Xtream(val acc: Account, private val cacheDir: File) {
     // ---------- الدخول ----------
     fun login(): JSONObject {
         val txt = api(null, cache = false)
-        val o = try { JSONObject(txt) } catch (e: Exception) { throw XtreamError("رد غير متوقع من السيرفر") }
+        val o = try { JSONObject(txt) } catch (e: Exception) { throw XtreamError("ردّ غير متوقع من الخادم") }
         val ui = o.optJSONObject("user_info") ?: throw XtreamError("بيانات الدخول غير صحيحة")
-        if (ui.optInt("auth", 1) == 0) throw XtreamError("اسم المستخدم أو كلمة المرور غلط")
+        if (ui.optInt("auth", 1) == 0) throw XtreamError("اسم المستخدم أو كلمة المرور غير صحيحة")
         val st = ui.optString("status", "Active")
         if (!st.equals("Active", true)) throw XtreamError("الاشتراك غير فعّال ($st)")
         return o

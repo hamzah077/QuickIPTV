@@ -175,11 +175,11 @@ object AccountPage {
             addView(x, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = a.dp(10) })
             addView(y, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        val consText = if (maxCons > 0) "$actCons من $maxCons شغّال" else "—"
+        val consText = if (maxCons > 0) "$actCons من $maxCons يعمل" else "—"
         right.addView(pair(cell("النوع", value(if (trial) "تجريبي" else "مدفوع")), cell("الاتصالات", value(consText))),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(10) })
         val host = android.net.Uri.parse(acc.server).let { u -> u.host?.let { h -> if (u.port > 0) "$h:${u.port}" else h } } ?: acc.server
-        right.addView(pair(cell("اسم المستخدم", value(acc.username, ltr = true)), cell("السيرفر", value(host, ltr = true))),
+        right.addView(pair(cell("اسم المستخدم", value(acc.username, ltr = true)), cell("الخادم", value(host, ltr = true))),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(10) })
 
         var shown = false
@@ -191,7 +191,7 @@ object AccountPage {
             addView(button("حذف الحساب", danger = true) {
                 android.app.AlertDialog.Builder(a, dialogTheme)
                     .setTitle("حذف ${acc.name}؟")
-                    .setMessage("ينحذف من الجهاز بس (اشتراكك ما يتأثر)")
+                    .setMessage("يُحذف من الجهاز فقط (لا يتأثر اشتراكك)")
                     .setPositiveButton("حذف") { _, _ -> d.dismiss(); Store.removeAccount(acc.id); Store.current?.let { a.enter(it, true) } ?: a.showLogin() }
                     .setNegativeButton("إلغاء", null).show()
             }, LinearLayout.LayoutParams(0, a.dp(46), 1f))

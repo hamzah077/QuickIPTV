@@ -310,8 +310,8 @@ object Downloads {
                     if (code == 404 || code == 410 || attempt > MAX_RETRIES) {
                         finalStatus = "failed"
                         d.error = when {
-                            code == 404 || code == 410 -> "الملف غير موجود على السيرفر"
-                            code in LIMIT_CODES -> "السيرفر رفض (حد الاتصالات؟)"
+                            code == 404 || code == 410 -> "الملف غير موجود على الخادم"
+                            code in LIMIT_CODES -> "رفض الخادم الاتصال (حدّ الاتصالات؟)"
                             else -> e.message ?: "انقطع الاتصال"
                         }
                         break
@@ -338,7 +338,7 @@ object Downloads {
         if (d.status == "completed") DownloadService.notifyDone(ctx, d)
     }
 
-    private class HttpCode(val code: Int) : IOException("السيرفر رد بخطأ $code")
+    private class HttpCode(val code: Int) : IOException("ردّ الخادم بخطأ $code")
 
     /** يفتح اتصال (يتبع التحويلات) مع Range اختياري. */
     private fun open(url: String, from: Long, to: Long = -1): HttpURLConnection {
@@ -380,7 +380,7 @@ object Downloads {
             if (code == 200 && have > 0) have = 0          // السيرفر ما يدعم الاستئناف → من البداية
             val len = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
             if (len > 0) d.total = have + len
-            if (d.total > 0 && freeSpace() < (d.total - have) + 50L * 1024 * 1024) throw IOException("المساحة ما تكفي على الجهاز")
+            if (d.total > 0 && freeSpace() < (d.total - have) + 50L * 1024 * 1024) throw IOException("المساحة غير كافية على الجهاز")
             d.received = have; d.error = ""
             emit(d)
             // المسرّع: ملف كبير من البداية، والسيرفر يقبل الأجزاء، وفيه اتصالات فاضية
@@ -422,7 +422,7 @@ object Downloads {
                 }
             }
         }
-        if (d.total > 0 && d.received < d.total) throw IOException("انقطع التحميل قبل ما يكمل")
+        if (d.total > 0 && d.received < d.total) throw IOException("انقطع التحميل قبل اكتماله")
         if (d.total <= 0) d.total = d.received
         finish(d, part)
     }
@@ -472,7 +472,7 @@ object Downloads {
                             val want = synchronized(segLock) { seg.end - seg.pos }
                             if (want <= 0) return
                             val n = ins.read(buf, 0, minOf(buf.size.toLong(), want).toInt())
-                            if (n < 0) { if (synchronized(segLock) { seg.end - seg.pos } > 0) throw IOException("انقطع الجزء قبل ما يكمل"); return }
+                            if (n < 0) { if (synchronized(segLock) { seg.end - seg.pos } > 0) throw IOException("انقطع الجزء قبل اكتماله"); return }
                             out.write(buf, 0, n)
                             synchronized(segLock) { seg.pos += n }
                             bytes.addAndGet(n.toLong())
@@ -572,7 +572,7 @@ object Downloads {
         }
         if (stop.get()) return
         failed.get()?.let { throw it }
-        if (d.segs.any { it.left > 0 }) throw IOException("انقطع التحميل قبل ما يكمل")
+        if (d.segs.any { it.left > 0 }) throw IOException("انقطع التحميل قبل اكتماله")
         d.segs = emptyList()
         RandomAccessFile(part, "rw").use { it.setLength(d.total) }
         finish(d, part)
@@ -642,7 +642,7 @@ class DownloadService : Service() {
     private fun build(): Notification {
         val act = Downloads.snapshot().filter { it.active }
         val cur = act.firstOrNull { it.status == "downloading" } ?: act.firstOrNull()
-        val title = if (act.size > 1) "جاري تحميل ${act.size} عناصر" else "جاري التحميل"
+        val title = if (act.size > 1) "جارٍ تحميل ${act.size} عناصر" else "جارٍ التحميل"
         val txt = cur?.let { d ->
             val n = if (d.kind == "episode") "${d.group} · م${d.season} ح${d.epNum}" else d.title
             n + (if (d.total > 0) " · ${(d.frac * 100).toInt()}%" else "") + (if (d.speed > 0) " · ${fmtBytes(d.speed)}/ث" else "")

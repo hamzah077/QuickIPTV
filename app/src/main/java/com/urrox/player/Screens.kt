@@ -104,7 +104,7 @@ fun MainActivity.playHistory(h: HistoryItem) {
 class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
     override val view: View
     // الترتيب: الاسم ← اسم المستخدم ← كلمة المرور ← عنوان السيرفر
-    private val name = a.field("أي اسم تبيه (يظهر في الترحيب)", edit?.name ?: "", rtl = true)
+    private val name = a.field("أي اسم تريده (يظهر في الترحيب)", edit?.name ?: "", rtl = true)
     private val user = a.field("اسم المستخدم", edit?.username ?: "")
     private val pass = a.field("كلمة المرور", edit?.password ?: "", password = true)
     private val server = a.field("http://example.com:8080  أو الصق رابط الاشتراك كامل", edit?.server ?: "").apply {
@@ -124,7 +124,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         col.addView(subtitle)
         // زر "التالي" بالكيبورد ينقلك للخانة اللي بعدها، وآخر خانة "دخول"
         listOf(name, user, pass).forEach { it.imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_EXTRACT_UI }
-        for ((label, f) in listOf("الاسم" to name, "اسم المستخدم" to user, "كلمة المرور" to pass, "عنوان السيرفر" to server)) {
+        for ((label, f) in listOf("الاسم" to name, "اسم المستخدم" to user, "كلمة المرور" to pass, "عنوان الخادم" to server)) {
             col.addView(a.text(label, 13f, C.MUTED).apply { setPadding(a.dp(4), 0, a.dp(4), a.dp(4)) })
             col.addView(f, lp(MATCH, WRAP).apply { bottomMargin = a.dp(12) })
         }
@@ -206,9 +206,9 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
             val acc = Backup.account(o)
             val info = buildString {
                 append("اسم المستخدم: ${acc?.username.orEmpty().ifEmpty { "—" }}\n")
-                append("السيرفر: ${acc?.server.orEmpty().ifEmpty { "—" }}\n")
+                append("الخادم: ${acc?.server.orEmpty().ifEmpty { "—" }}\n")
                 append(Backup.summary(o))
-                if (acc != null && acc.password.isEmpty()) append("\n\nالنسخة ما فيها كلمة المرور — اكتبها واضغط دخول.")
+                if (acc != null && acc.password.isEmpty()) append("\n\nلا تحتوي النسخة على كلمة المرور — اكتبها ثم اضغط دخول.")
             }
             AlertDialog.Builder(a, dialogTheme)
                 .setTitle("استرجاع النسخة")
@@ -227,9 +227,9 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         val s = server.text.toString().trim()
         val u = user.text.toString().trim()
         val p = pass.text.toString()
-        if (s.isEmpty() || u.isEmpty() || p.isEmpty()) { err.text = "أكمل رابط السيرفر واسم المستخدم وكلمة المرور"; return }
+        if (s.isEmpty() || u.isEmpty() || p.isEmpty()) { err.text = "أكمل رابط الخادم واسم المستخدم وكلمة المرور"; return }
         val acc = Account(id, name.text.toString().trim().ifEmpty { u }, Xtream.normalizeServer(s), u, p)
-        err.setTextColor(C.MUTED); err.text = "جاري التحقق…"
+        err.setTextColor(C.MUTED); err.text = "جارٍ التحقق…"
         a.scope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { Xtream(acc, a.cacheDir).login() }
@@ -457,7 +457,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         val picked = ids.mapNotNull { byId[it] }.toMutableList()
         if (picked.size < 12) all.asSequence().filter { it.id !in ids }.take(12 - picked.size).forEach { picked.add(it) }
         val list = picked.take(16)
-        slot.addView(header("مباشر الحين", dot = true) { a.show("live") })
+        slot.addView(header("مباشر الآن", dot = true) { a.show("live") })
         val (sc, row) = hRow()
         list.forEachIndexed { i, ch -> row.addView(channelCard(ch, list, i)) }
         slot.addView(sc)
@@ -738,7 +738,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
         // نجهّز الفهرس أول ما تفتح الصفحة (بالخلفية) عشان أول حرف تكتبه يطلع نتيجته فوراً
         val api = Session.api ?: return
         if (SearchIndex.readyFor(api)) return
-        status.text = "جاري تجهيز البحث…"
+        status.text = "جارٍ تجهيز البحث…"
         a.scope.launch {
             withContext(Bg.io) { SearchIndex.build(api) }
             if (input.text.isNullOrBlank()) status.text = "" else search(input.text.toString())
@@ -752,13 +752,13 @@ class SearchScreen(private val a: MainActivity) : Screen {
             val nq = SearchIndex.tokens(q).joinToString("")
             if (nq.length < 2) { chResults = emptyList(); chAdapter.items = emptyList(); vodAdapter.items = emptyList(); status.text = ""; showSections(false, false); return@launch }
             delay(if (SearchIndex.readyFor(api)) 120 else 250)
-            if (!SearchIndex.readyFor(api)) status.text = "جاري تجهيز البحث…"
+            if (!SearchIndex.readyFor(api)) status.text = "جارٍ تجهيز البحث…"
             val idx = withContext(Bg.io) { SearchIndex.build(api) }
             val (ch, vods) = withContext(Dispatchers.Default) { idx.find(q) }
             chResults = ch
             chAdapter.items = ch
             vodAdapter.items = vods
-            status.text = if (ch.isEmpty() && vods.isEmpty()) "ما فيه نتائج لـ \"$q\"" else "${ch.size} قناة · ${vods.size} فيلم ومسلسل"
+            status.text = if (ch.isEmpty() && vods.isEmpty()) "لا توجد نتائج لـ \"$q\"" else "${ch.size} قناة · ${vods.size} فيلم ومسلسل"
             showSections(vods.isNotEmpty(), ch.isNotEmpty())
         }
     }
@@ -791,7 +791,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
                 addView(a.icon(R.drawable.ic_search, 0xFFFFFFFF.toInt(), 34), FrameLayout.LayoutParams(a.dp(34), a.dp(34), Gravity.CENTER))
             }, lp(a.dp(88), a.dp(88)))
             addView(a.text("ابحث عن قناة أو فيلم أو مسلسل", 19f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, a.dp(16), 0, a.dp(4)) })
-            addView(a.text("اكتب حرفين على الأقل — النتائج تطلع وأنت تكتب", 13f, 0xFFA8ADB5.toInt()).apply { gravity = Gravity.CENTER })
+            addView(a.text("اكتب حرفين على الأقل — تظهر النتائج أثناء الكتابة", 13f, 0xFFA8ADB5.toInt()).apply { gravity = Gravity.CENTER })
         }
         empty = hint
         col.addView(hint, lp(MATCH, 0, 1f))
@@ -850,7 +850,7 @@ class FavoritesScreen(private val a: MainActivity) : Screen {
                 c to (m + s)
             }
             if (chans.isEmpty() && vods.isEmpty()) {
-                col.addView(a.text("ما فيه شي بعد. اضغط مطوّلاً على أي قناة، أو افتح فيلم واضغط المفضلة.", 14f, C.MUTED, lines = 3).apply { setPadding(0, a.dp(20), 0, 0) })
+                col.addView(a.text("لا يوجد شيء بعد. اضغط مطوّلاً على أي قناة، أو افتح فيلماً واضغط المفضلة.", 14f, C.MUTED, lines = 3).apply { setPadding(0, a.dp(20), 0, 0) })
                 return@launch
             }
             if (chans.isNotEmpty()) {
@@ -932,17 +932,17 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         val act = dls.count { it.active }
         add(a.listRow(R.drawable.ic_download, "التحميلات",
             value = if (act > 0) "$act قيد التحميل" else if (dls.isNotEmpty()) "${dls.count { it.status == "completed" }}" else "",
-            subtitle = "شاهد الأفلام والحلقات بدون إنترنت") { a.openExtra("downloads") })
+            subtitle = "شاهد الأفلام والحلقات دون إنترنت") { a.openExtra("downloads") })
         add(a.listRow(R.drawable.ic_history, "سجل المشاهدة") { a.openExtra("history") })
 
         col.addView(a.sectionHeader("الإعدادات"))
         add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
-            subtitle = "تلقائي: يعرف لحاله إذا الجهاز تلفزيون") { chooseUiMode() })
+            subtitle = "تلقائي: يتعرّف تلقائياً على كون الجهاز تلفزيوناً") { chooseUiMode() })
         if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
         if (a.tv) add(a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
-        add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجيب آخر القنوات والأفلام من السيرفر") {
+        add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
             // نافذة منبثقة بالعدّاد، ولما يخلص: الأقسام تنبني من جديد بالقوائم الجديدة
             a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
         })
@@ -995,7 +995,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 listOf(
                     a.listRow(R.drawable.ic_download, "التحميلات",
                         value = if (act > 0) "$act قيد التحميل" else if (dls.isNotEmpty()) "${dls.count { it.status == "completed" }}" else "",
-                        subtitle = "شاهد الأفلام والحلقات بدون إنترنت") { a.openExtra("downloads") },
+                        subtitle = "شاهد الأفلام والحلقات دون إنترنت") { a.openExtra("downloads") },
                     a.listRow(R.drawable.ic_history, "سجل المشاهدة") { a.openExtra("history") },
                 )
             },
@@ -1006,11 +1006,11 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             Cat("دليل البرامج", "روابط الدليل والتعرّف على القنوات", R.drawable.ic_guide) { epgRows() },
             Cat("الواجهة", "الشكل والثيم", R.drawable.ic_settings) { listOf(
                 a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
-                    subtitle = "تلقائي: يعرف لحاله إذا الجهاز تلفزيون") { chooseUiMode() },
+                    subtitle = "تلقائي: يتعرّف تلقائياً على كون الجهاز تلفزيوناً") { chooseUiMode() },
                 a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() },
             ) },
             Cat("القوائم", "تحديث القنوات والأفلام", R.drawable.ic_refresh) { listOf(
-                a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجيب آخر القنوات والأفلام من السيرفر") {
+                a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
                     a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
                 },
                 a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() },
@@ -1025,7 +1025,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
 
     /** دليل البرامج داخل الإعدادات (التلفزيون): نفس صفوف الثيم، والعدّ بالخلفية (كان يعلّق الصفحة) */
     private fun epgRows(): List<View> {
-        val stat = a.listRow(R.drawable.ic_info, "القنوات اللي تعرّفنا عليها", "…", subtitle = Epg.status.ifEmpty { "—" }, chevron = false) {}
+        val stat = a.listRow(R.drawable.ic_info, "القنوات التي تم التعرّف عليها", "…", subtitle = Epg.status.ifEmpty { "—" }, chevron = false) {}
         a.scope.launch {
             val (m, t) = withContext(Bg.io) {
                 val chans = runCatching { Session.api?.let { if (it.hasLive()) it.liveStreams() else null } }.getOrNull() ?: emptyList()
@@ -1053,12 +1053,12 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 }
                 .setNegativeButton("إلغاء", null).show()
         }
-        if (Store.epgUrls.isNotEmpty()) rows += a.listRow(R.drawable.ic_refresh, "تحديث الدليل الحين", chevron = false) { reloadEpg() }
+        if (Store.epgUrls.isNotEmpty()) rows += a.listRow(R.drawable.ic_refresh, "تحديث الدليل الآن", chevron = false) { reloadEpg() }
         return rows
     }
 
     private fun reloadEpg() {
-        a.toast(if (Store.epgUrls.isEmpty()) "جاري مسح الدليل…" else "جاري تحديث الدليل…")
+        a.toast(if (Store.epgUrls.isEmpty()) "جارٍ مسح الدليل…" else "جارٍ تحديث الدليل…")
         refreshKeep()
         a.scope.launch {
             withContext(Bg.io) { Epg.load(Store.epgUrls, a.cacheDir, force = true) }
@@ -1069,22 +1069,22 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدّث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
     private fun backupRows(): List<View> {
         fun lastText() = "بالتحميلات ← URROX · آخر نسخة: " + (Store.lastBackup.takeIf { it > 0 }
-            ?.let { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "ما فيه")
+            ?.let { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "لا يوجد")
         lateinit var saveRow: LinearLayout
         lateinit var accRow: LinearLayout
         saveRow = a.listRow(R.drawable.ic_download, "حفظ نسخة", subtitle = lastText()) {
             a.backupSave { (((saveRow.getChildAt(2) as? LinearLayout)?.getChildAt(1)) as? TextView)?.text = lastText() }
         }
         accRow = a.listRow(R.drawable.ic_user, "مع بيانات الحساب", if (Store.backupWithAccount) "تشغيل" else "إيقاف",
-            subtitle = "اسم المستخدم وكلمة المرور والسيرفر — تقدر ترجّع الحساب من شاشة الدخول") {
+            subtitle = "اسم المستخدم وكلمة المرور والخادم — يمكنك استعادة الحساب من شاشة الدخول") {
             Store.backupWithAccount = !Store.backupWithAccount
             accRow.findViewWithTag<TextView>("value")?.text = if (Store.backupWithAccount) "تشغيل" else "إيقاف"
         }
-        val restoreRow = a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "ترجع الإعدادات والمفضلة والسجل") {
+        val restoreRow = a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "تُستعاد الإعدادات والمفضلة والسجل") {
             a.backupPick { o ->
                 AlertDialog.Builder(a, dialogTheme)
                     .setTitle("استرجاع النسخة؟")
-                    .setMessage("${Backup.summary(o)}\nإعدادات الحساب الحالي تتبدّل باللي بالنسخة.")
+                    .setMessage("${Backup.summary(o)}\nستُستبدل إعدادات الحساب الحالي بما في النسخة.")
                     .setPositiveButton("استرجاع") { _, _ ->
                         val look = Store.tvTheme to Store.uiMode
                         Store.current?.let { Backup.apply(a, o, it.id) }
@@ -1301,7 +1301,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             }.show()
     }
 
-    private fun liveStyleName(k: String) = when (k) { "c" -> "أعمدة"; "z" -> "مشغّل كبير + قائمة"; else -> "البث يملى الشاشة" }
+    private fun liveStyleName(k: String) = when (k) { "c" -> "أعمدة"; "z" -> "مشغّل كبير + قائمة"; else -> "البث يملأ الشاشة" }
 
     private fun chooseLiveStyle() {
         val keys = arrayOf("a", "c", "z")
@@ -1340,7 +1340,7 @@ class EpgScreen(private val a: MainActivity) : Screen {
         col.addView(head); first = head
 
         // العدّ (قراءة القنوات + مطابقتها) بالخلفية — كان يعلّق الصفحة وقت الدخول
-        val stat = a.listRow(R.drawable.ic_info, "القنوات اللي تعرّفنا عليها", "…", subtitle = Epg.status, chevron = false)
+        val stat = a.listRow(R.drawable.ic_info, "القنوات التي تم التعرّف عليها", "…", subtitle = Epg.status, chevron = false)
         col.addView(stat)
         a.scope.launch {
             val (m, t) = withContext(Bg.io) {
@@ -1370,7 +1370,7 @@ class EpgScreen(private val a: MainActivity) : Screen {
         })
         col.addView(a.divider())
         if (Store.epgUrls.isNotEmpty()) {
-            col.addView(a.listRow(R.drawable.ic_refresh, "تحديث الدليل الحين", chevron = false) { refresh() })
+            col.addView(a.listRow(R.drawable.ic_refresh, "تحديث الدليل الآن", chevron = false) { refresh() })
             col.addView(a.divider())
         }
         col.addView(a.text("للربط اليدوي: اضغط مطوّلاً على أي قناة ← ربط دليل البرامج.", 12.5f, C.MUTED, lines = 3)
@@ -1390,7 +1390,7 @@ class EpgScreen(private val a: MainActivity) : Screen {
     }
 
     private fun refresh() {
-        a.toast(if (Store.epgUrls.isEmpty()) "جاري مسح الدليل…" else "جاري تحديث الدليل…")
+        a.toast(if (Store.epgUrls.isEmpty()) "جارٍ مسح الدليل…" else "جارٍ تحديث الدليل…")
         a.scope.launch {
             withContext(Bg.io) { Epg.load(Store.epgUrls, a.cacheDir, force = true) }
             if (a.current == "epg") onShow()
@@ -1412,7 +1412,7 @@ class HistoryScreen(private val a: MainActivity) : Screen {
         col.addView(a.text("سجل المشاهدة", 22f, C.TEXT, bold = true).apply { setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(8)) })
         val hist = Store.displayHistory()          // مسلسل = مدخل واحد (الحلقة اللي وصلت لها)
         if (hist.isEmpty()) {
-            col.addView(a.text("ما شاهدت شي للحين.", 14f, C.MUTED).apply { setPadding(a.dp(16), a.dp(20), a.dp(16), 0) })
+            col.addView(a.text("لم تشاهد شيئاً بعد.", 14f, C.MUTED).apply { setPadding(a.dp(16), a.dp(20), a.dp(16), 0) })
             return
         }
         val api = Session.api
@@ -1427,7 +1427,7 @@ class HistoryScreen(private val a: MainActivity) : Screen {
                 if (h.type == "live") a.scope.launch {
                     val ch = api?.let { x -> withContext(Bg.io) { runCatching { x.liveStreams() }.getOrNull() } }
                         ?.firstOrNull { "live:${it.id}" == h.key }
-                    if (ch != null) PlayerActivity.playLive(a, listOf(ch), 0, "السجل") else a.toast("القناة مو موجودة")
+                    if (ch != null) PlayerActivity.playLive(a, listOf(ch), 0, "السجل") else a.toast("القناة غير موجودة")
                 } else a.playHistory(h)
             }
             val img = ImageView(a).apply {

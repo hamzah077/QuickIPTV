@@ -35,7 +35,7 @@ data class HistoryItem(
     val pos: Long = 0,      // ثواني
     val dur: Long = 0,
     val ts: Long = System.currentTimeMillis(),
-    val season: Int = seasonOf(sub),          // رقم الموسم والحلقة (للحلقات): لترتيب "وين وصلت" بالمسلسل
+    val season: Int = seasonOf(sub),          // رقم الموسم والحلقة (للحلقات): لترتيب "أين وصلت" بالمسلسل
     val epNum: Int = epOf(sub),
 ) {
     fun toJson(): JSONObject = JSONObject().put("key", key).put("type", type).put("title", title).put("sub", sub)

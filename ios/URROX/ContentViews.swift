@@ -204,8 +204,8 @@ struct LiveView: View {
                 if visible.isEmpty {
                     if !q.isEmpty { ContentUnavailableView.search(text: q) }
                     else if !model.loading {
-                        ContentUnavailableView("ما فيه قنوات", systemImage: "dot.radiowaves.left.and.right",
-                                               description: Text(cat.isEmpty ? String(localized: "حدّث القوائم من الإعدادات") : String(localized: "هذا التصنيف فاضي")))
+                        ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
+                                               description: Text(cat.isEmpty ? String(localized: "حدّث القوائم من الإعدادات") : String(localized: "هذا التصنيف فارغ")))
                     }
                 }
             }
@@ -250,8 +250,8 @@ struct LiveView: View {
                 if visible.isEmpty {
                     if !q.isEmpty { ContentUnavailableView.search(text: q) }
                     else if !model.loading {
-                        ContentUnavailableView("ما فيه قنوات", systemImage: "dot.radiowaves.left.and.right",
-                                               description: Text(cat.isEmpty ? String(localized: "حدّث القوائم من الإعدادات") : String(localized: "هذا التصنيف فاضي")))
+                        ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
+                                               description: Text(cat.isEmpty ? String(localized: "حدّث القوائم من الإعدادات") : String(localized: "هذا التصنيف فارغ")))
                     }
                 }
             }
@@ -435,8 +435,8 @@ struct VodGridView: View {
                 if !q.isEmpty {
                     ContentUnavailableView.search(text: q)
                 } else if !model.loading {
-                    ContentUnavailableView(series ? String(localized: "ما فيه مسلسلات") : String(localized: "ما فيه أفلام"), systemImage: series ? "tv" : "film",
-                                           description: Text(cat.isEmpty ? String(localized: "اسحب الرئيسية لتحت عشان تحدّث القوائم") : String(localized: "هذا التصنيف فاضي")))
+                    ContentUnavailableView(series ? String(localized: "لا توجد مسلسلات") : String(localized: "لا توجد أفلام"), systemImage: series ? "tv" : "film",
+                                           description: Text(cat.isEmpty ? String(localized: "اسحب الرئيسية للأسفل لتحديث القوائم") : String(localized: "هذا التصنيف فارغ")))
                 }
             }
         }
@@ -608,7 +608,7 @@ struct DetailsView: View {
                 Button { showTrailer = true } label: {
                     Image(systemName: "film").font(.title3).frame(width: 50, height: 50)
                 }.glassCircle()
-                .accessibilityLabel(String(localized: "التريلر"))
+                .accessibilityLabel(String(localized: "الإعلان"))
                 .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
             }
             Button { model.toggleFav(key) } label: {
@@ -1026,8 +1026,8 @@ struct HistoryView: View {
         .scrollContentBackground(.hidden)
         .overlay {
             if model.displayHistory.isEmpty {
-                ContentUnavailableView("السجل فاضي", systemImage: "clock.arrow.circlepath",
-                                       description: Text("الأفلام والحلقات والقنوات اللي تشوفها تطلع هنا"))
+                ContentUnavailableView("السجل فارغ", systemImage: "clock.arrow.circlepath",
+                                       description: Text("تظهر هنا الأفلام والحلقات والقنوات التي تشاهدها"))
             }
         }
         .navigationTitle("السجل")
@@ -1243,7 +1243,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("الإعدادات")
-        .alert("أعد فتح التطبيق عشان تتغير اللغة", isPresented: $langChanged) { Button("تم", role: .cancel) {} }
+        .alert("أعد فتح التطبيق لتتغيّر اللغة", isPresented: $langChanged) { Button("تم", role: .cancel) {} }
         .sheet(isPresented: $adding) { LoginView() }
         .sheet(item: $editing) { a in LoginView(edit: a) }
         .sheet(item: $viewing) { a in NavigationStack { AccountDetailsView(accountId: a.id) } }
