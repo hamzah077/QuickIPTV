@@ -205,18 +205,43 @@ struct PanelHost: View {
 struct IPadShell: View {
     @Environment(PlayerController.self) private var pc
     @State private var sel: AppSection? = .home
+    /// القائمة الجانبية: ظاهرة أو مطوية (زر الطي فيها، وزر بالشريط فوق يرجّعها)
+    @State private var cols: NavigationSplitViewVisibility = .all
 
     var body: some View {
         ZStack {
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: $cols) {
                 List(selection: $sel) {
                     ForEach(AppSection.allCases) { s in Label(s.title, systemImage: s.icon).tag(s) }
                     NavigationLink { SearchView() } label: { Label("بحث", systemImage: "magnifyingglass") }
                 }
                 .navigationTitle("URROX")
+                .toolbar(removing: .sidebarToggle)          // زرنا بداله (ما يتكرر)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { withAnimation(.snappy) { cols = .detailOnly } } label: {
+                            Image(systemName: "sidebar.leading")
+                        }
+                        .accessibilityLabel(String(localized: "طي القائمة"))
+                    }
+                }
             } detail: {
-                NavigationStack { (sel ?? .home).screen }
+                NavigationStack {
+                    (sel ?? .home).screen
+                        .toolbar {
+                            // القائمة مطوية: زر يرجّعها
+                            if cols == .detailOnly {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button { withAnimation(.snappy) { cols = .all } } label: {
+                                        Image(systemName: "sidebar.leading")
+                                    }
+                                    .accessibilityLabel(String(localized: "إظهار القائمة"))
+                                }
+                            }
+                        }
+                }
             }
+            .navigationSplitViewStyle(.balanced)
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }
         }
     }
