@@ -183,7 +183,10 @@ fun View.focusScale(scale: Float = 1.05f) {
     pressScale()
     setOnFocusChangeListener { v, has ->
         v.raiseOnFocus(has)
-        v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f).setDuration(110).start()
+        // العناصر العريضة (مثل زر التشغيل بعرض كامل): التكبير ما يتعدى ~8dp من كل جهة، عشان ما ينقص من الأطراف
+        val edge = v.resources.displayMetrics.density * 8f
+        val sc = if (has && v.width > 0) minOf(scale, 1f + 2f * edge / v.width) else scale
+        v.animate().scaleX(if (has) sc else 1f).scaleY(if (has) sc else 1f).setDuration(110).start()
     }
 }
 
