@@ -320,45 +320,53 @@ struct LiveChannelPage: View {
     private var ch: Channel { pc.channels.first { "live:\($0.id)" == pc.req?.key } ?? opened }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Poster(url: ch.icon, radius: 10, contentMode: .fit).frame(width: 52, height: 52)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(ch.name).font(.title3.weight(.bold)).lineLimit(2)
-                            if let now = epg.first(where: { $0.isNow }) {
-                                Text("الآن: \(now.title)").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                                if let nx = epg.first(where: { $0.start >= now.end }) {
-                                    Text("التالي: \(nx.title) \(nx.start.formatted(date: .omitted, time: .shortened))")
-                                        .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
-                                }
+        // فوق ثابت: القناة والآن/التالي وكلمة «القنوات» — السحب (التمرير) للقنوات بس تحتها
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    Poster(url: ch.icon, radius: 10, contentMode: .fit).frame(width: 52, height: 52)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ch.name).font(.title3.weight(.bold)).lineLimit(2)
+                        if let now = epg.first(where: { $0.isNow }) {
+                            Text("الآن: \(now.title)").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                            if let nx = epg.first(where: { $0.start >= now.end }) {
+                                Text("التالي: \(nx.title) \(nx.start.formatted(date: .omitted, time: .shortened))")
+                                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
                             }
                         }
-                        Spacer(minLength: 0)
-                        Button { model.toggleFav("live:\(ch.id)") } label: {
-                            Image(systemName: model.isFav("live:\(ch.id)") ? "heart.fill" : "heart").font(.title3)
-                                .frame(width: 46, height: 46).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).glassCircle()
-                        .accessibilityLabel(model.isFav("live:\(ch.id)") ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
-                        .sensoryFeedback(.selection, trigger: model.isFav("live:\(ch.id)"))
                     }
-                    if !pc.channels.isEmpty {
-                        Text("القنوات").font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Button { model.toggleFav("live:\(ch.id)") } label: {
+                        Image(systemName: model.isFav("live:\(ch.id)") ? "heart.fill" : "heart").font(.title3)
+                            .frame(width: 46, height: 46).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).glassCircle()
+                    .accessibilityLabel(model.isFav("live:\(ch.id)") ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
+                    .sensoryFeedback(.selection, trigger: model.isFav("live:\(ch.id)"))
+                }
+                if !pc.channels.isEmpty {
+                    Text("القنوات").font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 12)
+            if !pc.channels.isEmpty {
+                ScrollViewReader { proxy in
+                    ScrollView {
                         LazyVStack(spacing: 2) {
                             ForEach(pc.channels) { c in
                                 row(c).id(c.id)
                                     .contextMenu { Button { linking = c } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
                             }
                         }
+                        .padding(.horizontal, 16).padding(.bottom, 40)
                     }
+                    .onAppear { proxy.scrollTo(ch.id, anchor: .center) }
                 }
-                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 40)
+            } else {
+                Spacer(minLength: 0)
             }
-            .onAppear { proxy.scrollTo(ch.id, anchor: .center) }
         }
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
     }
