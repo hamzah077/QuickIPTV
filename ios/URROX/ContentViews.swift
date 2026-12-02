@@ -90,8 +90,9 @@ struct LiveView: View {
     @State private var q = ""
     @State private var found: [Channel] = []    // نتايج البحث (تنحسب بالخلفية)
     @State private var current: Channel?
-    /// البرامج من الدليل (دليل beIN) — بدون طلبات على السيرفر
+    /// البرامج من الدليل — بدون طلبات على السيرفر
     private var epg: [EpgItem] { current.flatMap { Guide.shared.programs(for: $0) } ?? [] }
+    @State private var linking: Channel?
 
     private var visible: [Channel] {
         SearchNorm.tokens(q).isEmpty ? inCat : found
@@ -115,6 +116,7 @@ struct LiveView: View {
         }
         .navigationTitle("المباشر")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في القنوات"), title: String(localized: "المباشر"), back: start != nil))
         .task(id: "\(q)|\(cat)|\(model.channels.count)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
@@ -192,6 +194,7 @@ struct LiveView: View {
                     }
                 }
                 .listRowBackground(current?.id == ch.id ? Theme.current : Color.clear)
+                .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
                 .accessibilityAddTraits(current?.id == ch.id ? .isSelected : [])
             }
             .listStyle(.plain)
@@ -311,6 +314,7 @@ struct LiveChannelPage: View {
     let opened: Channel
     /// البرامج من الدليل (دليل beIN) — بدون طلبات على السيرفر
     private var epg: [EpgItem] { Guide.shared.programs(for: ch) ?? [] }
+    @State private var linking: Channel?
 
     /// القناة الحالية فعلاً (لو قلّبت بالسحب على الفيديو تتغير)
     private var ch: Channel { pc.channels.first { "live:\($0.id)" == pc.req?.key } ?? opened }
@@ -345,7 +349,10 @@ struct LiveChannelPage: View {
                     if !pc.channels.isEmpty {
                         Text("القنوات").font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
                         LazyVStack(spacing: 2) {
-                            ForEach(pc.channels) { c in row(c).id(c.id) }
+                            ForEach(pc.channels) { c in
+                                row(c).id(c.id)
+                                    .contextMenu { Button { linking = c } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
+                            }
                         }
                     }
                 }
@@ -353,6 +360,7 @@ struct LiveChannelPage: View {
             }
             .onAppear { proxy.scrollTo(ch.id, anchor: .center) }
         }
+        .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
     }
 
     private func row(_ c: Channel) -> some View {

@@ -89,6 +89,8 @@ struct PlayerOverlay: View {
     enum PMenu: Identifiable { case main, speed, audio, subs; var id: Self { self } }
     @State private var menu: PMenu?
     @State private var showChannels = false
+    /// ضغطة مطوّلة على قناة ← ربط دليل البرامج
+    @State private var linking: Channel?
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
     @State private var draggingDown = false
@@ -189,11 +191,13 @@ struct PlayerOverlay: View {
             if showChannels {
                 HStack(spacing: 0) { Spacer(minLength: 0); channelsPanel }
                     .environment(\.layoutDirection, .leftToRight)       // على يمين الشاشة
-                    .transition(.move(edge: .trailing))
+                    // تنسحب من اليمين (بالعربي: البداية = اليمين)
+                    .transition(.move(edge: AppLang.direction == .rightToLeft ? .leading : .trailing))
             }
         }
         .animation(.easeOut(duration: 0.2), value: visible)
-        .animation(.easeOut(duration: 0.2), value: showChannels)
+        .animation(.spring(duration: 0.32, bounce: 0.08), value: showChannels)
+        .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .animation(.easeOut(duration: 0.2), value: toast)
         .onAppear { scheduleHide() }
         // ملء الشاشة: القائمة داخل المشغّل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
@@ -255,8 +259,6 @@ struct PlayerOverlay: View {
                 Spacer()
 
                 // تحت: ملء الشاشة = كبسولة بسطر واحد (الوقت · شريط التقدّم · المتبقي · تصغير)
-                // ملء الشاشة (المباشر): البرنامج الحالي والتالي من دليل البرامج — فوق الشريط
-                if !compact && pc.isLive { LiveNowCard().padding(.horizontal, 16).padding(.bottom, 8) }
                 if compact { bottomCompact } else { bottomCapsule }
             }
             .foregroundStyle(.white)
@@ -308,7 +310,8 @@ struct PlayerOverlay: View {
                         .padding(.horizontal, 6).frame(height: 44)
                 }
                 .buttonStyle(.plain)
-                Spacer()
+                // البرنامج الحالي (والتالي بالتناوب) من دليل البرامج — داخل نفس الشريط
+                LiveNowInline().frame(maxWidth: .infinity)
                 if !pc.channels.isEmpty {
                     Button { showChannels = true; visible = false } label: {
                         Label("القنوات", systemImage: "list.bullet").font(.caption.weight(.bold))
@@ -600,6 +603,7 @@ struct PlayerOverlay: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
                             .id(ch.id)
                         }
                     }
@@ -817,40 +821,52 @@ struct PlaybackScrubber: View {
     }
 }
 
-/// المباشر (ملء الشاشة): الآن + شريط تقدّم البرنامج + بعده — من دليل البرامج (ما يطلع لو القناة مو بالدليل)
-struct LiveNowCard: View {
+/// المباشر (ملء الشاشة) داخل شريط «مباشر»: البرنامج الحالي + وقته + شريط تقدّمه، و«بعده» يطلع بالتناوب
+/// (ما يطلع شي لو القناة مو بالدليل)
+struct LiveNowInline: View {
     @Environment(PlayerController.self) private var pc
 
     var body: some View {
         let ch = pc.channels.first { "live:\($0.id)" == pc.req?.key }
         let progs = ch.flatMap { Guide.shared.programs(for: $0) } ?? []
-        if let now = progs.first(where: { $0.isNow }) {
-            let next = progs.first { $0.start >= now.end }
-            TimelineView(.periodic(from: .now, by: 30)) { t in
+        TimelineView(.periodic(from: .now, by: 5)) { t in
+            if let now = progs.first(where: { $0.isNow }) {
+                let next = progs.first { $0.start >= now.end }
+                let showNext = next != nil && Int(t.date.timeIntervalSince1970 / 5) % 2 == 1      // كل 5 ثواني يتبدّل
                 let total = now.end.timeIntervalSince(now.start)
                 let p = total > 0 ? min(1, max(0, t.date.timeIntervalSince(now.start) / total)) : 0
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("الآن: \(now.title)").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text("\(now.start.formatted(date: .omitted, time: .shortened)) – \(now.end.formatted(date: .omitted, time: .shortened))")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
+                VStack(alignment: .leading, spacing: 4) {
+                    Group {
+                        if showNext, let next {
+                            HStack(spacing: 8) {
+                                Text("بعده: \(next.title)").lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text(next.start.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
+                            }
+                        } else {
+                            HStack(spacing: 8) {
+                                Text(now.title).lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text("\(now.start.formatted(date: .omitted, time: .shortened)) – \(now.end.formatted(date: .omitted, time: .shortened))")
+                                    .monospacedDigit().foregroundStyle(.white.opacity(0.7))
+                            }
+                        }
                     }
+                    .font(.caption.weight(.semibold))
+                    .id(showNext)
+                    .transition(.opacity)
                     GeometryReader { g in
                         Capsule().fill(.white.opacity(0.22))
                             .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: g.size.width * p) }
                     }
                     .frame(height: 3)
                     .environment(\.layoutDirection, .leftToRight)
-                    if let next {
-                        Text("بعده: \(next.title) · \(next.start.formatted(date: .omitted, time: .shortened))")
-                            .font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
-                    }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .frame(maxWidth: 560, alignment: .leading)
-                .glass(16)
+                .environment(\.layoutDirection, AppLang.direction)
+                .animation(.easeInOut(duration: 0.35), value: showNext)
                 .accessibilityElement(children: .combine)
+            } else {
+                Spacer(minLength: 0)
             }
         }
     }

@@ -41,9 +41,25 @@ final class Guide {
     @ObservationIgnored private var cache: [String: String] = [:]      // stream_id → معرّف قناة الدليل ("" = ما فيه)
     @ObservationIgnored private var loading = false
 
+    /// الربط اليدوي: stream_id → قناة الدليل ("" = بدون دليل) — الضغط المطوّل على القناة
+    private(set) var manual: [String: String] = (UserDefaults.standard.dictionary(forKey: "epgMap") as? [String: String]) ?? [:]
+    func link(_ ch: Channel, to cid: String?) {
+        if let cid { manual[ch.id] = cid } else { manual.removeValue(forKey: ch.id) }
+        UserDefaults.standard.set(manual, forKey: "epgMap")
+        version += 1
+    }
+    /// قنوات الدليل (للربط اليدوي): المعرّف والاسم
+    var guideChannels: [(id: String, name: String)] {
+        _ = version
+        return data.programs.keys.map { ($0, data.labels[$0] ?? $0) }.sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
+    }
+    func label(_ cid: String) -> String { data.labels[cid] ?? cid }
+    func programsOf(_ cid: String) -> [EpgItem] { data.programs[cid] ?? [] }
+
     /// برامج القناة (من الدليل بس). nil = القناة مو بالدليل أو الدليل ما تحمّل للحين
     func programs(for ch: Channel) -> [EpgItem]? {
         _ = version
+        if let m = manual[ch.id] { return m.isEmpty ? [] : data.programs[m] }
         guard !data.programs.isEmpty else { return nil }
         let cid = cache[ch.id] ?? {
             let m = data.match(epgId: ch.epgId, name: ch.name) ?? ""
@@ -123,6 +139,7 @@ struct GuideData: Sendable {
     var byId: [String: String] = [:]
     var byFull: [String: String] = [:]
     var byCore: [String: String] = [:]
+    var labels: [String: String] = [:]
 
     // MARK: قراءة XMLTV
 
@@ -136,6 +153,7 @@ struct GuideData: Sendable {
         var g = GuideData()
         for (k, v) in h.progs { g.programs[k] = v.sorted { $0.start < $1.start } }
         for cid in g.programs.keys { best(&g.byId, Keys.idKey(cid), cid) }
+        for (name, cid) in h.names where g.labels[cid] == nil { g.labels[cid] = name }
         for (name, cid) in h.names where g.programs[cid] != nil {
             let (f, c) = Keys.keys(name)
             best(&g.byFull, f, cid); best(&g.byCore, c, cid)
@@ -398,5 +416,54 @@ struct EpgSettingsView: View {
     private func add() {
         guide.add(text)
         text = ""
+    }
+}
+
+// MARK: - الربط اليدوي (ضغطة مطوّلة على القناة ← ربط دليل البرامج)
+
+struct EpgLinkSheet: View {
+    let ch: Channel
+    @Environment(\.dismiss) private var dismiss
+    @State private var q = ""
+    private var guide: Guide { Guide.shared }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                SwiftUI.Section {
+                    row(String(localized: "تلقائي"), sub: String(localized: "التطبيق يتعرّف على القناة لحاله"), on: guide.manual[ch.id] == nil) { guide.link(ch, to: nil) }
+                    row(String(localized: "بدون دليل"), sub: nil, on: guide.manual[ch.id] == "") { guide.link(ch, to: "") }
+                }
+                SwiftUI.Section("قنوات الدليل") {
+                    let all = guide.guideChannels
+                    let k = Keys.keys(q).0
+                    let shown = k.isEmpty ? all : all.filter { Keys.keys($0.name).0.contains(k) || $0.id.lowercased().contains(q.lowercased()) }
+                    if all.isEmpty { Text("ما فيه دليل — أضف رابط من الإعدادات ← دليل البرامج").foregroundStyle(.secondary) }
+                    ForEach(shown, id: \.id) { c in
+                        let now = guide.programsOf(c.id).first { $0.isNow }
+                        row(c.name, sub: now.map { String(localized: "الآن: \($0.title)") } ?? c.id, on: guide.manual[ch.id] == c.id) { guide.link(ch, to: c.id) }
+                    }
+                }
+            }
+            .searchable(text: $q, prompt: "ابحث في قنوات الدليل")
+            .navigationTitle(ch.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("تم") { dismiss() } } }
+        }
+    }
+
+    private func row(_ t: String, sub: String?, on: Bool, _ act: @escaping () -> Void) -> some View {
+        Button { act(); dismiss() } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t).foregroundStyle(.primary)
+                    if let sub { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer()
+                if on { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
