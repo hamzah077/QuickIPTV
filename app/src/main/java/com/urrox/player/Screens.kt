@@ -1002,8 +1002,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             Cat("البث المباشر", "شكل الصفحة والصيغة والدليل", R.drawable.ic_live) { listOf(
                 a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() },
                 a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() },
-                a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") },
             ) },
+            Cat("دليل البرامج", "روابط الدليل والتعرّف على القنوات", R.drawable.ic_guide) { epgRows() },
             Cat("الواجهة", "الشكل والثيم", R.drawable.ic_settings) { listOf(
                 a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
                     subtitle = "تلقائي: يعرف لحاله إذا الجهاز تلفزيون") { chooseUiMode() },
@@ -1021,6 +1021,49 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false),
             ) },
         )
+    }
+
+    /** دليل البرامج داخل الإعدادات (التلفزيون): نفس صفوف الثيم، والعدّ بالخلفية (كان يعلّق الصفحة) */
+    private fun epgRows(): List<View> {
+        val stat = a.listRow(R.drawable.ic_info, "القنوات اللي تعرّفنا عليها", "…", subtitle = Epg.status.ifEmpty { "—" }, chevron = false) {}
+        a.scope.launch {
+            val (m, t) = withContext(Bg.io) {
+                val chans = runCatching { Session.api?.let { if (it.hasLive()) it.liveStreams() else null } }.getOrNull() ?: emptyList()
+                Epg.stats(chans)
+            }
+            stat.findViewWithTag<TextView>("value")?.text = "$m من $t"
+            (((stat.getChildAt(2) as? LinearLayout)?.getChildAt(1)) as? TextView)?.text = Epg.status.ifEmpty { "—" }
+        }
+        val rows = mutableListOf<View>(stat)
+        Store.epgUrls.forEach { u ->
+            rows += a.listRow(R.drawable.ic_link, u.removePrefix("https://").removePrefix("http://"), subtitle = "اضغط للحذف", chevron = false) {
+                AlertDialog.Builder(a, dialogTheme)
+                    .setMessage("حذف هذا الرابط؟\n$u")
+                    .setPositiveButton("حذف") { _, _ -> Store.epgUrls = Store.epgUrls - u; reloadEpg() }
+                    .setNegativeButton("إلغاء", null).show()
+            }.apply { ((getChildAt(2) as? LinearLayout)?.getChildAt(0) as? TextView)?.apply { textSize = 13f; textDirection = View.TEXT_DIRECTION_LTR; maxLines = 2 } }
+        }
+        rows += a.listRow(R.drawable.ic_plus, "إضافة رابط", subtitle = "رابط XMLTV (.xml أو .xml.gz)", chevron = false) {
+            val input = a.field("https://…/epg.xml.gz")
+            AlertDialog.Builder(a, dialogTheme)
+                .setTitle("إضافة رابط دليل").setView(input)
+                .setPositiveButton("إضافة") { _, _ ->
+                    val u = input.text.toString().trim()
+                    if (u.isNotEmpty() && u !in Store.epgUrls) { Store.epgUrls = Store.epgUrls + u; reloadEpg() }
+                }
+                .setNegativeButton("إلغاء", null).show()
+        }
+        if (Store.epgUrls.isNotEmpty()) rows += a.listRow(R.drawable.ic_refresh, "تحديث الدليل الحين", chevron = false) { reloadEpg() }
+        return rows
+    }
+
+    private fun reloadEpg() {
+        a.toast(if (Store.epgUrls.isEmpty()) "جاري مسح الدليل…" else "جاري تحديث الدليل…")
+        refreshKeep()
+        a.scope.launch {
+            withContext(Bg.io) { Epg.load(Store.epgUrls, a.cacheDir, force = true) }
+            if (a.current == "settings") refreshKeep()
+        }
     }
 
     /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدّث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
@@ -1296,9 +1339,16 @@ class EpgScreen(private val a: MainActivity) : Screen {
         (head.getChildAt(2) as? LinearLayout)?.let { (it.getChildAt(0) as? TextView)?.apply { textSize = 20f; typeface = Fonts.bold } }
         col.addView(head); first = head
 
-        val chans = runCatching { Session.api?.let { if (it.hasLive()) it.liveStreams() else null } }.getOrNull() ?: emptyList()
-        val (m, t) = Epg.stats(chans)
-        col.addView(a.listRow(R.drawable.ic_info, "تعرّفنا على $m من $t قناة", subtitle = Epg.status, chevron = false))
+        // العدّ (قراءة القنوات + مطابقتها) بالخلفية — كان يعلّق الصفحة وقت الدخول
+        val stat = a.listRow(R.drawable.ic_info, "القنوات اللي تعرّفنا عليها", "…", subtitle = Epg.status, chevron = false)
+        col.addView(stat)
+        a.scope.launch {
+            val (m, t) = withContext(Bg.io) {
+                val chans = runCatching { Session.api?.let { if (it.hasLive()) it.liveStreams() else null } }.getOrNull() ?: emptyList()
+                Epg.stats(chans)
+            }
+            stat.findViewWithTag<TextView>("value")?.text = "$m من $t"
+        }
         col.addView(a.divider())
 
         col.addView(a.sectionHeader("روابط الدليل (XMLTV)"))
@@ -1319,8 +1369,10 @@ class EpgScreen(private val a: MainActivity) : Screen {
             ((getChildAt(2) as? LinearLayout)?.getChildAt(0) as? TextView)?.setTextColor(C.ACCENT)
         })
         col.addView(a.divider())
-        col.addView(a.button("تحديث الدليل الآن", R.drawable.ic_refresh, primary = true) { refresh() },
-            lp(MATCH, WRAP).apply { setMargins(a.dp(16), a.dp(18), a.dp(16), a.dp(8)) })
+        if (Store.epgUrls.isNotEmpty()) {
+            col.addView(a.listRow(R.drawable.ic_refresh, "تحديث الدليل الحين", chevron = false) { refresh() })
+            col.addView(a.divider())
+        }
         col.addView(a.text("للربط اليدوي: اضغط مطوّلاً على أي قناة ← ربط دليل البرامج.", 12.5f, C.MUTED, lines = 3)
             .apply { setPadding(a.dp(16), a.dp(4), a.dp(16), 0) })
     }
