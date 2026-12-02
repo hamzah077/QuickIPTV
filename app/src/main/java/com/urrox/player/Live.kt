@@ -104,6 +104,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private var panelHidden = false
 
     init {
+        Epg.onWarm = { if (chList.isAttachedToWindow) chAdapter.notifyItemRangeChanged(0, chAdapter.itemCount, "epg") }
         catList.layoutManager = SmoothLM(a, if (a.tv) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL)
         catList.adapter = catAdapter
         catList.itemAnimator = null          // تحديث الكبسولات بدون حركة تبديل (كانت تضيّع التحديد)
@@ -410,7 +411,10 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         pickDialog(a, "التصنيفات", catAdapter.items.map { it.id to it.name }, catId) { selectCategory(it) }
     }
 
-    override fun onEpgLoaded() { chAdapter.notifyDataSetChanged(); current?.let { showEpg(it) } }
+    override fun onEpgLoaded() {
+        // بدون notifyDataSetChanged (يعيد بناء القائمة ويضيّع تحديد الريموت): نحدّث النص بمكانه
+        chAdapter.notifyItemRangeChanged(0, chAdapter.itemCount, "epg"); current?.let { showEpg(it) }
+    }
 
     // ---------- التشغيل ----------
     private fun clicked(ch: Channel, index: Int) {

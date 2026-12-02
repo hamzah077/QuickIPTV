@@ -126,7 +126,11 @@ class MainActivity : Activity() {
         show("home")
         scope.launch {
             delay(2500)      // نخلي الواجهة تفتح وتستقر أول
-            withContext(Bg.io) { Epg.load(Store.epgUrls, cacheDir) }
+            withContext(Bg.io) {
+                Epg.load(Store.epgUrls, cacheDir)
+                // نطابق القنوات مع الدليل هنا بالخلفية مرة وحدة (كانت تنحسب وقت التمرير = تقطيع بالتلفزيون)
+                runCatching { Session.api?.let { if (it.hasLive()) Epg.warm(it.liveStreams()) } }
+            }
             screens.values.forEach { (it as? EpgAware)?.onEpgLoaded() }
         }
         // تجهيز مسبق: نقرا القوائم بالخلفية (بأولوية منخفضة) عشان المباشر والأفلام والمسلسلات تفتح فوراً

@@ -75,14 +75,23 @@ object Epg {
         if (o == null || rank(cid) < rank(o)) this[k] = cid
     }
 
+    // (مجهّزة مرة وحدة — كانت تنبني مع كل اسم قناة = بطء وتقطيع بالتمرير)
+    private val rxMarks = Regex("[\\u064B-\\u0652\\u0640]")
+    private val rxAlef = Regex("[أإآ]")
+    private val rxSpace = Regex("[_\\-.]+")
+    private val rxZeros = Regex("(?<![0-9])0+(?=[1-9])")
+    private val rxAt = Regex("@[a-z0-9]+$")
+    private val rxCC = Regex("\\.[a-z]{2,3}$")
+    private val rxSplit = Regex("(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])")
+
     fun norm(s: String): String {
         var n = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFKC)
-        n = n.replace(Regex("[\\u064B-\\u0652\\u0640]"), "")              // التشكيل والتطويل
-            .replace(Regex("[أإآ]"), "ا").replace('ة', 'ه').replace('ى', 'ي')
+        n = n.replace(rxMarks, "")              // التشكيل والتطويل
+            .replace(rxAlef, "ا").replace('ة', 'ه').replace('ى', 'ي')
         return n
     }
 
-    private fun spaced(s: String) = norm(s).replace(Regex("[_\\-.]+"), " ")
+    private fun spaced(s: String) = norm(s).replace(rxSpace, " ")
 
     /** بادئة الدولة/اللغة بأول الاسم (FR: / |AR| / USA:) — "" لو ما فيه */
     fun prefix(s: String): String = rxPrefix.find(spaced(s))?.groupValues?.get(1) ?: ""
@@ -94,7 +103,7 @@ object Epg {
         syn.forEach { (r, v) -> n = r.replace(n, v) }
         n = rxQnum.replace(n, " $1")
         n = rxNumW.replace(n) { NUMS[it.groupValues[1]] ?: it.value }
-        return n.replace(Regex("(?<![0-9])0+(?=[1-9])"), "")
+        return n.replace(rxZeros, "")
     }
 
     private fun fin(k: String) = rxLang.replace(k.replace("sports", "sport"), "$2$1")
@@ -108,9 +117,9 @@ object Epg {
     }
 
     fun idKey(cid: String): String {
-        var c = norm(cid).replace(Regex("@[a-z0-9]+$"), "").replace(Regex("\\.[a-z]{2,3}$"), "")
+        var c = norm(cid).replace(rxAt, "").replace(rxCC, "")
         c = rxNumTail.replace(c) { NUMS[it.groupValues[1]] ?: it.value }
-        c = c.replace(Regex("(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])"), " ").replace("sports", "sport")
+        c = c.replace(rxSplit, " ").replace("sports", "sport")
         val k = rxTail.replace(rxSep.replace(rxTag.replace(base(c), " "), ""), "")
         return fin(k.ifEmpty { rxSep.replace(c, "") })
     }
@@ -349,8 +358,38 @@ object Epg {
         val manual = Store.epgMap()[ch.id]
         if (manual != null) return if (manual.isEmpty()) emptyList() else programs[manual]
         if (!loaded) return null
-        val cid = matchCache.getOrPut(ch.id) { match(ch.epgId, ch.name) ?: "" }
+        val cid = matchCache[ch.id] ?: run {
+            // على الواجهة (تمرير القنوات): ما نطابق هنا — نجهّزها بالخلفية (warm) وترجع بعدين
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) { warmLater(ch); return null }
+            (match(ch.epgId, ch.name) ?: "").also { matchCache[ch.id] = it }
+        }
         return if (cid.isEmpty()) null else programs[cid]
+    }
+
+    private val warmQ = java.util.concurrent.ConcurrentHashMap<String, Channel>()
+    private val warmer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "epg-match").apply { priority = Thread.MIN_PRIORITY } }
+    @Volatile private var warmPosted = false
+    /** بعد ما تخلص المطابقة بالخلفية (على الواجهة): الصفحات تعيد رسم البرامج */
+    var onWarm: (() -> Unit)? = null
+    private val mainH = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun warmLater(ch: Channel) {
+        warmQ[ch.id] = ch
+        if (warmPosted) return
+        warmPosted = true
+        warmer.execute {
+            Thread.sleep(150)
+            warmPosted = false
+            val list = warmQ.values.toList(); warmQ.clear()
+            list.forEach { c -> if (c.id !in matchCache) matchCache[c.id] = match(c.epgId, c.name) ?: "" }
+            if (list.isNotEmpty()) mainH.post { onWarm?.invoke() }
+        }
+    }
+
+    /** يطابق كل القنوات بالخلفية مرة وحدة (بعد تحميل الدليل) */
+    fun warm(chans: List<Channel>) {
+        if (!loaded || programs.isEmpty()) return
+        chans.forEach { c -> if (c.id !in matchCache) matchCache[c.id] = match(c.epgId, c.name) ?: "" }
     }
 
     fun mode(ch: Channel): String {
