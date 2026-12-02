@@ -200,49 +200,51 @@ struct PanelHost: View {
     }
 }
 
-// MARK: - آيباد: قائمة جانبية زجاج
+// MARK: - آيباد: قائمة جانبية (أسلوب iPadOS)
 
 struct IPadShell: View {
     @Environment(PlayerController.self) private var pc
-    @State private var sel: AppSection? = .home
-    /// القائمة الجانبية: ظاهرة أو مطوية (زر الطي فيها، وزر بالشريط فوق يرجّعها)
-    @State private var cols: NavigationSplitViewVisibility = .all
 
     var body: some View {
         ZStack {
-            NavigationSplitView(columnVisibility: $cols) {
-                List(selection: $sel) {
-                    ForEach(AppSection.allCases) { s in Label(s.title, systemImage: s.icon).tag(s) }
-                    NavigationLink { SearchView() } label: { Label("بحث", systemImage: "magnifyingglass") }
-                }
-                .navigationTitle("URROX")
-                .toolbar(removing: .sidebarToggle)          // زرنا بداله (ما يتكرر)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { withAnimation(.snappy) { cols = .detailOnly } } label: {
-                            Image(systemName: "sidebar.leading")
-                        }
-                        .accessibilityLabel(String(localized: "طي القائمة"))
-                    }
-                }
-            } detail: {
-                NavigationStack {
-                    (sel ?? .home).screen
-                        .toolbar {
-                            // القائمة مطوية: زر يرجّعها
-                            if cols == .detailOnly {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button { withAnimation(.snappy) { cols = .all } } label: {
-                                        Image(systemName: "sidebar.leading")
-                                    }
-                                    .accessibilityLabel(String(localized: "إظهار القائمة"))
-                                }
-                            }
-                        }
-                }
-            }
-            .navigationSplitViewStyle(.balanced)
+            if #available(iOS 18.0, *) { PadTabs() } else { PadSplit() }
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }
+        }
+    }
+}
+
+/// آيباد (iOS 18 وأحدث) بأسلوب iPadOS: قائمة جانبية تنطوي لشريط تبويبات فوق بحركة النظام نفسها
+/// (زر الطي والإظهار من النظام). الأيقونات نفس اللي قبل.
+@available(iOS 18.0, *)
+private struct PadTabs: View {
+    enum Item: Hashable { case section(AppSection), search }
+    @State private var sel: Item = .section(.home)
+
+    var body: some View {
+        TabView(selection: $sel) {
+            ForEach(AppSection.allCases) { s in
+                Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen } }
+            }
+            Tab(value: Item.search, role: .search) { NavigationStack { SearchView() } }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+    }
+}
+
+/// آيباد (iOS 17): القائمة الجانبية القديمة مع زر طي
+private struct PadSplit: View {
+    @State private var sel: AppSection? = .home
+    @State private var cols: NavigationSplitViewVisibility = .all
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $cols) {
+            List(selection: $sel) {
+                ForEach(AppSection.allCases) { s in Label(s.title, systemImage: s.icon).tag(s) }
+                NavigationLink { SearchView() } label: { Label("بحث", systemImage: "magnifyingglass") }
+            }
+            .navigationTitle("URROX")
+        } detail: {
+            NavigationStack { (sel ?? .home).screen }
         }
     }
 }
