@@ -164,7 +164,57 @@ object Backup {
         c.contentResolver.openInputStream(uri)?.use { parse(it.readBytes().decodeToString()) }
     }.getOrNull()
 
-    fun parse(s: String): JSONObject? = runCatching { JSONObject(s).takeIf { it.optString("app") == "URROX" && it.has("prefs") } }.getOrNull()
+    fun parse(s: String): JSONObject? = runCatching {
+        val o = JSONObject(s)
+        when {
+            o.optString("app") != "URROX" -> null
+            o.has("prefs") -> o
+            o.has("history") -> fromIos(o)          // نسخة من الآيفون/الآيباد
+            else -> null
+        }
+    }.getOrNull()
+
+    /**
+     * نسخة الآيفون (سجل + مفضلة + بيانات الحساب) → نفس شكل نسخة الأندرويد،
+     * عشان النسخة تنحفظ من أي جهاز وترجع على أي جهاز.
+     */
+    private fun fromIos(o: JSONObject): JSONObject {
+        fun ms(v: Any?): Long = when (v) {
+            is Number -> v.toDouble().let { if (it < 1e11) ((it + 978307200) * 1000).toLong() else it.toLong() }   // تاريخ آبل بالثواني
+            is String -> runCatching {         // ISO8601 من الآيفون: "2026-12-02T13:00:00Z"
+                java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                    .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(v.take(19))!!.time
+            }.getOrDefault(System.currentTimeMillis())
+            else -> System.currentTimeMillis()
+        }
+        val hist = JSONArray()
+        val arr = o.optJSONArray("history") ?: JSONArray()
+        for (i in 0 until arr.length()) {
+            val h = arr.optJSONObject(i) ?: continue
+            hist.put(JSONObject().put("key", h.optString("key")).put("type", h.optString("type")).put("title", h.optString("title"))
+                .put("sub", h.optString("sub")).put("image", h.optString("image")).put("url", h.optString("url"))
+                .put("seriesId", h.optString("seriesId")).put("pos", h.optDouble("pos", 0.0).toLong()).put("dur", h.optDouble("dur", 0.0).toLong())
+                .put("ts", ms(h.opt("ts"))).put("season", h.optInt("season")).put("ep", h.optInt("epNum")))
+        }
+        val prefs = JSONObject().put("history:$ACC", JSONObject().put("t", "s").put("v", hist.toString()))
+        val favs = o.optJSONArray("favs")
+        if (favs != null) {
+            val by = HashMap<String, JSONArray>()
+            for (i in 0 until favs.length()) {
+                val f = favs.optString(i); val k = f.substringBefore(':', ""); val id = f.substringAfter(':', "")
+                if (k in listOf("live", "movie", "series") && id.isNotEmpty()) by.getOrPut(k) { JSONArray() }.put(id)
+            }
+            by.forEach { (k, a) -> prefs.put("fav_$k:$ACC", JSONObject().put("t", "s").put("v", a.toString())) }
+        }
+        val out = JSONObject().put("app", "URROX").put("v", 1).put("from", "ios").put("created", ms(o.opt("created"))).put("prefs", prefs)
+        if (o.optString("server").isNotEmpty() || o.optString("username").isNotEmpty()) {
+            val a = JSONObject().put("name", o.optString("account").ifEmpty { o.optString("username") })
+                .put("server", o.optString("server")).put("username", o.optString("username"))
+            if (o.optString("password").isNotEmpty()) a.put("password", o.optString("password"))
+            out.put("account", a)
+        }
+        return out
+    }
 
     /** أندرويد 9 وأقدم يحتاج إذن الكتابة، و12 وأقدم إذن القراءة (عشان يلقى نسخ قبل ما تمسح التطبيق) */
     fun needWrite(c: Context) = Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT < 29 &&

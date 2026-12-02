@@ -274,7 +274,44 @@ final class AppModel {
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
         if let b = try? dec.decode(HistoryBackup.self, from: d) { return b }
         if let list = try? dec.decode([HistoryItem].self, from: d) { return HistoryBackup(created: Date(), account: "", history: list) }
-        return nil
+        return fromAndroid(d)
+    }
+
+    /// نسخة من الأندرويد (الإعدادات كلها بـ prefs) → نسخة الآيفون: السجل والمفضلة وبيانات الحساب
+    /// (عشان النسخة تنحفظ من أي جهاز وترجع على أي جهاز)
+    static func fromAndroid(_ d: Data) -> HistoryBackup? {
+        guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], o["app"] as? String == "URROX",
+              let prefs = o["prefs"] as? [String: Any] else { return nil }
+        func str(_ k: String) -> String? { (prefs[k] as? [String: Any])?["v"] as? String }
+        func num(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? Double(v as? String ?? "") ?? 0 }
+        var hist: [HistoryItem] = []
+        if let s = str("history:{acc}"), let arr = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [[String: Any]] {
+            for h in arr {
+                guard let key = h["key"] as? String, !key.isEmpty else { continue }
+                var it = HistoryItem(key: key, type: h["type"] as? String ?? "", title: h["title"] as? String ?? "", sub: h["sub"] as? String ?? "",
+                                     image: h["image"] as? String ?? "", url: h["url"] as? String ?? "")
+                it.seriesId = h["seriesId"] as? String ?? ""
+                it.pos = num(h["pos"]); it.dur = num(h["dur"])
+                let ts = num(h["ts"]); if ts > 0 { it.ts = Date(timeIntervalSince1970: ts / 1000) }
+                it.season = Int(num(h["season"])); it.epNum = Int(num(h["ep"]))
+                hist.append(it)
+            }
+        }
+        var favs: [String] = []
+        for k in ["live", "movie", "series"] {
+            guard let s = str("fav_\(k):{acc}") else { continue }
+            let ids = ((try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [Any])?.map { "\($0)" }
+                ?? s.split(separator: ",").map(String.init)
+            favs += ids.filter { !$0.isEmpty }.map { "\(k):\($0)" }
+        }
+        let acc = o["account"] as? [String: Any]
+        var b = HistoryBackup(created: Date(timeIntervalSince1970: num(o["created"]) / 1000), account: acc?["name"] as? String ?? "", history: hist)
+        b.version = 2
+        b.favs = favs
+        b.server = acc?["server"] as? String
+        b.username = acc?["username"] as? String
+        b.password = (acc?["password"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return b
     }
 
     /// يرجّع النسخة كاملة: السجل (دمج) + المفضلة + الإعدادات
