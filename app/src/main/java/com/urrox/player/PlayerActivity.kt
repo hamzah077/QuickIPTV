@@ -298,7 +298,7 @@ class PlayerActivity : Activity() {
             Live.nowCache[ch.id] = now
             if (Session.playIndex == idx) {
                 val next = progs.firstOrNull { it.start >= now.end }
-                sub.text = "الآن: ${now.title}  ${hhmm(now.start)}–${hhmm(now.end)}" + (next?.let { "\nبعده: ${it.title}  ${hhmm(it.start)}" } ?: "")
+                sub.text = "الآن: ${now.title}  ${hhmm(now.start)}–${hhmm(now.end)}" + (next?.let { "\nالتالي: ${it.title}  ${hhmm(it.start)}" } ?: "")
             }
         }
     }

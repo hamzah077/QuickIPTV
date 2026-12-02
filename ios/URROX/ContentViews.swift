@@ -169,7 +169,7 @@ struct LiveView: View {
                 if let now = epg.first(where: { $0.isNow }) {
                     Text("الآن: \(now.title)").font(.subheadline).foregroundStyle(Theme.muted)
                     if let nx = epg.first(where: { $0.start >= now.end }) {
-                        Text("بعده: \(nx.title) \(nx.start.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(Theme.muted)
+                        Text("التالي: \(nx.title) \(nx.start.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -332,7 +332,7 @@ struct LiveChannelPage: View {
                             if let now = epg.first(where: { $0.isNow }) {
                                 Text("الآن: \(now.title)").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                                 if let nx = epg.first(where: { $0.start >= now.end }) {
-                                    Text("بعده: \(nx.title) \(nx.start.formatted(date: .omitted, time: .shortened))")
+                                    Text("التالي: \(nx.title) \(nx.start.formatted(date: .omitted, time: .shortened))")
                                         .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
                                 }
                             }

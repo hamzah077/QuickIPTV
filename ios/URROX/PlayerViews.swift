@@ -821,7 +821,7 @@ struct PlaybackScrubber: View {
     }
 }
 
-/// المباشر (ملء الشاشة) داخل شريط «مباشر»: البرنامج الحالي + وقته + شريط تقدّمه، و«بعده» يطلع بالتناوب
+/// المباشر (ملء الشاشة) داخل شريط «مباشر»: الآن والتالي تحت بعض + شريط تقدّم البرنامج الحالي
 /// (ما يطلع شي لو القناة مو بالدليل)
 struct LiveNowInline: View {
     @Environment(PlayerController.self) private var pc
@@ -829,41 +829,34 @@ struct LiveNowInline: View {
     var body: some View {
         let ch = pc.channels.first { "live:\($0.id)" == pc.req?.key }
         let progs = ch.flatMap { Guide.shared.programs(for: $0) } ?? []
-        TimelineView(.periodic(from: .now, by: 5)) { t in
+        TimelineView(.periodic(from: .now, by: 30)) { t in
             if let now = progs.first(where: { $0.isNow }) {
                 let next = progs.first { $0.start >= now.end }
-                let showNext = next != nil && Int(t.date.timeIntervalSince1970 / 5) % 2 == 1      // كل 5 ثواني يتبدّل
                 let total = now.end.timeIntervalSince(now.start)
                 let p = total > 0 ? min(1, max(0, t.date.timeIntervalSince(now.start) / total)) : 0
-                VStack(alignment: .leading, spacing: 4) {
-                    Group {
-                        if showNext, let next {
-                            HStack(spacing: 8) {
-                                Text("بعده: \(next.title)").lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(next.start.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
-                            }
-                        } else {
-                            HStack(spacing: 8) {
-                                Text(now.title).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text("\(now.start.formatted(date: .omitted, time: .shortened)) – \(now.end.formatted(date: .omitted, time: .shortened))")
-                                    .monospacedDigit().foregroundStyle(.white.opacity(0.7))
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text("الآن: \(now.title)").font(.caption.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("\(now.start.formatted(date: .omitted, time: .shortened)) – \(now.end.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
                     }
-                    .font(.caption.weight(.semibold))
-                    .id(showNext)
-                    .transition(.opacity)
                     GeometryReader { g in
                         Capsule().fill(.white.opacity(0.22))
                             .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: g.size.width * p) }
                     }
-                    .frame(height: 3)
+                    .frame(height: 2)
                     .environment(\.layoutDirection, .leftToRight)
+                    if let next {
+                        HStack(spacing: 8) {
+                            Text("التالي: \(next.title)").font(.caption2).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(next.start.formatted(date: .omitted, time: .shortened)).font(.caption2.monospacedDigit())
+                        }
+                        .foregroundStyle(.white.opacity(0.7))
+                    }
                 }
                 .environment(\.layoutDirection, AppLang.direction)
-                .animation(.easeInOut(duration: 0.35), value: showNext)
                 .accessibilityElement(children: .combine)
             } else {
                 Spacer(minLength: 0)
