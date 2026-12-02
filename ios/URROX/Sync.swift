@@ -11,10 +11,12 @@ final class SyncService {
     private static let appKey = "urrox-sync-v1"
     private static let secret = "URROX·sync·2026"
 
-    var url: String = UserDefaults.standard.string(forKey: "syncUrl") ?? "" {
+    /// خادم المزامنة الافتراضي (يتغيّر من الإعدادات ← المزامنة)
+    static let defaultURL = "https://urrox-sync.lf2nx3.workers.dev"
+    var url: String = UserDefaults.standard.string(forKey: "syncUrl") ?? SyncService.defaultURL {
         didSet { UserDefaults.standard.set(url, forKey: "syncUrl") }
     }
-    var on: Bool = UserDefaults.standard.bool(forKey: "syncOn") {
+    var on: Bool = UserDefaults.standard.object(forKey: "syncOn") as? Bool ?? true {
         didSet { UserDefaults.standard.set(on, forKey: "syncOn") }
     }
     private(set) var busy = false

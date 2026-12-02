@@ -230,10 +230,10 @@ object Store {
     // ---------- المزامنة ----------
     /** رابط خادم المزامنة (Cloudflare Worker) — واحد لكل الحسابات */
     var syncUrl: String
-        get() = p.getString("syncUrl", "") ?: ""
+        get() = p.getString("syncUrl", null) ?: Sync.DEFAULT_URL
         set(v) = p.edit().putString("syncUrl", v).apply()
     var syncOn: Boolean
-        get() = p.getBoolean("syncOn", false)
+        get() = p.getBoolean("syncOn", true)
         set(v) = p.edit().putBoolean("syncOn", v).apply()
     var lastSync: Long
         get() = p.getLong(accKey("lastSync"), 0)

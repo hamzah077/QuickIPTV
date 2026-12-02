@@ -14,6 +14,8 @@ import java.security.MessageDigest
  */
 object Sync {
     private const val APP_KEY = "urrox-sync-v1"
+    /** خادم المزامنة الافتراضي (يتغيّر من الإعدادات ← المزامنة ← رابط المزامنة) */
+    const val DEFAULT_URL = "https://urrox-sync.lf2nx3.workers.dev"
     private const val SECRET = "URROX·sync·2026"
     @Volatile var busy = false
         private set
