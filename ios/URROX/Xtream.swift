@@ -132,18 +132,6 @@ final class Xtream: @unchecked Sendable {
         guard let o = try await api("get_vod_info", ["vod_id": id]) as? [String: Any] else { return [:] }
         return o["info"] as? [String: Any] ?? [:]
     }
-
-    /// برامج القناة (الدليل المختصر)
-    func shortEpg(_ streamId: String, limit: Int = 4) async throws -> [EpgItem] {
-        guard let o = try await api("get_short_epg", ["stream_id": streamId, "limit": "\(limit)"]) as? [String: Any],
-              let arr = o["epg_listings"] as? [[String: Any]] else { return [] }
-        return arr.compactMap { e in
-            let st = Double(e.str("start_timestamp")) ?? 0, en = Double(e.str("stop_timestamp")) ?? 0
-            guard st > 0, en > st else { return nil }
-            let t = Data(base64Encoded: e.str("title")).flatMap { String(data: $0, encoding: .utf8) } ?? e.str("title")
-            return EpgItem(title: t, start: Date(timeIntervalSince1970: st), end: Date(timeIntervalSince1970: en))
-        }
-    }
 }
 
 enum XError: LocalizedError {

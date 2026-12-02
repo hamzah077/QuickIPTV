@@ -16,10 +16,10 @@ import java.util.zip.GZIPInputStream
  * القراءة بالتدفق (XmlPullParser) وما نحفظ إلا برامج اليوم تقريباً → ذاكرة قليلة.
  */
 object Epg {
-    val DEFAULT_URLS = listOf(
-        "https://al7omed.github.io/bein-epg/guide.xml",
-        "https://raw.githubusercontent.com/Saudi23723/Unified-MENA-EPG/main/bein_sports_qatar_epg.xml",
-    )
+object Epg {
+    /** الدليل الوحيد (كل الأدلة القديمة انحذفت): دليل beIN */
+    const val GUIDE_URL = "https://raw.githubusercontent.com/m3bdelaziz-netizen/amwaj-epg/main/bein.com.xml"
+    val DEFAULT_URLS = listOf(GUIDE_URL)
     private const val TTL = 12 * 3600 * 1000L
 
     @Volatile private var programs: Map<String, List<Program>> = emptyMap()
@@ -33,17 +33,49 @@ object Epg {
         private set
 
     // ---------- مفاتيح المطابقة ----------
-    private val TAGS = "fhd|uhd|hd|sd|hq|4k|8k|hevc|h265|h264|1080p?|720p?|2160p?|raw|vip|plus|multi|ott|live|tv|ch|channel|قناة|قناه|arabic|عربي"
-    private val rxPrefix = Regex("^\\s*[\\[(|]?\\s*(?:[a-z]{2}|ksa|uae|usa|ara|arb|gcc|mena)\\s*[\\])|:]+\\s*[-|:]*\\s*(?=\\S)")
+    // (نفس القواعد بنسخة الآيفون — Epg.swift)
+    private val TAGS = "fhd|uhd|hd|sd|hq|4k|8k|hevc|h265|h264|1080p?|720p?|2160p?|raw|vip|plus|multi|ott|live|low|tv|ch|channel|قناة|قناه|arabic|عربي"
+    private val rxPrefix = Regex("^\\s*[\\[(|]?\\s*([a-z]{2}|ksa|uae|usa|ara|arb|gcc|mena)\\s*[\\])|:]+\\s*[-|:]*\\s*(?=\\S)")
     private val rxBackup = Regex("(?:\\(|\\[)?\\b(?:(?:backup|bkp|bk|alt)\\s*\\d*|b\\s*\\d+)(?:\\)|\\])?\\s*$")
     private val rxSep = Regex("[^\\p{L}\\p{N}]+")          // كل شي غير الحروف (عربي/إنجليزي) والأرقام
     private val rxTag = Regex("(?<![\\p{L}\\p{N}])(?:$TAGS)(?![\\p{L}\\p{N}])")
     private val rxTail = Regex("(?:fhd|uhd|hd|sd|4k|8k|hevc|tv)+$")
+    /** SD1 / HD2 = رقم القناة (bein_Sports_SD1، BeINsport_HD1_Low) */
+    private val rxQnum = Regex("(?<![\\p{L}\\p{N}])(?:sd|hd|fhd|uhd)(\\d+)(?![\\p{L}\\p{N}])")
+    private val NUMS = mapOf("one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5",
+        "six" to "6", "seven" to "7", "eight" to "8", "nine" to "9", "ten" to "10")
+    private val rxNumW = Regex("\\b(one|two|three|four|five|six|seven|eight|nine|ten)\\b")
+    private val rxNumTail = Regex("(?<=[a-z])(one|two|three|four|five|six|seven|eight|nine|ten)$")      // AlkassOne → alkass1
+    private val rxLang = Regex("(en|fr)(\\d+)$")           // english 1 ↔ 1EN (اللغة آخر شي)
     private val syn = listOf(
         Regex("\\bsports\\b") to "sport", Regex("(?:بي|بى)\\s*(?:ان|إن|أن)\\s*") to "bein ",
         Regex("\\bbe\\s*in\\b") to "bein", Regex("سبورت(?:س)?") to "sport", Regex("ماكس") to "max",
         Regex("اكسترا|إكسترا") to "xtra", Regex("\\bextra\\b") to "xtra", Regex("نيوز") to "news",
+        // أسماء القنوات بالعربي ↔ الإنجليزي (الاشتراك والدليل ممكن كل واحد بلغة)
+        Regex("ام\\s*(?:بي|بى)\\s*(?:سي|سى)") to "mbc", Regex("روتانا") to "rotana", Regex("الجزيره") to "aljazeera",
+        Regex("العربيه") to "alarabiya", Regex("دبي") to "dubai", Regex("ابو\\s*ظبي") to "abudhabi", Regex("الرياضيه") to "sport",
+        Regex("سينما") to "cinema", Regex("دراما") to "drama", Regex("افلام") to "aflam", Regex("خليجيه") to "khalijia",
+        Regex("\\bkhal[ei]+j[iy]+a\\b") to "khalijia", Regex("\\benglish\\b") to "en", Regex("\\bfrench\\b") to "fr",
+        Regex("\\bbara+e+a?m\\b") to "baraem", Regex("الكاس") to "alkass", Regex("\\bal\\s*kass\\b") to "alkass",
     )
+    /** بادئة اللغة (FR: …) = نسخة القناة بهاللغة. بادئات الدول الثانية (TR/USA/AU…) قنوات ثانية — ما نربطها بالغلط */
+    private val LANG_PREFIX = mapOf("fr" to "fr", "en" to "en", "uk" to "en")
+    private val OK_PREFIX = setOf("", "ar", "sa", "ksa", "ae", "uae", "qa", "kw", "eg", "bh", "om", "jo", "lb", "iq", "ma", "dz", "tn", "ara", "arb", "gcc", "mena")
+
+    // نفس القناة لأكثر من منطقة (beIN Sports 1 @MENA/@France/@USA…): نفضّل السعودية ثم العربية ثم الباقي
+    private val ARAB = setOf("ae", "qa", "eg", "lb", "kw", "ma", "iq", "jo", "om", "bh", "dz", "tn", "sy", "ps", "ly", "sd", "ye", "mr", "")
+    private val HOME = setOf("sd", "hd", "mena", "middleeast", "arabic", "arabichd", "")
+    private val rxRegion = Regex("^.*?(?:\\.([a-z]{2,4}))?(?:@(\\w+))?$")
+    fun rank(cid: String): Int {
+        val m = rxRegion.find(cid.lowercase(Locale.ROOT)) ?: return 9
+        val cc = m.groupValues[1]; val reg = m.groupValues[2]
+        return (if (cc == "sa") 0 else if (cc in ARAB) 1 else 3) + (if (reg in HOME) 0 else 3)
+    }
+    private fun HashMap<String, String>.best(k: String, cid: String) {
+        if (k.isEmpty()) return
+        val o = this[k]
+        if (o == null || rank(cid) < rank(o)) this[k] = cid
+    }
 
     fun norm(s: String): String {
         var n = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFKC)
@@ -52,27 +84,37 @@ object Epg {
         return n
     }
 
+    private fun spaced(s: String) = norm(s).replace(Regex("[_\\-.]+"), " ")
+
+    /** بادئة الدولة/اللغة بأول الاسم (FR: / |AR| / USA:) — "" لو ما فيه */
+    fun prefix(s: String): String = rxPrefix.find(spaced(s))?.groupValues?.get(1) ?: ""
+
     private fun base(s: String): String {
-        var n = norm(s).replace(Regex("[_\\-.]+"), " ")
+        var n = spaced(s)
         n = rxPrefix.replace(n, "")
-        n = rxBackup.replace(n, "")
+        n = rxBackup.replace(n, ""); n = rxBackup.replace(n, "")            // "_Low_Backup1" / "(Backup_2)"
         syn.forEach { (r, v) -> n = r.replace(n, v) }
+        n = rxQnum.replace(n, " $1")
+        n = rxNumW.replace(n) { NUMS[it.groupValues[1]] ?: it.value }
         return n.replace(Regex("(?<![0-9])0+(?=[1-9])"), "")
     }
+
+    private fun fin(k: String) = rxLang.replace(k.replace("sports", "sport"), "$2$1")
 
     /** (كامل، أساسي) */
     fun keys(s: String): Pair<String, String> {
         val n = base(s)
         val full = rxSep.replace(n, "")
         val core = rxTail.replace(rxSep.replace(rxTag.replace(n, " "), ""), "")
-        return full to core.ifEmpty { full }
+        return fin(full) to fin(core.ifEmpty { full })
     }
 
     fun idKey(cid: String): String {
         var c = norm(cid).replace(Regex("@[a-z0-9]+$"), "").replace(Regex("\\.[a-z]{2,3}$"), "")
+        c = rxNumTail.replace(c) { NUMS[it.groupValues[1]] ?: it.value }
         c = c.replace(Regex("(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])"), " ").replace("sports", "sport")
         val k = rxTail.replace(rxSep.replace(rxTag.replace(base(c), " "), ""), "")
-        return k.ifEmpty { rxSep.replace(c, "") }
+        return fin(k.ifEmpty { rxSep.replace(c, "") })
     }
 
     // ---------- التحميل ----------
@@ -81,6 +123,9 @@ object Epg {
         val dir = File(cacheDir, "epg").apply { mkdirs() }
         val files = urls.map { u -> u to File(dir, "${u.hashCode().toUInt()}.xml") }
         var errors = 0
+        // ملفات الأدلة القديمة (روابط ما عادت مستخدمة): تنحذف
+        val keep = files.map { it.second.name }.toSet()
+        dir.listFiles()?.filter { it.name.endsWith(".xml") && it.name !in keep }?.forEach { it.delete() }
         // 1) نحدّث الملفات القديمة من النت (تنزيل مباشر للملف — ما ينحمّل كامل بالذاكرة)
         for ((u, f) in files) {
             try {
@@ -91,7 +136,7 @@ object Epg {
         }
         // 2) لو قرأناها قبل ونفس الملفات → نسخة جاهزة (بدون ما نعيد قراءة XML)
         val sig = files.joinToString("|") { (u, f) -> "$u:${f.lastModified()}:${f.length()}" }
-        val bin = File(dir, "parsed_${sig.hashCode().toUInt()}.v1.bin")
+        val bin = File(dir, "parsed_${sig.hashCode().toUInt()}.v3.bin")
         if (!force && readParsed(bin)) {
             status = statusText(errors, urls.size, 0L)
             return status
@@ -107,12 +152,11 @@ object Epg {
         }
         progs.values.forEach { it.sortBy { p -> p.start } }
         val ids = HashMap<String, String>(); val full = HashMap<String, String>(); val core = HashMap<String, String>()
-        progs.keys.forEach { cid -> idKey(cid).takeIf { it.isNotEmpty() }?.let { ids.putIfAbsent(it, cid) } }
-        names.forEach { (n, cid) ->
+        progs.keys.forEach { cid -> ids.best(idKey(cid), cid) }
+        names.forEach { (nk, cid) ->
             if (cid !in progs) return@forEach
-            val (f, c) = keys(n)
-            if (f.isNotEmpty()) full.putIfAbsent(f, cid)
-            if (c.isNotEmpty()) core.putIfAbsent(c, cid)
+            val (f, c) = keys(nk.substringBefore('\u0000'))
+            full.best(f, cid); core.best(c, cid)
         }
         apply(progs, labs, ids, full, core)
         dir.listFiles()?.filter { it.name.startsWith("parsed_") && it != bin }?.forEach { it.delete() }
@@ -224,7 +268,7 @@ object Epg {
                         "display-name" -> if (inChan) {
                             val t = p.nextText().trim()
                             if (t.isNotEmpty() && !t.all { it.isDigit() }) {
-                                names.putIfAbsent(norm(t), cid)
+                                names[norm(t) + "\u0000" + cid] = cid        // كل الأسماء (نفس الاسم ممكن لأكثر من قناة)
                                 labs.putIfAbsent(cid, t)
                             }
                         }
@@ -267,22 +311,33 @@ object Epg {
             (byId[k] ?: byFull[k])?.let { return it }
         }
         if (name.isEmpty()) return null
+        val p = prefix(name)
         val (full, core) = keys(name)
+        LANG_PREFIX[p]?.let { l -> return look(full + l, core + l) }      // FR:beIN Sport 1 = beIN SPORTS 1 FR
+        if (p !in OK_PREFIX) return null                                  // TR:/USA:/AU: … قنوات دول ثانية
+        look(full, core)?.let { return it }
+        // "BEIN_Fatafeat" / "BEIN_JEEM": القناة بالدليل بدون كلمة beIN
+        if (core.startsWith("bein") && core.length > 6) return look(full.removePrefix("bein"), core.removePrefix("bein"))
+        return null
+    }
+
+    private fun look(full: String, core: String): String? {
+        byId[full]?.let { return it }          // معرّف القناة أدق من اسمها بالدليل (مثلاً "MBC 5" اسم لقناة MBC مصر)
         byFull[full]?.let { return it }
-        byId[full]?.let { return it }
-        byCore[core]?.let { return it }
         byId[core]?.let { return it }
-        // اسم الدليل أطول بكلمة (beIN Movies 1 ↔ beINMovies1Premiere) — بشرط تكون قناة وحدة بس
-        if (core.length >= 6 && core.last().isDigit()) {
+        byCore[core]?.let { return it }
+        // اسم الدليل أطول (beIN Movies 1 ↔ beINMovies1Premiere، Food Network ↔ FoodNetworkEMEA) — بشرط تكون قناة وحدة بس
+        if (core.length >= 4) {
             val hits = HashSet<String>()
-            for ((k, v) in byId) if (k.startsWith(core) && (k.length == core.length || !k[core.length].isDigit())) hits.add(v)
-            for ((k, v) in byCore) if (k.startsWith(core) && (k.length == core.length || !k[core.length].isDigit())) hits.add(v)
+            fun ok(k: String) = k.startsWith(core) && (k.length == core.length || !(k[core.length].isDigit() && core.last().isDigit()))
+            for ((k, v) in byId) if (ok(k)) hits.add(v)
+            for ((k, v) in byCore) if (ok(k)) hits.add(v)
             if (hits.size == 1) return hits.first()
         }
         return null
     }
 
-    /** برامج القناة: الربط اليدوي أول، بعده التعرّف التلقائي. null = ما فيه (نستخدم دليل السيرفر). */
+    /** برامج القناة: الربط اليدوي أول، بعده التعرّف التلقائي. null = ما فيه. */
     /** نتيجة المطابقة لكل قناة (المطابقة ثقيلة — نحسبها مرة وحدة بس لكل قناة). "" = ما فيه. */
     private val matchCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 

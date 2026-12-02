@@ -327,19 +327,27 @@ object Store {
     // ---------- دليل البرامج ----------
     var epgUrls: List<String>
         get() {
-            val raw = p.getString(accKey("epgUrls"), null) ?: return Epg.DEFAULT_URLS
+            dropOldEpg()
+            val raw = p.getString(accKey("epgUrls2"), null) ?: return Epg.DEFAULT_URLS
             val a = JSONArray(raw)
             return (0 until a.length()).map { a.getString(it) }
         }
-        set(v) = p.edit().putString(accKey("epgUrls"), JSONArray(v).toString()).apply()
+        set(v) = p.edit().putString(accKey("epgUrls2"), JSONArray(v).toString()).apply()
+
+    /** الأدلة القديمة وربطها اليدوي انحذفت كلها (الدليل الجديد معرّفاته مختلفة) — مرة وحدة لكل حساب */
+    private fun dropOldEpg() {
+        if (p.contains(accKey("epgUrls")) || p.contains(accKey("epgMap")))
+            p.edit().remove(accKey("epgUrls")).remove(accKey("epgMap")).apply()
+    }
 
     /** الربط اليدوي: stream_id → معرّف قناة الدليل ("" = بدون دليل). */
     /** الربط اليدوي للدليل — محفوظ بالذاكرة (كان ينقرا من التخزين لكل سطر قناة = بطء بالسحب). */
     @Volatile private var epgMapCache: Pair<String, Map<String, String>>? = null
 
     fun epgMap(): Map<String, String> {
-        val k = accKey("epgMap")
+        val k = accKey("epgMap2")
         epgMapCache?.takeIf { it.first == k }?.let { return it.second }
+        dropOldEpg()
         val o = JSONObject(p.getString(k, "{}"))
         val m = HashMap<String, String>()
         o.keys().forEach { m[it] = o.optString(it) }
@@ -350,8 +358,8 @@ object Store {
     fun setEpgMap(streamId: String, cid: String?) {
         val m = HashMap(epgMap())
         if (cid == null) m.remove(streamId) else m[streamId] = cid
-        p.edit().putString(accKey("epgMap"), JSONObject(m as Map<*, *>).toString()).apply()
-        epgMapCache = accKey("epgMap") to m
+        p.edit().putString(accKey("epgMap2"), JSONObject(m as Map<*, *>).toString()).apply()
+        epgMapCache = accKey("epgMap2") to m
     }
 
     fun lastCategory(kind: String): String = p.getString(accKey("cat_$kind"), "") ?: ""

@@ -412,18 +412,6 @@ class Xtream(val acc: Account, private val cacheDir: File) {
         return info to out
     }
 
-    /** الدليل المختصر للقناة (طلب خفيف). */
-    fun shortEpg(streamId: String, limit: Int = 10): List<Program> {
-        val txt = api("get_short_epg", mapOf("stream_id" to streamId, "limit" to limit.toString()), cache = false)
-        val a = JSONObject(txt).optJSONArray("epg_listings") ?: return emptyList()
-        return (0 until a.length()).mapNotNull {
-            val o = a.getJSONObject(it)
-            val s = o.optString("start_timestamp").toLongOrNull() ?: return@mapNotNull null
-            val e = o.optString("stop_timestamp").toLongOrNull() ?: return@mapNotNull null
-            Program(b64(o.optString("title")), b64(o.optString("description")), s, e)
-        }.filter { it.end > System.currentTimeMillis() / 1000 - 60 }
-    }
-
     private fun b64(s: String): String = try {
         String(Base64.decode(s, Base64.DEFAULT), Charsets.UTF_8).trim()
     } catch (e: Exception) { s }

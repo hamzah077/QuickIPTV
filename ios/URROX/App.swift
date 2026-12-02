@@ -16,6 +16,7 @@ struct URROXApp: App {
                 .environment(Downloads.shared)
                 .environment(\.layoutDirection, AppLang.direction)       // عربي = يمين لليسار، إنجليزي = يسار لليمين
                 .tint(Color.primary)
+                .task { await Guide.shared.load() }          // دليل البرامج (بالخلفية — يتحدّث كل 12 ساعة)
         }
         // طلعت من التطبيق: السجل ينحفظ على طول (الحفظ العادي مؤجّل ثانية)
         .onChange(of: phase) { _, p in if p != .active { model.flushHistory() } }

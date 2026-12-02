@@ -293,9 +293,7 @@ class PlayerActivity : Activity() {
         Store.addHistory(HistoryItem("live:${ch.id}", "live", ch.name, Session.playCategory, ch.icon, ""))
         showBar()
         scope.launch {
-            val progs = Epg.programsFor(ch) ?: withContext(Dispatchers.IO) {
-                runCatching { Session.api?.shortEpg(ch.id, 3) }.getOrNull() ?: emptyList()
-            }
+            val progs = Epg.programsFor(ch) ?: return@launch        // الدليل الجديد بس (بدون دليل السيرفر)
             val now = progs.firstOrNull { it.isNow } ?: return@launch
             Live.nowCache[ch.id] = now
             if (Session.playIndex == idx) {

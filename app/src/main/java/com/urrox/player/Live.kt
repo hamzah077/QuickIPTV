@@ -624,9 +624,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun showEpg(ch: Channel) {
         epgJob?.cancel()
         epgJob = a.scope.launch {
-            val progs = Epg.programsFor(ch) ?: withContext(Dispatchers.IO) {
-                runCatching { Session.api?.shortEpg(ch.id, 8) }.getOrNull() ?: emptyList()
-            }
+            val progs = Epg.programsFor(ch) ?: emptyList()        // الدليل الجديد بس (بدون دليل السيرفر)
             if (current?.id != ch.id) return@launch
             val now = progs.firstOrNull { it.isNow }
             now?.let { Live.nowCache[ch.id] = it; chAdapter.notifyItemChanged(visible.indexOfFirst { c -> c.id == ch.id }) }

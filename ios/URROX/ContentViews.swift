@@ -90,7 +90,8 @@ struct LiveView: View {
     @State private var q = ""
     @State private var found: [Channel] = []    // نتايج البحث (تنحسب بالخلفية)
     @State private var current: Channel?
-    @State private var epg: [EpgItem] = []
+    /// البرامج من الدليل (دليل beIN) — بدون طلبات على السيرفر
+    private var epg: [EpgItem] { current.flatMap { Guide.shared.programs(for: $0) } ?? [] }
 
     private var visible: [Channel] {
         SearchNorm.tokens(q).isEmpty ? inCat : found
@@ -299,7 +300,6 @@ struct LiveView: View {
             pc.watchVod = nil
         }
         pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
-        Task { epg = (try? await api.shortEpg(ch.id, limit: 4)) ?? [] }
     }
 }
 
@@ -309,7 +309,8 @@ struct LiveChannelPage: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     let opened: Channel
-    @State private var epg: [EpgItem] = []
+    /// البرامج من الدليل (دليل beIN) — بدون طلبات على السيرفر
+    private var epg: [EpgItem] { Guide.shared.programs(for: ch) ?? [] }
 
     /// القناة الحالية فعلاً (لو قلّبت بالسحب على الفيديو تتغير)
     private var ch: Channel { pc.channels.first { "live:\($0.id)" == pc.req?.key } ?? opened }
@@ -351,10 +352,6 @@ struct LiveChannelPage: View {
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 40)
             }
             .onAppear { proxy.scrollTo(ch.id, anchor: .center) }
-        }
-        .task(id: ch.id) {
-            epg = []
-            if let api = model.api { epg = (try? await api.shortEpg(ch.id, limit: 4)) ?? [] }
         }
     }
 
