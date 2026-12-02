@@ -737,7 +737,6 @@ struct DetailsView: View {
                 season = resumeEpisode()?.0.season ?? s.keys.sorted().first ?? 1
             }
         } else if let info = try? await api.vodInfo(vod.id) {
-            GenreIndex.shared.record(vod.id, info.str("genre"))
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
             trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
