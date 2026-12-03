@@ -143,7 +143,7 @@ struct PlayerOverlay: View {
                     return
                 }
                 if draggingDown, let f = onDragDown { draggingDown = false; f(max(0, dy), true); return }
-                if !compact && dy > 110 && abs(dx) < 80 { onFullscreen(); return }          // سحب لتحت = تصغير
+                if !compact && (dy > 80 || d.predictedEndTranslation.height > 220) && abs(dx) < 80 { onFullscreen(); return }          // سحب لتحت (أو سحبة سريعة) = تصغير
                 // سحب يمين/يسار = القناة التالية/السابقة (المباشر بس) — الحلقات تتغير بالأزرار فقط
                 guard abs(dx) > 90, abs(dy) < 60, pc.isLive else { return }
                 if dx < 0 { pc.next() } else { pc.prev() }
@@ -699,6 +699,7 @@ struct FullscreenPlayer: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var shown = false
     @State private var angle: Double = 90
+    @State private var exiting = false
 
     var body: some View {
         GeometryReader { g in
@@ -751,14 +752,33 @@ struct FullscreenPlayer: View {
         }
     }
 
+    /// الخروج من ملء الشاشة (السهم فوق أو السحب لتحت).
+    /// الآيفون والواجهة أفقي: نرجّعها عمودي أول والفيديو ماليها (لفّة النظام الناعمة)، وبعد ما تخلص اللفّة
+    /// يصغر الفيديو لمكانه بالصفحة — قبل كان يصغر وهو أفقي لمكان محسوب للعمودي وبعدين يلف = لقلقة
     private func exit() {
-        withAnimation(.calm(.spring(duration: 0.45, bounce: 0.04))) { shown = false } completion: {
+        guard !exiting else { return }
+        exiting = true
+        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+        if PlayerController.phone, scene?.interfaceOrientation.isLandscape == true {
+            Orientation.set(.portrait)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(420))       // مدة لفّة النظام
+                shrink()
+            }
+        } else {
+            shrink()
+        }
+    }
+
+    private func shrink() {
+        withAnimation(.calm(.spring(duration: 0.4, bounce: 0.04))) { shown = false } completion: {
             pc.fullscreen = false
             pc.autoFullscreen = false
+            exiting = false
             // ما فيه صفحة تعرضه (مثل التشغيل من التحميلات)؟ يكمل في المشغّل الصغير تحت
             if PlayerController.phone, let r = pc.req, pc.watchVod == nil, pc.watchLive == nil, !pc.hostVisible(r), !pc.mini { pc.mini = true }
             if PlayerController.phone {
-                // ضغطت تصغير: الواجهة ترجع عمودي، وترجع تلف مع الجوال لما تمسكه عمودي
+                // الواجهة صارت عمودي — ترجع تلف مع الجوال لما تمسكه عمودي
                 Orientation.set(.portrait); Orientation.unlockWhenPortrait()
             } else {
                 Orientation.unlock()
