@@ -86,7 +86,7 @@ object SearchIndex {
                 in '٠'..'٩' -> '0' + (ch - '٠')      // أرقام عربية = إنجليزية
                 else -> ch
             }
-            if (c in ''..'ٟ' || c == '' || c == 'ـ') continue      // تشكيل وتطويل
+            if (c in '\u064B'..'\u065F' || c == '\u0670' || c == '\u0640') continue      // تشكيل وتطويل
             if (Character.isLetterOrDigit(c)) sb.append(Character.toLowerCase(c))
         }
         return sb.toString()
