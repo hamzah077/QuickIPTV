@@ -344,15 +344,16 @@ class MainActivity : Activity() {
             setBackgroundColor(C.BG)
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        root.addView(content, lp(MATCH, 0, 1f))
-        root.addView(nav, lp(MATCH, WRAP))
-        // مكان الشريط السفلي: النافذة العائمة تكون فوقه
+        phoneRoot = root
+        arrangePhone()
+        // مكان الشريط السفلي: النافذة العائمة تكون فوقه (بالعرض الشريط على الجنب = النافذة لين تحت)
         nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val loc = IntArray(2); v.getLocationOnScreen(loc); MiniDock.navTop = loc[1]
+            if (landscape) MiniDock.navTop = resources.displayMetrics.heightPixels
+            else { val loc = IntArray(2); v.getLocationOnScreen(loc); MiniDock.navTop = loc[1] }
             placeDock(false)
         }
         // الشريط السفلي يمتد خلف أزرار الجوال (بنفس لونه) والأزرار نفسها فوقها
-        nav.onSystemInsets { _, _, _, b -> nav.setPadding(0, 0, 0, b) }
+        nav.onSystemInsets { _, _, _, b -> nav.setPadding(0, 0, 0, if (landscape) 0 else b) }
         // المحتوى ما يدخل تحت الساعة ولا تحت نتوء الكاميرا
         root.padForSystemBars(bottom = false)
         for ((key, label, ic) in sections) {
@@ -885,10 +886,34 @@ class MainActivity : Activity() {
         b.findViewWithTag<android.widget.TextView>("tx")?.setTextColor(col)
     }
 
+    // ---------- الجوال: الشريط تحت (طولي) أو على الجنب (بالعرض) ----------
+    private var phoneRoot: LinearLayout? = null
+
+    /** بالعرض: الشريط عمودي على الجنب (يمين) والمحتوى جنبه. بالطول: الشريط تحت */
+    private fun arrangePhone() {
+        val root = phoneRoot ?: return
+        val side = landscape
+        root.removeAllViews()
+        root.orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        nav.orientation = if (side) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        nav.gravity = Gravity.CENTER
+        if (side) {
+            root.addView(nav, lp(dp(84), MATCH))          // RTL: أول شي = يمين
+            root.addView(content, lp(0, MATCH, 1f))
+        } else {
+            root.addView(content, lp(MATCH, 0, 1f))
+            root.addView(nav, lp(MATCH, WRAP))
+        }
+        navButtons.values.forEach { it.layoutParams = tabLp() }
+        nav.requestApplyInsets()
+    }
+
+    private fun tabLp() = if (landscape) lp(MATCH, dp(64)).apply { bottomMargin = dp(4) } else lp(0, dp(58), 1f)
+
     private fun tabButton(key: String, label: String, ic: Int): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        layoutParams = lp(0, dp(if (landscape) 50 else 58), 1f)
+        layoutParams = tabLp()
         isClickable = true
         background = focusBg(radius = 0, selected = 0)
         addView(icon(ic, C.MUTED, 22).apply { tag = "ic" })
@@ -1364,8 +1389,8 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         screens.values.forEach { it.onConfig() }
-        // ارتفاع الشريط السفلي يتغير مع الاتجاه
-        if (!tv) navButtons.values.forEach { b -> (b.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = dp(if (landscape) 50 else 58); b.layoutParams = it } }
+        // الجوال: بالعرض الشريط ينتقل للجنب، وبالطول يرجع تحت
+        if (!tv) arrangePhone()
     }
 
     override fun onResume() {
