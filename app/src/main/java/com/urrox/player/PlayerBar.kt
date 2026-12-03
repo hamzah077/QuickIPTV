@@ -168,7 +168,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private val fullIcon = fullPair.second
 
     // "مباشر": نص أحمر بدون كبسولة (رمادي "↻ مباشر" لو متأخر)
-    private val liveText = act.text("●  مباشر", 13f, C.LIVE, bold = true).apply { maxLines = 1; includeFontPadding = false }
+    private val liveText = act.text("●  مباشر", 13f, 0xFFFFFFFF.toInt(), bold = true).apply { maxLines = 1; includeFontPadding = false }
     private val btnLive = pill().apply {
         contentDescription = "مباشر"
         addView(liveText)
@@ -647,8 +647,11 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             val canSeek = p?.isCurrentMediaItemSeekable == true
             btnBack.alpha = if (canSeek) 1f else 0.4f; btnFwd.alpha = btnBack.alpha
             val behind = p != null && (!p.isPlaying || (p.isCurrentMediaItemLive && p.currentLiveOffset.let { it != MC.TIME_UNSET && it > 20_000 }))
-            liveText.text = if (behind) "↻  مباشر" else "●  مباشر"
-            liveText.setTextColor(if (behind) 0xFFC9CDD3.toInt() else C.LIVE)
+            // كلمة "مباشر" بالأبيض — النقطة بس حمراء (ورمادي كله لو متأخر)
+            liveText.text = if (behind) "↻  مباشر" else android.text.SpannableString("●  مباشر").apply {
+                setSpan(android.text.style.ForegroundColorSpan(C.LIVE), 0, 1, 0)
+            }
+            liveText.setTextColor(if (behind) 0xFFC9CDD3.toInt() else 0xFFFFFFFF.toInt())
         } else {
             val d = duration()
             if (p != null && d > 0) {
