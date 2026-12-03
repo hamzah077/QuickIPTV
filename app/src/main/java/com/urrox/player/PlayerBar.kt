@@ -740,6 +740,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     // ---------- الإعدادات: السرعة، الصوت، الترجمة ----------
     private fun settings() {
         val p = player ?: return
+        if (yt && compact == false) { showOptions(); return }        // الجوال بملء الشاشة: لوح زجاج (أسلوب Apple TV)
         val speed = p.playbackParameters.speed
         val items = arrayOf("سرعة التشغيل  (${fmtSpeed(speed)})", "الصوت", "الترجمة")
         AlertDialog.Builder(act, dialogTheme).setTitle("الإعدادات").setItems(items) { _, w ->
@@ -758,8 +759,84 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             .show()
     }
 
+    // ---------- لوح الصوت والترجمة والسرعة (الجوال بملء الشاشة) ----------
+    private var optsView: FrameLayout? = null
+
+    /** المسارات المتاحة: (الاسم، الاختيار، مختار؟). الترجمة أولها "إيقاف" */
+    private fun trackItems(type: Int): List<Triple<String, Pair<androidx.media3.common.Tracks.Group, Int>?, Boolean>> {
+        val p = player ?: return emptyList()
+        val out = ArrayList<Triple<String, Pair<androidx.media3.common.Tracks.Group, Int>?, Boolean>>()
+        val off = p.trackSelectionParameters.disabledTrackTypes.contains(type)
+        if (type == MC.TRACK_TYPE_TEXT) out.add(Triple("إيقاف", null, off))
+        for (g in p.currentTracks.groups) {
+            if (g.type != type) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                val f = g.getTrackFormat(i)
+                val label = listOfNotNull(f.label, f.language?.let { java.util.Locale(it).displayLanguage.ifEmpty { it } }).firstOrNull()
+                    ?: (if (type == MC.TRACK_TYPE_AUDIO) "صوت ${out.size + 1}" else "ترجمة ${out.size}")
+                out.add(Triple(label, g to i, !off && g.isTrackSelected(i)))
+            }
+        }
+        return out
+    }
+
+    private fun applyTrack(type: Int, pick: Pair<androidx.media3.common.Tracks.Group, Int>?) {
+        val p = player ?: return
+        val b = p.trackSelectionParameters.buildUpon()
+        if (pick == null) b.setTrackTypeDisabled(type, true)
+        else b.setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(pick.first.mediaTrackGroup, pick.second))
+        p.trackSelectionParameters = b.build()
+    }
+
+    private fun showOptions() {
+        val p = player ?: return
+        closeOptions(wake = false)
+        val dim = FrameLayout(act).apply {
+            setBackgroundColor(0x59000000); isClickable = true; layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setOnClickListener { closeOptions() }
+        }
+        val card = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL; isClickable = true
+            background = rounded(0xB8161619.toInt(), act.dpf(22f), 0x2EFFFFFF, act.dp(1))
+            setPadding(act.dp(14), act.dp(6), act.dp(14), act.dp(12))
+        }
+        fun group(title: String, items: List<Pair<String, Boolean>>, onPick: (Int) -> Unit) {
+            card.addView(act.text(title, 11.5f, 0xA6FFFFFF.toInt(), bold = true).apply { setPadding(act.dp(2), act.dp(8), 0, act.dp(6)) })
+            val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            items.forEachIndexed { i, (label, on) ->
+                row.addView(act.text(label, 13f, if (on) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), bold = true).apply {
+                    gravity = Gravity.CENTER; maxLines = 1; setPadding(act.dp(14), 0, act.dp(14), 0)
+                    background = rounded(if (on) 0xFFFFFFFF.toInt() else 0x29FFFFFF, act.dpf(17f))
+                    isClickable = true; setOnClickListener { onPick(i); closeOptions() }
+                }, LinearLayout.LayoutParams(WRAP, act.dp(34)).apply { marginEnd = act.dp(6) })
+            }
+            card.addView(android.widget.HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+        }
+        val audio = trackItems(MC.TRACK_TYPE_AUDIO)
+        if (audio.isNotEmpty()) group("الصوت", audio.map { it.first to (it.third || audio.size == 1) }) { i -> applyTrack(MC.TRACK_TYPE_AUDIO, audio[i].second) }
+        val subs = trackItems(MC.TRACK_TYPE_TEXT)
+        if (subs.size > 1) group("الترجمة", subs.map { it.first to it.third }) { i -> applyTrack(MC.TRACK_TYPE_TEXT, subs[i].second) }
+        val speeds = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        group("السرعة", speeds.map { fmtSpeed(it) to (it == p.playbackParameters.speed) }) { i -> p.setPlaybackSpeed(speeds[i]) }
+        dim.addView(card, LayoutParams(act.dp(310), WRAP, Gravity.TOP or Gravity.START).apply { topMargin = act.dp(58); marginStart = act.dp(20) })
+        addView(dim, LayoutParams(MATCH, MATCH))
+        optsView = dim
+        removeCallbacks(hideRun)
+    }
+
+    private fun closeOptions(wake: Boolean = true) {
+        optsView?.let { removeView(it) }
+        optsView = null
+        if (wake) poke()
+    }
+
+    /** رجوع: يقفل لوح الإعدادات لو مفتوح */
+    fun closeOptionsIfOpen(): Boolean { if (optsView == null) return false; closeOptions(); return true }
+
     private fun tracksDialog(type: Int) {
         val p = player ?: return
+        if (yt && compact == false) { showOptions(); return }        // الجوال بملء الشاشة: نفس لوح الزجاج
         val names = ArrayList<String>()
         val picks = ArrayList<Pair<androidx.media3.common.Tracks.Group, Int>?>()
         var checked = -1
@@ -1123,6 +1200,11 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             placeNext()
             return
         }
+        // المباشر بملء الشاشة: الشريط اللي تحت لوح زجاج (نفس الأفلام)
+        if (live && !c) {
+            ytBottom.background = rounded(0xA6161619.toInt(), act.dpf(22f), 0x2EFFFFFF, act.dp(1))
+            ytBottom.setPadding(act.dp(10), act.dp(4), act.dp(6), act.dp(4))
+        } else { ytBottom.background = null; ytBottom.setPadding(0, 0, 0, 0) }
         // تحت: الوقت (أو مباشر) … القنوات + تكبير/تصغير
         if (live) ytBottom.addView(btnLive, LinearLayout.LayoutParams(WRAP, s))
         else {
@@ -1134,7 +1216,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         if (onFullscreen != null) ytBottom.addView(btnFull, LinearLayout.LayoutParams(s, s))
         panel.addView(ytTop, LinearLayout.LayoutParams(MATCH, WRAP))
         panel.addView(ytMid, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        panel.addView(ytBottom, LinearLayout.LayoutParams(MATCH, WRAP))
+        panel.addView(ytBottom, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (live && !c) setMargins(act.dp(24), 0, act.dp(24), act.dp(12)) })
         // الخط الأحمر: على حافة الفيديو بالمشغل الصغير، ومرفوع شوي بملء الشاشة
         if (!live) panel.addView(seekLine, LinearLayout.LayoutParams(MATCH, act.dp(22)).apply {
             bottomMargin = if (c) -act.dp(9) else act.dp(8)

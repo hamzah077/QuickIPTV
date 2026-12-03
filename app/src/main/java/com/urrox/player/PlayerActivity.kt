@@ -332,6 +332,7 @@ class PlayerActivity : Activity() {
     override fun onBackPressed() {
         // رجوع: يقفل قائمة القنوات أول، وبعدها يرجعك لصفحة المباشر
         if (panelOpen) { closePanel(); return }
+        if (bar.closeOptionsIfOpen()) return          // لوح الصوت والترجمة والسرعة
         if (!live && bar.isPauseShown()) { bar.hidePause(); bar.focusPlay(); return }
         if (!live && bar.overlayOpen()) { bar.closeEpisodes(); return }
         if (!live && bar.cancelAutoNext()) return        // وقت عداد الحلقة التالية: رجوع = أكمل التتر

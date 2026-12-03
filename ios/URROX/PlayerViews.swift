@@ -210,7 +210,8 @@ struct PlayerOverlay: View {
         .onAppear { scheduleHide() }
         // ملء الشاشة: القائمة داخل المشغل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
         .overlay {
-            if menu != nil && !compact { menuPanel.transition(.opacity) }
+            if menu == .main && !compact { optionsPanel.transition(.opacity) }          // لوح زجاج: الصوت والترجمة والسرعة كبسولات
+            else if menu != nil && !compact { menuPanel.transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.18), value: menu)
         .confirmationDialog(menuTitle, isPresented: Binding(get: { menu != nil && compact }, set: { if !$0 { menu = nil } }), titleVisibility: .visible) {
@@ -239,7 +240,7 @@ struct PlayerOverlay: View {
                     Spacer()
                     // نفس الأندرويد: زر الترجمة لحاله، وزر الإعدادات (السرعة، الصوت، الترجمة)
                     if !pc.isLive {
-                        iconButton("captions.bubble") { openMenu(.subs) }
+                        iconButton("captions.bubble") { if compact { openMenu(.subs) } else { menu = .main } }
                         iconButton("gearshape") { menu = .main }
                     }
                     if !compact, pc.engine == .av, PiP.shared.available { iconButton("pip.enter") { PiP.shared.start() } }
@@ -637,6 +638,68 @@ struct PlayerOverlay: View {
             return [MenuRow(id: "speed", title: String(localized: "سرعة التشغيل  (\(fmtSpeed(pc.rate)))")) { openMenu(.speed) },
                     MenuRow(id: "audio", title: String(localized: "الصوت")) { openMenu(.audio) },
                     MenuRow(id: "subs", title: String(localized: "الترجمة")) { openMenu(.subs) }]
+        }
+    }
+
+    // MARK: لوح الصوت والترجمة والسرعة (ملء الشاشة — أسلوب Apple TV)
+
+    @State private var pickedAudio: String?
+    @State private var pickedSub = "off"
+
+    private struct OptItem: Identifiable { let id: String; let title: String; let on: Bool; let act: () -> Void }
+
+    private var optionsPanel: some View {
+        let audio = pc.tracks(audio: true)
+        let subs = pc.tracks(audio: false)
+        return ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.3).contentShape(Rectangle()).onTapGesture { menu = nil }
+            VStack(alignment: .leading, spacing: 4) {
+                if !audio.isEmpty {
+                    optGroup(String(localized: "الصوت"), audio.enumerated().map { i, t in
+                        OptItem(id: "a\(t.id)", title: t.name, on: pickedAudio == t.id || (pickedAudio == nil && i == 0)) {
+                            pc.selectTrack(t, audio: true); pickedAudio = t.id
+                        }
+                    })
+                }
+                if !subs.isEmpty {
+                    optGroup(String(localized: "الترجمة"), [OptItem(id: "off", title: String(localized: "إيقاف"), on: pickedSub == "off") {
+                        pc.selectTrack(nil, audio: false); pickedSub = "off"
+                    }] + subs.map { t in
+                        OptItem(id: "s\(t.id)", title: t.name, on: pickedSub == t.id) { pc.selectTrack(t, audio: false); pickedSub = t.id }
+                    })
+                }
+                optGroup(String(localized: "السرعة"), [Float(0.5), 0.75, 1, 1.25, 1.5, 2].map { r in
+                    OptItem(id: "r\(r)", title: fmtSpeed(r), on: pc.rate == r) { pc.setRate(r) }
+                })
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(width: 320, alignment: .leading)
+            .glass(22)
+            .padding(.top, 62).padding(.horizontal, 20)
+        }
+        .foregroundStyle(.white)
+        .environment(\.layoutDirection, AppLang.direction)
+    }
+
+    private func optGroup(_ title: String, _ items: [OptItem]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.65))
+                .padding(.top, 6)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(items) { it in
+                        Button { it.act(); menu = nil } label: {
+                            Text(verbatim: it.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                .foregroundStyle(it.on ? Color.black : Color.white)
+                                .padding(.horizontal, 14).frame(height: 34)
+                                .background(it.on ? Color.white : Color.white.opacity(0.16), in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(it.on ? .isSelected : [])
+                    }
+                }
+            }
         }
     }
 
