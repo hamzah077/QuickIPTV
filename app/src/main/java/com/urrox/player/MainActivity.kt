@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import coil.load
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -230,6 +231,16 @@ class MainActivity : Activity() {
             }
             }
             root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
+            // الساعة فوق (الرئيسية والمباشر): بالطرف المقابل للقائمة الجانبية
+            clock = TextView(this).apply {
+                typeface = Fonts.bold; textSize = 14f; setTextColor(0xE6FFFFFF.toInt())
+                setShadowLayer(dpf(6f), 0f, dpf(1f), 0x99000000.toInt())
+                layoutDirection = View.LAYOUT_DIRECTION_RTL; textDirection = View.TEXT_DIRECTION_RTL
+                isFocusable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                visibility = View.GONE
+            }
+            root.addView(clock, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(20); marginEnd = dp(48) })
+            clock?.post(clockTick)
             if (Glass.on) {
                 // قطرة المحتوى فوق الصفحة: وهي تنتقل تمر فوق الأفلام اللي بطريقها (ما تختفي وراها)، ووسطها شفاف
                 val bv = View(this).apply { isFocusable = false; isClickable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
@@ -614,6 +625,29 @@ class MainActivity : Activity() {
     private var lastContentFocus: java.lang.ref.WeakReference<View>? = null
     private var bleed = false
 
+    // ---------- الساعة (التلفزيون: الرئيسية والمباشر) ----------
+    private var clock: TextView? = null
+    private val days = arrayOf("الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت")
+    private val clockTick = object : Runnable {
+        override fun run() {
+            val c = clock ?: return
+            val cal = java.util.Calendar.getInstance()
+            val h24 = android.text.format.DateFormat.is24HourFormat(this@MainActivity)
+            val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            val m = cal.get(java.util.Calendar.MINUTE)
+            val time = if (h24) String.format(java.util.Locale.US, "%d:%02d", h, m)
+                else String.format(java.util.Locale.US, "%d:%02d", if (h % 12 == 0) 12 else h % 12, m) + if (h < 12) " ص" else " م"
+            c.text = "\u2067$time\u2069  ·  ${days[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1]}"
+            c.removeCallbacks(this)
+            c.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L + 200)      // أول الدقيقة الجاية
+        }
+    }
+    private fun showClock(key: String) {
+        val c = clock ?: return
+        c.visibility = if (!bleed && (key == "home" || key == "live")) View.VISIBLE else View.GONE
+        if (c.visibility == View.VISIBLE) clockTick.run()
+    }
+
     /**
      * التلفزيون: الصفحة تملى الشاشة كاملة (بدون القائمة الجانبية ولا الهوامش) — مثل المباشر «البث يملى الشاشة»
      * لما تخفي اللوحة. false = ترجع طبيعية.
@@ -623,6 +657,7 @@ class MainActivity : Activity() {
         bleed = on
         nav.visibility = if (on) View.GONE else View.VISIBLE
         if (on) railScrim?.visibility = View.GONE
+        showClock(current)
         content.setPadding(0, if (on) 0 else dp(27), if (on) 0 else dp(48), if (on) 0 else dp(27))
         (content.layoutParams as? FrameLayout.LayoutParams)?.let { it.marginStart = if (on) 0 else dp(RAIL_W); content.layoutParams = it }
     }
@@ -834,6 +869,7 @@ class MainActivity : Activity() {
         settingsLook(dark)
         setBlur(0f)
         setBleed(false)
+        showClock(key)
         val s = screen(key)
         content.removeAllViews()
         (s.view.parent as? FrameLayout)?.removeView(s.view)
@@ -865,6 +901,7 @@ class MainActivity : Activity() {
         if (key != "home") setBackdrop(null)
         setBlur(0f)
         setBleed(false)
+        showClock(key)
         val s = screen(key)
         content.removeAllViews()
         (s.view.parent as? FrameLayout)?.removeView(s.view)
@@ -1269,6 +1306,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (clock?.visibility == View.VISIBLE) clockTick.run()       // رجع من النوم: الوقت يتحدث على طول
         // ليكود جلاس: صفحة الفيلم غيرت الصورة المموهة — نرجع صورة هالشاشة
         if (Glass.on) {
             val d = if (backdropUrl != null) backdrop?.drawable else null

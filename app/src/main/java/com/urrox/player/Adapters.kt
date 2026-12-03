@@ -197,6 +197,9 @@ class CategoryAdapter(
 
     var items: List<Category> = emptyList()
         set(v) { field = v; notifyDataSetChanged() }
+    /** عدد العناصر بكل تصنيف (المباشر) — يطلع جنب الاسم بلون أخف. فاضي = بدون عدد */
+    var counts: Map<String, Int> = emptyMap()
+        set(v) { field = v; notifyDataSetChanged() }
     var selectedId: String = ""
         set(v) {
             field = v
@@ -233,7 +236,12 @@ class CategoryAdapter(
 
     override fun onBindViewHolder(h: VH, pos: Int) {
         val c = items[pos]
-        h.t.text = c.name
+        val n = counts[c.id]
+        h.t.text = if (n == null) c.name else android.text.SpannableString("${c.name}  $n").apply {
+            val st = c.name.length + 2
+            setSpan(android.text.style.ForegroundColorSpan(C.MUTED), st, length, 0)
+            setSpan(android.text.style.RelativeSizeSpan(0.85f), st, length, 0)
+        }
         val sel = c.id == selectedId
         h.t.isSelected = sel
         h.t.setTextColor(if (sel) (if (horizontal) C.PRIMARY_TEXT else C.TEXT) else C.TEXT2)

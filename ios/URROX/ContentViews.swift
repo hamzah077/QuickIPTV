@@ -93,6 +93,8 @@ struct LiveView: View {
     /// البرامج من الدليل — بدون طلبات على السيرفر
     private var epg: [EpgItem] { current.flatMap { Guide.shared.programs(for: $0) } ?? [] }
     @State private var linking: Channel?
+    /// عدد القنوات بكل تصنيف (يطلع جنب اسمه)
+    @State private var counts: [String: Int] = [:]
 
     private var visible: [Channel] {
         SearchNorm.tokens(q).isEmpty ? inCat : found
@@ -118,6 +120,11 @@ struct LiveView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في القنوات"), title: String(localized: "المباشر"), back: start != nil))
+        .task(id: model.channels.count) {
+            var m: [String: Int] = [:]
+            for c in model.channels { m[c.categoryId, default: 0] += 1 }
+            counts = m
+        }
         .task(id: "\(q)|\(cat)|\(model.channels.count)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
             let r = await SearchNorm.filter(inCat, t) { $0.name }
@@ -208,8 +215,8 @@ struct LiveView: View {
                 // الآيباد: التصنيف بقائمة منسدلة فوق القنوات (بدل صف الشرائح)
                 Menu {
                     Picker(String(localized: "التصنيف"), selection: $cat) {
-                        Text("الكل").tag("")
-                        ForEach(model.liveCats) { c in Text(c.name).tag(c.id) }
+                        Text(verbatim: "\(String(localized: "الكل"))  ·  \(model.channels.count)").tag("")
+                        ForEach(model.liveCats) { c in Text(verbatim: "\(c.name)  ·  \(counts[c.id] ?? 0)").tag(c.id) }
                     }
                 } label: {
                     HStack {
@@ -264,7 +271,11 @@ struct LiveView: View {
 
     private func chip(_ t: String, _ id: String) -> some View {
         Button { cat = id } label: {
-            Text(t).font(.subheadline).padding(.horizontal, 14).padding(.vertical, 8)
+            HStack(spacing: 6) {
+                Text(t)
+                Text(verbatim: String(count(id))).foregroundStyle(.secondary).font(.caption)
+            }
+            .font(.subheadline).padding(.horizontal, 14).padding(.vertical, 8)
                 .contentShape(Capsule())
                 .fontWeight(cat == id ? .semibold : .regular)
                 .foregroundStyle(Color.primary)
@@ -310,9 +321,17 @@ struct LiveView: View {
         .padding(.horizontal, 12)
     }
 
+    /// عدد قنوات التصنيف ("" = الكل)
+    private func count(_ id: String) -> Int { id.isEmpty ? model.channels.count : counts[id] ?? 0 }
+
     private func catRow(_ t: String, _ id: String) -> some View {
         Button { cat = id } label: {
-            Text(t).font(.subheadline).lineLimit(1)
+            HStack(spacing: 6) {
+                Text(t).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(verbatim: String(count(id))).foregroundStyle(.secondary).font(.caption)
+            }
+            .font(.subheadline)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .contentShape(Rectangle())

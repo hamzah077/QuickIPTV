@@ -296,7 +296,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val row = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             // (الهوامش الآمنة للتلفزيون موجودة أصلا على كل الصفحات — MainActivity.content)
-            setPadding(a.dp(12), a.dp(14), a.dp(12), a.dp(8))
+            // فوق: مكان للساعة (MainActivity.clock)
+            setPadding(a.dp(12), a.dp(22), a.dp(12), a.dp(8))
         }
         tvRow = row
         for (l in listOf(catList, chList)) { l.setTag(R.id.keep_clip, true); l.clipToPadding = true; l.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(4)) }
@@ -355,12 +356,24 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 all = chans
                 catAdapter.items = listOf(Category(Live.FAV, "المفضلة"), Category(Live.ALL, "كل القنوات")) + cats
                 catSideAdapter.items = catAdapter.items
+                updateCounts()
                 val last = Store.lastCategory("live")
                 selectCategory(if (last.isNotEmpty() && catAdapter.items.any { it.id == last }) last else cats.firstOrNull()?.id ?: Live.ALL)
             } catch (e: Exception) {
                 showStatus(e.message ?: "تعذر تحميل القنوات")
             }
         }
+    }
+
+    /** عدد القنوات بكل تصنيف (يطلع جنب اسمه) */
+    private fun updateCounts() {
+        val m = HashMap<String, Int>()
+        for (c in all) m[c.categoryId] = (m[c.categoryId] ?: 0) + 1
+        val ids = all.mapTo(HashSet()) { it.id }
+        m[Live.FAV] = Store.favs("live").count { it in ids }
+        m[Live.ALL] = all.size
+        catAdapter.counts = m
+        catSideAdapter.counts = m
     }
 
     private fun selectCategory(id: String) {
@@ -398,7 +411,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun pickCategory() {
-        pickDialog(a, "التصنيفات", catAdapter.items.map { it.id to it.name }, catId) { selectCategory(it) }
+        pickDialog(a, "التصنيفات", catAdapter.items.map { it.id to (catAdapter.counts[it.id]?.let { n -> "${it.name}  ·  $n" } ?: it.name) }, catId) { selectCategory(it) }
     }
 
     override fun onEpgLoaded() {
@@ -654,7 +667,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             .setItems(items) { _, w ->
                 when (w) {
                     0 -> openFull(ch)
-                    1 -> { Store.toggleFav("live", ch.id); chList.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); chAdapter.notifyDataSetChanged(); if (catId == Live.FAV) selectCategory(Live.FAV) }
+                    1 -> { Store.toggleFav("live", ch.id); updateCounts(); chList.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); chAdapter.notifyDataSetChanged(); if (catId == Live.FAV) selectCategory(Live.FAV) }
                     2 -> remapDialog(a, ch) { chAdapter.notifyDataSetChanged(); if (current?.id == ch.id) showEpg(ch) }
                 }
             }.show()
