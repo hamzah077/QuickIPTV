@@ -242,8 +242,8 @@ struct LiveView: View {
                 Button { play(ch) } label: {
                     HStack(spacing: 12) {
                         // الآيفون (أسلوب Apple TV): صورة عريضة والشعار بنصها
-                        Poster(url: ch.icon, radius: 10, contentMode: .fit).padding(isPad ? 0 : 8)
-                            .frame(width: isPad ? 46 : 84, height: isPad ? 46 : 47)
+                        Poster(url: ch.icon, radius: 10, contentMode: .fit).padding(8)
+                            .frame(width: 84, height: 47)
                             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 3) {
                             Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").lineLimit(1)
@@ -283,8 +283,8 @@ struct LiveView: View {
                 .contentShape(Capsule())
                 .fontWeight(on ? .semibold : .regular)
                 // الآيفون (أسلوب Apple TV): المختار كبسولة بلون الكتابة والكتابة عكسها
-                .foregroundStyle(on && !isPad ? Theme.bg : Color.primary)
-                .background(on ? (isPad ? Theme.selected : Color.primary) : Theme.surface, in: Capsule())
+                .foregroundStyle(on ? Theme.bg : Color.primary)
+                .background(on ? Color.primary : Theme.surface, in: Capsule())
         }
         .buttonStyle(.plain)
         // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جدا على iOS 26 — إرشادات آبل: الزجاج بقلة)
@@ -586,8 +586,8 @@ struct VodGridView: View {
                     ForEach(series ? model.seriesCats : model.movieCats) { c in chip(c.name, c.id) }
                 }.padding(.horizontal, 16)
             }
-            if !isPad && cat.isEmpty && SearchNorm.tokens(q).isEmpty {
-                phoneShelves          // الآيفون (الكل): بأسلوب تطبيق Apple TV — بطاقة كبيرة ورفوف لكل تصنيف
+            if cat.isEmpty && SearchNorm.tokens(q).isEmpty {
+                phoneShelves          // (الكل): بأسلوب تطبيق Apple TV — بطاقة كبيرة ورفوف لكل تصنيف (الآيفون والآيباد)
             } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: isPad ? 130 : 104), spacing: 12)], spacing: 14) {
                 ForEach(items) { v in
@@ -635,8 +635,8 @@ struct VodGridView: View {
                 .contentShape(Capsule())
                 .fontWeight(on ? .semibold : .regular)
                 // الآيفون (أسلوب Apple TV): المختار كبسولة بلون الكتابة والكتابة عكسها
-                .foregroundStyle(on && !isPad ? Theme.bg : Color.primary)
-                .background(on ? (isPad ? Theme.selected : Color.primary) : Theme.surface, in: Capsule())
+                .foregroundStyle(on ? Theme.bg : Color.primary)
+                .background(on ? Color.primary : Theme.surface, in: Capsule())
         }
         .buttonStyle(.plain)
         // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جدا على iOS 26 — إرشادات آبل: الزجاج بقلة)
@@ -667,10 +667,10 @@ struct VodGridView: View {
                         }
                         .padding(16)
                     }
-                    .frame(height: 210)
+                    .frame(height: isPad ? 320 : 210)
                     .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 16).padding(.top, 12)
+                .padding(.horizontal, isPad ? 24 : 16).padding(.top, 12)
                 .accessibilityLabel(f.name)
             }
             ForEach(shelves, id: \.0.id) { sh in
@@ -688,10 +688,10 @@ struct VodGridView: View {
                         ForEach(list) { v in
                             DetailsLink(vod: v) {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Poster(url: v.icon, radius: 12).frame(width: 110, height: 165)
+                                    Poster(url: v.icon, radius: 12).frame(width: isPad ? 150 : 110, height: isPad ? 225 : 165)
                                     Text(v.name).font(.footnote.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
                                 }
-                                .frame(width: 110, alignment: .leading)
+                                .frame(width: isPad ? 150 : 110, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
                             .accessibilityLabel(v.name)
@@ -851,18 +851,28 @@ struct DetailsView: View {
         VStack(alignment: .leading, spacing: 28) {
             ZStack(alignment: .bottomLeading) {
                 padHeroImage
-                HStack(alignment: .bottom, spacing: 24) {
-                    // البوستر جنب العنوان دايما (حتى لو فيه صورة عريضة فوق)
-                    Poster(url: vod.icon, radius: 14).aspectRatio(2 / 3, contentMode: .fit).frame(width: 170).posterDepth(14)
-                    VStack(alignment: .leading, spacing: 14) {
+                // أسلوب Apple TV: بدون بوستر جانبي — العنوان والمعلومات بالنص، وتحتها زر تشغيل عريض والأزرار
+                HStack(spacing: 0) {
+                    VStack(alignment: .center, spacing: 14) {
                         Text(vod.name).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
+                            .multilineTextAlignment(.center)
                         padMetaRow
-                        actions
+                        Button { startPrimary() } label: {
+                            Label(primaryTitle, systemImage: "play.fill").font(.headline)
+                                .foregroundStyle(Theme.bg)
+                                .frame(maxWidth: 460).frame(height: Btn.large)
+                                .background(Color.primary, in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
+                        HStack(spacing: 12) { sideButtons }
                         if !plot.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .center, spacing: 4) {
                                 Text(plot).font(.body).foregroundStyle(.primary.opacity(0.85))
+                                    .multilineTextAlignment(.center)
                                     .lineLimit(plotOpen ? nil : 3)
-                                    .frame(maxWidth: 620, alignment: .leading)
+                                    .frame(maxWidth: 620)
                                 if plot.count > 180 {
                                     Button(plotOpen ? String(localized: "أقل") : String(localized: "المزيد")) {
                                         withAnimation(.snappy) { plotOpen.toggle() }
@@ -872,7 +882,7 @@ struct DetailsView: View {
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
                 .padding(.horizontal, 40).padding(.bottom, 8)
             }
@@ -905,7 +915,7 @@ struct DetailsView: View {
                                startPoint: .top, endPoint: .bottom)
                     .allowsHitTesting(false)
             }
-            .overlay(alignment: .top) { heroPlay(76).padding(.top, 150) }       // مكان المشغل لما يشتغل
+            // (زر التشغيل العريض تحت العنوان — الفيديو يشتغل مكان الصورة)
         }
     }
 

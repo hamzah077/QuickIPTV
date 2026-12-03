@@ -477,13 +477,12 @@ struct HomeView: View {
     var body: some View {
         Group {
             if !SearchNorm.tokens(q).isEmpty { SearchResults(q: q) }     // البحث في الرئيسية شامل
-            else if isPad { home }
-            else { PhoneHomeTV() }                                       // الآيفون: بأسلوب تطبيق Apple TV (إعلان كبير + رفوف)
+            else { PhoneHomeTV() }                                       // الآيفون والآيباد: بأسلوب تطبيق Apple TV (إعلان كبير + رفوف)
         }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شيء: قنوات، أفلام، مسلسلات"), home: true,
                          title: nil, largeTitle: false, shuffle: isPad ? nil : { surprise() },
                          categories: isPad ? nil : { browsing = true },
-                         clear: !isPad && SearchNorm.tokens(q).isEmpty))          // الآيفون: الكبسولة تطفو فوق الإعلان
+                         clear: SearchNorm.tokens(q).isEmpty))          // الكبسولة تطفو فوق الإعلان
         .sheet(isPresented: $browsing) { CategoryBrowser().presentationDragIndicator(.visible) }
         // (ألغي: تجهيز أنواع الأفلام بالخلفية كان يرسل طلب لكل فيلم = السيرفر يحظر الحساب)
         .task { GenreCleanup.run() }
@@ -1004,7 +1003,7 @@ struct PhoneHomeTV: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: f.count > 1 ? .always : .never))
-            .frame(height: 480)
+            .frame(height: isPad ? 560 : 480)
             .environment(\.colorScheme, .dark)            // الكتابة والنقاط فوق الصورة دايما فاتحة
         }
     }
@@ -1040,7 +1039,6 @@ struct PhoneHomeTV: View {
         .frame(maxWidth: .infinity)
         .clipped()
         .contentShape(Rectangle())
-        .onTapGesture { DetailsNav.open(x.vod) }
         .accessibilityElement(children: .contain)
     }
 
