@@ -58,7 +58,7 @@ fun MainActivity.posterRow(items: List<Vod>, posterW: Int, onClick: (Vod) -> Uni
         // ليكود جلاس: الفقاعة تمشي لين نص الشاشة وبعدها تثبت والصف يتحرك (نتفلكس: المحدد أول الصف)
         layoutManager = SmoothLM(this@posterRow, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = false }      // كل الثيمات: التحديد يمشي لين النص وبعدها الصف يتحرك
         setRecycledViewPool(posterPool(posterW))
-        adapter = PosterAdapter(this@posterRow, posterW, onClick).also { it.items = items }
+        adapter = PosterAdapter(this@posterRow, posterW, onClick = onClick).also { it.items = items }
         setHasFixedSize(true)
         itemAnimator = null
         clipToPadding = false

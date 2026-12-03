@@ -120,9 +120,9 @@ fun remaining(end: Long): String {
 class PosterAdapter(
     private val ctx: Context,
     private val posterW: Int,   // لا تسمه width: داخل apply{} يصير View.width (= صفر)
-    private val onClick: (Vod) -> Unit,
     /** false = بدون اسم تحت البوستر (صفوف ليكود جلاس الثلاثة: البوستر لحاله) */
     private val showTitles: Boolean = true,
+    private val onClick: (Vod) -> Unit,          // (آخر شي: يتمرر بين {} بكل مكان)
 ) : RecyclerView.Adapter<PosterAdapter.VH>() {
 
     var items: List<Vod> = emptyList()

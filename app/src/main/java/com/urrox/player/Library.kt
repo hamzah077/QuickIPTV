@@ -373,7 +373,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             if (a.nf) more.visibility = View.GONE        // التلفزيون (نتفلكس): الصف فيه كل التصنيف — بدون زر بين الصفوف يلخبط التنقل
             head.addView(more)
             root.addView(head)
-            val posters = PosterAdapter(a, shelfW, { a.openDetails(it) }, showTitles = !three)
+            val posters = PosterAdapter(a, shelfW, showTitles = !three) { a.openDetails(it) }
             // صف أفقي بـ RecyclerView (يدعم الاتجاه من اليمين لليسار تلقائيا ويعيد استخدام الخانات)
             val strip = RecyclerView(a).apply {
                 layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = false }
