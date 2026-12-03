@@ -638,6 +638,8 @@ struct DetailsView: View {
     @State private var backdrop = ""
     /// القصة كاملة (الآيباد: ٣ أسطر وزر "المزيد")
     @State private var plotOpen = false
+    /** "وين وصلت" بسطر المعلومات — تنثبّت أول ما تنفتح الصفحة (ما تتغيّر وأنت تتفرج = الصفحة ما "تتحدث") */
+    @State private var resumeFrozen: String? = nil
     @Environment(\.openURL) private var openURL
     @MainActor static var trailers: [String: String] = [:]
     @MainActor static var backdrops: [String: String] = [:]
@@ -825,28 +827,20 @@ struct DetailsView: View {
 
     /// الجوال: زر التشغيل والأزرار بصف واحد — الآيباد: زر التشغيل وتحته الأزرار
     private var actions: some View {
-        Group {
-            if !inPanel {
-                // زر التشغيل صار فوق على الصورة — هنا الأزرار الثانية بس
-                HStack(spacing: isPad ? 12 : 10) {
-                    sideButtons
-                    Spacer(minLength: 0)
-                }
-            } else {
-                HStack(spacing: 10) {
-                    playButton
-                    sideButtons
-                }
-            }
+        // زر التشغيل فوق على الصورة (مكان المشغّل) — هنا الأزرار الثانية بس، وبصفحة التشغيل نفس الشي
+        // (كذا لما يشتغل الفيديو الصفحة تحته تبقى نفسها بالضبط — ما يطلع زر تشغيل تحت ولا تتغيّر)
+        HStack(spacing: isPad ? 12 : 10) {
+            sideButtons
+            Spacer(minLength: 0)
         }
         .glassGroup(when: isPad)          // الآيباد (iOS 26): الأزرار زجاج وحدة متناسقة
     }
 
     /// سطر المعلومات + وين وصلت (كانت مكتوبة على زر التشغيل)
     private var metaLine: String {
-        let resume = primaryTitle == String(localized: "تشغيل") ? "" : primaryTitle
-        return [meta, resume].filter { !$0.isEmpty }.joined(separator: " · ")
+        [meta, resumeFrozen ?? currentResume].filter { !$0.isEmpty }.joined(separator: " · ")
     }
+    private var currentResume: String { primaryTitle == String(localized: "تشغيل") ? "" : primaryTitle }
 
     private func startPrimary() {
         var t = Transaction(); t.disablesAnimations = true      // بدون حركة: الزر ما يطلع من تحت
@@ -866,15 +860,6 @@ struct DetailsView: View {
         .environment(\.layoutDirection, .leftToRight)       // المثلث يأشّر يمين دايماً (رمز التشغيل)
         .accessibilityLabel(primaryTitle)
         .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
-    }
-
-    private var playButton: some View {
-        Button { startPrimary() } label: {
-            Label(primaryTitle, systemImage: "play.fill").font(.headline)
-                .frame(maxWidth: .infinity).frame(height: Btn.large)
-        }
-        .primaryPlayStyle()
-        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)      // تحس إن الضغطة وصلت
     }
 
     @ViewBuilder private var sideButtons: some View {
@@ -1087,7 +1072,7 @@ struct DetailsView: View {
     private func load() async {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
-        if loaded { autoplay(); return }          // من الذاكرة (فتحت الصفحة قبل شوي): بدون تحميل ثاني
+        if loaded { if resumeFrozen == nil { resumeFrozen = currentResume }; autoplay(); return }          // من الذاكرة (فتحت الصفحة قبل شوي): بدون تحميل ثاني
         if vod.isSeries {
             if let res = try? await api.seriesInfo(vod.id) {
                 let info = res.info, s = res.seasons
@@ -1108,6 +1093,7 @@ struct DetailsView: View {
         }
         loaded = true
         if !plot.isEmpty || !meta.isEmpty || !seasons.isEmpty { saveCache() }
+        if resumeFrozen == nil { resumeFrozen = currentResume }
         autoplay()
     }
 
