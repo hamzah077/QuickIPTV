@@ -266,8 +266,9 @@ struct LiveView: View {
         Button { cat = id } label: {
             Text(t).font(.subheadline).padding(.horizontal, 14).padding(.vertical, 8)
                 .contentShape(Capsule())
-                .foregroundStyle(cat == id ? Theme.bg : Color.primary)
-                .background(cat == id ? Color.primary : Theme.surface, in: Capsule())
+                .fontWeight(cat == id ? .semibold : .regular)
+                .foregroundStyle(Color.primary)
+                .background(cat == id ? Theme.selected : Theme.surface, in: Capsule())
         }
         .buttonStyle(.plain)
         // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جداً على iOS 26 — إرشادات آبل: الزجاج بقلّة)
@@ -603,8 +604,9 @@ struct VodGridView: View {
         Button { cat = id } label: {
             Text(t).font(.subheadline).padding(.horizontal, 14).padding(.vertical, 8)
                 .contentShape(Capsule())
-                .foregroundStyle(cat == id ? Theme.bg : Color.primary)
-                .background(cat == id ? Color.primary : Theme.surface, in: Capsule())
+                .fontWeight(cat == id ? .semibold : .regular)
+                .foregroundStyle(Color.primary)
+                .background(cat == id ? Theme.selected : Theme.surface, in: Capsule())
         }
         .buttonStyle(.plain)
         // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جداً على iOS 26 — إرشادات آبل: الزجاج بقلّة)
@@ -933,8 +935,9 @@ struct DetailsView: View {
                         Button { season = s } label: {
                             Text("الموسم \(s)").padding(.horizontal, 16).padding(.vertical, 8)
                                 .contentShape(Capsule())
-                                .foregroundStyle(season == s ? Theme.bg : Color.primary)
-                                .background(season == s ? Color.primary : Theme.surface, in: Capsule())
+                                .fontWeight(season == s ? .semibold : .regular)
+                .foregroundStyle(Color.primary)
+                                .background(season == s ? Theme.selected : Theme.surface, in: Capsule())
                         }.buttonStyle(.plain)
                         .accessibilityAddTraits(season == s ? .isSelected : [])
                     }

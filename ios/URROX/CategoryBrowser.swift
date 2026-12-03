@@ -251,8 +251,9 @@ private struct CategoryItems: View {
         Button { sort = k } label: {
             Text(t).font(.footnote.weight(.semibold))
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .foregroundStyle(sort == k ? Theme.bg : Color.primary)
-                .background(sort == k ? Color.primary : Theme.surface, in: Capsule())
+                .fontWeight(sort == k ? .semibold : .regular)
+                .foregroundStyle(Color.primary)
+                .background(sort == k ? Theme.selected : Theme.surface, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
