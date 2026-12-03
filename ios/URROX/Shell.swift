@@ -478,11 +478,12 @@ struct HomeView: View {
         Group {
             if !SearchNorm.tokens(q).isEmpty { SearchResults(q: q) }     // البحث في الرئيسية شامل
             else if isPad { home }
-            else { HomeDashboard() }                                     // الجوال: كل شي بشاشة وحدة بدون تمرير
+            else { PhoneHomeTV() }                                       // الآيفون: بأسلوب تطبيق Apple TV (إعلان كبير + رفوف)
         }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شيء: قنوات، أفلام، مسلسلات"), home: true,
-                         title: isPad ? nil : model.greeting, largeTitle: true, shuffle: isPad ? nil : { surprise() },
-                         categories: isPad ? nil : { browsing = true }))
+                         title: nil, largeTitle: false, shuffle: isPad ? nil : { surprise() },
+                         categories: isPad ? nil : { browsing = true },
+                         clear: !isPad && SearchNorm.tokens(q).isEmpty))          // الآيفون: الكبسولة تطفو فوق الإعلان
         .sheet(isPresented: $browsing) { CategoryBrowser().presentationDragIndicator(.visible) }
         // (ألغي: تجهيز أنواع الأفلام بالخلفية كان يرسل طلب لكل فيلم = السيرفر يحظر الحساب)
         .task { GenreCleanup.run() }
@@ -934,5 +935,216 @@ private struct RecentPoster: View {
             .sensoryFeedback(.selection, trigger: fav)
             .accessibilityLabel(fav ? String(localized: "إزالة من المفضلة") : String(localized: "أضف للمفضلة"))
         }
+    }
+}
+
+// MARK: - الرئيسية (الآيفون) بأسلوب تطبيق Apple TV: إعلان كبير يملأ أعلى الشاشة (يتقلب) + رفوف
+
+struct PhoneHomeTV: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PlayerController.self) private var pc
+    @State private var page = 0
+
+    /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
+    fileprivate struct Feature: Identifiable {
+        let id: String
+        let title: String
+        let kicker: String
+        let image: String
+        let vod: Vod
+        let autoplayKey: String?
+        let favKey: String?
+        let progress: Double?
+    }
+
+    private var features: [Feature] {
+        var out: [Feature] = []
+        if let h = model.continueWatching.first {
+            out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"), image: h.image,
+                               vod: HistoryDestination.vod(h), autoplayKey: h.key, favKey: nil,
+                               progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil))
+        }
+        let rec = (Array(model.movies.prefix(6)) + Array(model.seriesList.prefix(6))).sorted { $0.added > $1.added }.prefix(5)
+        for v in rec {
+            out.append(Feature(id: "v:\(v.isSeries ? "s" : "m"):\(v.id)", title: v.name,
+                               kicker: v.isSeries ? String(localized: "مسلسل جديد") : String(localized: "فيلم جديد"),
+                               image: v.icon, vod: v, autoplayKey: v.isSeries ? nil : "movie:\(v.id)",
+                               favKey: v.isSeries ? "series:\(v.id)" : "movie:\(v.id)", progress: nil))
+        }
+        return out
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                hero
+                if let e = model.error, model.movies.isEmpty {
+                    Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 12)
+                }
+                if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 24) }
+                shelves
+            }
+            .padding(.bottom, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
+        .refreshable { await model.loadAll(force: true) }
+    }
+
+    // MARK: الإعلان
+
+    @ViewBuilder private var hero: some View {
+        let f = features
+        if f.isEmpty {
+            Color.clear.frame(height: 120)
+        } else {
+            TabView(selection: $page) {
+                ForEach(Array(f.enumerated()), id: \.element.id) { i, x in
+                    heroPage(x).tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: f.count > 1 ? .always : .never))
+            .frame(height: 480)
+            .environment(\.colorScheme, .dark)            // الكتابة والنقاط فوق الصورة دايما فاتحة
+        }
+    }
+
+    private func heroPage(_ x: Feature) -> some View {
+        ZStack(alignment: .bottom) {
+            Poster(url: x.image, radius: 0)
+            LinearGradient(colors: [.black.opacity(0.45), .clear, .clear, .black.opacity(0.95)], startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+            VStack(spacing: 8) {
+                Text(x.kicker).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+                Text(x.title).font(.title.weight(.bold)).foregroundStyle(.white)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                if let p = x.progress {
+                    ProgressLine(value: p, height: 4).clipShape(Capsule()).frame(width: 160, height: 4)
+                }
+                HStack(spacing: 10) {
+                    DetailsLink(vod: x.vod, autoplayKey: x.autoplayKey) {
+                        Label(x.autoplayKey == nil ? String(localized: "عرض") : (x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل")),
+                              systemImage: x.autoplayKey == nil ? "info.circle.fill" : "play.fill")
+                            .font(.headline).foregroundStyle(.black)
+                            .padding(.horizontal, 30).frame(height: Btn.large)
+                            .background(Color.white, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    if let k = x.favKey { favButton(k) }
+                }
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 24).padding(.bottom, 40)
+        }
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .contentShape(Rectangle())
+        .onTapGesture { DetailsNav.open(x.vod) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func favButton(_ k: String) -> some View {
+        let fav = model.isFav(k)
+        return Button { model.toggleFav(k) } label: {
+            Image(systemName: fav ? "checkmark" : "plus").font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: Btn.large, height: Btn.large)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassCircle()
+        .sensoryFeedback(.selection, trigger: fav)
+        .accessibilityLabel(fav ? String(localized: "إزالة من المفضلة") : String(localized: "أضف للمفضلة"))
+    }
+
+    // MARK: الرفوف
+
+    @ViewBuilder private var shelves: some View {
+        let cont = Array(model.continueWatching.prefix(15))
+        if !cont.isEmpty {
+            header(String(localized: "متابعة المشاهدة"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) { ForEach(cont) { h in ContinueTile(h: h) } }
+                    .scrollTargetLayout().padding(.horizontal, 16)
+            }
+            .scrollTargetBehavior(.viewAligned)
+        }
+        let live = liveRow
+        if !live.isEmpty {
+            header(String(localized: "مباشر الآن"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) { ForEach(live) { ch in liveCard(ch, all: live) } }
+                    .scrollTargetLayout().padding(.horizontal, 16)
+            }
+            .scrollTargetBehavior(.viewAligned)
+        }
+        posterShelf(String(localized: "أفلام جديدة"), Array(model.movies.prefix(15)))
+        posterShelf(String(localized: "مسلسلات جديدة"), Array(model.seriesList.prefix(15)))
+        posterShelf(String(localized: "مفضلتك"), model.favoriteVods)
+        if !model.loading && model.error == nil && cont.isEmpty && model.movies.isEmpty && model.seriesList.isEmpty && model.channels.isEmpty {
+            ContentUnavailableView("لا يوجد محتوى بعد", systemImage: "play.rectangle", description: Text("حدث القوائم من الإعدادات"))
+                .padding(.top, 40)
+        }
+    }
+
+    private func header(_ t: String) -> some View {
+        Text(t).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
+    }
+
+    @ViewBuilder private func posterShelf(_ title: String, _ items: [Vod]) -> some View {
+        if !items.isEmpty {
+            header(title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) { ForEach(items) { v in RecentPoster(v: v) } }
+                    .scrollTargetLayout().padding(.horizontal, 16)
+            }
+            .scrollTargetBehavior(.viewAligned)
+        }
+    }
+
+    /// المباشر بالرئيسية: المفضلة أول، بعدها آخر قنوات شفتها، وإذا قليلة نكمل من أول القنوات (حد 15)
+    private var liveRow: [Channel] {
+        guard !model.channels.isEmpty else { return [] }
+        let fav = Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil })
+        let recentIds = model.history.lazy.filter { $0.type == "live" }.map { String($0.key.dropFirst(5)) }.prefix(15)
+        var ids: [String] = []; var seen = Set<String>()
+        for id in model.channels.lazy.filter({ fav.contains($0.id) }).map(\.id) where seen.insert(id).inserted { ids.append(id) }
+        for id in recentIds where seen.insert(id).inserted { ids.append(id) }
+        var byId: [String: Channel] = [:]
+        let need = Set(ids)
+        if !need.isEmpty { for c in model.channels where need.contains(c.id) { byId[c.id] = c } }
+        var out = ids.compactMap { byId[$0] }
+        if out.count < 8 { out += model.channels.lazy.filter { !seen.contains($0.id) }.prefix(8 - out.count) }
+        return Array(out.prefix(15))
+    }
+
+    /// بطاقة قناة عريضة (16:9): الشعار بالنص، وتحتها الاسم والبرنامج الحالي
+    private func liveCard(_ ch: Channel, all: [Channel]) -> some View {
+        let on = pc.req?.key == "live:\(ch.id)"
+        return Button { pc.watchChannel(ch, list: all, api: model.api) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface)
+                    .frame(width: 216, height: 122)
+                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit).padding(26) }
+                    .overlay(alignment: .topTrailing) {
+                        Text("مباشر").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Theme.red, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .padding(8)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? Color.primary : .clear, lineWidth: 2)
+                    }
+                Text(ch.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                ChannelNowLine(ch: ch)
+            }
+            .frame(width: 216, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ch.name)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

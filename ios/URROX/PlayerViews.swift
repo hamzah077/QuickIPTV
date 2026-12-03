@@ -224,7 +224,10 @@ struct PlayerOverlay: View {
                     } else if let f = onDragDown, PlayerController.phone {
                         iconButton("chevron.down") { f(10_000, true) }          // صفحة التشغيل: تصغير للمشغل الصغير
                     }
-                    Text(titleLine).font(compact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold)).lineLimit(1)
+                    // ملء الشاشة (فيلم/حلقة): الاسم بالشريط اللي تحت (أسلوب Apple TV) — فوق بس بالصغير والمباشر
+                    if compact || pc.isLive {
+                        Text(titleLine).font(compact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold)).lineLimit(1)
+                    }
                     Spacer()
                     // نفس الأندرويد: زر الترجمة لحاله، وزر الإعدادات (السرعة، الصوت، الترجمة)
                     if !pc.isLive {
@@ -303,8 +306,16 @@ struct PlayerOverlay: View {
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    /// ملء الشاشة: شريط بيضاوي بسطر واحد
+    /// ملء الشاشة: لوح زجاج تحت — الاسم فوق (فيلم/حلقة) وتحته الوقت وشريط التقدم (أسلوب Apple TV)
     private var bottomCapsule: some View {
+        VStack(alignment: .leading, spacing: 2) {
+        if !pc.isLive {
+            Text(titleLine).font(.subheadline.weight(.semibold)).lineLimit(1)
+                .padding(.top, 10)
+                .environment(\.layoutDirection, .rightToLeft)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 14)
+        }
         HStack(spacing: 12) {
             if pc.isLive {
                 let behind = pc.liveBehind
@@ -335,9 +346,10 @@ struct PlayerOverlay: View {
             }
             iconButton("arrow.down.right.and.arrow.up.left") { onFullscreen() }
         }
-        .padding(.leading, 22).padding(.trailing, 8)
         .frame(height: 56)
-        .glass(28)
+        }
+        .padding(.leading, 22).padding(.trailing, 8)
+        .glass(pc.isLive ? 28 : 24)
         .padding(.horizontal, 40)
         .padding(.bottom, 16)
         .environment(\.layoutDirection, .leftToRight)
