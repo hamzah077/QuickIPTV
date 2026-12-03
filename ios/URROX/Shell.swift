@@ -264,15 +264,15 @@ private struct SidebarNowPlaying: View {
                     Spacer(minLength: 0)
                     Button { pc.togglePlay() } label: {
                         Image(systemName: pc.isPlaying ? "pause.fill" : "play.fill").font(.footnote.weight(.bold))
-                            .frame(width: 34, height: 34).background(Theme.surface, in: Circle())
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                            .frame(width: Btn.small, height: Btn.small).background(Theme.surface, in: Circle())
+                            .frame(width: Btn.regular, height: Btn.regular).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(pc.isPlaying ? String(localized: "إيقاف مؤقت") : String(localized: "تشغيل"))
                     Button { pc.closeMini() } label: {
                         Image(systemName: "xmark").font(.caption.weight(.bold))
-                            .frame(width: 34, height: 34).background(Theme.surface, in: Circle())
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                            .frame(width: Btn.small, height: Btn.small).background(Theme.surface, in: Circle())
+                            .frame(width: Btn.regular, height: Btn.regular).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "إغلاق وإيقاف التشغيل"))
@@ -642,12 +642,15 @@ struct ContinueHero: View {
                     Text(h.title).font(.largeTitle.weight(.bold)).foregroundStyle(.white).lineLimit(2)
                     Text(h.continueText).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.8))
                     if h.dur > 0 { ProgressLine(value: h.pos / h.dur, height: 4).clipShape(Capsule()).frame(maxWidth: 320, maxHeight: 4) }
+                    // نفس الزر الأساسي (لون الثيم) — فوق الصورة الغامقة دايماً بشكل الليلي عشان يبان
                     Label("تابع المشاهدة", systemImage: "play.fill").font(.headline)
-                        .padding(.horizontal, 22).frame(height: 44)
-                        .background(.white, in: Capsule()).foregroundStyle(.black)
+                        .foregroundStyle(Theme.bg)
+                        .padding(.horizontal, 22).frame(height: Btn.large)
+                        .background(Color.primary, in: Capsule())
                         .padding(.top, 6)
                 }
                 .padding(28)
+                .environment(\.colorScheme, .dark)
             }
             .frame(height: 320)
             .contentShape(Rectangle())

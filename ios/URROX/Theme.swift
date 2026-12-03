@@ -40,9 +40,9 @@ extension View {
     /// مجموعة عناصر زجاج (أزرار متجاورة): iOS 26 يرسمها مرة وحدة وتندمج لما تقرب من بعض = متناسقة وأخف.
     /// [spacing] لازم يساوي المسافة الفعلية بين العناصر.
     @ViewBuilder
-    func glassGroup(spacing: CGFloat = 0) -> some View {
+    func glassGroup(spacing: CGFloat = 0, when on: Bool = true) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) { GlassEffectContainer(spacing: spacing) { self } } else { self }
+        if on, #available(iOS 26.0, *) { GlassEffectContainer(spacing: spacing) { self } } else { self }
         #else
         self
         #endif
@@ -58,18 +58,10 @@ extension View {
         #endif
     }
 
-    /// زر التشغيل الأساسي: iOS 26 = زجاج بارز (glassProminent) بلون التطبيق، الأقدم = الزر الرمادي
+    /// زر التشغيل الأساسي: الآيباد = بلون الثيم (PrimaryPill)، الآيفون = الزر الرمادي زي ما كان
     @ViewBuilder
     func primaryPlayStyle() -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glassProminent).tint(Theme.red)
-        } else {
-            self.buttonStyle(PressGray()).foregroundStyle(.primary)
-        }
-        #else
-        self.buttonStyle(PressGray()).foregroundStyle(.primary)
-        #endif
+        if isPad { self.buttonStyle(PrimaryPill()) } else { self.buttonStyle(PressGray()).foregroundStyle(.primary) }
     }
 
     /// زجاج دائري (أزرار المشغّل)
@@ -134,6 +126,43 @@ extension View {
     /// الظل على شكل مستطيل مدوّر ثابت تحت البوستر (مو على الصورة نفسها) = أخف بكثير بالرسم
     func posterDepth(_ r: CGFloat = 12) -> some View {
         background(RoundedRectangle(cornerRadius: r, style: .continuous).fill(.black).shadow(color: .black.opacity(0.45), radius: 6, y: 3))
+    }
+}
+
+/// مقاسات الأزرار الموحّدة (الآيباد) — كل الأزرار من هالأرقام بس
+enum Btn {
+    /// الزر الأساسي (تشغيل/متابعة) والأزرار الدائرية اللي جنبه
+    static let large: CGFloat = 50
+    /// الأزرار العادية: القوائم المنسدلة، المفضلة، أزرار الشريط
+    static let regular: CGFloat = 44
+    /// الأزرار الصغيرة داخل بطاقة (المشغّل بالقائمة الجانبية) — منطقة اللمس تبقى 44
+    static let small: CGFloat = 36
+}
+
+/// الزر الأساسي بلون الثيم: أبيض والنص أسود بالليلي، أسود والنص أبيض بالفاتح.
+/// iOS 26 = زجاج بلون الثيم يتجاوب مع اللمس — الأقدم = نفس اللون بدون زجاج، ويصغر شوي لما تضغطه
+struct PrimaryPill: ButtonStyle {
+    @ViewBuilder
+    func makeBody(configuration c: Configuration) -> some View {
+        let label = c.label
+            .font(.headline)
+            .foregroundStyle(Theme.bg)
+            .frame(minHeight: Btn.large)
+            .padding(.horizontal, 20)
+            .contentShape(Capsule())
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            label.glassEffect(.regular.tint(.primary).interactive(), in: .capsule)
+        } else {
+            label.background(Color.primary, in: Capsule())
+                .scaleEffect(c.isPressed ? 0.96 : 1)
+                .animation(.spring(duration: 0.25, bounce: 0.3), value: c.isPressed)
+        }
+        #else
+        label.background(Color.primary, in: Capsule())
+            .scaleEffect(c.isPressed ? 0.96 : 1)
+            .animation(.spring(duration: 0.25, bounce: 0.3), value: c.isPressed)
+        #endif
     }
 }
 

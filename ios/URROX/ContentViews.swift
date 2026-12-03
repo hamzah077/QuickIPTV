@@ -165,9 +165,12 @@ struct LiveView: View {
                     }
                     Spacer()
                     Button { model.toggleFav("live:\(c.id)") } label: {
-                        Image(systemName: model.isFav("live:\(c.id)") ? "heart.fill" : "heart").frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }.glassCircle()
+                        Image(systemName: model.isFav("live:\(c.id)") ? "heart.fill" : "heart").font(.title3)
+                            .frame(width: Btn.regular, height: Btn.regular)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .glassCircle()
                     .accessibilityLabel(model.isFav("live:\(c.id)") ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
                     .sensoryFeedback(.selection, trigger: model.isFav("live:\(c.id)"))
                 }
@@ -215,10 +218,10 @@ struct LiveView: View {
                         Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
                     .font(.subheadline).foregroundStyle(.primary)
-                    .padding(.horizontal, 16).frame(height: 44)
+                    .padding(.horizontal, 16).frame(height: Btn.regular)
                     .contentShape(Capsule())
                 }
-                .glass(22, interactive: true)
+                .glass(Btn.regular / 2, interactive: true)
                 .padding(.horizontal, 8)
             } else {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -234,7 +237,7 @@ struct LiveView: View {
                         Poster(url: ch.icon, radius: 10, contentMode: .fit).frame(width: 46, height: 46).background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 3) {
                             Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").lineLimit(1)
-                            ChannelNowLine(ch: ch)          // البرنامج الحالي وتقدّمه (من الدليل)
+                            if isPad { ChannelNowLine(ch: ch) }          // الآيباد: البرنامج الحالي وتقدّمه (من الدليل)
                         }
                         Spacer()
                         if current?.id == ch.id { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.muted) }
@@ -506,7 +509,7 @@ struct VodGridView: View {
                     }
                 } label: {
                     Label("التصنيف: \(catName)", systemImage: "chevron.down").labelStyle(TrailingIcon())
-                        .font(.subheadline).padding(.horizontal, 14).frame(height: 44)
+                        .font(.subheadline).padding(.horizontal, 14).frame(height: Btn.regular).contentShape(Rectangle())
                 }
                 Rectangle().fill(.primary.opacity(0.18)).frame(width: 1, height: 20)
                 Menu {
@@ -516,11 +519,11 @@ struct VodGridView: View {
                     }
                 } label: {
                     Label(byName ? String(localized: "بالاسم") : String(localized: "الأحدث"), systemImage: "chevron.down").labelStyle(TrailingIcon())
-                        .font(.subheadline).padding(.horizontal, 14).frame(height: 44)
+                        .font(.subheadline).padding(.horizontal, 14).frame(height: Btn.regular).contentShape(Rectangle())
                 }
             }
             .foregroundStyle(.primary)
-            .glass(22, interactive: true)
+            .glass(Btn.regular / 2, interactive: true)
         }
         .padding(.horizontal, 16).padding(.top, 8)
     }
@@ -758,7 +761,7 @@ struct DetailsView: View {
                 }
             }
         }
-        .glassGroup()          // iOS 26: الأزرار زجاج وحدة متناسقة (بدون ما تندمج ببعض)
+        .glassGroup(when: isPad)          // الآيباد (iOS 26): الأزرار زجاج وحدة متناسقة
     }
 
     private var playButton: some View {
@@ -768,7 +771,7 @@ struct DetailsView: View {
             playTaps += 1
         } label: {
             Label(primaryTitle, systemImage: "play.fill").font(.headline)
-                .frame(maxWidth: .infinity).frame(height: 50)
+                .frame(maxWidth: .infinity).frame(height: Btn.large)
         }
         .primaryPlayStyle()
         .sensoryFeedback(.impact(weight: .light), trigger: playTaps)      // تحس إن الضغطة وصلت
@@ -776,18 +779,18 @@ struct DetailsView: View {
 
     @ViewBuilder private var sideButtons: some View {
         if !vod.isSeries {
-            DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)").glassCircle()
+            DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)", size: Btn.large).glassCircle()
         }
         if !trailerID.isEmpty {
             // التريلر: يشتغل داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح)
             Button { showTrailer = true } label: {
-                Image(systemName: "film").font(.title3).frame(width: 50, height: 50)
+                Image(systemName: "film").font(.title3).frame(width: Btn.large, height: Btn.large)
             }.glassCircle()
             .accessibilityLabel(String(localized: "الإعلان"))
             .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
         }
         Button { model.toggleFav(key) } label: {
-            Image(systemName: model.isFav(key) ? "heart.fill" : "heart").font(.title3).frame(width: 50, height: 50)
+            Image(systemName: model.isFav(key) ? "heart.fill" : "heart").font(.title3).frame(width: Btn.large, height: Btn.large)
         }.glassCircle()
         .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
         .sensoryFeedback(.selection, trigger: model.isFav(key))         // اهتزاز خفيف (إرشادات آبل)

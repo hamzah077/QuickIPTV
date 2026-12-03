@@ -255,7 +255,7 @@ struct PlayerOverlay: View {
                         roundButton("goforward.10", size: compact ? 44 : 56) { seekTen(1) }.opacity(pc.isLive && !pc.liveSeekable ? 0.4 : 1)
                     }
                 }
-                .glassGroup()              // iOS 26: أزرار التحكم تنرسم زجاج وحدة (بدون ما تندمج ببعض)
+                .glassGroup(when: isPad)   // الآيباد (iOS 26): أزرار التحكم تنرسم زجاج وحدة (بدون ما تندمج ببعض)
                 .environment(\.layoutDirection, .leftToRight)
                 Spacer()
 
@@ -278,8 +278,7 @@ struct PlayerOverlay: View {
                             .foregroundStyle(behind ? Color(white: 0.79) : Theme.red)
                             .padding(.horizontal, 10).padding(.vertical, 6)
                     }
-                    .buttonStyle(.plain)
-                    .glass(interactive: true, when: compact)      // الكبير: داخل شريط الزجاج = بدون زجاج ثاني
+                    .barPill(compact: compact)
                 } else {
                     PlaybackTime(scrub: scrub)
                 }
@@ -289,8 +288,7 @@ struct PlayerOverlay: View {
                         Label("القنوات", systemImage: "list.bullet").font(.caption.weight(.bold))
                             .padding(.horizontal, 10).padding(.vertical, 6)
                     }
-                    .buttonStyle(.plain)
-                    .glass(interactive: true, when: compact)
+                    .barPill(compact: compact)
                 }
                 iconButton(compact ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") { onFullscreen() }
             }
@@ -867,5 +865,14 @@ struct LiveNowInline: View {
                 Spacer(minLength: 0)
             }
         }
+    }
+}
+
+extension View {
+    /// زر "مباشر"/"القنوات" بالمشغّل — الآيباد: داخل شريط الزجاج بدون زجاج ثاني (ويتجاوب باللمس بالمشغّل الصغير)،
+    /// الآيفون: زي ما كان
+    @ViewBuilder
+    fileprivate func barPill(compact: Bool) -> some View {
+        if isPad { self.buttonStyle(.plain).glass(interactive: true, when: compact) } else { self.glass() }
     }
 }
