@@ -114,7 +114,9 @@ object Glass {
     class Pane(private val host: View, private val radiusPx: Float, private val tint: Int = 0x2EFFFFFF, private val dark: Boolean = false,
                private val backdrop: Boolean = true,
                /** طبقة «مثلجة» تحت اللون (0 = بدون): تغطي اللي ورا اللوح (مثل القائمة الجانبية) */
-               private val frost: Int = 0) : Drawable() {
+               private val frost: Int = 0,
+               /** حواف أخف (صفحة المباشر): خط خارجي باهت ولمعة رفيعة بدل الحافة العريضة */
+               private val soft: Boolean = false) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val r = RectF(); private val src = Rect(); private val dst = RectF()
@@ -143,7 +145,7 @@ object Glass {
             paint.color = if (dark) 0x8C0E1016.toInt() else TINT
             c.drawPath(path, paint)
             if (dark) { paint.color = 0x14FFFFFF; c.drawPath(path, paint) }
-            sheen(c, path, r, stroke, paint, radiusPx, host.resources.displayMetrics.density, dark)
+            sheen(c, path, r, stroke, paint, radiusPx, host.resources.displayMetrics.density, dark, soft)
         }
 
         override fun setAlpha(alpha: Int) {}
@@ -156,10 +158,10 @@ object Glass {
      * طبقات «الزجاج السائل» فوق اللون: لمعة فوق (ضوء ينعكس)، ظل خفيف تحت (عمق)، وحافة لامعة عريضة
      * أقوى فوق-يمين وتخف بالنص — هذا اللي يخلي الزجاج يبان زجاج مو مستطيل رمادي.
      */
-    internal fun sheen(c: Canvas, path: Path, r: RectF, stroke: Paint, paint: Paint, radiusPx: Float, density: Float, dark: Boolean) {
+    internal fun sheen(c: Canvas, path: Path, r: RectF, stroke: Paint, paint: Paint, radiusPx: Float, density: Float, dark: Boolean, soft: Boolean = false) {
         c.save(); c.clipPath(path)
         paint.shader = LinearGradient(0f, r.top, 0f, r.top + r.height() * 0.5f,
-            intArrayOf(if (dark) 0x1FFFFFFF else 0x47FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+            intArrayOf(if (soft) 0x14FFFFFF else if (dark) 0x1FFFFFFF else 0x47FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
         c.drawRect(r, paint)
         paint.shader = LinearGradient(0f, r.bottom - r.height() * 0.35f, 0f, r.bottom,
             intArrayOf(0x00000000, if (dark) 0x33000000 else 0x24000000), null, Shader.TileMode.CLAMP)
@@ -168,6 +170,16 @@ object Glass {
         c.restore()
         // (iOS 27) حافة خارجية غامقة تفصل الزجاج عن اللي وراه…
         stroke.shader = null
+        if (soft) {
+            // حافة وحدة رفيعة وباهتة (بدون الخط الغامق والحافة اللامعة العريضة) — اللوح يبان بس ما يفصل
+            stroke.strokeWidth = density * 1f
+            stroke.shader = LinearGradient(r.right, r.top, r.left, r.bottom,
+                intArrayOf(0x47FFFFFF, 0x0FFFFFFF, 0x2EFFFFFF), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            val rs = RectF(r); rs.inset(stroke.strokeWidth / 2, stroke.strokeWidth / 2)
+            c.drawRoundRect(rs, radiusPx, radiusPx, stroke)
+            stroke.shader = null
+            return
+        }
         stroke.strokeWidth = density * 1f
         stroke.color = if (dark) 0x80000000.toInt() else 0x66000000
         val ro = RectF(r); ro.inset(stroke.strokeWidth / 2, stroke.strokeWidth / 2)

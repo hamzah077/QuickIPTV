@@ -44,7 +44,8 @@ class ChannelAdapter(
             pressScale(0.98f)
             setPadding(dp(10), 0, dp(10), 0)
             // ليكود جلاس (التلفزيون): كل قناة صف زجاج خفيف (المحددة عدسة)
-            background = if (isTv() && Glass.on) focusBg(normal = 0x14FFFFFF, radius = 16) else focusBg()
+            // ليكود جلاس (التلفزيون): بدون صندوق لكل قناة — التحديد بس (أخف وأنظف)
+            background = if (isTv() && Glass.on) focusBg(normal = 0, radius = 16) else focusBg()
             isFocusable = true
             isClickable = true
             isLongClickable = true
@@ -52,7 +53,7 @@ class ChannelAdapter(
         val num = text("", 12f, C.FAINT).apply { layoutParams = lp(dp(30), WRAP); gravity = Gravity.CENTER }
         val logoBox = FrameLayout(this).apply {
             layoutParams = lp(dp(58), dp(40)).apply { marginStart = dp(4); marginEnd = dp(10) }
-            background = rounded(C.SURFACE2, dpf(7f))
+            background = rounded(if (isTv() && Glass.on) 0x0FFFFFFF else C.SURFACE2, dpf(7f))
         }
         val logo = ImageView(this).apply {
             layoutParams = FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }

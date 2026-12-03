@@ -302,7 +302,6 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             phoneBar.setPadding(a.dp(12), a.dp(8), a.dp(8), a.dp(4))
             colm.addView(phoneBar)
             colm.addView(searchBox, lp(MATCH, WRAP).apply { setMargins(a.dp(12), a.dp(2), a.dp(12), a.dp(6)) })
-            colm.addView(a.divider())
             colm.addView(chList, lp(MATCH, 0, 1f))
             root.addView(colm)
         }
@@ -322,7 +321,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     /** لوحة زجاج (ليكود جلاس) — بالثيم الكلاسيكي بدون خلفية. القائمة داخلها تنقص على حدودها مع هامش للتحديد */
     private fun pane(v: ViewGroup, r: Float, pad: Int = 8) {
         if (!Glass.on) return
-        v.background = Glass.Pane(v, a.dpf(r), dark = true)
+        v.background = Glass.Pane(v, a.dpf(r), dark = true, soft = true)          // حواف خفيفة
         v.setPadding(a.dp(pad), a.dp(pad), a.dp(pad), a.dp(pad))
         val rad = a.dpf(r)
         v.outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -709,7 +708,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 val row = LinearLayout(a).apply {
                     orientation = LinearLayout.HORIZONTAL
                     setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8))
-                    background = rounded(if (p.isNow) C.ACCENT_SOFT else C.SURFACE, a.dpf(8f))
+                    // ليكود جلاس: بدون خلفية لكل برنامج (بس "الآن" بلون خفيف) — أنظف
+                    background = rounded(if (p.isNow) (if (Glass.on) 0x1F4A86FF else C.ACCENT_SOFT) else if (Glass.on) 0 else C.SURFACE, a.dpf(8f))
                     layoutParams = lp(MATCH, WRAP).apply { bottomMargin = a.dp(4) }
                 }
                 row.addView(a.text("${hhmm(p.start)}", 12f, if (p.isNow) C.ACCENT else C.MUTED).apply { layoutParams = lp(a.dp(52), WRAP) })
@@ -721,7 +721,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                     fun mark() { bell.text = if (Store.hasReminder(ch.id, p.start)) "● تذكير" else "" }
                     mark()
                     row.addView(bell)
-                    row.background = a.focusBg(normal = C.SURFACE, radius = 8)
+                    row.background = a.focusBg(normal = if (Glass.on) 0 else C.SURFACE, radius = 8)
                     row.isFocusable = true; row.isClickable = true
                     row.setOnClickListener {
                         val on = Store.toggleReminder(Store.Reminder(ch.id, ch.name, p.title, p.start))
