@@ -155,9 +155,14 @@ struct LiveView: View {
 
     @ViewBuilder private var info: some View {
         if let c = current {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(c.name).font(.title3.weight(.semibold))
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.name).font(.title3.weight(.bold))
+                        if let cn = model.liveCats.first(where: { $0.id == c.categoryId })?.name {
+                            Text(cn).font(.subheadline).foregroundStyle(Theme.muted)
+                        }
+                    }
                     Spacer()
                     Button { model.toggleFav("live:\(c.id)") } label: {
                         Image(systemName: model.isFav("live:\(c.id)") ? "heart.fill" : "heart").frame(width: 44, height: 44)
@@ -166,11 +171,29 @@ struct LiveView: View {
                     .accessibilityLabel(model.isFav("live:\(c.id)") ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
                     .sensoryFeedback(.selection, trigger: model.isFav("live:\(c.id)"))
                 }
+                // دليل البرامج: الآن (الوقت + التقدّم) ثم التالي
                 if let now = epg.first(where: { $0.isNow }) {
-                    Text("الآن: \(now.title)").font(.subheadline).foregroundStyle(Theme.muted)
-                    if let nx = epg.first(where: { $0.start >= now.end }) {
-                        Text("التالي: \(nx.title) \(nx.start.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(Theme.muted)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("الآن: \(now.title)").font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Spacer()
+                            Text("\(now.start.formatted(date: .omitted, time: .shortened)) – \(now.end.formatted(date: .omitted, time: .shortened))")
+                                .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                        }
+                        ProgressLine(value: ChannelNowLine.progress(now), height: 4).clipShape(Capsule()).frame(maxHeight: 4)
                     }
+                    .padding(12)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    if let nx = epg.first(where: { $0.start >= now.end }) {
+                        HStack {
+                            Text("التالي: \(nx.title)").lineLimit(1)
+                            Spacer()
+                            Text(nx.start.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(Theme.muted)
+                        }
+                        .font(.subheadline).padding(.horizontal, 12)
+                    }
+                } else {
+                    Text("لا يتوفر دليل برامج").font(.subheadline).foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -178,11 +201,32 @@ struct LiveView: View {
 
     private var list: some View {
         VStack(spacing: 8) {
+            if isPad {
+                // الآيباد: التصنيف بقائمة منسدلة فوق القنوات (بدل صف الشرائح)
+                Menu {
+                    Picker(String(localized: "التصنيف"), selection: $cat) {
+                        Text("الكل").tag("")
+                        ForEach(model.liveCats) { c in Text(c.name).tag(c.id) }
+                    }
+                } label: {
+                    HStack {
+                        Text("التصنيف: \(model.liveCats.first { $0.id == cat }?.name ?? String(localized: "الكل"))").lineLimit(1)
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    }
+                    .font(.subheadline).foregroundStyle(.primary)
+                    .padding(.horizontal, 16).frame(height: 44)
+                    .contentShape(Capsule())
+                }
+                .glass(22, interactive: true)
+                .padding(.horizontal, 8)
+            } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip(String(localized: "الكل"), "")
                     ForEach(model.liveCats) { c in chip(c.name, c.id) }
                 }.padding(.horizontal, 12)
+            }
             }
             List(visible) { ch in
                 Button { play(ch) } label: {
@@ -420,6 +464,13 @@ struct ChannelNowLine: View {
     }
 }
 
+/// النص ثم السهم (للقوائم المنسدلة: "التصنيف: الكل ⌄")
+struct TrailingIcon: LabelStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        HStack(spacing: 6) { c.title; c.icon.font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
+    }
+}
+
 struct VodGridView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var hsize
@@ -427,16 +478,56 @@ struct VodGridView: View {
     @State private var cat = ""
     @State private var q = ""
     @State private var found: [Vod] = []
+    /// الترتيب (الآيباد): false = الأحدث (ترتيب السيرفر)، true = بالاسم
+    @State private var byName = false
 
     private var inCat: [Vod] {
         let all = series ? model.seriesList : model.movies
         return cat.isEmpty ? all : all.filter { $0.categoryId == cat }
     }
     /// البحث هنا خاص بالقسم (وبالتصنيف المختار) — النتايج تنحسب بالخلفية
-    private var items: [Vod] { SearchNorm.tokens(q).isEmpty ? inCat : found }
+    private var items: [Vod] {
+        let base = SearchNorm.tokens(q).isEmpty ? inCat : found
+        return byName ? base.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : base
+    }
+    private var cats: [Category] { series ? model.seriesCats : model.movieCats }
+    private var catName: String { cats.first { $0.id == cat }?.name ?? String(localized: "الكل") }
+
+    /// الآيباد: العنوان، وجنبه كبسولة زجاج فيها التصنيف والترتيب
+    private var padHeader: some View {
+        HStack(spacing: 10) {
+            Text(series ? String(localized: "المسلسلات") : String(localized: "الأفلام")).font(.largeTitle.weight(.bold))
+            Spacer()
+            HStack(spacing: 0) {
+                Menu {
+                    Picker(String(localized: "التصنيف"), selection: $cat) {
+                        Text("الكل").tag("")
+                        ForEach(cats) { c in Text(c.name).tag(c.id) }
+                    }
+                } label: {
+                    Label("التصنيف: \(catName)", systemImage: "chevron.down").labelStyle(TrailingIcon())
+                        .font(.subheadline).padding(.horizontal, 14).frame(height: 44)
+                }
+                Rectangle().fill(.primary.opacity(0.18)).frame(width: 1, height: 20)
+                Menu {
+                    Picker(String(localized: "الترتيب"), selection: $byName) {
+                        Text("الأحدث").tag(false)
+                        Text("بالاسم").tag(true)
+                    }
+                } label: {
+                    Label(byName ? String(localized: "بالاسم") : String(localized: "الأحدث"), systemImage: "chevron.down").labelStyle(TrailingIcon())
+                        .font(.subheadline).padding(.horizontal, 14).frame(height: 44)
+                }
+            }
+            .foregroundStyle(.primary)
+            .glass(22, interactive: true)
+        }
+        .padding(.horizontal, 16).padding(.top, 8)
+    }
 
     var body: some View {
         ScrollView {
+            if isPad { padHeader }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip(String(localized: "الكل"), "")
@@ -576,6 +667,7 @@ struct DetailsView: View {
                     .clipped()
             }
             ScrollView {
+                if isPad && !inPanel { padContent } else {
                 VStack(alignment: .leading, spacing: 14) {
                     if PlayerController.phone && !inPanel {
                         // الصفحة فوق؟ (السحب لتحت يسكّرها بس وهي فوق — غير كذا يمرّر عادي)
@@ -595,6 +687,7 @@ struct DetailsView: View {
                     .padding(.horizontal, 16)
                 }
                 .padding(.bottom, 40)
+                }
             }
             .sharedScroll(key, restore: inPanel)
         }
@@ -617,36 +710,87 @@ struct DetailsView: View {
         .onChange(of: season) { _, _ in if loaded { saveCache() } }
     }
 
+    /// الآيباد: عمودين — على الجنب البوستر والأزرار، وجنبه العنوان والقصة والحلقات. الصورة فوق تمتد تحت القائمة الجانبية.
+    private var padContent: some View {
+        ZStack(alignment: .top) {
+            if !showInline {
+                Poster(url: vod.icon, radius: 0)
+                    .frame(maxWidth: .infinity).frame(height: 320)
+                    .clipped().opacity(0.55)
+                    .heroExtension()
+                    .overlay(alignment: .bottom) {
+                        LinearGradient(colors: [.clear, Theme.bg], startPoint: .top, endPoint: .bottom).frame(height: 110)
+                    }
+            }
+            HStack(alignment: .top, spacing: 28) {
+                VStack(spacing: 12) {
+                    Poster(url: vod.icon, radius: 16).aspectRatio(2 / 3, contentMode: .fit).posterDepth(16)
+                    actions
+                }
+                .frame(width: 220)
+                VStack(alignment: .leading, spacing: 12) {
+                    if !meta.isEmpty { Text(meta).font(.subheadline).foregroundStyle(Theme.muted) }
+                    Text(vod.name).font(.largeTitle.weight(.bold))
+                    if !plot.isEmpty { Text(plot).font(.body).foregroundStyle(.primary.opacity(0.85)).frame(maxWidth: 680, alignment: .leading) }
+                    if vod.isSeries { episodes }
+                }
+                .padding(.top, showInline ? 0 : 150)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, showInline ? 20 : 110)
+        }
+        .padding(.bottom, 40)
+    }
+
+    /// الجوال: زر التشغيل والأزرار بصف واحد — الآيباد: زر التشغيل وتحته الأزرار
     private var actions: some View {
-        HStack(spacing: 10) {
-            Button {
-                var t = Transaction(); t.disablesAnimations = true      // بدون حركة: الزر ما يطلع من تحت
-                withTransaction(t) { primary() }
-                playTaps += 1
-            } label: {
-                Label(primaryTitle, systemImage: "play.fill").font(.headline)
-                    .frame(maxWidth: .infinity).frame(height: 50)
+        Group {
+            if isPad && !inPanel {
+                VStack(spacing: 10) {
+                    playButton
+                    HStack(spacing: 12) { sideButtons }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    playButton
+                    sideButtons
+                }
             }
-            .primaryPlayStyle()
-            .sensoryFeedback(.impact(weight: .light), trigger: playTaps)      // تحس إن الضغطة وصلت
-            if !vod.isSeries {
-                DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)").glassCircle()
-            }
-            if !trailerID.isEmpty {
-                // التريلر: يشتغل داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح)
-                Button { showTrailer = true } label: {
-                    Image(systemName: "film").font(.title3).frame(width: 50, height: 50)
-                }.glassCircle()
-                .accessibilityLabel(String(localized: "الإعلان"))
-                .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
-            }
-            Button { model.toggleFav(key) } label: {
-                Image(systemName: model.isFav(key) ? "heart.fill" : "heart").font(.title3).frame(width: 50, height: 50)
-            }.glassCircle()
-            .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
-            .sensoryFeedback(.selection, trigger: model.isFav(key))         // اهتزاز خفيف (إرشادات آبل)
         }
         .glassGroup()          // iOS 26: الأزرار زجاج وحدة متناسقة (بدون ما تندمج ببعض)
+    }
+
+    private var playButton: some View {
+        Button {
+            var t = Transaction(); t.disablesAnimations = true      // بدون حركة: الزر ما يطلع من تحت
+            withTransaction(t) { primary() }
+            playTaps += 1
+        } label: {
+            Label(primaryTitle, systemImage: "play.fill").font(.headline)
+                .frame(maxWidth: .infinity).frame(height: 50)
+        }
+        .primaryPlayStyle()
+        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)      // تحس إن الضغطة وصلت
+    }
+
+    @ViewBuilder private var sideButtons: some View {
+        if !vod.isSeries {
+            DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)").glassCircle()
+        }
+        if !trailerID.isEmpty {
+            // التريلر: يشتغل داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح)
+            Button { showTrailer = true } label: {
+                Image(systemName: "film").font(.title3).frame(width: 50, height: 50)
+            }.glassCircle()
+            .accessibilityLabel(String(localized: "الإعلان"))
+            .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
+        }
+        Button { model.toggleFav(key) } label: {
+            Image(systemName: model.isFav(key) ? "heart.fill" : "heart").font(.title3).frame(width: 50, height: 50)
+        }.glassCircle()
+        .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
+        .sensoryFeedback(.selection, trigger: model.isFav(key))         // اهتزاز خفيف (إرشادات آبل)
     }
 
     // MARK: الحلقات
@@ -668,9 +812,51 @@ struct DetailsView: View {
             }
             if !loaded { ProgressView().frame(maxWidth: .infinity) }
             let frontier = pc.req == nil ? model.seriesFrontier(vod.id)?.key : nil      // مرة وحدة للقائمة كلها
-            LazyVStack(spacing: 4) {
-                ForEach(seasons[season] ?? []) { e in episodeRow(e, frontier: frontier) }
+            if isPad && !inPanel {
+                // الآيباد: شبكة صور (٣ بالصف والقائمة مفتوحة، ٤ وهي مقفلة)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 14)], alignment: .leading, spacing: 16) {
+                    ForEach(seasons[season] ?? []) { e in episodeTile(e, frontier: frontier) }
+                }
+            } else {
+                LazyVStack(spacing: 4) {
+                    ForEach(seasons[season] ?? []) { e in episodeRow(e, frontier: frontier) }
+                }
             }
+        }
+    }
+
+    /// الآيباد: الحلقة كبطاقة — صورة ١٦:٩ (رقمها فوق وخط التقدّم تحت) وتحتها العنوان والحالة
+    private func episodeTile(_ e: Episode, frontier: String?) -> some View {
+        let k = "ep:\(e.id)"
+        let h = model.history.first { $0.key == k }
+        let playing = pc.req?.key == k
+        let current = playing || frontier == k
+        let watched = h?.finished ?? false
+        return Button { playEpisode(e) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Color.clear.aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay { Poster(url: e.image.isEmpty ? vod.icon : e.image, radius: 12) }
+                    .overlay(alignment: .topLeading) {
+                        Text(verbatim: "\(e.num)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(.black.opacity(0.55), in: Capsule()).padding(8)
+                    }
+                    .overlay(alignment: .bottom) {
+                        if let h, h.dur > 0, h.pos > 30, !watched { ProgressLine(value: h.pos / h.dur, height: 4).clipShape(Capsule()).padding(.horizontal, 6).padding(.bottom, 6) }
+                    }
+                    .overlay {
+                        if current { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(.primary.opacity(0.5), lineWidth: 2) }
+                    }
+                Text(verbatim: e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : e.title).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
+                Text(playing ? String(localized: "▶ تعرض الآن") : current ? String(localized: "آخر حلقة شاهدتها") : watched ? String(localized: "✓ شاهدتها") : e.duration)
+                    .font(.caption.monospacedDigit()).foregroundStyle(watched && !current ? Color.green.opacity(0.8) : Theme.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            // التحميل (كان زر بآخر السطر بالجوال)
+            Button { if let r = episodeRequest(e) { Downloads.shared.start(r) } } label: { Label("تحميل", systemImage: "arrow.down.circle") }
         }
     }
 

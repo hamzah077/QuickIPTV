@@ -474,6 +474,11 @@ struct HomeView: View {
     @Environment(PlayerController.self) private var pc
     @State private var q = ""
     @State private var browsing = false
+    /// عرض الرئيسية (الآيباد): يحدد كم بطاقة بالصف — القائمة الجانبية مقفلة = أعرض = بطاقات أكثر
+    @State private var homeW: CGFloat = 0
+
+    /// كم عمود يتسع بعرض الصفحة (بطاقة ما تصغر عن [min])
+    private func padCols(min: CGFloat) -> Int { max(2, Int((max(homeW, 600) - 32 + 14) / (min + 14))) }
 
     var body: some View {
         Group {
@@ -506,32 +511,41 @@ struct HomeView: View {
                 if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity) }
                 if let e = model.error { Text(e).foregroundStyle(Theme.muted).padding(.horizontal, 16) }
 
-                let cont = model.continueWatching.prefix(15)
+                // متابعة المشاهدة: صف واحد بعرض الصفحة (٤ والقائمة مفتوحة، ٥ وهي مقفلة)
+                let cont = Array(model.continueWatching.prefix(padCols(min: 200)))
                 if !cont.isEmpty {
                     SectionHeader(title: String(localized: "متابعة المشاهدة"))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) { ForEach(Array(cont)) { h in ContinueCard(h: h) } }.padding(.horizontal, 16)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: padCols(min: 200)), alignment: .leading, spacing: 14) {
+                        ForEach(cont) { h in PadContinueTile(h: h) }
                     }
+                    .padding(.horizontal, 16)
                 }
 
-                // المفضلة قليلة: نمر عليها هي بدل ما نفحص آلاف القنوات كل مرة تنرسم الصفحة
+                // المباشر الآن: المفضلة (أو أول القنوات) مع البرنامج الحالي — ٣ أو ٤ بالصف
                 let favIds = Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil })
                 let favCh = favIds.isEmpty ? [] : model.channels.filter { favIds.contains($0.id) }
-                if !favCh.isEmpty {
-                    SectionHeader(title: String(localized: "القنوات المفضلة"))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 14) {
-                            ForEach(favCh) { ch in
-                                NavigationLink { LiveView(start: ch) } label: {
-                                    Poster(url: ch.icon, radius: 32, contentMode: .fit).frame(width: 64, height: 64).padding(6).background(Theme.surface, in: Circle())
-                                }
-                                .accessibilityLabel(ch.name)
-                            }
-                        }.padding(.horizontal, 16)
+                let liveNow = Array((favCh.isEmpty ? model.channels : favCh).prefix(padCols(min: 260)))
+                if !liveNow.isEmpty {
+                    SectionHeader(title: String(localized: "المباشر الآن"))
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: padCols(min: 260)), alignment: .leading, spacing: 12) {
+                        ForEach(liveNow) { ch in PadLiveCard(ch: ch) }
                     }
+                    .padding(.horizontal, 16)
                 }
 
-                posterRow(String(localized: "أحدث الأفلام"), Array(model.movies.prefix(20)))
+                // مضاف حديثاً: شبكة بوسترات (٦ أو ٨ بالصف)
+                let recent = Array(model.movies.prefix(padCols(min: 130) * 2))
+                if !recent.isEmpty {
+                    SectionHeader(title: String(localized: "مضاف حديثاً"))
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: padCols(min: 130)), spacing: 14) {
+                        ForEach(recent) { v in
+                            DetailsLink(vod: v) { Color.clear.aspectRatio(2 / 3, contentMode: .fit).overlay { Poster(url: v.icon) } }
+                                .accessibilityLabel(v.name)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+
                 posterRow(String(localized: "أحدث المسلسلات"), Array(model.seriesList.prefix(20)))
                 let favV = model.favoriteVods
                 posterRow(String(localized: "مفضلتك"), favV)
@@ -543,6 +557,7 @@ struct HomeView: View {
             }
             .padding(.bottom, 90)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { homeW = $0 }
         .refreshable { await model.loadAll(force: true) }
         .scrollContentBackground(.hidden)
     }
@@ -559,6 +574,53 @@ struct HomeView: View {
                 }.padding(.horizontal, 16)
             }
         }
+    }
+}
+
+/// الآيباد: بطاقة متابعة المشاهدة بعرض العمود (صورة ١٦:٩ وخط التقدّم)
+struct PadContinueTile: View {
+    let h: HistoryItem
+
+    var body: some View {
+        DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
+            VStack(alignment: .leading, spacing: 5) {
+                Color.clear.aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay { Poster(url: h.image, radius: 14) }
+                    .overlay(alignment: .bottom) {
+                        if h.dur > 0 { ProgressLine(value: h.pos / h.dur, height: 4).clipShape(Capsule()).padding(.horizontal, 6).padding(.bottom, 6) }
+                    }
+                Text(h.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(h.continueText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("يُكمل من حيث توقفت")
+    }
+}
+
+/// الآيباد: قناة بالرئيسية — الشعار والاسم والبرنامج الحالي وتقدّمه
+struct PadLiveCard: View {
+    let ch: Channel
+
+    var body: some View {
+        NavigationLink { LiveView(start: ch) } label: {
+            HStack(spacing: 12) {
+                Poster(url: ch.icon, radius: 12, contentMode: .fit).padding(6).frame(width: 56, height: 56)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ch.name).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
+                    ChannelNowLine(ch: ch)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ch.name)
     }
 }
 
