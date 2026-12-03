@@ -296,7 +296,7 @@ fun Context.button(label: String, iconRes: Int = 0, primary: Boolean = false, on
         background = if (tv) focusBg(normal = if (primary) 0x29FFFFFF else 0x14FFFFFF, radius = 24)
         else if (primary) {
             StateListDrawable().apply {
-                val r = dpf(10f)
+                val r = dpf(24f)          // كبسولة (أسلوب Apple TV)
                 addState(intArrayOf(android.R.attr.state_focused), rounded(C.PRIMARY, r, C.ACCENT, dp(3)))
                 addState(intArrayOf(android.R.attr.state_pressed), rounded(C.TEXT2, r))
                 addState(intArrayOf(), rounded(C.PRIMARY, r))

@@ -469,14 +469,18 @@ class DetailsActivity : Activity() {
         } else {
             val hero = FrameLayout(this)
             hero.addView(ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.5f
+                scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.85f
                 load(icon.ifEmpty { null }) { size(900, 520) }
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            // الصورة تذوب بلون الصفحة من تحت (أسلوب Apple TV)
+            hero.addView(View(this).apply {
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x33000000, 0, C.BG))
             }, FrameLayout.LayoutParams(MATCH, MATCH))
             hero.addView(backButton(), FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(10) + maxOf(inL, inR) })
             head.addView(hero, lp(MATCH, heroH))
         }
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16) + inL, dp(14), dp(16) + inR, dp(6)) }
-        info(body, big = true)
+        info(body, big = true, center = !isTv())        // الجوال عمودي: بالنص (أسلوب Apple TV)
         head.addView(body)
 
         if (series) {
@@ -564,9 +568,12 @@ class DetailsActivity : Activity() {
         .also { it.layoutParams = lp(dp(30), dp(30)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(20) } }
 
     /** العنوان + المعلومات + الأزرار + القصة. */
-    private fun info(col: LinearLayout, big: Boolean) {
-        col.addView(text(kicker, 12.5f, C.MUTED, lines = 2))
-        col.addView(text(name, if (big) 22f else 19f, C.TEXT, bold = true, lines = 3).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, dp(4), 0, dp(12)) })
+    private fun info(col: LinearLayout, big: Boolean, center: Boolean = false) {
+        col.addView(text(kicker, 12.5f, C.MUTED, lines = 2).apply { if (center) gravity = Gravity.CENTER }, lp(MATCH, WRAP))
+        col.addView(text(name, if (center) 25f else if (big) 22f else 19f, C.TEXT, bold = true, lines = 3).apply {
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, dp(4), 0, dp(12))
+            if (center) { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER }
+        }, lp(MATCH, WRAP))
         col.addView(actions(compact = false), lp(MATCH, WRAP))
         col.addView(plotView())
     }

@@ -294,6 +294,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private val movSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val serSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val favSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    /** الجوال: الإعلان الكبير فوق (بأسلوب تطبيق Apple TV) */
+    private val heroSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val spinner by lazy {
         android.widget.ProgressBar(a).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(C.ACCENT) }
     }
@@ -308,6 +310,11 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         if (!shell) buildShell()
         val hist = Store.history()
         val cont = Store.continueWatching().ifEmpty { Store.displayHistory().filter { it.type != "live" } }.take(15)   // مسلسل = مدخل واحد
+        if (!a.tv) {
+            val hc = cont.firstOrNull()
+            slot("hero", (hc?.let { "${it.key}:${it.pos / 30}" } ?: "") + "|" + newMovies?.take(3)?.joinToString { it.id } + "|" +
+                newSeries?.take(2)?.joinToString { it.id } + "|" + Store.favs("movie").size + "," + Store.favs("series").size, heroSlot) { fillHero(it, hc) }
+        }
         slot("cont", cont.joinToString { "${it.key}:${it.pos / 30}" }, contSlot) { v ->
             if (cont.isNotEmpty()) {
                 v.addView(header("متابعة المشاهدة", more = "السجل") { a.openExtra("history") })
@@ -361,6 +368,16 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             col.addView(spinner, lp(a.dp(32), a.dp(32)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = a.dp(40) })
             return
         }
+        if (!a.tv) {
+            // الجوال (أسلوب Apple TV): الإعلان الكبير أول الصفحة بدل الترحيب
+            col.setPadding(0, 0, 0, a.dp(24))
+            col.addView(heroSlot, lp(MATCH, WRAP))
+            val ls = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+            liveSlot = ls
+            for (v in listOf(contSlot, ls, movSlot, serSlot, favSlot)) col.addView(v, lp(MATCH, WRAP))
+            col.addView(spinner, lp(a.dp(32), a.dp(32)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = a.dp(40) })
+            return
+        }
         val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(padH, a.dp(8), a.dp(6), 0) }
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val who = Store.current?.name?.trim().orEmpty()
@@ -375,6 +392,118 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         liveSlot = ls
         for (v in listOf(contSlot, ls, movSlot, serSlot, favSlot)) col.addView(v, lp(MATCH, WRAP))
         col.addView(spinner, lp(a.dp(32), a.dp(32)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = a.dp(40) })
+    }
+
+    // ---------- الإعلان الكبير (الجوال) ----------
+    private class HeroItem(val title: String, val kicker: String, val image: String, val progress: Float?,
+                           val label: String, val iconRes: Int, val open: () -> Unit, val favKind: String?, val favId: String?)
+
+    private fun fillHero(v: LinearLayout, hc: HistoryItem?) {
+        val items = ArrayList<HeroItem>()
+        hc?.let { h ->
+            items += HeroItem(h.title, "تابع من حيث توقفت", h.image, if (h.dur > 0) (h.pos.toFloat() / h.dur).coerceIn(0f, 1f) else null,
+                "متابعة", R.drawable.ic_play, { a.playHistory(h) }, null, null)
+        }
+        ((newMovies ?: emptyList()).take(3) + (newSeries ?: emptyList()).take(2)).forEach { x ->
+            items += HeroItem(x.name, if (x.isSeries) "مسلسل جديد" else "فيلم جديد", x.icon, null, "عرض", R.drawable.ic_info,
+                { a.openDetails(x) }, if (x.isSeries) "series" else "movie", x.id)
+        }
+        val h = a.dp(if (a.landscape) 300 else 460)
+        val box = FrameLayout(a)
+        if (items.isEmpty()) {
+            // ما فيه شي بعد: مسافة بسيطة والأزرار فوق
+            box.addView(View(a), FrameLayout.LayoutParams(MATCH, a.dp(56)))
+        } else {
+            val pager = RecyclerView(a).apply {
+                layoutManager = LinearLayoutManager(a, LinearLayoutManager.HORIZONTAL, false)
+                overScrollMode = View.OVER_SCROLL_NEVER
+                adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                    override fun getItemCount() = items.size
+                    override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int) = object : RecyclerView.ViewHolder(FrameLayout(a).apply {
+                        layoutParams = RecyclerView.LayoutParams(MATCH, MATCH)
+                    }) {}
+                    override fun onBindViewHolder(vh: RecyclerView.ViewHolder, i: Int) = heroPage(vh.itemView as FrameLayout, items[i])
+                }
+            }
+            androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
+            box.addView(pager, FrameLayout.LayoutParams(MATCH, h))
+            // نقاط الصفحات
+            if (items.size > 1) {
+                val dots = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                fun paint(sel: Int) {
+                    for (i in 0 until dots.childCount) {
+                        val d = dots.getChildAt(i)
+                        d.background = rounded(if (i == sel) 0xFFFFFFFF.toInt() else 0x66FFFFFF, a.dpf(3f))
+                        (d.layoutParams as LinearLayout.LayoutParams).let { lpd -> lpd.width = a.dp(if (i == sel) 16 else 6); d.layoutParams = lpd }
+                    }
+                }
+                items.indices.forEach { _ -> dots.addView(View(a), lp(a.dp(6), a.dp(6)).apply { marginStart = a.dp(3); marginEnd = a.dp(3) }) }
+                paint(0)
+                pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                    override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
+                        if (st != RecyclerView.SCROLL_STATE_IDLE) return
+                        (rv.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }?.let { paint(it) }
+                    }
+                })
+                box.addView(dots, FrameLayout.LayoutParams(MATCH, a.dp(6), Gravity.TOP).apply { topMargin = h - a.dp(16) })
+            }
+        }
+        // فوق: البحث والتحميلات (أيقونات فاتحة فوق الصورة)
+        val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(8), a.dp(6), a.dp(8), 0) }
+        bar.addView(View(a), lp(0, 1, 1f))
+        for ((ic, label, go) in listOf(Triple(R.drawable.ic_search, "بحث", "search"), Triple(R.drawable.ic_download, "التحميلات", "downloads"))) {
+            bar.addView(FrameLayout(a).apply {
+                background = rounded(0x59000000, a.dpf(20f), 0x33FFFFFF, a.dp(1))
+                isClickable = true; contentDescription = label
+                setOnClickListener { a.openExtra(go) }
+                addView(a.icon(ic, 0xFFFFFFFF.toInt(), 20), FrameLayout.LayoutParams(a.dp(20), a.dp(20), Gravity.CENTER))
+            }, lp(a.dp(40), a.dp(40)).apply { marginStart = a.dp(8) })
+        }
+        box.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        v.addView(box, lp(MATCH, WRAP))
+    }
+
+    private fun heroPage(f: FrameLayout, x: HeroItem) {
+        f.removeAllViews()
+        f.addView(ImageView(a).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            load(x.image.ifEmpty { null }) { size(720, 1080) }
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
+        f.addView(View(a).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x73000000, 0x00000000, 0x33000000, C.BG))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        val colm = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(a.dp(24), 0, a.dp(24), a.dp(30)) }
+        colm.addView(a.text(x.kicker, 12.5f, 0xCCFFFFFF.toInt(), bold = true).apply { gravity = Gravity.CENTER })
+        colm.addView(a.text(x.title, 25f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+            gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, a.dp(4), 0, a.dp(8))
+            setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x80000000.toInt())
+        }, lp(MATCH, WRAP))
+        x.progress?.let { p -> colm.addView(progressLine(p, 0xFFFFFFFF.toInt()), lp(a.dp(160), a.dp(4)).apply { bottomMargin = a.dp(10) }) }
+        val btns = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        // زر أبيض كبسولة: متابعة / عرض
+        btns.addView(LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            background = rounded(0xFFFFFFFF.toInt(), a.dpf(25f)); setPadding(a.dp(28), 0, a.dp(28), 0)
+            isClickable = true; setOnClickListener { x.open() }; pressScale()
+            addView(a.icon(x.iconRes, 0xFF000000.toInt(), 18))
+            addView(View(a), lp(a.dp(8), 1))
+            addView(a.text(x.label, 15f, 0xFF000000.toInt(), bold = true))
+        }, lp(WRAP, a.dp(50)))
+        if (x.favKind != null && x.favId != null) {
+            val fav = Store.isFav(x.favKind, x.favId)
+            btns.addView(FrameLayout(a).apply {
+                background = rounded(0x40FFFFFF, a.dpf(25f), 0x4DFFFFFF, a.dp(1))
+                isClickable = true; contentDescription = if (fav) "إزالة من المفضلة" else "أضف للمفضلة"
+                addView(a.icon(if (fav) R.drawable.ic_check else R.drawable.ic_plus, 0xFFFFFFFF.toInt(), 20), FrameLayout.LayoutParams(a.dp(20), a.dp(20), Gravity.CENTER))
+                setOnClickListener { Store.toggleFav(x.favKind, x.favId); performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); refresh() }
+                pressScale()
+            }, lp(a.dp(50), a.dp(50)).apply { marginStart = a.dp(10) })
+        }
+        colm.addView(btns)
+        f.addView(colm, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        f.setOnClickListener { x.open() }
     }
 
     override fun onEpgLoaded() { sigs.remove("live"); if (shell) refresh() }

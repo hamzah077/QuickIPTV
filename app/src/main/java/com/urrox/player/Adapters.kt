@@ -52,7 +52,8 @@ class ChannelAdapter(
         }
         val num = text("", 12f, C.FAINT).apply { layoutParams = lp(dp(30), WRAP); gravity = Gravity.CENTER }
         val logoBox = FrameLayout(this).apply {
-            layoutParams = lp(dp(58), dp(40)).apply { marginStart = dp(4); marginEnd = dp(10) }
+            // الجوال (أسلوب Apple TV): صورة عريضة 16:9 والشعار بنصها
+            layoutParams = (if (isTv()) lp(dp(58), dp(40)) else lp(dp(84), dp(47))).apply { marginStart = dp(4); marginEnd = dp(10) }
             background = rounded(if (isTv() && Glass.on) 0x0FFFFFFF else C.SURFACE2, dpf(7f))
         }
         val logo = ImageView(this).apply {

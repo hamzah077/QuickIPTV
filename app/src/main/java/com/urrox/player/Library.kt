@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import coil.load
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -107,7 +108,8 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             main.addView(head)
         }
         rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf }     // التلفزيون: الصف المحدد فوق
-        rows.adapter = shelfAdapter
+        // الجوال (أسلوب Apple TV): بطاقة كبيرة لأحدث عنوان فوق الرفوف
+        rows.adapter = if (a.tv) shelfAdapter else androidx.recyclerview.widget.ConcatAdapter(featAdapter, shelfAdapter)
         rows.setHasFixedSize(true)
         rows.itemAnimator = null              // بدون حركات = سحب أنعم
         rows.setItemViewCacheSize(4)          // الصفوف اللي طلعت للتو تبقى جاهزة لو رجعت لها
@@ -166,6 +168,37 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         }
     }
 
+    /** الجوال: بطاقة كبيرة (أحدث عنوان) — تختفي لين تتحمل القائمة */
+    private val featAdapter by lazy { object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        var v: Vod? = null
+            set(x) { val had = field != null; field = x; if (had && x != null) notifyItemChanged(0) else notifyDataSetChanged() }
+        override fun getItemCount() = if (v != null) 1 else 0
+        override fun getItemViewType(position: Int) = 9001
+        override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int): RecyclerView.ViewHolder {
+            val card = FrameLayout(a).apply {
+                layoutParams = RecyclerView.LayoutParams(MATCH, a.dp(220)).apply { setMargins(a.dp(16), a.dp(10), a.dp(16), a.dp(4)) }
+                background = rounded(C.SURFACE2, a.dpf(18f)); clipToOutline = true
+                isClickable = true; pressScale(0.98f)
+            }
+            card.addView(android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; tag = "img" }, FrameLayout.LayoutParams(MATCH, MATCH))
+            card.addView(View(a).apply {
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0, 0, 0xD9000000.toInt()))
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), 0, a.dp(16), a.dp(14)) }
+            t.addView(a.text(if (series) "أحدث المسلسلات" else "أحدث الأفلام", 12f, 0xCCFFFFFF.toInt(), bold = true))
+            t.addView(a.text("", 21f, 0xFFFFFFFF.toInt(), bold = true).apply { tag = "name"; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+            card.addView(t, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            return object : RecyclerView.ViewHolder(card) {}
+        }
+        override fun onBindViewHolder(vh: RecyclerView.ViewHolder, i: Int) {
+            val x = v ?: return
+            vh.itemView.findViewWithTag<android.widget.ImageView>("img")?.load(x.icon.ifEmpty { null }) { size(720, 440) }
+            vh.itemView.findViewWithTag<android.widget.TextView>("name")?.text = x.name
+            vh.itemView.contentDescription = x.name
+            vh.itemView.setOnClickListener { a.openDetails(x) }
+        }
+    } }
+
     private fun buildShelves() {
         val byCat = all.groupBy { it.categoryId }
         val list = ArrayList<Shelf>()
@@ -179,6 +212,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         cats.forEach { c -> byCat[c.id]?.takeIf { it.isNotEmpty() }?.let { list.add(Shelf(c.id, c.name, it)) } }
         shelfAdapter.items = list.filter { it.items.isNotEmpty() }
         hero?.setFeatured(all.maxByOrNull { it.added })
+        if (!a.tv) featAdapter.v = all.maxByOrNull { it.added }
         empty.text = "لا يوجد $title"
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
     }
