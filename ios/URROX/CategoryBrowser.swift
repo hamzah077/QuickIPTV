@@ -22,7 +22,7 @@ extension PlayerController {
     }
 }
 
-/// التصفّح بالتصنيف (الرئيسية — الجوال): أفلام / مسلسلات / مباشر → التصنيفات (مع بحث) → محتوى التصنيف
+/// التصفح بالتصنيف (الرئيسية — الجوال): أفلام / مسلسلات / مباشر → التصنيفات (مع بحث) → محتوى التصنيف
 struct CategoryBrowser: View {
     enum Kind: Int, CaseIterable { case movies, series, live }
 
@@ -68,7 +68,7 @@ struct CategoryBrowser: View {
 
     // MARK: التصنيفات
 
-    /// تصنيفات السيرفر نفسها (من القوائم المحمّلة — بدون أي طلبات زيادة على السيرفر)
+    /// تصنيفات السيرفر نفسها (من القوائم المحملة — بدون أي طلبات زيادة على السيرفر)
     private var cats: [Category] {
         switch kind {
         case .live: model.liveCats
@@ -187,7 +187,7 @@ private struct CategoryItems: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     @State private var q = ""
-    @State private var sort = 0          // 0 الأحدث · 1 الأعلى تقييماً · 2 أبجدي
+    @State private var sort = 0          // 0 الأحدث · 1 الأعلى تقييما · 2 أبجدي
 
     var body: some View {
         Group {
@@ -216,7 +216,7 @@ private struct CategoryItems: View {
         return ScrollView {
             HStack(spacing: 6) {
                 sortChip(String(localized: "الأحدث"), 0)
-                sortChip(String(localized: "الأعلى تقييماً"), 1)
+                sortChip(String(localized: "الأعلى تقييما"), 1)
                 sortChip(String(localized: "أ-ي"), 2)
                 Spacer()
             }
@@ -227,7 +227,7 @@ private struct CategoryItems: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
                     ForEach(items) { v in
                         Button {
-                            close()                                    // الصفحة تتسكّر وتنفتح صفحة الفيلم/المسلسل
+                            close()                                    // الصفحة تتسكر وتنفتح صفحة الفيلم/المسلسل
                             DetailsNav.open(v)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {

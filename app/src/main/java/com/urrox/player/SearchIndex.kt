@@ -4,7 +4,7 @@ import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
 /**
- * فهرس بحث خفيف: كل اسم ينحفظ مطبّع مرة وحدة (حروف صغيرة، بدون تشكيل/مسافات/رموز، أ=إ=آ=ا، ة=ه، ى=ي)،
+ * فهرس بحث خفيف: كل اسم ينحفظ مطبع مرة وحدة (حروف صغيرة، بدون تشكيل/مسافات/رموز، أ=إ=آ=ا، ة=ه، ى=ي)،
  * وبعدها كل حرف تكتبه = مرور سريع على نصوص جاهزة بدل معالجة عشرات الآلاف من الأسماء كل مرة.
  */
 object SearchIndex {
@@ -22,7 +22,7 @@ object SearchIndex {
         }
 
         private suspend fun pick(names: Array<String>, tokens: List<String>, max: Int): List<Int> =
-            pickIn(names, tokens, max) { i -> if (i and 4095 == 0) coroutineContext.ensureActive() }   // حرف جديد = نوقف البحث القديم فوراً
+            pickIn(names, tokens, max) { i -> if (i and 4095 == 0) coroutineContext.ensureActive() }   // حرف جديد = نوقف البحث القديم فورا
     }
 
     /**
@@ -46,7 +46,7 @@ object SearchIndex {
         return (starts + exact + other).take(max)
     }
 
-    /** كلمات البحث مطبّعة (الفواصل والرموز تفصل بين الكلمات). */
+    /** كلمات البحث مطبعة (الفواصل والرموز تفصل بين الكلمات). */
     fun tokens(q: String): List<String> =
         q.split(Regex("[^\\p{L}\\p{N}]+")).map { norm(it) }.filter { it.isNotEmpty() }
 
@@ -86,7 +86,7 @@ object SearchIndex {
                 in '٠'..'٩' -> '0' + (ch - '٠')      // أرقام عربية = إنجليزية
                 else -> ch
             }
-            if (c in 'ً'..'ٟ' || c == 'ٰ' || c == 'ـ') continue      // تشكيل وتطويل
+            if (c in ''..'ٟ' || c == '' || c == 'ـ') continue      // تشكيل وتطويل
             if (Character.isLetterOrDigit(c)) sb.append(Character.toLowerCase(c))
         }
         return sb.toString()

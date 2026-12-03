@@ -42,10 +42,10 @@ data class HistoryItem(
         .put("image", image).put("url", url).put("seriesId", seriesId).put("pos", pos).put("dur", dur).put("ts", ts)
         .put("season", season).put("ep", epNum)
 
-    /** خلّصها (أو قريب من النهاية). */
+    /** خلصها (أو قريب من النهاية). */
     val finished get() = dur > 0 && pos >= dur - 60
 
-    /** مشاهدة فعلية (مو تشغيل بالغلط): أكثر من دقيقتين أو خلّصها. */
+    /** مشاهدة فعلية (مو تشغيل بالغلط): أكثر من دقيقتين أو خلصها. */
     val meaningful get() = pos >= 120 || finished
 
     companion object {
@@ -76,7 +76,7 @@ object Store {
         p = ctx.getSharedPreferences("urrox", Context.MODE_PRIVATE)
     }
 
-    // ---------- المقدمة والتتر: يتعلّمها لكل مسلسل من طريقة مشاهدتك (آخر 3 مرات، ناخذ الوسط) ----------
+    // ---------- المقدمة والتتر: يتعلمها لكل مسلسل من طريقة مشاهدتك (آخر 3 مرات، ناخذ الوسط) ----------
     private val skipCache = java.util.concurrent.ConcurrentHashMap<String, List<Long>>()
     private fun skipList(k: String): List<Long> = skipCache.getOrPut(k) { (p.getString(k, "") ?: "").split(',').mapNotNull { it.toLongOrNull() } }
     private fun pushSkip(k: String, v: Long) {
@@ -86,22 +86,22 @@ object Store {
     }
     private fun median(l: List<Long>): Long? = if (l.isEmpty()) null else l.sorted()[l.size / 2]
 
-    /** تخطّيت المقدمة: من [start] إلى [end] (ملّي ثانية من بداية الحلقة). */
+    /** تخطيت المقدمة: من [start] إلى [end] (ملي ثانية من بداية الحلقة). */
     fun learnIntro(series: String, start: Long, end: Long) {
         pushSkip("introS:$series", start); pushSkip("introE:$series", end)
     }
 
-    /** بداية ونهاية المقدمة المتعلّمة لهالمسلسل (أو null). */
+    /** بداية ونهاية المقدمة المتعلمة لهالمسلسل (أو null). */
     fun intro(series: String): Pair<Long, Long>? {
         val s = median(skipList("introS:$series")) ?: return null
         val e = median(skipList("introE:$series")) ?: return null
         return if (e > s) s to e else null
     }
 
-    /** تخطّيت التتر وكان باقي على نهاية الحلقة [leftMs]. */
+    /** تخطيت التتر وكان باقي على نهاية الحلقة [leftMs]. */
     fun learnCredits(series: String, leftMs: Long) = pushSkip("credits:$series", leftMs)
 
-    /** كم باقي على نهاية الحلقة لما يبدأ التتر (أو null لو ما تعلّمناه). */
+    /** كم باقي على نهاية الحلقة لما يبدأ التتر (أو null لو ما تعلمناه). */
     fun credits(series: String): Long? = median(skipList("credits:$series"))
 
     // ---------- الحسابات ----------
@@ -152,7 +152,7 @@ object Store {
         get() = p.getString("tvAsked", "") == "1"
         set(v) = p.edit().putString("tvAsked", if (v) "1" else "").apply()
 
-    /** المسرّع: عدد الاتصالات لكل ملف. */
+    /** المسرع: عدد الاتصالات لكل ملف. */
     var dlConnections: Int
         get() = p.getInt("dlConnections", 4)
         set(v) = p.edit().putInt("dlConnections", v).apply()
@@ -180,14 +180,14 @@ object Store {
         return System.currentTimeMillis() - last >= days * 86_400_000L
     }
 
-    /** شكل صفحة المباشر بالتلفزيون: a = البث يملى الشاشة (الافتراضي)، c = أعمدة، z = مشغّل كبير + قائمة */
+    /** شكل صفحة المباشر بالتلفزيون: a = البث يملى الشاشة (الافتراضي)، c = أعمدة، z = مشغل كبير + قائمة */
     /** ثيم واجهة التلفزيون: netflix (الافتراضي) | glass (ليكود جلاس). */
     var tvTheme: String
         // ثيم نتفلكس انشال: اللي كان عليه يرجع للكلاسيكي
         get() = (p.getString("tvTheme", "classic") ?: "classic").let { if (it == "glass") "glass" else "classic" }
         set(v) = p.edit().putString("tvTheme", v).apply()
 
-    /** شفافية زجاج «ليكود جلاس»: 0 واضح جداً · 1 افتراضي · 2 ملوّن. */
+    /** شفافية زجاج «ليكود جلاس»: 0 واضح جدا · 1 افتراضي · 2 ملون. */
     var glassLevel: Int
         get() = p.getInt("glassLevel", 1)
         set(v) = p.edit().putInt("glassLevel", v).apply()
@@ -258,7 +258,7 @@ object Store {
 
     private val favLock = Any()
     /**
-     * المزامنة: [merge] تاخذ (أوقات المفضلة المحلية، حالة كل مفتاح محلياً) وترجّع (الأوقات، الحالة) بعد الدمج.
+     * المزامنة: [merge] تاخذ (أوقات المفضلة المحلية، حالة كل مفتاح محليا) وترجع (الأوقات، الحالة) بعد الدمج.
      * نفس القفل مع toggleFav — ما يضيع ضغط مفضلة صار وقت المزامنة.
      */
     fun mergeFavs(merge: (Map<String, Long>, Map<String, Boolean>) -> Pair<Map<String, Long>, Map<String, Boolean>>) = synchronized(favLock) {
@@ -277,7 +277,7 @@ object Store {
     }
 
     // ---------- السجل والاستئناف ----------
-    // السجل في الذاكرة (ما نقرا ونحلّل JSON كل مرة) + قفل واحد لكل التعديلات (ما تتضارب)
+    // السجل في الذاكرة (ما نقرا ونحلل JSON كل مرة) + قفل واحد لكل التعديلات (ما تتضارب)
     private val histLock = Any()
     @Volatile private var histCache: Pair<String, List<HistoryItem>>? = null
 
@@ -302,7 +302,7 @@ object Store {
     }
 
     fun addHistory(h: HistoryItem) = synchronized(histLock) {
-        // نحافظ على التقدّم المحفوظ للحلقة/الفيلم (التشغيل من جديد ما يصفّره)
+        // نحافظ على التقدم المحفوظ للحلقة/الفيلم (التشغيل من جديد ما يصفره)
         val old = history().firstOrNull { it.key == h.key }
         val item = if (old != null && h.pos == 0L) h.copy(pos = old.pos, dur = old.dur) else h
         writeHistory((listOf(item) + history().filter { it.key != h.key }).take(200))
@@ -314,8 +314,8 @@ object Store {
     }
 
     /**
-     * وين وصلت في المسلسل: أبعد حلقة (بالموسم والحلقة) شاهدتها فعلاً. تشغيل حلقة قديمة بالغلط ما يغيّره.
-     * لو ما فيه مشاهدة فعلية: آخر حلقة شغّلتها.
+     * وين وصلت في المسلسل: أبعد حلقة (بالموسم والحلقة) شاهدتها فعلا. تشغيل حلقة قديمة بالغلط ما يغيره.
+     * لو ما فيه مشاهدة فعلية: آخر حلقة شغلتها.
      */
     fun seriesFrontier(seriesId: String, list: List<HistoryItem> = history()): HistoryItem? {
         val eps = list.filter { it.type == "episode" && it.seriesId == seriesId }
@@ -333,7 +333,7 @@ object Store {
         val all = history()
         val out = ArrayList<HistoryItem>()
         val seen = HashSet<String>()
-        for (h in all) {             // مرتّبة من الأحدث
+        for (h in all) {             // مرتبة من الأحدث
             if (h.type != "episode" || h.seriesId.isEmpty()) { out.add(h); continue }
             if (!seen.add(h.seriesId)) continue
             out.add(seriesFrontier(h.seriesId, all) ?: h)
@@ -353,7 +353,7 @@ object Store {
         Sync.kick()
     }
 
-    /** يبدّل مكان مدخل مع مدخل ثاني بالسجل (نقل يمين/يسار) — الترتيب ينحفظ. */
+    /** يبدل مكان مدخل مع مدخل ثاني بالسجل (نقل يمين/يسار) — الترتيب ينحفظ. */
     fun swapHistory(a: HistoryItem, b: HistoryItem) = synchronized(histLock) {
         val all = history()
         val ga = histGroup(a); val gb = histGroup(b)
@@ -370,13 +370,13 @@ object Store {
         writeHistory(out)
     }
 
-    /** نقطة الاستئناف بالثواني (0 = من البداية أو خلص تقريباً). */
+    /** نقطة الاستئناف بالثواني (0 = من البداية أو خلص تقريبا). */
     fun resumePoint(key: String): Long {
         val h = history().firstOrNull { it.key == key } ?: return 0
         return if (h.dur > 0 && h.pos > 30 && h.pos < h.dur - 60) h.pos else 0
     }
 
-    /** متابعة المشاهدة: الأفلام اللي ما خلّصتها + مدخل واحد لكل مسلسل (لو خلّصت الحلقة: الحلقة التالية). */
+    /** متابعة المشاهدة: الأفلام اللي ما خلصتها + مدخل واحد لكل مسلسل (لو خلصت الحلقة: الحلقة التالية). */
     fun continueWatching(): List<HistoryItem> =
         displayHistory().filter { it.type != "live" && it.dur > 0 && it.pos > 30 && (it.type == "episode" || it.pos < it.dur - 60) }
 
@@ -393,7 +393,7 @@ object Store {
             Sync.kick()          // روابط الدليل تتزامن مع باقي الأجهزة
         }
 
-    /** وقت آخر تعديل على روابط الدليل (للمزامنة: الأحدث يفوز) — 0 = ما تعدّلت بهالجهاز */
+    /** وقت آخر تعديل على روابط الدليل (للمزامنة: الأحدث يفوز) — 0 = ما تعدلت بهالجهاز */
     val epgUrlsTs: Long get() = p.getLong(accKey("epgUrlsTs"), 0)
 
     /** المزامنة: روابط الدليل من جهاز ثاني (بوقتها — ما ترجع تنرسل كأنها تعديل جديد) */
@@ -406,7 +406,7 @@ object Store {
         if (old.isNotEmpty()) p.edit().apply { old.forEach { remove(it) } }.apply()
     }
 
-    /** الربط اليدوي: stream_id → معرّف قناة الدليل ("" = بدون دليل). */
+    /** الربط اليدوي: stream_id → معرف قناة الدليل ("" = بدون دليل). */
     /** الربط اليدوي للدليل — محفوظ بالذاكرة (كان ينقرا من التخزين لكل سطر قناة = بطء بالسحب). */
     @Volatile private var epgMapCache: Pair<String, Map<String, String>>? = null
 

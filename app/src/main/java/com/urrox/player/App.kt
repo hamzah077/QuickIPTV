@@ -22,7 +22,7 @@ class App : Application(), ImageLoaderFactory {
             .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.15).build() }
             .diskCache { DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(80L * 1024 * 1024).build() }
             .allowRgb565(true)              // نصف الذاكرة للصور بدون شفافية
-            // تلفزيون أندرويد 11 وأقل: صور عادية (مو "hardware") عشان زجاج ليكود جلاس يقدر يرسم اللي وراه ممَوّه
+            // تلفزيون أندرويد 11 وأقل: صور عادية (مو "hardware") عشان زجاج ليكود جلاس يقدر يرسم اللي وراه مموه
             .allowHardware(!(isTv() && android.os.Build.VERSION.SDK_INT < 31))
             .crossfade(false)               // بدون حركات = أسرع على الأجهزة الضعيفة
             .respectCacheHeaders(false)     // الصور تبقى محفوظة حتى لو السيرفر قال لا

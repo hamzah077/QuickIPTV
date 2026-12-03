@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// التريلر داخل التطبيق: يوتيوب مضمّن بملء الشاشة بدل ما يطلع لتطبيق يوتيوب.
+/// التريلر داخل التطبيق: يوتيوب مضمن بملء الشاشة بدل ما يطلع لتطبيق يوتيوب.
 /// لو يوتيوب رفض التضمين نفتحه بالطريقة القديمة (تطبيق يوتيوب/المتصفح).
 struct TrailerPlayer: View {
     let videoID: String
@@ -22,7 +22,7 @@ struct TrailerPlayer: View {
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        // التريلر دايماً بالعرض (الآيفون والآيباد) — ولما يتقفل يرجع زي ما كان
+        // التريلر دايما بالعرض (الآيفون والآيباد) — ولما يتقفل يرجع زي ما كان
         .onAppear { Orientation.set(.landscape) }
         .onDisappear {
             if UIDevice.current.userInterfaceIdiom == .phone { Orientation.set(.portrait); Orientation.unlockWhenPortrait() }

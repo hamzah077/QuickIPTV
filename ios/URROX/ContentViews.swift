@@ -16,7 +16,7 @@ enum SearchNorm {
     static func matches(_ name: String, _ t: [String]) -> Bool {
         let n = cache.get(name); return t.allSatisfy { n.contains($0) }
     }
-    /// الأسماء المطبّعة تنحفظ مرة وحدة (قبل: كل حرف تكتبه يعيد تطبيع آلاف الأسماء = تقطيع في الكتابة)
+    /// الأسماء المطبعة تنحفظ مرة وحدة (قبل: كل حرف تكتبه يعيد تطبيع آلاف الأسماء = تقطيع في الكتابة)
     static let cache = NormCache()
 }
 
@@ -41,7 +41,7 @@ final class NormCache: @unchecked Sendable {
 }
 
 extension SearchNorm {
-    /// الفلترة برّا الخيط الرئيسي: الكتابة والكيبورد ما يتأثرون مهما كبرت القوائم
+    /// الفلترة برا الخيط الرئيسي: الكتابة والكيبورد ما يتأثرون مهما كبرت القوائم
     static func filter<T: Sendable>(_ items: [T], _ t: [String], limit: Int = .max, name: @escaping @Sendable (T) -> String) async -> [T] {
         await Task.detached(priority: .userInitiated) {
             let names = cache.getMany(items.map(name))
@@ -52,7 +52,7 @@ extension SearchNorm {
             return out
         }.value
     }
-    /// بعد تحميل القوائم: نجهّز الأسماء بالخلفية عشان أول بحث يكون سريع
+    /// بعد تحميل القوائم: نجهز الأسماء بالخلفية عشان أول بحث يكون سريع
     static func warm(_ names: [String]) {
         Task.detached(priority: .background) {
             try? await Task.sleep(for: .seconds(4))                 // بعد ما يهدى التطبيق من التحميل
@@ -110,7 +110,7 @@ struct LiveView: View {
                 // آيفون بالعرض: التصنيفات بقائمة جنب + القنوات عمودين
                 landscape
             } else {
-                // آيفون: القنوات بس (بدون مكان للمشغّل) — القناة تنفتح بصفحتها الخاصة مثل الفيلم
+                // آيفون: القنوات بس (بدون مكان للمشغل) — القناة تنفتح بصفحتها الخاصة مثل الفيلم
                 list
             }
         }
@@ -126,7 +126,7 @@ struct LiveView: View {
         .onAppear {
             pc.hostAppear("live")
             if let s = start, current == nil {
-                if pc.req?.key == "live:\(s.id)" { current = s } else { play(s) }      // نفس القناة شغّالة؟ نكمل عليها
+                if pc.req?.key == "live:\(s.id)" { current = s } else { play(s) }      // نفس القناة شغالة؟ نكمل عليها
             }
             if pc.isLive {
                 if current == nil { current = model.channels.first { "live:\($0.id)" == pc.req?.key } }
@@ -134,7 +134,7 @@ struct LiveView: View {
                 if pc.mini && !PlayerController.phone { withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { pc.mini = false } }
             }
         }
-        // طلعت من صفحة المباشر: الجوال = يكمل في المشغّل الصغير تحت، الآيباد = يوقف
+        // طلعت من صفحة المباشر: الجوال = يكمل في المشغل الصغير تحت، الآيباد = يوقف
         .onDisappear {
             pc.hostDisappear("live")
             if pc.isLive && !PlayerController.phone { pc.leftHost() }
@@ -146,7 +146,7 @@ struct LiveView: View {
         if current != nil, pc.req?.type == "live", !pc.mini {
             InlinePlayer()
         } else if current != nil, pc.isLive, pc.mini {
-            Color.clear.aspectRatio(16 / 9, contentMode: .fit)        // مكانه فاضي وهو يتقلّص (مو مربع)
+            Color.clear.aspectRatio(16 / 9, contentMode: .fit)        // مكانه فاضي وهو يتقلص (مو مربع)
         } else {
             Rectangle().fill(Theme.surface).aspectRatio(16 / 9, contentMode: .fit)
                 .overlay(Text("اختر قناة").foregroundStyle(Theme.muted))
@@ -174,7 +174,7 @@ struct LiveView: View {
                     .accessibilityLabel(model.isFav("live:\(c.id)") ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
                     .sensoryFeedback(.selection, trigger: model.isFav("live:\(c.id)"))
                 }
-                // دليل البرامج: الآن (الوقت + التقدّم) ثم التالي
+                // دليل البرامج: الآن (الوقت + التقدم) ثم التالي
                 if let now = epg.first(where: { $0.isNow }) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -237,7 +237,7 @@ struct LiveView: View {
                         Poster(url: ch.icon, radius: 10, contentMode: .fit).frame(width: 46, height: 46).background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 3) {
                             Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").lineLimit(1)
-                            if isPad { ChannelNowLine(ch: ch) }          // الآيباد: البرنامج الحالي وتقدّمه (من الدليل)
+                            if isPad { ChannelNowLine(ch: ch) }          // الآيباد: البرنامج الحالي وتقدمه (من الدليل)
                         }
                         Spacer()
                         if current?.id == ch.id { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.muted) }
@@ -255,7 +255,7 @@ struct LiveView: View {
                     if !q.isEmpty { ContentUnavailableView.search(text: q) }
                     else if !model.loading {
                         ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
-                                               description: Text(cat.isEmpty ? String(localized: "حدّث القوائم من الإعدادات") : String(localized: "هذا التصنيف فارغ")))
+                                               description: Text(cat.isEmpty ? String(localized: "حدث القوائم من الإعدادات") : String(localized: "هذا التصنيف فارغ")))
                     }
                 }
             }
@@ -271,7 +271,7 @@ struct LiveView: View {
                 .background(cat == id ? Theme.selected : Theme.surface, in: Capsule())
         }
         .buttonStyle(.plain)
-        // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جداً على iOS 26 — إرشادات آبل: الزجاج بقلّة)
+        // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جدا على iOS 26 — إرشادات آبل: الزجاج بقلة)
         .accessibilityAddTraits(cat == id ? .isSelected : [])
     }
 
@@ -302,7 +302,7 @@ struct LiveView: View {
                     if !q.isEmpty { ContentUnavailableView.search(text: q) }
                     else if !model.loading {
                         ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
-                                               description: Text(cat.isEmpty ? String(localized: "حدّث القوائم من الإعدادات") : String(localized: "هذا التصنيف فارغ")))
+                                               description: Text(cat.isEmpty ? String(localized: "حدث القوائم من الإعدادات") : String(localized: "هذا التصنيف فارغ")))
                     }
                 }
             }
@@ -346,8 +346,8 @@ struct LiveView: View {
         pc.queue = nil
         pc.channels = visible
         if PlayerController.phone {
-            // الجوال: صفحة القناة تطلع فوق كل شي (تنسحب لتحت وتصير مشغّل صغير — نفس الفيلم)
-            var t = Transaction(); t.disablesAnimations = pc.watchLive != nil       // صفحة قناة مفتوحة؟ نبدّل بدون حركة
+            // الجوال: صفحة القناة تطلع فوق كل شي (تنسحب لتحت وتصير مشغل صغير — نفس الفيلم)
+            var t = Transaction(); t.disablesAnimations = pc.watchLive != nil       // صفحة قناة مفتوحة؟ نبدل بدون حركة
             withTransaction(t) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
         } else {
             pc.mini = false
@@ -357,7 +357,7 @@ struct LiveView: View {
     }
 }
 
-// MARK: - صفحة القناة (الجوال): تحت الفيديو — اسم القناة والبرنامج الحالي والقنوات للتنقّل
+// MARK: - صفحة القناة (الجوال): تحت الفيديو — اسم القناة والبرنامج الحالي والقنوات للتنقل
 
 struct LiveChannelPage: View {
     @Environment(AppModel.self) private var model
@@ -367,7 +367,7 @@ struct LiveChannelPage: View {
     private var epg: [EpgItem] { Guide.shared.programs(for: ch) ?? [] }
     @State private var linking: Channel?
 
-    /// القناة الحالية فعلاً (لو قلّبت بالسحب على الفيديو تتغير)
+    /// القناة الحالية فعلا (لو قلبت بالسحب على الفيديو تتغير)
     private var ch: Channel { pc.channels.first { "live:\($0.id)" == pc.req?.key } ?? opened }
 
     var body: some View {
@@ -449,7 +449,7 @@ struct LiveChannelPage: View {
 
 // MARK: - الأفلام / المسلسلات: تصنيفات + شبكة بوسترات
 
-/// تحت اسم القناة بالقائمة: البرنامج الحالي + خط التقدّم (لو القناة بالدليل)
+/// تحت اسم القناة بالقائمة: البرنامج الحالي + خط التقدم (لو القناة بالدليل)
 struct ChannelNowLine: View {
     let ch: Channel
 
@@ -469,7 +469,7 @@ struct ChannelNowLine: View {
 }
 
 /// النص ثم السهم (للقوائم المنسدلة: "التصنيف: الكل ⌄")
-/// زر التشغيل الدائري فوق الصورة: أبيض والأيقونة سوداء (فوق صورة = دايماً واضح، بالليلي والفاتح).
+/// زر التشغيل الدائري فوق الصورة: أبيض والأيقونة سوداء (فوق صورة = دايما واضح، بالليلي والفاتح).
 /// iOS 26 = زجاج أبيض يتجاوب مع اللمس — الأقدم = دائرة بيضاء تصغر شوي لما تضغطها
 struct HeroPlayStyle: ButtonStyle {
     @ViewBuilder
@@ -566,7 +566,7 @@ struct VodGridView: View {
                 ForEach(items) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Poster(url: v.icon).aspectRatio(2 / 3, contentMode: .fit)    // بدون ظل: عشرات الظلال بالشبكة تثقّل التمرير
+                            Poster(url: v.icon).aspectRatio(2 / 3, contentMode: .fit)    // بدون ظل: عشرات الظلال بالشبكة تثقل التمرير
                             Text(v.name).font(.caption).lineLimit(1).foregroundStyle(.primary)
                         }
                         .contentShape(Rectangle())
@@ -609,23 +609,23 @@ struct VodGridView: View {
                 .background(cat == id ? Theme.selected : Theme.surface, in: Capsule())
         }
         .buttonStyle(.plain)
-        // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جداً على iOS 26 — إرشادات آبل: الزجاج بقلّة)
+        // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جدا على iOS 26 — إرشادات آبل: الزجاج بقلة)
         .accessibilityAddTraits(cat == id ? .isSelected : [])
     }
 }
 
-// MARK: - صفحة الفيلم/المسلسل: المشغّل ثابت فوق، والتفاصيل والحلقات تتحرك تحته
+// MARK: - صفحة الفيلم/المسلسل: المشغل ثابت فوق، والتفاصيل والحلقات تتحرك تحته
 
 struct DetailsView: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     let vod: Vod
     var autoplayKey: String? = nil
-    /// داخل صفحة التشغيل (الجوال): المشغّل فوق تابع للصفحة نفسها، هنا التفاصيل والحلقات بس
+    /// داخل صفحة التشغيل (الجوال): المشغل فوق تابع للصفحة نفسها، هنا التفاصيل والحلقات بس
     var inPanel = false
     @Environment(\.dismiss) private var dismiss
 
-    // بدون قيم أولية: تتعيّن مرة وحدة في init (SDK 27 خلّى @State ماكرو)
+    // بدون قيم أولية: تتعين مرة وحدة في init (SDK 27 خلى @State ماكرو)
     @State private var plot: String
     @State private var meta: String
     @State private var seasons: [Int: [Episode]]
@@ -640,7 +640,7 @@ struct DetailsView: View {
     @State private var backdrop = ""
     /// القصة كاملة (الآيباد: ٣ أسطر وزر "المزيد")
     @State private var plotOpen = false
-    /** "وين وصلت" بسطر المعلومات — تنثبّت أول ما تنفتح الصفحة (ما تتغيّر وأنت تتفرج = الصفحة ما "تتحدث") */
+    /** "وين وصلت" بسطر المعلومات — تنثبت أول ما تنفتح الصفحة (ما تتغير وأنت تتفرج = الصفحة ما "تتحدث") */
     @State private var resumeFrozen: String? = nil
     @Environment(\.openURL) private var openURL
     @MainActor static var trailers: [String: String] = [:]
@@ -656,11 +656,11 @@ struct DetailsView: View {
     }
 
     private var key: String { vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)" }
-    /// المشغّل داخل الصفحة: الآيباد بس (الجوال: صفحة التشغيل فوق تعرضه)
+    /// المشغل داخل الصفحة: الآيباد بس (الجوال: صفحة التشغيل فوق تعرضه)
     /// الجوال (زي الأندرويد): الفيديو يشتغل مكان الصورة فوق بنفس الصفحة — داخل اللوحة الفيديو تبع اللوحة نفسها
     private var showInline: Bool { !PlayerController.phone && playingHere }
 
-    /// التفاصيل اللي تحمّلت: صفحة التشغيل تفتح فيها على طول (بدون ما تنعاد وترمش)
+    /// التفاصيل اللي تحملت: صفحة التشغيل تفتح فيها على طول (بدون ما تنعاد وترمش)
     @MainActor static var cache: [String: (plot: String, meta: String, seasons: [Int: [Episode]], season: Int)] = [:]
 
     init(vod: Vod, autoplayKey: String? = nil, inPanel: Bool = false) {
@@ -672,17 +672,17 @@ struct DetailsView: View {
     }
     private func saveCache() { Self.cache[key] = (plot, meta, seasons, season) }
 
-    /// الجوال: التشغيل يفتح صفحة التشغيل فوق كل شي (تنسحب لتحت وتصير مشغّل صغير)، وهالصفحة تسكّر تحتها
+    /// الجوال: التشغيل يفتح صفحة التشغيل فوق كل شي (تنسحب لتحت وتصير مشغل صغير)، وهالصفحة تسكر تحتها
     private func openWatch() {
         guard PlayerController.phone, !inPanel else { return }
         // صفحة التشغيل تطلع مكانها على طول (بدون حركة من تحت، وبنفس التفاصيل) — وتقدر تسحبها كاملة لتحت
         saveCache()
         var t = Transaction(); t.disablesAnimations = true
         withTransaction(t) { pc.watchLive = nil; pc.watchVod = vod; pc.mini = false }
-        // الصفحة اللي تحتها تتسكّر بهدوء (مخفية تحت صفحة التشغيل) عشان السحب لتحت يبيّن اللي قبلها
+        // الصفحة اللي تحتها تتسكر بهدوء (مخفية تحت صفحة التشغيل) عشان السحب لتحت يبين اللي قبلها
         Task {
             try? await Task.sleep(for: .milliseconds(300))
-            // مفتوحة بالحركة الجديدة (فوق الأقسام)؟ نسكّرها بدون حركة — وإلا رجوع عادي
+            // مفتوحة بالحركة الجديدة (فوق الأقسام)؟ نسكرها بدون حركة — وإلا رجوع عادي
             if DetailsNav.shared.item?.vod.id == vod.id { DetailsNav.close(animated: false) }
             else { withTransaction(t) { dismiss() } }
         }
@@ -694,7 +694,7 @@ struct DetailsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // المشغّل ثابت فوق (ما يتحرك مع القائمة) — ياخذ مقاسه كامل أول (بعرض الصفحة) والباقي للقائمة تحته
+            // المشغل ثابت فوق (ما يتحرك مع القائمة) — ياخذ مقاسه كامل أول (بعرض الصفحة) والباقي للقائمة تحته
             if showInline { InlinePlayer().frame(maxWidth: .infinity).layoutPriority(1) }
             // الجوال: الصورة ثابتة فوق بنفس مقاس الفيديو بالضبط — لما تضغط تشغيل الفيديو ياخذ مكانها
             // والكلام تحته ما يتحرك (نفس المكان ونفس التمرير)
@@ -702,13 +702,13 @@ struct DetailsView: View {
                 Color.black.aspectRatio(16 / 9, contentMode: .fit)
                     .overlay { Poster(url: vod.icon, radius: 0).opacity(0.55) }
                     .clipped()
-                    .overlay { heroPlay(64) }         // زر التشغيل بنفس مكان المشغّل (يطلع الفيديو مكان الصورة)
+                    .overlay { heroPlay(64) }         // زر التشغيل بنفس مكان المشغل (يطلع الفيديو مكان الصورة)
             }
             ScrollView {
                 if isPad && !inPanel { padContent } else {
                 VStack(alignment: .leading, spacing: 14) {
                     if PlayerController.phone && !inPanel {
-                        // الصفحة فوق؟ (السحب لتحت يسكّرها بس وهي فوق — غير كذا يمرّر عادي)
+                        // الصفحة فوق؟ (السحب لتحت يسكرها بس وهي فوق — غير كذا يمرر عادي)
                         Color.clear.frame(height: 0)
                             .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
                     }
@@ -733,11 +733,11 @@ struct DetailsView: View {
         .task { await load() }
         // (كان هنا "تجهيز الاتصال" بطلب للفيلم قبل التشغيل — انشال: سيرفرات الاشتراك باتصال واحد تحسبه اتصال
         //  وترفض التشغيل الحقيقي بعده = الفيلم يدور ما يبدأ)
-        // الآيباد: رجعت أو رحت لقسم ثاني وهو شغّال = يوقف ويحفظ وين وقفت
-        // (الجوال: التشغيل بصفحته الخاصة فوق كل شي، تسحبها لتحت تصير مشغّل صغير)
+        // الآيباد: رجعت أو رحت لقسم ثاني وهو شغال = يوقف ويحفظ وين وقفت
+        // (الجوال: التشغيل بصفحته الخاصة فوق كل شي، تسحبها لتحت تصير مشغل صغير)
         .onDisappear {
             if !PlayerController.phone, playingHere { pc.leftHost() }
-            // الجوال: رجعت من الصفحة وهو شغّال = يصير نافذة عائمة (زي الأندرويد)، وتكبيرها يفتح صفحته
+            // الجوال: رجعت من الصفحة وهو شغال = يصير نافذة عائمة (زي الأندرويد)، وتكبيرها يفتح صفحته
             else if PlayerController.phone, !inPanel, playingHere, !pc.mini, !pc.fullscreen, pc.watchVod == nil {
                 pc.watchLive = nil
                 pc.watchVod = vod
@@ -749,13 +749,13 @@ struct DetailsView: View {
     }
 
     /// الآيباد بأسلوب تطبيق Apple TV: صورة عريضة بعرض الصفحة (تمتد تحت القائمة الجانبية)، وفوقها من تحت
-    /// العنوان والمعلومات والأزرار والقصة — وبعدها الحلقات بصف يتمرّر بالعرض
+    /// العنوان والمعلومات والأزرار والقصة — وبعدها الحلقات بصف يتمرر بالعرض
     private var padContent: some View {
         VStack(alignment: .leading, spacing: 28) {
             ZStack(alignment: .bottomLeading) {
                 padHeroImage
                 HStack(alignment: .bottom, spacing: 24) {
-                    // البوستر جنب العنوان دايماً (حتى لو فيه صورة عريضة فوق)
+                    // البوستر جنب العنوان دايما (حتى لو فيه صورة عريضة فوق)
                     Poster(url: vod.icon, radius: 14).aspectRatio(2 / 3, contentMode: .fit).frame(width: 170).posterDepth(14)
                     VStack(alignment: .leading, spacing: 14) {
                         Text(vod.name).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
@@ -786,7 +786,7 @@ struct DetailsView: View {
         .padding(.bottom, 40)
     }
 
-    /// الصورة فوق: العريضة لو موجودة، وإلا البوستر مغبّش (عشان ما يتمطّط)
+    /// الصورة فوق: العريضة لو موجودة، وإلا البوستر مغبش (عشان ما يتمطط)
     @ViewBuilder private var padHeroImage: some View {
         if !showInline {
             Group {
@@ -808,7 +808,7 @@ struct DetailsView: View {
                                startPoint: .top, endPoint: .bottom)
                     .allowsHitTesting(false)
             }
-            .overlay(alignment: .top) { heroPlay(76).padding(.top, 150) }       // مكان المشغّل لما يشتغل
+            .overlay(alignment: .top) { heroPlay(76).padding(.top, 150) }       // مكان المشغل لما يشتغل
         }
     }
 
@@ -827,8 +827,8 @@ struct DetailsView: View {
 
     /// الجوال: زر التشغيل والأزرار بصف واحد — الآيباد: زر التشغيل وتحته الأزرار
     private var actions: some View {
-        // زر التشغيل فوق على الصورة (مكان المشغّل) — هنا الأزرار الثانية بس، وبصفحة التشغيل نفس الشي
-        // (كذا لما يشتغل الفيديو الصفحة تحته تبقى نفسها بالضبط — ما يطلع زر تشغيل تحت ولا تتغيّر)
+        // زر التشغيل فوق على الصورة (مكان المشغل) — هنا الأزرار الثانية بس، وبصفحة التشغيل نفس الشي
+        // (كذا لما يشتغل الفيديو الصفحة تحته تبقى نفسها بالضبط — ما يطلع زر تشغيل تحت ولا تتغير)
         HStack(spacing: isPad ? 12 : 10) {
             sideButtons
             Spacer(minLength: 0)
@@ -848,7 +848,7 @@ struct DetailsView: View {
         playTaps += 1
     }
 
-    /// زر التشغيل فوق الصورة: دائرة بأيقونة بس (بدون نص) — نفس مكان المشغّل لما يشتغل
+    /// زر التشغيل فوق الصورة: دائرة بأيقونة بس (بدون نص) — نفس مكان المشغل لما يشتغل
     private func heroPlay(_ size: CGFloat) -> some View {
         Button { startPrimary() } label: {
             Image(systemName: "play.fill")
@@ -857,7 +857,7 @@ struct DetailsView: View {
                 .frame(width: size, height: size)
         }
         .buttonStyle(HeroPlayStyle())
-        .environment(\.layoutDirection, .leftToRight)       // المثلث يأشّر يمين دايماً (رمز التشغيل)
+        .environment(\.layoutDirection, .leftToRight)       // المثلث يأشر يمين دايما (رمز التشغيل)
         .accessibilityLabel(primaryTitle)
         .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
     }
@@ -887,7 +887,7 @@ struct DetailsView: View {
         if isPad && !inPanel { padEpisodes } else { phoneEpisodes }
     }
 
-    /// الآيباد: "الحلقات" وجنبها اختيار الموسم، والحلقات بطاقات بصف يتمرّر بالعرض (أسلوب Apple TV)
+    /// الآيباد: "الحلقات" وجنبها اختيار الموسم، والحلقات بطاقات بصف يتمرر بالعرض (أسلوب Apple TV)
     private var padEpisodes: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -949,7 +949,7 @@ struct DetailsView: View {
         }
     }
 
-    /// الآيباد: الحلقة كبطاقة — صورة ١٦:٩ (رقمها فوق وخط التقدّم تحت) وتحتها العنوان والحالة
+    /// الآيباد: الحلقة كبطاقة — صورة ١٦:٩ (رقمها فوق وخط التقدم تحت) وتحتها العنوان والحالة
     private func episodeTile(_ e: Episode, frontier: String?) -> some View {
         let k = "ep:\(e.id)"
         let h = model.history.first { $0.key == k }
@@ -999,7 +999,7 @@ struct DetailsView: View {
                     Poster(url: e.image.isEmpty ? vod.icon : e.image, radius: 10).frame(width: 124, height: 70)
                     if let h, h.dur > 0, h.pos > 30, !watched { ProgressLine(value: h.pos / h.dur, height: 3).padding(.horizontal, 4).padding(.bottom, 4) }
                 }
-                .frame(width: 124, height: 70)      // خط التقدّم ما يوسّع الصورة (كان يزحزحها ويطلع برّاها)
+                .frame(width: 124, height: 70)      // خط التقدم ما يوسع الصورة (كان يزحزحها ويطلع براها)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: "\(e.num). \(e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : e.title)").font(.subheadline).lineLimit(2).foregroundStyle(.primary)
                     Text(playing ? String(localized: "▶ تعرض الآن") : current ? String(localized: "آخر حلقة شاهدتها") : watched ? String(localized: "✓ شاهدتها") : e.duration)
@@ -1028,7 +1028,7 @@ struct DetailsView: View {
         return model.resumePoint("movie:\(vod.id)") > 0 ? String(localized: "متابعة") : String(localized: "تشغيل")
     }
 
-    /// وين وصلت: أبعد حلقة شاهدتها فعلاً (أو اللي بعدها لو خلّصتها)
+    /// وين وصلت: أبعد حلقة شاهدتها فعلا (أو اللي بعدها لو خلصتها)
     private func resumeEpisode() -> (Episode, Bool)? {
         let all = seasons.keys.sorted().flatMap { seasons[$0] ?? [] }
         guard !all.isEmpty else { return nil }
@@ -1165,7 +1165,7 @@ struct SearchResults: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.interactively)      // قبل: .immediately = أي تغيّر بالقائمة ينزّل الكيبورد
+        .scrollDismissesKeyboard(.interactively)      // قبل: .immediately = أي تغير بالقائمة ينزل الكيبورد
         .task(id: q) {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
             let (chs, mvs, srs) = (model.channels, model.movies, model.seriesList)
@@ -1200,13 +1200,13 @@ struct TopBar: ViewModifier {
     /// عنوان الصفحة (الجوال): كبير تحت الكبسولة (الأفلام/المسلسلات) أو صغير جنبها (المباشر)
     var title: String? = nil
     var largeTitle = false
-    /// الصفحة مفتوحة من صفحة ثانية (مثلاً قناة من البحث): زر رجوع
+    /// الصفحة مفتوحة من صفحة ثانية (مثلا قناة من البحث): زر رجوع
     var back = false
     /// الرئيسية (الجوال): زر "اختر لي" (فيلم عشوائي) بالكبسولة
     var shuffle: (() -> Void)? = nil
-    /// الرئيسية (الجوال): زر التصفّح بالتصنيف
+    /// الرئيسية (الجوال): زر التصفح بالتصنيف
     var categories: (() -> Void)? = nil
-    /// اللي تكتبه: يتحدّث فوراً بالحقل، والصفحة تاخذه بعد ما توقف كتابة (الصفحة ما تنعاد مع كل حرف = بدون لاق)
+    /// اللي تكتبه: يتحدث فورا بالحقل، والصفحة تاخذه بعد ما توقف كتابة (الصفحة ما تنعاد مع كل حرف = بدون لاق)
     @State private var text = ""
     @State private var open = false
     @State private var showSettings = false
@@ -1232,7 +1232,7 @@ struct TopBar: ViewModifier {
             }
         } else {
             // الجوال: كبسولة (بحث · تحميلات · إعدادات) تتمدد ويصير البحث داخلها.
-            // ارتفاع الشريط ثابت (مسكّر ومفتوح) = المحتوى تحته ما يتحرك وقت الفتح، ونفس المكان بكل الصفحات
+            // ارتفاع الشريط ثابت (مسكر ومفتوح) = المحتوى تحته ما يتحرك وقت الفتح، ونفس المكان بكل الصفحات
             content
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -1421,7 +1421,7 @@ struct HistoryDestination: View {
     static let shared = DetailsNav()
     struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String? }
     var item: Item?
-    /// صفحة التفاصيل متمرّرة لفوق؟ (ما يعيد رسم شي — يقراه السحب بس)
+    /// صفحة التفاصيل متمررة لفوق؟ (ما يعيد رسم شي — يقراه السحب بس)
     @ObservationIgnored var atTop = true
 
     @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil) {
@@ -1434,7 +1434,7 @@ struct HistoryDestination: View {
     }
 }
 
-/// رابط صفحة الفيلم: الجوال = الحركة الجديدة، الآيباد = نفس التنقّل العادي
+/// رابط صفحة الفيلم: الجوال = الحركة الجديدة، الآيباد = نفس التنقل العادي
 struct DetailsLink<L: View>: View {
     @Environment(\.horizontalSizeClass) private var hsize
     let vod: Vod
@@ -1471,7 +1471,7 @@ struct DetailsOverlay: View {
                 }
         }
         .background(Theme.bg.ignoresSafeArea())
-        // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة (قبل: يقص خلفية أسفل الشاشة = فراغ يبيّن اللي تحت)
+        // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة (قبل: يقص خلفية أسفل الشاشة = فراغ يبين اللي تحت)
         .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 28 : 0, style: .continuous).inset(by: pull > 0 ? 0 : -200))
         .scaleEffect(reduceMotion ? 1 : 1 - min(pull / max(size.height, 1), 1) * 0.08, anchor: .top)
         .offset(y: pull)
@@ -1481,7 +1481,7 @@ struct DetailsOverlay: View {
                 .onChanged { d in
                     let dy = d.translation.height
                     if !pulling {
-                        // تبدأ السحبة لتحت: من الصورة فوق، أو من أي مكان والصفحة متمرّرة لفوق
+                        // تبدأ السحبة لتحت: من الصورة فوق، أو من أي مكان والصفحة متمررة لفوق
                         let header = d.startLocation.y < size.width * 9 / 16 + 110
                         guard dy > 0, abs(dy) > abs(d.translation.width) * 1.3, header || DetailsNav.shared.atTop else { return }
                         pulling = true
@@ -1498,7 +1498,7 @@ struct DetailsOverlay: View {
                         }
                         return
                     }
-                    // سحبة من طرف الشاشة لجوّا = رجوع (نفس سحبة الرجوع المعتادة)
+                    // سحبة من طرف الشاشة لجوا = رجوع (نفس سحبة الرجوع المعتادة)
                     let w = size.width
                     let x0 = d.startLocation.x, dx = d.translation.width
                     if (x0 < 28 && dx > 90) || (x0 > w - 28 && dx < -90), abs(d.translation.height) < 80 { DetailsNav.close() }
@@ -1530,7 +1530,7 @@ struct SettingsView: View {
         List {
             SwiftUI.Section("الحسابات") {
                 ForEach(model.accounts) { a in
-                    // الضغط يفتح الحساب للتعديل — التبديل بالسحب لليمين أو الضغط المطوّل
+                    // الضغط يفتح الحساب للتعديل — التبديل بالسحب لليمين أو الضغط المطول
                     Button { viewing = a } label: {
                         HStack {
                             Label(a.name, systemImage: "person.crop.circle")
@@ -1597,7 +1597,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("الإعدادات")
-        .alert("أعد فتح التطبيق لتتغيّر اللغة", isPresented: $langChanged) { Button("تم", role: .cancel) {} }
+        .alert("أعد فتح التطبيق لتتغير اللغة", isPresented: $langChanged) { Button("تم", role: .cancel) {} }
         .sheet(isPresented: $adding) { LoginView() }
         .sheet(item: $editing) { a in LoginView(edit: a) }
         .sheet(item: $viewing) { a in NavigationStack { AccountDetailsView(accountId: a.id) } }

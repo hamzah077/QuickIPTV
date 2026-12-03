@@ -18,7 +18,7 @@ import java.lang.ref.WeakReference
 /**
  * ثيم «ليكود جلاس» (التلفزيون): زجاج شفاف فوق صورة العمل.
  *
- * عشان ما يثقّل أجهزة التلفزيون: الضبابية تنحسب مرة وحدة لكل صورة خلفية (نسخة صغيرة 96×54 ممَوّهة)،
+ * عشان ما يثقل أجهزة التلفزيون: الضبابية تنحسب مرة وحدة لكل صورة خلفية (نسخة صغيرة 96×54 مموهة)،
  * وكل لوح زجاج يرسم بس الجزء اللي وراه منها + لون أبيض شفاف + حافة لامعة. بدون صورة = زجاج شفاف عادي.
  */
 /** ثيم النوافذ المنبثقة: ليكود جلاس = لوحة زجاج كثيف، وإلا نوافذ أندرويد الغامقة. */
@@ -26,10 +26,10 @@ val dialogTheme: Int get() = if (Glass.on) R.style.GlassDialog else android.R.st
 
 object Glass {
     /**
-     * شفافية الزجاج (مثل سلايدر iOS 27): 0 واضح جداً · 1 افتراضي · 2 ملوّن (أوضح للقراءة).
+     * شفافية الزجاج (مثل سلايدر iOS 27): 0 واضح جدا · 1 افتراضي · 2 ملون (أوضح للقراءة).
      */
     val level get() = 1          // شفافية وحدة للتطبيق كله (الإعداد انشال)
-    /** الزجاج الموحّد: نفس اللون والتثليج لكل لوح (القائمة، الصفحات، اللوحات، الفقاعات) */
+    /** الزجاج الموحد: نفس اللون والتثليج لكل لوح (القائمة، الصفحات، اللوحات، الفقاعات) */
     const val TINT = 0x14FFFFFF
     const val FROST = 0x4014161C          // نفس إضاءة الخلفية (3) — القائمة واللوحات تتوحد معها
     internal fun scaled(tint: Int): Int {
@@ -41,16 +41,16 @@ object Glass {
     var tv = false
     val on get() = tv && Store.tvTheme == "glass"
 
-    /** الصورة الممَوّهة الحالية (بحجم الشاشة كلها). */
+    /** الصورة المموهة الحالية (بحجم الشاشة كلها). */
     var blurred: Bitmap? = null
         private set
-    /** يتنادى لما تتغير الصورة الممَوّهة (الخلفية الممَوّهة بـ MainActivity). */
+    /** يتنادى لما تتغير الصورة المموهة (الخلفية المموهة بـ MainActivity). */
     var onBlurred: ((Bitmap?) -> Unit)? = null
     private val hosts = ArrayList<WeakReference<View>>()
 
     fun register(v: View) { hosts.removeAll { it.get() == null || it.get() === v }; hosts.add(WeakReference(v)) }
 
-    /** صورة خلفية جديدة: نصغّرها ونمَوّهها مرة وحدة، وكل ألواح الزجاج تعيد رسمها. */
+    /** صورة خلفية جديدة: نصغرها ونموهها مرة وحدة، وكل ألواح الزجاج تعيد رسمها. */
     fun setBackdrop(d: Drawable?) {
         blurred = d?.let { runCatching { blur(it).also { b -> if (android.os.Build.VERSION.SDK_INT < 31) boxBlur(b, 2) } }.getOrNull() }
         onBlurred?.invoke(blurred)
@@ -59,13 +59,13 @@ object Glass {
     }
 
     private fun blur(d: Drawable): Bitmap {
-        // أندرويد 12+ يكفيه نسخة صغيرة (الصورة نفسها ممَوّهة بالنظام) — الأقدم: أكبر شوي + تغبيش = نفس النعومة
+        // أندرويد 12+ يكفيه نسخة صغيرة (الصورة نفسها مموهة بالنظام) — الأقدم: أكبر شوي + تغبيش = نفس النعومة
         val old31 = android.os.Build.VERSION.SDK_INT < 31
         val w = if (old31) 192 else 96; val h = if (old31) 108 else 54
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         if (d is android.graphics.drawable.LayerDrawable) {
-            // الخلفية الملوّنة (مقاساتها بحجم الشاشة): نرسمها بحجم الشاشة ونصغّرها
+            // الخلفية الملونة (مقاساتها بحجم الشاشة): نرسمها بحجم الشاشة ونصغرها
             val dm = android.content.res.Resources.getSystem().displayMetrics
             val old = Rect(d.bounds)
             c.save(); c.scale(w / dm.widthPixels.toFloat(), h / dm.heightPixels.toFloat())
@@ -83,7 +83,7 @@ object Glass {
         d.bounds = old
         val px = IntArray(w * h)
         b.getPixels(px, 0, w, 0, 0, w, h)
-        repeat(5) { boxBlur(px, w, h, 4) }       // (iOS 27) يموّه اللي ورا أكثر = الكلام فوق الزجاج أوضح
+        repeat(5) { boxBlur(px, w, h, 4) }       // (iOS 27) يموه اللي ورا أكثر = الكلام فوق الزجاج أوضح
         b.setPixels(px, 0, w, 0, 0, w, h)
         return b
     }
@@ -113,7 +113,7 @@ object Glass {
      */
     class Pane(private val host: View, private val radiusPx: Float, private val tint: Int = 0x2EFFFFFF, private val dark: Boolean = false,
                private val backdrop: Boolean = true,
-               /** طبقة «مثلّجة» تحت اللون (0 = بدون): تغطي اللي ورا اللوح (مثل القائمة الجانبية) */
+               /** طبقة «مثلجة» تحت اللون (0 = بدون): تغطي اللي ورا اللوح (مثل القائمة الجانبية) */
                private val frost: Int = 0) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -172,7 +172,7 @@ object Glass {
         stroke.color = if (dark) 0x80000000.toInt() else 0x66000000
         val ro = RectF(r); ro.inset(stroke.strokeWidth / 2, stroke.strokeWidth / 2)
         c.drawRoundRect(ro, radiusPx, radiusPx, stroke)
-        // …وجوّاها لمعة (specular) أقوى: بيضاء ساطعة فوق-يمين وتخف بالنص (tvOS: مو خط شعري)
+        // …وجواها لمعة (specular) أقوى: بيضاء ساطعة فوق-يمين وتخف بالنص (tvOS: مو خط شعري)
         stroke.strokeWidth = density * 2f
         stroke.shader = LinearGradient(r.right, r.top, r.left, r.bottom,
             intArrayOf(0xFFFFFFFF.toInt(), 0x33FFFFFF, 0xA6FFFFFF.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
@@ -204,7 +204,7 @@ object Glass {
 
     /**
      * خلفية الصفحات اللي ما فيها صورة (الإعدادات، المباشر، البحث…): ألوان ناعمة غامقة —
-     * الزجاج يحتاج شي ملوّن وراه عشان يبان زجاج.
+     * الزجاج يحتاج شي ملون وراه عشان يبان زجاج.
      */
     fun ambient(): Drawable {
         fun blob(color: Int, cx: Float, cy: Float, radius: Float) = android.graphics.drawable.GradientDrawable().apply {
@@ -224,7 +224,7 @@ object Glass {
     }
 
     /**
-     * نافذة منبثقة (مو AlertDialog — هذيك بلرها من الثيم): كل اللي وراها يتموّه (أندرويد 12+).
+     * نافذة منبثقة (مو AlertDialog — هذيك بلرها من الثيم): كل اللي وراها يتموه (أندرويد 12+).
      * نستدعيها قبل show().
      */
     fun blurDialog(d: android.app.Dialog, radiusDp: Float = 22f) {
@@ -241,11 +241,11 @@ object Glass {
         val dn = host.resources.displayMetrics.density
         addState(intArrayOf(android.R.attr.state_pressed), pressedLens(radiusPx))     // ضغطة OK: العدسة تغمق لحظة (إحساس الضغط)
         addState(intArrayOf(android.R.attr.state_focused), Droplet(radiusPx, dn))     // المحدد = قطرة الزجاج نفسها
-        // العادي: نفس زجاج كل أزرار البرنامج (موحّد — كانت بعضها لوح بخلفية ممَوّهة وبعضها رمادي مسطّح)
+        // العادي: نفس زجاج كل أزرار البرنامج (موحد — كانت بعضها لوح بخلفية مموهة وبعضها رمادي مسطح)
         addState(intArrayOf(), Sheet(radiusPx, TINT, dn))
     })
 
-    /** خلفيات أزرار الزجاج (فيها قطرة التحديد): نعرف منها الزر عشان حركة التمطّط. */
+    /** خلفيات أزرار الزجاج (فيها قطرة التحديد): نعرف منها الزر عشان حركة التمطط. */
     private val dropletBgs: MutableSet<Drawable> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
     fun <T : Drawable> markDroplet(d: T): T { dropletBgs.add(d); return d }
 
@@ -254,15 +254,15 @@ object Glass {
 
     /**
      * تحديد البطاقات (بوستر/متابعة) بليكود جلاس: بدون خلفية رمادية خلف البطاقة —
-     * الصورة نفسها تاخذ حافة زجاج بيضاء وتوهّج ناعم، والبطاقة تكبر وتطلع فوق جيرانها، والاسم يبقى أبيض.
+     * الصورة نفسها تاخذ حافة زجاج بيضاء وتوهج ناعم، والبطاقة تكبر وتطلع فوق جيرانها، والاسم يبقى أبيض.
      */
     fun focusCard(root: View, box: android.widget.FrameLayout, radiusPx: Float, scale: Float = 1.06f, onFocus: ((View, Boolean) -> Unit)? = null) {
         root.background = null
         root.setTag(R.id.own_focus_anim, true)
         root.setTag(R.id.poster_box, box); root.setTag(R.id.poster_radius, radiusPx)     // فقاعة الزجاج: الصورة بس فوق الزجاج
-        // الإطار ينحط مباشرة مع التحديد (قبل: كان مربوط بحالة ما توصل للصورة = ما يطلع أبداً)
+        // الإطار ينحط مباشرة مع التحديد (قبل: كان مربوط بحالة ما توصل للصورة = ما يطلع أبدا)
         root.setOnFocusChangeListener { v, has ->
-            v.raiseOnFocus(has)                       // فوق اللي جنبه (بدون ظل/توهّج)
+            v.raiseOnFocus(has)                       // فوق اللي جنبه (بدون ظل/توهج)
             ((v as? ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) }.firstOrNull { it is android.widget.TextView } } as? android.widget.TextView)
                 ?.let { tv -> if (tv.typeface != Fonts.bold || tv.getTag(R.id.keep_clip) == true) { tv.setTag(R.id.keep_clip, true); tv.typeface = if (has) Fonts.bold else Fonts.regular } }      // الاسم عريض وهو محدد
             v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f).setDuration(140).start()
@@ -270,7 +270,7 @@ object Glass {
         }
     }
 
-    /** المحدد: «عدسة زجاج» مضيئة — أبيض ونصّها الفوق أفتح، بحافة بيضاء. */
+    /** المحدد: «عدسة زجاج» مضيئة — أبيض ونصها الفوق أفتح، بحافة بيضاء. */
     fun lens(radiusPx: Float): Drawable = rounded(FOCUS, radiusPx)      // (مثل القائمة الجانبية: أبيض شفاف خفيف والكتابة تبقى بيضاء)
 
     /** ألوان تحديد ليكود جلاس — نفس القائمة الجانبية بكل الثيم. */
@@ -280,11 +280,11 @@ object Glass {
 
     /**
      * قطرة الزجاج المنزلقة (مثل iOS 27): كل طرف له نابض — الطرف اللي باتجاه الحركة يسبق والخلفي يلحق،
-     * فتتمطّط باتجاه حركتها وتنضغط من الجنبين، وتتجمّع على الهدف بارتداد. تلحق الهدف لو انتقل (تمرير).
+     * فتتمطط باتجاه حركتها وتنضغط من الجنبين، وتتجمع على الهدف بارتداد. تلحق الهدف لو انتقل (تمرير).
      */
     /** قطرة زجاج ثابتة (للأزرار المحددة): نفس شكل القطرة المنزلقة */
     class Droplet(val radiusPx: Float, private val density: Float) : Drawable() {
-        /** فقاعة منزلقة (FocusDroplet) ماسكة هالزر: هي اللي تبيّن التحديد، فالثابتة ما ترسم */
+        /** فقاعة منزلقة (FocusDroplet) ماسكة هالزر: هي اللي تبين التحديد، فالثابتة ما ترسم */
         var muted = false
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -293,7 +293,7 @@ object Glass {
             r.set(bounds); if (muted || r.width() < 2 || r.height() < 2) return
             val rad = minOf(radiusPx, r.height() / 2)
             path.reset(); path.addRoundRect(r, rad, rad, Path.Direction.CW)
-            // المحدد لازم يبان من بعيد حتى فوق فيديو فاتح (المشغّل): أبيض أوضح من الزر العادي بكثير
+            // المحدد لازم يبان من بعيد حتى فوق فيديو فاتح (المشغل): أبيض أوضح من الزر العادي بكثير
             paint.shader = null; paint.color = 0x66FFFFFF; c.drawPath(path, paint)
             c.save(); c.clipPath(path)
             paint.shader = android.graphics.RadialGradient(r.centerX(), r.centerY(), maxOf(r.width(), r.height()) * 0.7f,
@@ -321,7 +321,7 @@ object Glass {
                  private val quick: Boolean = false,
                  /** الإعدادات: أهدى من القائمة شوي (المسافات بين الصفوف أقصر فتبان أسرع) */
                  private val calm: Boolean = false,
-                 /** أزرار (المشغّل وصفحة الفلم): أوضح — نفس القطرة الثابتة، لازم تبان فوق الفيديو */
+                 /** أزرار (المشغل وصفحة الفلم): أوضح — نفس القطرة الثابتة، لازم تبان فوق الفيديو */
                  private val bright: Boolean = false) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -333,13 +333,13 @@ object Glass {
         private val shine = RectF()
         private var has = false
         private var motion = 0f                 // 0 واقفة · 1 تتحرك بسرعة
-        var strong = true                       // مركّز (أوضح) أو القسم الحالي بس (أخف)
+        var strong = true                       // مركز (أوضح) أو القسم الحالي بس (أخف)
             set(v) { if (field != v) { field = v; invalidateSelf() } }
         /** مكان البوستر المحدد (بإحداثيات المضيف): الزجاج ما يترسم فوقه = الفقاعة تبان ورا البوستر */
         val hole = RectF(); var holeR = 0f; var holeOn = false
-        /** زجاج كامل متصل: بدون الحزام والتوهّج الداخلي (الضبابية الحيّة تعطي الزجاج) — حافة رفيعة بس */
+        /** زجاج كامل متصل: بدون الحزام والتوهج الداخلي (الضبابية الحية تعطي الزجاج) — حافة رفيعة بس */
         var plain = false
-        /** كل إطار: مكان القطرة وزواياها وشفافيتها (للضبابية الحيّة اللي تحتها) */
+        /** كل إطار: مكان القطرة وزواياها وشفافيتها (للضبابية الحية اللي تحتها) */
         var onFrame: ((RectF, Float, Float) -> Unit)? = null
         private val holePath = Path()
         var visible = false
@@ -364,7 +364,7 @@ object Glass {
         }
         fun hide() { visible = false; invalidateSelf() }
 
-        /** الصفحة تمرّرت: القطرة تتحرك مع المحتوى (بدون نابض) — عشان ما تجي من عكس اتجاهك */
+        /** الصفحة تمررت: القطرة تتحرك مع المحتوى (بدون نابض) — عشان ما تجي من عكس اتجاهك */
         fun shift(dx: Float, dy: Float) {
             if (!has || (dx == 0f && dy == 0f)) return
             pos[0] += dx; pos[2] += dx; pos[1] += dy; pos[3] += dy
@@ -374,7 +374,7 @@ object Glass {
 
         override fun draw(c: Canvas) {
             if (!has) return
-            // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمطّطها
+            // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمططها
             var moving = false
             for (i in 0..3) {
                 val k = when { bright -> if (lead[i]) 0.13f else 0.035f; calm -> if (lead[i]) 0.09f else 0.045f; quick -> if (lead[i]) 0.12f else 0.06f; lens -> if (lead[i]) 0.075f else 0.045f; else -> if (lead[i]) 0.042f else 0.012f }
@@ -387,13 +387,13 @@ object Glass {
             alpha += (targetA - alpha) * 0.22f
             if (kotlin.math.abs(alpha - targetA) > 0.02f) moving = true else alpha = targetA
             if (alpha <= 0.01f) { onFrame?.invoke(drawR, 0f, 0f); if (moving) invalidateSelf(); return }
-            // تمطّط على محور = انضغاط على الثاني (حجم القطرة ثابت تقريباً)
+            // تمطط على محور = انضغاط على الثاني (حجم القطرة ثابت تقريبا)
             val tw = maxOf(tgt[2] - tgt[0], 1f); val th = maxOf(tgt[3] - tgt[1], 1f)
             val w = pos[2] - pos[0]; val h = pos[3] - pos[1]
             val sx = (kotlin.math.abs(w - tw) / tw).coerceAtMost(0.8f)
             val sy = (kotlin.math.abs(h - th) / th).coerceAtMost(0.8f)
             val sq = if (lens) 0.12f else if (bright) 0.4f else 0.32f
-            // الإعدادات (calm): بدون انضغاط من الجوانب — تتمطّط باتجاه الحركة بس (مثل القائمة الجانبية)
+            // الإعدادات (calm): بدون انضغاط من الجوانب — تتمطط باتجاه الحركة بس (مثل القائمة الجانبية)
             val shrinkY = if (calm) 0f else h * sx * sq / 2; val shrinkX = if (calm) 0f else w * sy * (if (lens) 0.1f else 0.25f) / 2
             drawR.set(pos[0] + shrinkX, pos[1] + shrinkY, pos[2] - shrinkX, pos[3] - shrinkY)
             if (drawR.width() < 2f || drawR.height() < 2f) { if (moving) invalidateSelf(); return }
@@ -403,7 +403,7 @@ object Glass {
             val speed = maxOf(kotlin.math.abs(vel[0]), kotlin.math.abs(vel[1]), kotlin.math.abs(vel[2]), kotlin.math.abs(vel[3]))
             motion += ((speed / 6f).coerceIn(0f, 1f) - motion) * 0.25f
             if (motion > 0.02f) moving = true
-            val grow = if (calm) 1f else 1f + motion * 0.06f          // الإعدادات: ما تكبر من الجوانب — تمطّط باتجاه الحركة بس
+            val grow = if (calm) 1f else 1f + motion * 0.06f          // الإعدادات: ما تكبر من الجوانب — تمطط باتجاه الحركة بس
             val cx = drawR.centerX(); val cy = drawR.centerY()
             drawR.set(cx - drawR.width() * grow / 2, cy - drawR.height() * grow / 2, cx + drawR.width() * grow / 2, cy + drawR.height() * grow / 2)
             val rr = minOf(radiusPx * grow, drawR.height() / 2, drawR.width() / 2)
@@ -448,14 +448,14 @@ object Glass {
                 if (moving) invalidateSelf()
                 return
             }
-            // توهّج داخلي خفيف من الحواف (يعطي سماكة الزجاج)
+            // توهج داخلي خفيف من الحواف (يعطي سماكة الزجاج)
             c.save(); c.clipPath(path)
             paint.shader = android.graphics.RadialGradient(drawR.centerX(), drawR.centerY(), maxOf(drawR.width(), drawR.height()) * 0.7f,
                 intArrayOf(0, 0, withA(0x1FFFFFFF, 0.6f + motion)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
             c.drawRect(drawR, paint)
             paint.shader = null
             c.restore()
-            // سماكة الزجاج: حزام مثلّج من الحواف لجوّا (الوسط يبقى صافي) + لمعة ناعمة فوق
+            // سماكة الزجاج: حزام مثلج من الحواف لجوا (الوسط يبقى صافي) + لمعة ناعمة فوق
             c.save(); c.clipPath(path)
             val band = minOf(drawR.width(), drawR.height()) * 0.5f
             paint.shader = android.graphics.RadialGradient(drawR.centerX(), drawR.centerY(), maxOf(drawR.width(), drawR.height()) * 0.62f,
@@ -486,15 +486,15 @@ object Glass {
     }
 
     /**
-     * ضبابية حيّة ورا لوح زجاج (أندرويد 12+): ترسم اللي ورا اللوح (الصورة والصفحة) وتمَوّهها،
-     * بمقاس اللوح وحوافه. تتحدّث مع التمرير والتنقّل والحركات (مو كل إطار — عشان ما تثقّل).
+     * ضبابية حية ورا لوح زجاج (أندرويد 12+): ترسم اللي ورا اللوح (الصورة والصفحة) وتموهها،
+     * بمقاس اللوح وحوافه. تتحدث مع التمرير والتنقل والحركات (مو كل إطار — عشان ما تثقل).
      */
     /** زر زجاج؟ (خلفيته فيها قطرة التحديد) */
     fun hasDroplet(v: View): Boolean {
-        // (قبل: كنا ندوّر بـ constantState — ويرجع null لأن رسوماتنا ما لها ConstantState = التمطّط ما اشتغل أبداً)
+        // (قبل: كنا ندور بـ constantState — ويرجع null لأن رسوماتنا ما لها ConstantState = التمطط ما اشتغل أبدا)
         val bg = v.background ?: return false
         if (bg !in dropletBgs) return false
-        // عناصر القوائم (قنوات/تصنيفات/صفوف) ما تتمطّط: تطلع من مكانها وتنقص على حدود القائمة
+        // عناصر القوائم (قنوات/تصنيفات/صفوف) ما تتمطط: تطلع من مكانها وتنقص على حدود القائمة
         if (v.parent is androidx.recyclerview.widget.RecyclerView) return false
         val w = v.resources.displayMetrics.widthPixels
         return v.width in 1..(w * 0.4f).toInt()          // أزرار بس — مو الصفوف العريضة (القنوات/الإعدادات)
@@ -503,8 +503,8 @@ object Glass {
     private class StretchState { var sx = 1f; var sy = 1f; var vx = 0f; var vy = 0f; var t = 0f; var vt = 0f; var horiz = true; var running = false }
 
     /**
-     * الزر اللي يتحدد يتمطّط شوي باتجاه حركتك (يسار = يمتد يسار، فوق = يمتد فوق) وينضغط من الجنبين،
-     * وبعدها يرجع بارتداد ويبقى مكبّر شوي وهو محدد. [old] = اللي كان محدد (منه نعرف الاتجاه).
+     * الزر اللي يتحدد يتمطط شوي باتجاه حركتك (يسار = يمتد يسار، فوق = يمتد فوق) وينضغط من الجنبين،
+     * وبعدها يرجع بارتداد ويبقى مكبر شوي وهو محدد. [old] = اللي كان محدد (منه نعرف الاتجاه).
      */
     fun stretch(old: View?, new: View?) {
         if (new == null || !hasDroplet(new)) return
@@ -516,7 +516,7 @@ object Glass {
             val nx = b[0] + new.width / 2f; val ny = b[1] + new.height / 2f
             if (kotlin.math.abs(nx - ox) >= kotlin.math.abs(ny - oy)) dx = kotlin.math.sign(nx - ox) else dy = kotlin.math.sign(ny - oy)
         }
-        // بعد مستمعات التحديد الثانية (اللي تكبّر الزر بحركتها): نوقفها ونمسك الحركة
+        // بعد مستمعات التحديد الثانية (اللي تكبر الزر بحركتها): نوقفها ونمسك الحركة
         new.post {
             if (!new.isFocused) return@post
             new.animate().cancel()
@@ -524,7 +524,7 @@ object Glass {
             s.sx = new.scaleX; s.sy = new.scaleY
             val d = new.resources.displayMetrics.density
             s.horiz = dx != 0f
-            // الدفعة: تمطّط واضح باتجاه الحركة (والطرف الثاني ثابت) + انضغاط خفيف بالمحور الثاني + زحفة صغيرة لنفس الجهة
+            // الدفعة: تمطط واضح باتجاه الحركة (والطرف الثاني ثابت) + انضغاط خفيف بالمحور الثاني + زحفة صغيرة لنفس الجهة
             if (dx != 0f) { new.pivotX = if (dx < 0) new.width.toFloat() else 0f; new.pivotY = new.height / 2f; s.vx += 0.03f; s.vy -= 0.01f; s.vt += dx * d * 0.9f }
             else if (dy != 0f) { new.pivotY = if (dy < 0) new.height.toFloat() else 0f; new.pivotX = new.width / 2f; s.vy += 0.04f; s.vx -= 0.012f; s.vt += dy * d * 0.9f }
             else { new.pivotX = new.width / 2f; new.pivotY = new.height / 2f }
@@ -537,7 +537,7 @@ object Glass {
                     new.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(140).start()
                     return
                 }
-                // خفيف واحترافي: نابض هادي ومخمّد (تمطّط بسيط يرجع بنعومة بدون ارتداد واضح)
+                // خفيف واحترافي: نابض هادي ومخمد (تمطط بسيط يرجع بنعومة بدون ارتداد واضح)
                 s.vx = (s.vx + (base - s.sx) * 0.075f) * 0.80f; s.sx += s.vx
                 s.vy = (s.vy + (base - s.sy) * 0.075f) * 0.80f; s.sy += s.vy
                 s.vt = (s.vt + (0f - s.t) * 0.075f) * 0.80f; s.t += s.vt
@@ -562,8 +562,8 @@ object Glass {
     }
 
     /**
-     * ضبابية حيّة للفيديو ورا لوح زجاج (أندرويد 12+، الفيديو لازم TextureView): منظر يجلس تحت [target] بنفس
-     * مكانه وحجمه وزواياه، يرسم الفيديو ممَوّه ويتحدّث كل إطار طول ما اللوح ظاهر.
+     * ضبابية حية للفيديو ورا لوح زجاج (أندرويد 12+، الفيديو لازم TextureView): منظر يجلس تحت [target] بنفس
+     * مكانه وحجمه وزواياه، يرسم الفيديو مموه ويتحدث كل إطار طول ما اللوح ظاهر.
      */
     fun videoBlur(container: ViewGroup, target: View, radiusPx: Float, blurPx: Float, sources: () -> List<View>) {
         if (!videoBlurSupported || target.parent !== container) return
@@ -587,8 +587,8 @@ object Glass {
     }
 
     /**
-     * الضبابية الحيّة داخل فقاعة الزجاج (أندرويد 12+): تتبع القطرة كل إطار (مكانها وزواياها)، ترسم اللي ورا
-     * ممَوّه ومشبّع الألوان، وتترك مكان البوستر المحدد فاضي (البوستر فوق الزجاج).
+     * الضبابية الحية داخل فقاعة الزجاج (أندرويد 12+): تتبع القطرة كل إطار (مكانها وزواياها)، ترسم اللي ورا
+     * مموه ومشبع الألوان، وتترك مكان البوستر المحدد فاضي (البوستر فوق الزجاج).
      */
     @android.annotation.TargetApi(31)
     class GlassBlur(ctx: android.content.Context, private val sources: () -> List<View>, blurPx: Float) : View(ctx) {
@@ -640,18 +640,18 @@ object Glass {
             c.restoreToCount(save)
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {}
-        // مكانها نحدده إحنا كل إطار (مو الأب): لو الصفحة رتّبت نفسها ما ترجع لمكان/مقاس غلط
+        // مكانها نحدده إحنا كل إطار (مو الأب): لو الصفحة رتبت نفسها ما ترجع لمكان/مقاس غلط
         private var own_ = false
         override fun layout(l: Int, t: Int, r: Int, b: Int) { if (own_ || width == 0) super.layout(l, t, r, b) }
     }
 
-    /** لوح زجاج "حي" (يغبّش اللي وراه وهو يتحرك) — [pulse] = حدّث لفترة */
+    /** لوح زجاج "حي" (يغبش اللي وراه وهو يتحرك) — [pulse] = حدث لفترة */
     interface Live { fun pulse(ms: Long = 700) }
 
-    /** الفيديو ورا ألواح الزجاج (TextureView): أندرويد 7+ — الأقدم يبقى زجاج ملوّن بدون تغبيش */
+    /** الفيديو ورا ألواح الزجاج (TextureView): أندرويد 7+ — الأقدم يبقى زجاج ملون بدون تغبيش */
     val videoBlurSupported get() = android.os.Build.VERSION.SDK_INT >= 24
 
-    /** زجاج حي: أندرويد 12+ بتغبيش النظام، الأقدم بلقطة صغيرة ممَوّهة ([SoftBlur]) */
+    /** زجاج حي: أندرويد 12+ بتغبيش النظام، الأقدم بلقطة صغيرة مموهة ([SoftBlur]) */
     fun liveBlur(ctx: android.content.Context, sources: () -> List<View>, radiusPx: Float, blurPx: Float, video: Boolean = false): View =
         if (android.os.Build.VERSION.SDK_INT >= 31) LiveBlur(ctx, sources, radiusPx, blurPx)
         else SoftBlur(ctx, sources, radiusPx, blurPx, video)
@@ -689,9 +689,9 @@ object Glass {
     }
 
     /**
-     * أندرويد 11 وأقل: نفس الزجاج الحي بدون تغبيش النظام — لقطة صغيرة (١/٨) للي ورا اللوح، تتغبّش بسرعة
-     * وتنرسم مكبّرة داخل زوايا اللوح. تتحدّث بس وقت الحركة (٣٠ مرة بالثانية، والفيديو ١٥)، ولما يوقف كل شي توقف.
-     * الفيديو (TextureView) ناخذ صورته منه مباشرة. أي خطأ بالرسم = نوقفها (الزجاج يبقى ملوّن بدون تغبيش).
+     * أندرويد 11 وأقل: نفس الزجاج الحي بدون تغبيش النظام — لقطة صغيرة (١/٨) للي ورا اللوح، تتغبش بسرعة
+     * وتنرسم مكبرة داخل زوايا اللوح. تتحدث بس وقت الحركة (٣٠ مرة بالثانية، والفيديو ١٥)، ولما يوقف كل شي توقف.
+     * الفيديو (TextureView) ناخذ صورته منه مباشرة. أي خطأ بالرسم = نوقفها (الزجاج يبقى ملون بدون تغبيش).
      */
     class SoftBlur(ctx: android.content.Context, private val sources: () -> List<View>, private val radiusPx: Float,
                    blurPx: Float, private val video: Boolean = false) : View(ctx), Live {
@@ -705,7 +705,7 @@ object Glass {
         private val clip = Path(); private val dst = Rect()
         private var pulseUntil = 0L; private var lastShot = 0L
         private var dead = false
-        /** جهاز بطيء (اللقطة تاخذ وقت): نقلّل مرات التحديث بدل ما نعلّق الواجهة */
+        /** جهاز بطيء (اللقطة تاخذ وقت): نقلل مرات التحديث بدل ما نعلق الواجهة */
         private var slowHits = 0; private var gap = if (video) 66L else 33L
         init {
             isFocusable = false; isClickable = false
@@ -758,7 +758,7 @@ object Glass {
             repeat(2) { Glass.boxPass(pix, tmp, w, h, r, true); Glass.boxPass(tmp, pix, w, h, r, false) }
             b.setPixels(pix, 0, w, 0, 0, w, h)
         }
-        /** الفيديو: صورته الحالية (مصغّرة) بمكانه */
+        /** الفيديو: صورته الحالية (مصغرة) بمكانه */
         private fun drawTexture(cs: Canvas, tv: android.view.TextureView) {
             if (!tv.isAvailable || tv.width < 2) return
             val fw = maxOf(2, tv.width / scale); val fh = maxOf(2, tv.height / scale)
@@ -777,7 +777,7 @@ object Glass {
     }
 
     /**
-     * أندرويد 11 وأقل: النافذة المنبثقة — لقطة ممَوّهة للشاشة تحتها (تطلع ورا النافذة وتختفي لما تتقفل).
+     * أندرويد 11 وأقل: النافذة المنبثقة — لقطة مموهة للشاشة تحتها (تطلع ورا النافذة وتختفي لما تتقفل).
      */
     private fun snapshotBehind(d: android.app.Dialog) {
         var ctx = d.context
@@ -831,7 +831,7 @@ object Glass {
             }
             if (android.os.SystemClock.uptimeMillis() < pulseUntil) postInvalidateOnAnimation()
         }
-        /** حدّث الضبابية لفترة (حركات/انتقالات) */
+        /** حدث الضبابية لفترة (حركات/انتقالات) */
         override fun pulse(ms: Long) { pulseUntil = maxOf(pulseUntil, android.os.SystemClock.uptimeMillis() + ms); postInvalidateOnAnimation() }
     }
 
@@ -841,7 +841,7 @@ object Glass {
      */
     /**
      * قطرة التحديد المنزلقة فوق صفحة: البطاقات (عدسة، والجيران يبتعدون) والأزرار الزجاجية (قطرة واضحة
-     * تتمطّط باتجاه انتقالك من زر لزر). [cards] = false: الأزرار بس (المشغّل).
+     * تتمطط باتجاه انتقالك من زر لزر). [cards] = false: الأزرار بس (المشغل).
      */
     class FocusDroplet(private val host: android.widget.FrameLayout, private val area: View, private val cards: Boolean = true) {
         private val view = View(host.context).apply {
@@ -854,7 +854,7 @@ object Glass {
         private var spreadParent: WeakReference<ViewGroup>? = null
         private val interp = android.view.animation.OvershootInterpolator(1.1f)
 
-        /** يلاحق هدف (ويمشي معه لو الصفحة تمرّرت) */
+        /** يلاحق هدف (ويمشي معه لو الصفحة تمررت) */
         private inner class Track(val s: Slider, val card: Boolean) {
             var target: WeakReference<View>? = null
             var last: View? = null; var lastL = 0f; var lastT = 0f
@@ -889,9 +889,9 @@ object Glass {
             return false
         }
 
-        /** زر زجاج (قطرته الثابتة ظاهرة وهو محدد)؟ نطفّيها والمنزلقة تاخذ مكانها */
+        /** زر زجاج (قطرته الثابتة ظاهرة وهو محدد)؟ نطفيها والمنزلقة تاخذ مكانها */
         private fun droplet(f: View): Droplet? {
-            // (مستمع التركيز العام يجي قبل ما الزر يحدّث حالته — فندوّر بكل حالاته مو بالحالية)
+            // (مستمع التركيز العام يجي قبل ما الزر يحدث حالته — فندور بكل حالاته مو بالحالية)
             val bg = f.background as? android.graphics.drawable.StateListDrawable ?: return null
             val st = bg.constantState as? android.graphics.drawable.DrawableContainer.DrawableContainerState ?: return null
             return st.children.firstOrNull { it is Droplet } as? Droplet
@@ -902,7 +902,7 @@ object Glass {
             val card = inside && (cards || f!!.getTag(R.id.glide_card) == true) && f!!.getTag(R.id.own_focus_anim) == true && f.background == null
             if ((card || inside) && host.indexOfChild(view) != host.childCount - 1) view.bringToFront()      // فوق أي لوح انضاف بعدنا (قائمة الحلقات…)
             if (card) { cardT.set(f); spread(f) } else { cardT.set(null); spread(null) }
-            // الأزرار: ما تنزلق لها قطرة — الزر نفسه يتمطّط باتجاه حركتك (Glass.stretch)
+            // الأزرار: ما تنزلق لها قطرة — الزر نفسه يتمطط باتجاه حركتك (Glass.stretch)
         }
 
         private fun spread(f: View?) {

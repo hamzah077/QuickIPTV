@@ -15,7 +15,7 @@ import android.os.Build
 object WatchNext {
     private const val MAX = 10
 
-    /** يحدّث الصف (بالخلفية): يمسح اللي حطيناه قبل ويحط آخر شي من "متابعة المشاهدة" */
+    /** يحدث الصف (بالخلفية): يمسح اللي حطيناه قبل ويحط آخر شي من "متابعة المشاهدة" */
     @android.annotation.TargetApi(Build.VERSION_CODES.O)          // أندرويد 8+ (نفحصها أول سطر)
     fun sync(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !ctx.isTv()) return
@@ -23,7 +23,7 @@ object WatchNext {
         Thread {
             runCatching {
                 val cr = app.contentResolver
-                // نمسح اللي حطيناه قبل (الاستعلام يرجّع صفوف تطبيقنا بس)
+                // نمسح اللي حطيناه قبل (الاستعلام يرجع صفوف تطبيقنا بس)
                 cr.query(TvContract.WatchNextPrograms.CONTENT_URI, arrayOf(ID), null, null, null)?.use { c ->
                     while (c.moveToNext()) runCatching { cr.delete(TvContract.buildWatchNextProgramUri(c.getLong(0)), null, null) }
                 }
@@ -33,7 +33,7 @@ object WatchNext {
         }.apply { priority = Thread.MIN_PRIORITY }.start()
     }
 
-    // أسماء الأعمدة والقيم (من TvContract) مكتوبة هنا: أغلبها معرّفة بواجهات داخلية بأندرويد،
+    // أسماء الأعمدة والقيم (من TvContract) مكتوبة هنا: أغلبها معرفة بواجهات داخلية بأندرويد،
     // وكوتلن ما يوصل لها عن طريق WatchNextPrograms (بالجافا يوصل) — فنكتبها بأسمائها الثابتة
     private const val ID = "_id"
     private const val TYPE = "type"
@@ -68,7 +68,7 @@ object WatchNext {
             put(POSTER_URI, h.image)
             put(POSTER_RATIO, RATIO_MOVIE_POSTER)
         }
-        // السجل بالثواني — الشاشة الرئيسية تبغاها بالملّي ثانية (عشان خط التقدّم)
+        // السجل بالثواني — الشاشة الرئيسية تبغاها بالملي ثانية (عشان خط التقدم)
         put(POSITION_MS, (h.pos * 1000).toInt())
         put(DURATION_MS, (h.dur * 1000).toInt())
         put(ENGAGED_MS, h.ts)

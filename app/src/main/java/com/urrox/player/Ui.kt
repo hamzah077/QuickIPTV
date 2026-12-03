@@ -61,7 +61,7 @@ fun Context.dpf(v: Float): Float = v * resources.displayMetrics.density
 
 /** تلفزيون؟ (وضع التلفزيون أو جهاز بدون شاشة لمس مثل TV Box). */
 /**
- * واجهة التلفزيون؟ (كشف متدرّج)
+ * واجهة التلفزيون؟ (كشف متدرج)
  * 1) اختيارك من الإعدادات (جوال/تلفزيون) لو حددته.
  * 2) تلقائي: النظام يقول إنه تلفزيون، أو يدعم واجهات التلفزيون (Leanback)، أو ما فيه شاشة لمس.
  * 3) ولو انكشف جوال وبديت تستخدم أسهم الريموت، نسألك مرة وحدة (في MainActivity).
@@ -94,7 +94,7 @@ fun rounded(color: Int, radius: Float, strokeColor: Int = 0, stroke: Int = 0): G
     }
 
 /**
- * خلفية تتغيّر مع التركيز (الريموت) والاختيار واللمس.
+ * خلفية تتغير مع التركيز (الريموت) والاختيار واللمس.
  * التلفزيون: التركيز أبيض والكتابة والأيقونات داكنة فوقه (نفس القائمة الجانبية — مثل Google TV). الاختيار: رمادي خفيف.
  * الجوال: رمادي فاتح مع إطار أبيض ناعم.
  */
@@ -108,22 +108,22 @@ fun Context.focusBg(
     val sw = dp(2)
     val tv = isTv()
     val states = (if (tv) TvFocusDrawable() else StateListDrawable()).apply {
-        if (tv && Glass.on) Glass.markDroplet(this)          // ليكود جلاس: زر = يتمطّط باتجاه حركتك (الثيمات الثانية: حركتها الخاصة)
+        if (tv && Glass.on) Glass.markDroplet(this)          // ليكود جلاس: زر = يتمطط باتجاه حركتك (الثيمات الثانية: حركتها الخاصة)
         // التحديد يظهر ويختفي بتلاشي ناعم بدل ما يقفز
         setEnterFadeDuration(130)
         setExitFadeDuration(110)
         if (tv && Glass.on) {
-            // ليكود جلاس (إرشادات Apple TV): المحدد عدسة بيضاء واضحة، والضغط يغمّقها لحظة، والعادي زجاج بحافة
+            // ليكود جلاس (إرشادات Apple TV): المحدد عدسة بيضاء واضحة، والضغط يغمقها لحظة، والعادي زجاج بحافة
             addState(intArrayOf(android.R.attr.state_pressed), Glass.pressedLens(r))
             addState(intArrayOf(android.R.attr.state_focused), Glass.Droplet(r, resources.displayMetrics.density))     // المحدد = قطرة الزجاج
             addState(intArrayOf(android.R.attr.state_selected), rounded(Glass.CURRENT, r))
             addState(intArrayOf(android.R.attr.state_activated), rounded(Glass.CURRENT, r))
-            // العادي: شفاف يبقى شفاف — والملوّن ينقسم: «مختار» (أبيض قوي/لون أساسي) = زجاج أوضح، والباقي زجاج خفيف
+            // العادي: شفاف يبقى شفاف — والملون ينقسم: «مختار» (أبيض قوي/لون أساسي) = زجاج أوضح، والباقي زجاج خفيف
             val a8 = normal ushr 24
             val strong = normal == C.PRIMARY || ((normal and 0xFFFFFF) == 0xFFFFFF && a8 >= 0x26)
             addState(intArrayOf(), when {
                 normal == Color.TRANSPARENT -> rounded(Color.TRANSPARENT, r)
-                // «مختار»/أساسي: نفس زجاج باقي الأزرار (موحّد) بس أفتح شوي عشان يبان إنه المختار
+                // «مختار»/أساسي: نفس زجاج باقي الأزرار (موحد) بس أفتح شوي عشان يبان إنه المختار
                 strong -> android.graphics.drawable.LayerDrawable(arrayOf(Glass.Sheet(r, 0x1FFFFFFF, resources.displayMetrics.density), rounded(0x1AFFFFFF, r)))
                 else -> Glass.Sheet(r, 0x1FFFFFFF, resources.displayMetrics.density)
             })
@@ -176,7 +176,7 @@ fun View.pressScale(s: Float = 0.96f) {
     }
 }
 
-/** يكبّر العنصر شوي لما يتركز عليه (إحساس التلفزيون). */
+/** يكبر العنصر شوي لما يتركز عليه (إحساس التلفزيون). */
 fun View.focusScale(scale: Float = 1.05f) {
     isFocusable = true
     setTag(R.id.own_focus_anim, true)
@@ -192,7 +192,7 @@ fun View.focusScale(scale: Float = 1.05f) {
 
 /** العنصر المحدد يترسم فوق اللي جنبه (كان تكبيره يطلع تحت الصورة المجاورة) — بدون ظل. */
 fun View.raiseOnFocus(has: Boolean) {
-    // فوق اللي جنبه بس — بدون ظل ولا توهّج تحته
+    // فوق اللي جنبه بس — بدون ظل ولا توهج تحته
     if (android.os.Build.VERSION.SDK_INT >= 28) { outlineAmbientShadowColor = 0; outlineSpotShadowColor = 0 }
     translationZ = if (has) resources.displayMetrics.density * 4 else 0f
 }
@@ -267,7 +267,7 @@ fun Context.listRow(
     if (onClick != null) {
         isFocusable = true
         isClickable = true
-        // التلفزيون: صف مدوّر بنفس تحديد القائمة الجانبية — ليكود جلاس: كل صف زجاج خفيف بحافة، والمحدد عدسة
+        // التلفزيون: صف مدور بنفس تحديد القائمة الجانبية — ليكود جلاس: كل صف زجاج خفيف بحافة، والمحدد عدسة
         background = focusBg(radius = if (isTv()) (if (Glass.on) 22 else 12) else 0)
         setOnClickListener { onClick() }
         pressScale(0.985f)
@@ -373,7 +373,7 @@ fun hhmm(epochSec: Long): String {
 
 // ---------------------------------------------------------------------
 // أشرطة النظام (الساعة فوق، أزرار الجوال تحت، نتوء الكاميرا)
-// أندرويد 15 يرسم التطبيق خلفها إجبارياً، فنسوّيها كذا على كل الإصدارات ونحسب المسافات بنفسنا.
+// أندرويد 15 يرسم التطبيق خلفها إجباريا، فنسويها كذا على كل الإصدارات ونحسب المسافات بنفسنا.
 
 /** يخلي النافذة ترسم خلف أشرطة النظام (نفس السلوك على كل إصدارات أندرويد). */
 fun android.app.Activity.edgeToEdge() {
@@ -390,7 +390,7 @@ fun android.app.Activity.edgeToEdge() {
     }
 }
 
-/** يستقبل مسافات أشرطة النظام (يسار، فوق، يمين، تحت) كل ما تتغيّر (مثلاً لما تقلب الجوال). */
+/** يستقبل مسافات أشرطة النظام (يسار، فوق، يمين، تحت) كل ما تتغير (مثلا لما تقلب الجوال). */
 fun View.onSystemInsets(cb: (l: Int, t: Int, r: Int, b: Int) -> Unit) {
     setOnApplyWindowInsetsListener { _, ins ->
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -434,7 +434,7 @@ fun posterPool(posterW: Int): RecyclerView.RecycledViewPool {
 
 /**
  * صف أفقي داخل قائمة رأسية: لو السحب أفقي أكثر، الصف ياخذه ولا تسرقه القائمة الكبيرة
- * (هذا اللي يخلي السحب "يقطع" خصوصاً بالوضع الأفقي).
+ * (هذا اللي يخلي السحب "يقطع" خصوصا بالوضع الأفقي).
  */
 fun RecyclerView.horizontalInVertical() {
     val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
@@ -475,7 +475,7 @@ fun View.fadeOut(dy: Int = 0, dur: Long = 140, end: () -> Unit) {
 
 
 // ---------------------------------------------------------------------
-// حركة التنقّل بالريموت (كل القوائم)
+// حركة التنقل بالريموت (كل القوائم)
 
 /**
  * تكبير خفيف للعنصر المحدد في كل الشاشة (مستمع واحد للنافذة كاملة):
@@ -483,7 +483,7 @@ fun View.fadeOut(dy: Int = 0, dur: Long = 140, end: () -> Unit) {
  */
 /**
  * التلفزيون (كل الصفحات): يمين/يسار ما يطلع فوق أو تحت، وفوق/تحت ما يروح يمين أو يسار.
- * true = الحركة انمنعت (الضغطة انستهلكت). الاتجاهات اللي محددة يدوياً (nextFocus…) ما نلمسها.
+ * true = الحركة انمنعت (الضغطة انستهلكت). الاتجاهات اللي محددة يدويا (nextFocus…) ما نلمسها.
  */
 fun android.app.Activity.axisLocked(event: android.view.KeyEvent): Boolean {
     if (event.action != android.view.KeyEvent.ACTION_DOWN || !isTv()) return false
@@ -498,7 +498,7 @@ fun android.app.Activity.axisLocked(event: android.view.KeyEvent): Boolean {
     val user = when (dir) { View.FOCUS_LEFT -> f.nextFocusLeftId; View.FOCUS_RIGHT -> f.nextFocusRightId; View.FOCUS_UP -> f.nextFocusUpId; else -> f.nextFocusDownId }
     if (user != View.NO_ID) return false
     val root = window.decorView as? ViewGroup ?: return false
-    // داخل قائمة تقدر تتمرّر بنفس الاتجاه (العنصر اللي بعده ما انرسم للحين): نخلي القائمة تتصرّف (تمرّر وتكمل)
+    // داخل قائمة تقدر تتمرر بنفس الاتجاه (العنصر اللي بعده ما انرسم للحين): نخلي القائمة تتصرف (تمرر وتكمل)
     run {
         var p = f.parent
         val sign = if (dir == View.FOCUS_LEFT || dir == View.FOCUS_UP) -1 else 1
@@ -523,7 +523,7 @@ fun android.app.Activity.axisLocked(event: android.view.KeyEvent): Boolean {
         // يمين/يسار: اللي بعده لازم يكون بنفس السطر (يتقاطع معه بالطول) — وإلا ما نتحرك
         return overlapV <= 0
     }
-    // فوق/تحت: اللي بعده لازم يكون فوق/تحت فعلاً — لو بنفس السطر (جنبه) ما نتحرك
+    // فوق/تحت: اللي بعده لازم يكون فوق/تحت فعلا — لو بنفس السطر (جنبه) ما نتحرك
     val minH = minOf(f.height, next.height).coerceAtLeast(1)
     val sideways = overlapV > minH / 2 && (nR <= fL || nL >= fR)
     return sideways
@@ -535,7 +535,7 @@ fun android.app.Activity.installFocusMotion() {
     fun eligible(v: View?): Boolean = v != null && v.getTag(R.id.own_focus_anim) != true &&
         v !is android.widget.EditText && v !is RecyclerView && v !is android.widget.ScrollView &&
         v.width in 1 until (screenW * 0.92).toInt()
-    // التلفزيون: العنصر المحدد (أبيض) تنقلب ألوانه داكنة — ونتأكد كل رسمة إنها باقية (لو القائمة تحدّثت وهو محدد)
+    // التلفزيون: العنصر المحدد (أبيض) تنقلب ألوانه داكنة — ونتأكد كل رسمة إنها باقية (لو القائمة تحدثت وهو محدد)
     var inked: View? = null
     if (isTv()) window.decorView.viewTreeObserver.addOnPreDrawListener {
         inked?.let { v -> if (v.isFocused) ink(v, true) else { ink(v, false); inked = null } }
@@ -550,21 +550,21 @@ fun android.app.Activity.installFocusMotion() {
         if (eligible(new)) {
             val v = new!!
             v.raiseOnFocus(true)
-            // الصفوف العريضة (قنوات/تصنيفات/حلقات) تتلوّن بس بدون تكبير — عشان ما تطلع عن حدود القائمة وتنقص
+            // الصفوف العريضة (قنوات/تصنيفات/حلقات) تتلون بس بدون تكبير — عشان ما تطلع عن حدود القائمة وتنقص
             if (v.width <= v.height * 3 && v.width <= screenW * 0.4)
                 v.animate().scaleX(1.05f).scaleY(1.05f).setDuration(140).setInterpolator(interp).start()
         }
         marquee(old, false)
         marquee(new, true)
-        if (isTv() && Glass.on) Glass.stretch(old, new)          // ليكود جلاس بس: الزر يتمطّط باتجاه حركتك
+        if (isTv() && Glass.on) Glass.stretch(old, new)          // ليكود جلاس بس: الزر يتمطط باتجاه حركتك
     }
 }
 
 /**
  * التلفزيون: العنصر المحدد يكبر شوي وحوله إطار — كان ينقص من الأطراف لأن الحاويات اللي فوقه تقص الرسم على حدودها.
  * - الحاويات العادية: نسمح ترسم برا حدودها (clipChildren/clipToPadding = false).
- * - القوائم اللي تتمرّر (أفقي/عمودي): تبقى تقص على حدودها (عشان العناصر المخفية ما تطلع فوق غيرها)،
- *   بس نعطيها هامش داخلي يكفي للتكبير والإطار، والمحتوى يتمرّر داخل الهامش.
+ * - القوائم اللي تتمرر (أفقي/عمودي): تبقى تقص على حدودها (عشان العناصر المخفية ما تطلع فوق غيرها)،
+ *   بس نعطيها هامش داخلي يكفي للتكبير والإطار، والمحتوى يتمرر داخل الهامش.
  */
 private fun roomForFocus(v: View, top: View) {
     val room = (12 * v.resources.displayMetrics.density).toInt()

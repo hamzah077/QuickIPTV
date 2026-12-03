@@ -36,7 +36,7 @@ struct Vod: Identifiable, Hashable, Codable {
     let rating: String
     let isSeries: Bool
     let added: Int
-    /// النوع (أكشن، دراما…) لو السيرفر يرسله بالقائمة (المسلسلات عادةً)
+    /// النوع (أكشن، دراما…) لو السيرفر يرسله بالقائمة (المسلسلات عادة)
     var genre: String? = nil
 }
 
@@ -76,9 +76,9 @@ struct HistoryItem: Codable, Identifiable, Hashable {
     var epNum: Int = 0
     var id: String { key }
 
-    /// خلّصها (أو قريب من النهاية)
+    /// خلصها (أو قريب من النهاية)
     var finished: Bool { dur > 0 && pos >= dur - 60 }
-    /// مشاهدة فعلية (مو تشغيل بالغلط): أكثر من دقيقتين أو خلّصها
+    /// مشاهدة فعلية (مو تشغيل بالغلط): أكثر من دقيقتين أو خلصها
     var meaningful: Bool { pos >= 120 || finished }
 }
 
@@ -112,7 +112,7 @@ struct PlayRequest: Hashable, Identifiable {
     var id: String { key }
 }
 
-// MARK: - مساعدات JSON (سيرفرات Xtream ترجع أرقام أحياناً كنصوص والعكس)
+// MARK: - مساعدات JSON (سيرفرات Xtream ترجع أرقام أحيانا كنصوص والعكس)
 
 extension Dictionary where Key == String, Value == Any {
     func str(_ k: String) -> String {
@@ -135,7 +135,7 @@ func fmtTime(_ secs: Double) -> String {
 
 extension Array where Element: Identifiable, Element.ID: Hashable {
     /// بدون تكرار بنفس الرقم — بعض السيرفرات ترجع نفس القناة/الفيلم مرتين،
-    /// والقوائم (List/ForEach) ممكن تكرش لو تكرر نفس المعرّف
+    /// والقوائم (List/ForEach) ممكن تكرش لو تكرر نفس المعرف
     func uniqued() -> [Element] {
         var seen = Set<Element.ID>()
         return filter { seen.insert($0.id).inserted }

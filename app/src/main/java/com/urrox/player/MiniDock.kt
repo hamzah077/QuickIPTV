@@ -9,10 +9,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlin.math.abs
 
 /**
- * المشغّل الصغير تحت (الجوال فقط — زي يوتيوب): سحبت المشغّل لتحت أو طلعت من صفحته وهو شغّال،
- * الفيديو يكمل في شريط صغير فوق الأقسام وتقدر تتنقّل. تضغطه أو تسحبه لفوق = يرجع كامل.
- * - فيلم/حلقة: نفس المشغّل ينتقل من صفحة التفاصيل للشريط (بدون إعادة تحميل)، ويرجع لها.
- * - قناة: نفس مشغّل المباشر المشترك يكمل في الشريط.
+ * المشغل الصغير تحت (الجوال فقط — زي يوتيوب): سحبت المشغل لتحت أو طلعت من صفحته وهو شغال،
+ * الفيديو يكمل في شريط صغير فوق الأقسام وتقدر تتنقل. تضغطه أو تسحبه لفوق = يرجع كامل.
+ * - فيلم/حلقة: نفس المشغل ينتقل من صفحة التفاصيل للشريط (بدون إعادة تحميل)، ويرجع لها.
+ * - قناة: نفس مشغل المباشر المشترك يكمل في الشريط.
  */
 object MiniDock {
     var player: ExoPlayer? = null
@@ -25,15 +25,15 @@ object MiniDock {
         private set
     var sub = ""
         private set
-    /** فتح صفحة التفاصيل من جديد لما تكبّره */
+    /** فتح صفحة التفاصيل من جديد لما تكبره */
     var reopen: Intent? = null
         private set
     private var watching = false
-    /** الواجهة (الشريط في الصفحة الرئيسية) تتحدّث */
+    /** الواجهة (الشريط في الصفحة الرئيسية) تتحدث */
     var onChange: (() -> Unit)? = null
-    /** مكان الشريط السفلي بالشاشة (أعلاه) — المشغّل الصغير يكون فوقه مباشرة */
+    /** مكان الشريط السفلي بالشاشة (أعلاه) — المشغل الصغير يكون فوقه مباشرة */
     var navTop = 0
-    /** ارتفاع المشغّل الصغير الفعلي (عشان الصفحة تنزل لنفس مكانه بالضبط) */
+    /** ارتفاع المشغل الصغير الفعلي (عشان الصفحة تنزل لنفس مكانه بالضبط) */
     var dockH = 0
     /** مكان النافذة العائمة بالشاشة (صفحة التشغيل تصغر لها بالضبط) */
     var floatX = -1f
@@ -45,14 +45,14 @@ object MiniDock {
     var dragT = 1f
     var onDragMove: ((Float) -> Unit)? = null
     var onDragEnd: ((Float, Float) -> Unit)? = null
-    /** تركت إصبعك قبل ما تجهز الصفحة: تنفّذه أول ما تجهز */
+    /** تركت إصبعك قبل ما تجهز الصفحة: تنفذه أول ما تجهز */
     var pendingEnd: Pair<Float, Float>? = null
-    /** الصفحة وصلت مكان المشغّل الصغير بحركتها: يظهر على طول (بدون حركة ثانية) */
+    /** الصفحة وصلت مكان المشغل الصغير بحركتها: يظهر على طول (بدون حركة ثانية) */
     var instant = false
 
     val active get() = player != null || live
 
-    /** صفحة التفاصيل تسلّم مشغّلها للشريط الصغير. */
+    /** صفحة التفاصيل تسلم مشغلها للشريط الصغير. */
     fun handVod(p: ExoPlayer, r: VodReq, watching: Boolean, reopen: Intent) {
         stop()
         player = p; vod = r; this.watching = watching; this.reopen = reopen
@@ -62,7 +62,7 @@ object MiniDock {
         onChange?.invoke()
     }
 
-    /** صفحة التفاصيل تاخذ المشغّل منه (كبّرته). */
+    /** صفحة التفاصيل تاخذ المشغل منه (كبرته). */
     fun takeVod(): Triple<ExoPlayer, VodReq, Boolean>? {
         val p = player ?: return null
         val r = vod ?: return null
@@ -126,7 +126,7 @@ object PageSnapshot {
     fun take(v: android.view.View) {
         if (v.width <= 0 || v.height <= 0) return
         runCatching {
-            val s = 0.5f                // نص الدقة: كافي وهي مغطاة جزئياً وخفيف على الذاكرة
+            val s = 0.5f                // نص الدقة: كافي وهي مغطاة جزئيا وخفيف على الذاكرة
             val b = android.graphics.Bitmap.createBitmap((v.width * s).toInt(), (v.height * s).toInt(), android.graphics.Bitmap.Config.RGB_565)
             val c = android.graphics.Canvas(b)
             c.scale(s, s)
@@ -137,7 +137,7 @@ object PageSnapshot {
 }
 
 /**
- * حاوية المشغّل اللي فوق الصفحة: سحب لتحت = المشغّل يتبع إصبعك ويصغر، ولو سحبت كفاية يروح للشريط الصغير.
+ * حاوية المشغل اللي فوق الصفحة: سحب لتحت = المشغل يتبع إصبعك ويصغر، ولو سحبت كفاية يروح للشريط الصغير.
  * الضغطات العادية والسحب يمين/يسار (التقديم) تروح للأزرار عادي — نمسك بس السحب لتحت الواضح.
  */
 class DragDownFrame(ctx: Context) : FrameLayout(ctx) {

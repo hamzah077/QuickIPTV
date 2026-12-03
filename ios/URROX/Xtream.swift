@@ -32,7 +32,7 @@ final class Xtream: @unchecked Sendable {
     func episodeURL(_ id: String, ext: String) -> URL? { URL(string: "\(base)/series/\(up)/\(id).\(ext)") }
 
     // MARK: الطلبات
-    /// عدّاد التحديث: كم نزل من القائمة (0…1، أو سالب = الحجم مو معروف وهذا كم بايت نزل)
+    /// عداد التحديث: كم نزل من القائمة (0…1، أو سالب = الحجم مو معروف وهذا كم بايت نزل)
     typealias Progress = @Sendable (Double) -> Void
 
     private func api(_ action: String?, _ extra: [String: String] = [:], progress: Progress? = nil) async throws -> Any {
@@ -42,7 +42,7 @@ final class Xtream: @unchecked Sendable {
         for (k, v) in extra { q.append(URLQueryItem(name: k, value: v)) }
         c.queryItems = q
         guard let url = c.url else { throw XError.badServer }
-        // الطلبات العادية (تسجيل الدخول وغيره): طلب عادي بدون أي إضافات — العدّاد بس لقوائم التحديث
+        // الطلبات العادية (تسجيل الدخول وغيره): طلب عادي بدون أي إضافات — العداد بس لقوائم التحديث
         guard let progress else {
             let (data, resp) = try await session.data(from: url)
             if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
@@ -70,7 +70,7 @@ final class Xtream: @unchecked Sendable {
         (try await api(action, extra, progress: progress) as? [[String: Any]]) ?? []
     }
 
-    /// تسجيل الدخول: يرجّع معلومات الاشتراك
+    /// تسجيل الدخول: يرجع معلومات الاشتراك
     func login() async throws -> [String: Any] {
         guard let o = try await api(nil) as? [String: Any], let ui = o["user_info"] as? [String: Any] else { throw XError.badLogin }
         if (ui.str("auth") == "0") { throw XError.badLogin }
@@ -104,7 +104,7 @@ final class Xtream: @unchecked Sendable {
         }.uniqued()
     }
 
-    /// معلومات المسلسل + الحلقات مرتّبة حسب الموسم
+    /// معلومات المسلسل + الحلقات مرتبة حسب الموسم
     func seriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
         guard let o = try await api("get_series_info", ["series_id": id]) as? [String: Any] else { return ([:], [:]) }
         let info = o["info"] as? [String: Any] ?? [:]
@@ -140,13 +140,13 @@ enum XError: LocalizedError {
         switch self {
         case .badServer: return String(localized: "عنوان الخادم غير صحيح")
         case .badLogin: return String(localized: "اسم المستخدم أو كلمة المرور غير صحيحة")
-        case .http(let c): return String(localized: "ردّ الخادم بخطأ (\(c))")
+        case .http(let c): return String(localized: "رد الخادم بخطأ (\(c))")
         }
     }
 }
 
 
-/// يمسك طلب التنزيل نفسه (عشان نقرا كم نزل منه للعدّاد)
+/// يمسك طلب التنزيل نفسه (عشان نقرا كم نزل منه للعداد)
 final class TaskGrab: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var t: URLSessionTask?

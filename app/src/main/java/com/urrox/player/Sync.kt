@@ -9,13 +9,13 @@ import java.security.MessageDigest
 /**
  * مزامنة سجل المشاهدة والمفضلة بين كل الأجهزة (أندرويد/آيفون/آيباد) عن طريق Cloudflare Worker.
  * الأجهزة اللي فيها نفس الاشتراك (نفس السيرفر واسم المستخدم وكلمة المرور) تشترك بسجل واحد.
- * للخادم يوصل رمز مشفّر بس (syncId) — ما يوصل اسم المستخدم ولا كلمة المرور ولا السيرفر.
+ * للخادم يوصل رمز مشفر بس (syncId) — ما يوصل اسم المستخدم ولا كلمة المرور ولا السيرفر.
  * كلمة المرور داخلة بالرمز: الكود عام، فبدونها أي أحد يعرف السيرفر واسم المستخدم يقدر يحسب الرمز ويقرا السجل.
  * نفس القواعد بالآيفون (Sync.swift) وبالخادم (cloudflare/worker.js): الأحدث يفوز لكل عنصر.
  */
 object Sync {
     private const val APP_KEY = "urrox-sync-v1"
-    /** خادم المزامنة الافتراضي (يتغيّر من الإعدادات ← المزامنة ← رابط المزامنة) */
+    /** خادم المزامنة الافتراضي (يتغير من الإعدادات ← المزامنة ← رابط المزامنة) */
     const val DEFAULT_URL = "https://urrox-sync.lf2nx3.workers.dev"
     private const val SECRET = "URROX·sync·2026"
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -29,13 +29,13 @@ object Sync {
 
     val ready get() = Store.syncOn && Store.syncUrl.isNotBlank() && Store.current != null
 
-    /** بعد مزامنة ناجحة (على الواجهة): الصفحة الحالية تتحدّث */
+    /** بعد مزامنة ناجحة (على الواجهة): الصفحة الحالية تتحدث */
     var onSynced: (() -> Unit)? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val job = Runnable {
         Thread {
             val before = snapshot()
-            if (run() && snapshot() != before) main.post { onSynced?.invoke() }      // تغيّر شي = نحدّث الصفحة بس
+            if (run() && snapshot() != before) main.post { onSynced?.invoke() }      // تغير شي = نحدث الصفحة بس
         }.start()
     }
     private fun snapshot() = Store.history().joinToString { "${it.key}:${it.pos}:${it.ts}" } +
@@ -48,7 +48,7 @@ object Sync {
         main.postDelayed(job, delayMs)
     }
 
-    /** يرفع اللي عندنا ويسحب المدموج (بالخلفية فقط). يرجّع true لو نجح. */
+    /** يرفع اللي عندنا ويسحب المدموج (بالخلفية فقط). يرجع true لو نجح. */
     fun run(): Boolean {
         val acc = Store.current ?: return false
         val base = Store.syncUrl.trim().trimEnd('/')
@@ -65,7 +65,7 @@ object Sync {
             c.outputStream.use { it.write(body) }
             if (c.responseCode !in 200..299) return false
             val out = JSONObject(c.inputStream.bufferedReader().readText())
-            if (Store.current?.id != acc.id) return false        // غيّرت الحساب بالنص
+            if (Store.current?.id != acc.id) return false        // غيرت الحساب بالنص
             apply(out)
             Store.lastSync = System.currentTimeMillis()
             true
@@ -89,8 +89,8 @@ object Sync {
     }
 
     /**
-     * ندمج اللي رجع من الخادم مع اللي عندنا الحين (مو استبدال): أي تغيير صار محلياً
-     * وقت الطلب (تقدّم مشاهدة، مفضلة) أحدث من نسخة الخادم = يبقى.
+     * ندمج اللي رجع من الخادم مع اللي عندنا الحين (مو استبدال): أي تغيير صار محليا
+     * وقت الطلب (تقدم مشاهدة، مفضلة) أحدث من نسخة الخادم = يبقى.
      */
     private fun apply(o: JSONObject) {
         val rem = o.optJSONObject("removed") ?: JSONObject()
@@ -117,7 +117,7 @@ object Sync {
         }
         Store.setSyncRemoved(removed)
 
-        // روابط الدليل: لو اللي بالخادم أحدث (تعدّلت بجهاز ثاني) تصير هي اللي عندنا والدليل ينعاد تحميله
+        // روابط الدليل: لو اللي بالخادم أحدث (تعدلت بجهاز ثاني) تصير هي اللي عندنا والدليل ينعاد تحميله
         o.optJSONObject("epg")?.let { e ->
             val ts = e.optLong("ts")
             val arr = e.optJSONArray("urls") ?: JSONArray()
@@ -129,6 +129,6 @@ object Sync {
         }
     }
 
-    /** روابط الدليل تغيّرت من جهاز ثاني (على الواجهة): الدليل ينعاد تحميله */
+    /** روابط الدليل تغيرت من جهاز ثاني (على الواجهة): الدليل ينعاد تحميله */
     var onEpgChanged: (() -> Unit)? = null
 }

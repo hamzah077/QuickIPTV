@@ -17,9 +17,9 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import coil.load
 
-/** التنقّل بين الحلقات (المسلسلات). */
+/** التنقل بين الحلقات (المسلسلات). */
 interface EpisodeNav {
-    val seriesId: String           // لتعلّم المقدمة والتتر لكل مسلسل
+    val seriesId: String           // لتعلم المقدمة والتتر لكل مسلسل
     val hasPrev: Boolean
     val hasNext: Boolean
     fun prev()
@@ -27,12 +27,12 @@ interface EpisodeNav {
 }
 
 /**
- * شريط تحكّم موحّد لكل المشغّلات (الأفلام/المسلسلات والبث المباشر، الصغير وملء الشاشة، الجوال والتلفزيون).
+ * شريط تحكم موحد لكل المشغلات (الأفلام/المسلسلات والبث المباشر، الصغير وملء الشاشة، الجوال والتلفزيون).
  *
- * الترتيب (من اليسار): تأخير 10 · تشغيل/إيقاف · تقديم 10 … [شريط التقدّم] … ثم الأزرار الثانية:
+ * الترتيب (من اليسار): تأخير 10 · تشغيل/إيقاف · تقديم 10 … [شريط التقدم] … ثم الأزرار الثانية:
  *  - أفلام/مسلسلات: الحلقة السابقة · الحلقة التالية · الإعدادات · تكبير/تصغير
  *  - مباشر: مباشر · القنوات · تكبير/تصغير
- * المشغّل الصغير (أضيق من 600dp): شريط التقدّم فوق والأزرار تحته. الكبير: كل شي بسطر واحد.
+ * المشغل الصغير (أضيق من 600dp): شريط التقدم فوق والأزرار تحته. الكبير: كل شي بسطر واحد.
  * كل الأزرار بنفس المقاس (40dp) والأيقونات (22dp) في وسطها، والكتابة سطر واحد داخل حدود الزر.
  */
 @OptIn(UnstableApi::class)
@@ -62,7 +62,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     /** زر "مباشر": الرجوع للحظة الحالية. */
     var onLive: (() -> Unit)? = null
 
-    /** ضغطة على الشاشة: لو رجّعت true ما نبدّل ظهور الأزرار (مثلاً تقفل قائمة القنوات). */
+    /** ضغطة على الشاشة: لو رجعت true ما نبدل ظهور الأزرار (مثلا تقفل قائمة القنوات). */
     var onTap: (() -> Boolean)? = null
 
     /** يتنادى لما الشريط يظهر/يختفي (عشان العنوان فوق يمشي معه). */
@@ -182,7 +182,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         visibility = View.GONE
     }
 
-    // شريط التقدّم الرفيع (أحمر) + الوقت + فقاعة الوقت فوق المؤشّر
+    // شريط التقدم الرفيع (أحمر) + الوقت + فقاعة الوقت فوق المؤشر
     private val tPos = act.text("0:00", 12f, 0xFFE6E8EB.toInt()).apply { maxLines = 1 }
     private val tDur = act.text("0:00", 12f, 0xFFE6E8EB.toInt()).apply { maxLines = 1 }
     private val seekLine = SeekLine(act).apply {
@@ -253,7 +253,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private val btnRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val panel = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
-        // تدرّج سينمائي من تحت (غامق) لفوق (شفاف) بدل صندوق أسود
+        // تدرج سينمائي من تحت (غامق) لفوق (شفاف) بدل صندوق أسود
         background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
             intArrayOf(0xE6000000.toInt(), 0x99000000.toInt(), 0x00000000))
@@ -303,8 +303,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private var introShownOnce = false
     private var introSkipped = false
 
-    // ---------- التعلّم: من تقديمك أنت (سحب الشريط، +10، ضغطتين، الريموت) ----------
-    private var internalSeek = false          // قفزة سوّيناها نحن (تخطي المقدمة): ما نتعلّم منها
+    // ---------- التعلم: من تقديمك أنت (سحب الشريط، +10، ضغطتين، الريموت) ----------
+    private var internalSeek = false          // قفزة سويناها نحن (تخطي المقدمة): ما نتعلم منها
     private var burstFrom = -1L
     private var burstTo = -1L
     private val burstEnd = Runnable { finishBurst() }
@@ -334,14 +334,14 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         val jump = t - f
         val d = duration()
         if (f <= 8 * 60_000 && t <= 10 * 60_000 && jump in 20_000..180_000) {
-            Store.learnIntro(sid, f, t)                          // تخطّى المقدمة
+            Store.learnIntro(sid, f, t)                          // تخطى المقدمة
         } else if (d > 0) {
             val left = d - f
-            if (left in 10_000..6 * 60_000 && t >= d - 20_000) Store.learnCredits(sid, left)   // قدّم للنهاية من داخل التتر
+            if (left in 10_000..6 * 60_000 && t >= d - 20_000) Store.learnCredits(sid, left)   // قدم للنهاية من داخل التتر
         }
     }
 
-    /** ضغطت "الحلقة التالية" بنفسك قبل النهاية = بداية التتر تقريباً. */
+    /** ضغطت "الحلقة التالية" بنفسك قبل النهاية = بداية التتر تقريبا. */
     private fun learnManualNext() {
         val sid = nav?.seriesId ?: return
         val p = player ?: return
@@ -362,12 +362,12 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         poke()
     }
 
-    // عدّاد الحلقة التالية (لما نعرف بداية التتر)
+    // عداد الحلقة التالية (لما نعرف بداية التتر)
     private var countdownEnd = 0L
     private var autoCancelled = false
     private var autoFired = false
 
-    /** حلقة جديدة: نصفّر كل شي. */
+    /** حلقة جديدة: نصفر كل شي. */
     private fun resetItem() {
         countdownEnd = 0L; autoCancelled = false; autoFired = false
         introSkipped = false; introShownOnce = false; nextShownOnce = false
@@ -375,7 +375,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     }
 
     init {
-        layoutDirection = View.LAYOUT_DIRECTION_LTR           // أزرار الميديا وشريط التقدّم من اليسار لليمين
+        layoutDirection = View.LAYOUT_DIRECTION_LTR           // أزرار الميديا وشريط التقدم من اليسار لليمين
         // يسار: تأخير ← تشغيل/إيقاف (أكبر) ← تقديم (يمين التشغيل)
         leftGroup.addView(btnBack, LinearLayout.LayoutParams(btnSize, btnSize).apply { marginEnd = gap * 2 })
         leftGroup.addView(btnPlay, LinearLayout.LayoutParams(playSize, playSize).apply { marginEnd = gap * 2 })
@@ -395,10 +395,10 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         addView(introFloat, LayoutParams(WRAP, act.dp(44), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, act.dp(12), act.dp(16)) })
         addView(bubble, LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
         addView(tip, LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
-        if (!yt && !autoHide) arrange(false)          // (التلفزيون بملء الشاشة يترتّب بآخر init)
+        if (!yt && !autoHide) arrange(false)          // (التلفزيون بملء الشاشة يترتب بآخر init)
     }
 
-    // ---------- الترتيب حسب حجم المشغّل ----------
+    // ---------- الترتيب حسب حجم المشغل ----------
     private var compact: Boolean? = null
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -416,7 +416,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         for (v in listOf<View>(leftGroup, rightGroup, spacer, progRow)) (v.parent as? android.view.ViewGroup)?.removeView(v)
         btnRow.removeAllViews()
         btnRow.addView(leftGroup, LinearLayout.LayoutParams(WRAP, WRAP))
-        // التصميم (أ): شريط التقدّم الرفيع فوق، والأزرار تحته (يسار التحكم، يمين الباقي)
+        // التصميم (أ): شريط التقدم الرفيع فوق، والأزرار تحته (يسار التحكم، يمين الباقي)
         if (!live) panel.addView(progRow, 0, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = act.dp(if (c) 2 else 6) })
         btnRow.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
         btnRow.addView(rightGroup, LinearLayout.LayoutParams(WRAP, WRAP))
@@ -446,7 +446,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             }
             return n
         }
-        // ترتيب الإخفاء: الإعدادات ← السابقة/التالية ← ±10 (التشغيل والتكبير ما ينخفون أبداً)
+        // ترتيب الإخفاء: الإعدادات ← السابقة/التالية ← ±10 (التشغيل والتكبير ما ينخفون أبدا)
         val steps = if (live) listOf(listOf<View>(btnBack, btnFwd))
             else listOf(listOf<View>(btnSettings), listOf<View>(btnPrev, btnNext), listOf<View>(btnBack, btnFwd))
         for (step in steps) {
@@ -459,7 +459,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     val barVisible get() = panel.visibility == View.VISIBLE && !hiding
     private val hideRun = Runnable { if (autoHide && !dragging && !epsOpen && player?.playWhenReady == true) hide() else if (!epsOpen) poke() }
 
-    /** يظهر الشريط ويعيد مؤقّت الإخفاء. */
+    /** يظهر الشريط ويعيد مؤقت الإخفاء. */
     /** الشريط قاعد يختفي (حركة التلاشي): نعتبره مخفي. */
     private var hiding = false
 
@@ -493,7 +493,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     fun toggle() { if (barVisible) hide() else show() }
 
-    /** أي تفاعل: نأجّل الإخفاء. */
+    /** أي تفاعل: نأجل الإخفاء. */
     fun poke() {
         if (pausedAt > 0) pausedAt = System.currentTimeMillis()
         removeCallbacks(hideRun)
@@ -503,11 +503,11 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     /** يحط التركيز على زر التشغيل (الريموت). */
     /**
      * requestFocusFromTouch: لو الجهاز بوضع اللمس (ماوس/ريموت هوائي — والوضع ينتقل من الصفحة اللي قبل)
-     * requestFocus العادي يفشل بصمت = أول ما تشغّل الحلقة ما تقدر تتحكم لين تختفي الأزرار وترجع.
+     * requestFocus العادي يفشل بصمت = أول ما تشغل الحلقة ما تقدر تتحكم لين تختفي الأزرار وترجع.
      */
     fun focusPlay() { endPeek(); show(); btnPlay.requestFocusFromTouch() }
 
-    /** بداية التشغيل (التلفزيون): الأزرار ظاهرة = التحديد على زر التشغيل، مخفية = ينركن (الأسهم تقدّم/تأخّر). */
+    /** بداية التشغيل (التلفزيون): الأزرار ظاهرة = التحديد على زر التشغيل، مخفية = ينركن (الأسهم تقدم/تأخر). */
     fun startFocus() {
         if (!act.isTv() || floatFocused() || overlayOpen()) return
         if (live) { if (!hasFocus()) parkFocus(); return }        // المباشر: OK = قائمة القنوات (زي قبل)
@@ -524,7 +524,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     }
     fun floatFocused() = (nextFloat.visibility == View.VISIBLE && nextFloat.hasFocus()) || (introFloat.visibility == View.VISIBLE && introFloat.hasFocus())
 
-    /** نقطة تحديد مخفية: لما الأزرار تختفي التحديد يجلس هنا والأسهم ترجع للمشغّل (تقديم/ترجيع). */
+    /** نقطة تحديد مخفية: لما الأزرار تختفي التحديد يجلس هنا والأسهم ترجع للمشغل (تقديم/ترجيع). */
     private val focusSink = View(act).apply {
         isFocusable = false; setTag(R.id.own_focus_anim, true)
         setOnFocusChangeListener { v, has -> if (!has) v.isFocusable = false }     // ما ينوصل له بالأسهم (بس وقت نركنه)
@@ -534,7 +534,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         focusSink.isFocusable = true; focusSink.requestFocusFromTouch()
     }
 
-    /** الريموت: رجوع وقت العدّاد = نلغي التشغيل التلقائي (يرجّع true لو استهلكها). */
+    /** الريموت: رجوع وقت العداد = نلغي التشغيل التلقائي (يرجع true لو استهلكها). */
     fun cancelAutoNext(): Boolean {
         if (nextFloat.visibility == View.VISIBLE && countdownEnd > 0 && !autoCancelled) { autoCancelled = true; refresh(); return true }
         return false
@@ -597,7 +597,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     }
 
     /**
-     * ليكود جلاس (أندرويد 12+): ضبابية حيّة للفيديو ورا كبسولة الأزرار ونافذة الحلقات و«أنت تشاهد».
+     * ليكود جلاس (أندرويد 12+): ضبابية حية للفيديو ورا كبسولة الأزرار ونافذة الحلقات و«أنت تشاهد».
      * [video] = صورة الفيديو (TextureView عشان تنرسم داخل الضبابية).
      */
     private var blurOn = false
@@ -613,14 +613,14 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         }
     }
 
-    /** ليكود جلاس (التلفزيون): قطرة منزلقة على الأزرار — تتمطّط باتجاه انتقالك من زر لزر */
+    /** ليكود جلاس (التلفزيون): قطرة منزلقة على الأزرار — تتمطط باتجاه انتقالك من زر لزر */
     private var glide: Glass.FocusDroplet? = null
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow(); post(tick); if (autoHide) poke() else show()
         if (glide == null && Glass.on && act.isTv()) glide = Glass.FocusDroplet(this, this, cards = false)
         // التلفزيون: نطلع من وضع اللمس من أول لحظة عشان أول ضغطة بالريموت تشتغل على طول
-        // التلفزيون: أول ما يبدأ التشغيل والأزرار ظاهرة = التحديد على زر التشغيل على طول (قبل: كان ينركن برّا
+        // التلفزيون: أول ما يبدأ التشغيل والأزرار ظاهرة = التحديد على زر التشغيل على طول (قبل: كان ينركن برا
         // الأزرار، أو يمسكه شي ثاني بالشاشة، فما تقدر توصل لها لين تختفي وترجعها)
         if (act.isTv() && autoHide) post { startFocus() }
     }
@@ -666,7 +666,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         }
     }
 
-    /** "تخطي المقدمة": يطلع من بداية المقدمة المتعلّمة لين نهايتها. */
+    /** "تخطي المقدمة": يطلع من بداية المقدمة المتعلمة لين نهايتها. */
     private fun updateIntro(p: Player?) {
         val sid = nav?.seriesId
         val iv = if (sid != null) Store.intro(sid) else null
@@ -685,8 +685,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     }
 
     /**
-     * "الحلقة التالية": لو نعرف بداية التتر لهالمسلسل يطلع أول ما يبدأ التتر، مع عدّاد 10 ثواني وبعدها
-     * تشتغل الحلقة التالية. لو ما نعرفه: آخر 30 ثانية والعدّاد لين النهاية.
+     * "الحلقة التالية": لو نعرف بداية التتر لهالمسلسل يطلع أول ما يبدأ التتر، مع عداد 10 ثواني وبعدها
+     * تشتغل الحلقة التالية. لو ما نعرفه: آخر 30 ثانية والعداد لين النهاية.
      */
     private fun updateNext(p: Player?, d: Long) {
         val n = nav
@@ -828,7 +828,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         addState(intArrayOf(), android.graphics.drawable.GradientDrawable().apply { cornerRadius = act.dpf(radiusDp); setColor(0x14FFFFFF) })   // عادي: دائرة رمادي شفاف خفيف (نفس القائمة الجانبية)
     }
 
-    /** أزرار التلفزيون: دائرة بيضاء لما تتحدد والأيقونة داكنة جواها (نلوّنها بأنفسنا مع كل تحديد —
+    /** أزرار التلفزيون: دائرة بيضاء لما تتحدد والأيقونة داكنة جواها (نلونها بأنفسنا مع كل تحديد —
      *  الطريقة القديمة ما كانت توصل للأيقونة فكانت تختفي أبيض على أبيض). */
     private val tvStyled = HashSet<View>()
     private fun tvStyle(b: View, radiusDp: Float) {
@@ -915,7 +915,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     fun rowHasFocus() = rowBox.visibility == View.VISIBLE && rowBox.hasFocus()
     fun seekFocused() = seekLine.isFocused
 
-    /** يطلّع الصف ويحدّد العنصر الحالي. false = ما فيه صف. */
+    /** يطلع الصف ويحدد العنصر الحالي. false = ما فيه صف. */
     fun showRow(): Boolean {
         if (!tvBig || netflix) return false
         val (title, items) = rowProvider?.invoke() ?: return false
@@ -1055,7 +1055,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         for (v in parts) (v.parent as? android.view.ViewGroup)?.removeView(v)
         for (g in listOf(ytTop, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow)) g.removeAllViews()
         panel.removeAllViews()
-        panel.background = android.graphics.drawable.ColorDrawable(0x5C000000)        // يغمّق الفيديو شوي وقت الأزرار
+        panel.background = android.graphics.drawable.ColorDrawable(0x5C000000)        // يغمق الفيديو شوي وقت الأزرار
         val h = act.dp(if (c) 6 else 16)
         panel.setPadding(h, act.dp(if (c) 2 else 8), h, 0)
         (panel.layoutParams as? LayoutParams)?.let { it.height = MATCH; it.gravity = Gravity.FILL; panel.layoutParams = it }
@@ -1087,7 +1087,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         panel.addView(ytTop, LinearLayout.LayoutParams(MATCH, WRAP))
         panel.addView(ytMid, LinearLayout.LayoutParams(MATCH, 0, 1f))
         panel.addView(ytBottom, LinearLayout.LayoutParams(MATCH, WRAP))
-        // الخط الأحمر: على حافة الفيديو بالمشغّل الصغير، ومرفوع شوي بملء الشاشة
+        // الخط الأحمر: على حافة الفيديو بالمشغل الصغير، ومرفوع شوي بملء الشاشة
         if (!live) panel.addView(seekLine, LinearLayout.LayoutParams(MATCH, act.dp(22)).apply {
             bottomMargin = if (c) -act.dp(9) else act.dp(8)
             if (c) { marginStart = -h - act.dp(8); marginEnd = -h - act.dp(8) }
@@ -1095,13 +1095,13 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         placeNext()
     }
 
-    // ---------- الريموت على شريط التقدّم: يمين/يسار = ±10 ثواني (ضغط مطوّل أسرع) ----------
+    // ---------- الريموت على شريط التقدم: يمين/يسار = ±10 ثواني (ضغط مطول أسرع) ----------
     private var noSeekToast = 0L
     private fun remoteSeek(forward: Boolean, repeat: Int) {
         val p = player ?: return
         val d = duration()
         if (d <= 0) {
-            // المدة مو معروفة (بعض الحلقات من السيرفر): قبل كان ما يصير شي أبداً — نقدّم مباشرة لو الملف يسمح
+            // المدة مو معروفة (بعض الحلقات من السيرفر): قبل كان ما يصير شي أبدا — نقدم مباشرة لو الملف يسمح
             if (p.isCurrentMediaItemSeekable) {
                 val step = if (repeat > 6) 60_000L else if (repeat > 0) 30_000L else 10_000L
                 p.seekTo((p.currentPosition + if (forward) step else -step).coerceAtLeast(0))
@@ -1133,7 +1133,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     init {
         if (yt) {
-            // (هنا لأن عناصر نمط يوتيوب تنعرّف بعد أول init)
+            // (هنا لأن عناصر نمط يوتيوب تنعرف بعد أول init)
             addView(arcL, 0, LayoutParams(0, MATCH, Gravity.START))
             addView(arcR, 0, LayoutParams(0, MATCH, Gravity.END))
             addView(edge, LayoutParams(MATCH, act.dp(3), Gravity.BOTTOM))
@@ -1149,7 +1149,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         seekLine.setOnFocusChangeListener { _, has ->
             seekLine.active = has
             if (has) { hideTip(); player?.let { p -> val d = duration(); if (d > 0) showBubble(p.currentPosition) } } else hideBubble()
-            // الأزرار تبهت شوي وقت الشريط محدّد
+            // الأزرار تبهت شوي وقت الشريط محدد
             (if (netflix) nfBtns else btnRow).animate().alpha(if (has) 0.55f else 1f).setDuration(140).start()
             poke()
         }
@@ -1157,7 +1157,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     // =====================================================================================
     // ---------- نمط نتفلكس (التلفزيون: الأفلام والمسلسلات) ----------
-    // الشريط تحت: تشغيل · خط التقدّم بعرض الشاشة · الوقت المتبقي، تحته اسم العمل بالنص،
+    // الشريط تحت: تشغيل · خط التقدم بعرض الشاشة · الوقت المتبقي، تحته اسم العمل بالنص،
     // وتحته أزرار بالكلام: التالي · الحلقات · الصوت والترجمة · السرعة (المحدد أبيض).
     // =====================================================================================
     private var netflix = false
@@ -1297,7 +1297,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         updatePause(p)
     }
 
-    // ---------- تقديم/ترجيع والأزرار مخفية: الشريط بس + الوقت فوق المؤشّر ----------
+    // ---------- تقديم/ترجيع والأزرار مخفية: الشريط بس + الوقت فوق المؤشر ----------
     private var peeking = false
     fun isPeeking() = peeking
     private val peekEnd = Runnable { endPeek() }
@@ -1310,7 +1310,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         if (!seekLine.isFocused) bubble.visibility = View.INVISIBLE
     }
 
-    /** الريموت يمين/يسار والفيديو بدون أزرار (نمط نتفلكس). ضغط مطوّل = أسرع. */
+    /** الريموت يمين/يسار والفيديو بدون أزرار (نمط نتفلكس). ضغط مطول = أسرع. */
     fun peekSeek(forward: Boolean, repeat: Int) {
         val classic = !netflix && tvBig && !live
         if (!netflix && !classic) { seek(forward); show(); return }
@@ -1344,7 +1344,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         setTag(R.id.focus_room, true)
         addView(child)
     }
-    // تقص على حدودها (مع هامش للتكبير): الحلقات ما تطلع برّا نافذة القائمة وهي تتمرّر
+    // تقص على حدودها (مع هامش للتكبير): الحلقات ما تطلع برا نافذة القائمة وهي تتمرر
     private val chipScroll = edgeScroll(chipRow).apply { setPadding(act.dp(8), act.dp(6), act.dp(8), act.dp(6)); clipToPadding = true; setTag(R.id.keep_clip, true) }
     private val cardScroll = edgeScroll(cardRow).apply { setPadding(act.dp(16), act.dp(16), act.dp(16), act.dp(16)); clipToPadding = true; setTag(R.id.keep_clip, true) }
     private val epsView = FrameLayout(act).apply {
@@ -1395,7 +1395,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         fillSeason(data.current, focusCard = true)
     }
 
-    /** ليكود جلاس: خلفية الموسم العادية (نغيّر لونها بمكانها — عشان القطرة المنزلقة تلقى زرها) */
+    /** ليكود جلاس: خلفية الموسم العادية (نغير لونها بمكانها — عشان القطرة المنزلقة تلقى زرها) */
     private val chipNormal = HashMap<View, android.graphics.drawable.GradientDrawable>()
 
     private fun styleChips() {
@@ -1404,7 +1404,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             val sel = c.tag == epsSeason
             val f = c.isFocused
             if (Glass.on && act.isTv()) {
-                // الموسم المحدد = قطرة الزجاج المنزلقة (تتمطّط باتجاهك)، والمختار رمادي أوضح
+                // الموسم المحدد = قطرة الزجاج المنزلقة (تتمطط باتجاهك)، والمختار رمادي أوضح
                 val n = chipNormal.getOrPut(c) {
                     rounded(0x14FFFFFF, act.dpf(19f)).also { g ->
                         c.background = Glass.markDroplet(android.graphics.drawable.StateListDrawable()).apply {
@@ -1524,13 +1524,13 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
                 setPadding(act.dp(20), 0, act.dp(20), 0)
                 val glass = Glass.on && act.isTv()
-                // ليكود جلاس: «كمّل» = قطرة الزجاج (نفس الزر المحدد بكل البرنامج) والكتابة بيضاء
+                // ليكود جلاس: «كمل» = قطرة الزجاج (نفس الزر المحدد بكل البرنامج) والكتابة بيضاء
                 background = if (glass) Glass.Droplet(act.dpf(22f), act.resources.displayMetrics.density) else rounded(0xFFFFFFFF.toInt(), act.dpf(6f))
                 val ink = if (glass) 0xFFFFFFFF.toInt() else 0xFF111214.toInt()
                 addView(act.icon(R.drawable.ic_play, ink, 20), LinearLayout.LayoutParams(act.dp(20), act.dp(20)))
                 addView(act.text("أكمل", 16f, ink, bold = true).apply { setPaddingRelative(act.dp(8), 0, 0, 0) })
             }, LinearLayout.LayoutParams(WRAP, act.dp(44)).apply { topMargin = act.dp(22) })
-            addView(act.text("متوقف مؤقتاً · اضغط أي زر للعودة", 12.5f, 0xFF8A8F98.toInt()), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(12) })
+            addView(act.text("متوقف مؤقتا · اضغط أي زر للعودة", 12.5f, 0xFF8A8F98.toInt()), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(12) })
         }
         addView(col, LayoutParams((act.resources.displayMetrics.widthPixels * 0.5f).toInt(), WRAP, Gravity.CENTER_VERTICAL or Gravity.END))
     }
@@ -1571,13 +1571,13 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         pauseView.visibility = View.GONE
     }
 
-    // التلفزيون بملء الشاشة: يترتّب هنا بالآخر (بعد ما كل العناصر فوق تنعرّف)
+    // التلفزيون بملء الشاشة: يترتب هنا بالآخر (بعد ما كل العناصر فوق تنعرف)
     init { if (!yt && autoHide) arrange(false) }
 }
 
 /**
- * شريط تقدّم رفيع مرسوم بنفسه: خط أحمر رفيع ومؤشّر دائري، يتضخّم لما تسحبه أو يكون محدّد بالريموت
- * (وحول المؤشّر هالة رمادية).
+ * شريط تقدم رفيع مرسوم بنفسه: خط أحمر رفيع ومؤشر دائري، يتضخم لما تسحبه أو يكون محدد بالريموت
+ * (وحول المؤشر هالة رمادية).
  */
 class SeekLine(ctx: android.content.Context) : View(ctx) {
     var progress = 0; set(v) { field = v.coerceIn(0, 1000); invalidate() }
@@ -1591,7 +1591,7 @@ class SeekLine(ctx: android.content.Context) : View(ctx) {
     private val d = ctx.resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val r = android.graphics.RectF()
-    private val pad get() = 10 * d               // مكان للمؤشّر على الأطراف
+    private val pad get() = 10 * d               // مكان للمؤشر على الأطراف
 
     fun thumbX(): Float = pad + (width - 2 * pad) * progress / 1000f
 

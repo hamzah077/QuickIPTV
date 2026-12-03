@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// دليل البرامج (XMLTV خارجي) + تعرّف تلقائي على القنوات.
-/// نفس قواعد نسخة الأندرويد (Epg.kt): يتجاهل _ و - والجودة (HD/4K/1080p) و"Backup"، ويوحّد Sports/Sport،
+/// دليل البرامج (XMLTV خارجي) + تعرف تلقائي على القنوات.
+/// نفس قواعد نسخة الأندرويد (Epg.kt): يتجاهل _ و - والجودة (HD/4K/1080p) و"Backup"، ويوحد Sports/Sport،
 /// SD1 = 1، English 1 = 1EN، وبادئات الدول (FR: = نسخة القناة الفرنسية، TR:/USA: ما تنربط بالغلط).
 @MainActor @Observable
 final class Guide {
@@ -48,25 +48,25 @@ final class Guide {
         touchUrls()
         Task { await load(force: true) }
     }
-    /// كم قناة تعرّفنا عليها من قنوات الحساب
+    /// كم قناة تعرفنا عليها من قنوات الحساب
     func stats(_ chans: [Channel]) -> (Int, Int) {
         (chans.reduce(0) { $0 + ((programs(for: $1)?.isEmpty == false) ? 1 : 0) }, chans.count)
     }
 
-    /// يتغيّر لما يتحمّل الدليل (الصفحات تعيد عرض البرامج)
+    /// يتغير لما يتحمل الدليل (الصفحات تعيد عرض البرامج)
     private(set) var version = 0
     @ObservationIgnored private var data = GuideData()
-    @ObservationIgnored private var cache: [String: String] = [:]      // stream_id → معرّف قناة الدليل ("" = ما فيه)
+    @ObservationIgnored private var cache: [String: String] = [:]      // stream_id → معرف قناة الدليل ("" = ما فيه)
     @ObservationIgnored private var loading = false
 
-    /// الربط اليدوي: stream_id → قناة الدليل ("" = بدون دليل) — الضغط المطوّل على القناة
+    /// الربط اليدوي: stream_id → قناة الدليل ("" = بدون دليل) — الضغط المطول على القناة
     private(set) var manual: [String: String] = (UserDefaults.standard.dictionary(forKey: "epgMap") as? [String: String]) ?? [:]
     func link(_ ch: Channel, to cid: String?) {
         if let cid { manual[ch.id] = cid } else { manual.removeValue(forKey: ch.id) }
         UserDefaults.standard.set(manual, forKey: "epgMap")
         version += 1
     }
-    /// قنوات الدليل (للربط اليدوي): المعرّف والاسم
+    /// قنوات الدليل (للربط اليدوي): المعرف والاسم
     var guideChannels: [(id: String, name: String)] {
         _ = version
         return data.programs.keys.map { ($0, data.labels[$0] ?? $0) }.sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
@@ -74,7 +74,7 @@ final class Guide {
     func label(_ cid: String) -> String { data.labels[cid] ?? cid }
     func programsOf(_ cid: String) -> [EpgItem] { data.programs[cid] ?? [] }
 
-    /// برامج القناة (من الدليل بس). nil = القناة مو بالدليل أو الدليل ما تحمّل للحين
+    /// برامج القناة (من الدليل بس). nil = القناة مو بالدليل أو الدليل ما تحمل للحين
     func programs(for ch: Channel) -> [EpgItem]? {
         _ = version
         if let m = manual[ch.id] { return m.isEmpty ? [] : data.programs[m] }
@@ -87,7 +87,7 @@ final class Guide {
         return cid.isEmpty ? nil : data.programs[cid]
     }
 
-    /// يحمّل الدليل: المحفوظ بالجهاز أول (لو جديد)، وإلا من النت — كله بالخلفية
+    /// يحمل الدليل: المحفوظ بالجهاز أول (لو جديد)، وإلا من النت — كله بالخلفية
     func load(force: Bool = false) async {
         guard !loading else { return }
         loading = true; busy = true
@@ -122,9 +122,9 @@ final class Guide {
         data = parsed.0
         cache = [:]
         version += 1
-        status = list.isEmpty ? String(localized: "لا يوجد دليل — أضف رابطاً")
+        status = list.isEmpty ? String(localized: "لا يوجد دليل — أضف رابطا")
             : !data.programs.isEmpty ? String(localized: "الدليل فيه \(data.programs.count) قناة")
-            : parsed.1 >= list.count ? String(localized: "تعذّر تحميل الدليل") : String(localized: "الدليل فارغ")
+            : parsed.1 >= list.count ? String(localized: "تعذر تحميل الدليل") : String(localized: "الدليل فارغ")
     }
 
     nonisolated static func fileName(_ u: String) -> String {
@@ -133,7 +133,7 @@ final class Guide {
         return "\(h).xml"
     }
 
-    /// ملف .gz: نفكّه (رأس gzip + deflate) — وإلا يرجع زي ما هو
+    /// ملف .gz: نفكه (رأس gzip + deflate) — وإلا يرجع زي ما هو
     nonisolated static func unzip(_ d: Data) -> Data {
         guard d.count > 18, d[d.startIndex] == 0x1f, d[d.startIndex + 1] == 0x8b else { return d }
         let b = [UInt8](d)
@@ -399,7 +399,7 @@ struct EpgSettingsView: View {
         List {
             SwiftUI.Section {
                 let (m, t) = guide.stats(model.channels)
-                LabeledContent("القنوات التي تم التعرّف عليها") { Text("\(m) من \(t)").monospacedDigit() }
+                LabeledContent("القنوات التي تم التعرف عليها") { Text("\(m) من \(t)").monospacedDigit() }
                 if !guide.status.isEmpty { Text(guide.status).font(.footnote).foregroundStyle(.secondary) }
             }
             SwiftUI.Section {
@@ -418,7 +418,7 @@ struct EpgSettingsView: View {
             } header: {
                 Text("روابط الدليل")
             } footer: {
-                Text("أضف رابط دليل XMLTV ‏(.xml أو .xml.gz). يتعرّف التطبيق على القنوات تلقائياً، ويحدّث الدليل كل 12 ساعة.")
+                Text("أضف رابط دليل XMLTV ‏(.xml أو .xml.gz). يتعرف التطبيق على القنوات تلقائيا، ويحدث الدليل كل 12 ساعة.")
             }
             SwiftUI.Section {
                 Button { Task { await guide.load(force: true) } } label: {
@@ -437,7 +437,7 @@ struct EpgSettingsView: View {
     }
 }
 
-// MARK: - الربط اليدوي (ضغطة مطوّلة على القناة ← ربط دليل البرامج)
+// MARK: - الربط اليدوي (ضغطة مطولة على القناة ← ربط دليل البرامج)
 
 struct EpgLinkSheet: View {
     let ch: Channel
@@ -449,14 +449,14 @@ struct EpgLinkSheet: View {
         NavigationStack {
             List {
                 SwiftUI.Section {
-                    row(String(localized: "تلقائي"), sub: String(localized: "يتعرّف التطبيق على القناة تلقائياً"), on: guide.manual[ch.id] == nil) { guide.link(ch, to: nil) }
+                    row(String(localized: "تلقائي"), sub: String(localized: "يتعرف التطبيق على القناة تلقائيا"), on: guide.manual[ch.id] == nil) { guide.link(ch, to: nil) }
                     row(String(localized: "بدون دليل"), sub: nil, on: guide.manual[ch.id] == "") { guide.link(ch, to: "") }
                 }
                 SwiftUI.Section("قنوات الدليل") {
                     let all = guide.guideChannels
                     let k = Keys.keys(q).0
                     let shown = k.isEmpty ? all : all.filter { Keys.keys($0.name).0.contains(k) || $0.id.lowercased().contains(q.lowercased()) }
-                    if all.isEmpty { Text("لا يوجد دليل — أضف رابطاً من الإعدادات ← دليل البرامج").foregroundStyle(.secondary) }
+                    if all.isEmpty { Text("لا يوجد دليل — أضف رابطا من الإعدادات ← دليل البرامج").foregroundStyle(.secondary) }
                     ForEach(shown, id: \.id) { c in
                         let now = guide.programsOf(c.id).first { $0.isNow }
                         row(c.name, sub: now.map { String(localized: "الآن: \($0.title)") } ?? c.id, on: guide.manual[ch.id] == c.id) { guide.link(ch, to: c.id) }

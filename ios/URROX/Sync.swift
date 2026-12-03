@@ -4,7 +4,7 @@ import SwiftUI
 
 /// مزامنة سجل المشاهدة والمفضلة بين كل الأجهزة (أندرويد/آيفون/آيباد) عن طريق Cloudflare Worker.
 /// نفس قواعد الأندرويد (Sync.kt) والخادم (cloudflare/worker.js): الأحدث يفوز لكل عنصر.
-/// للخادم يوصل رمز مشفّر بس — ما يوصل اسم المستخدم ولا كلمة المرور ولا السيرفر.
+/// للخادم يوصل رمز مشفر بس — ما يوصل اسم المستخدم ولا كلمة المرور ولا السيرفر.
 /// كلمة المرور داخلة بالرمز: الكود عام، فبدونها أي أحد يعرف السيرفر واسم المستخدم يقدر يحسب الرمز.
 @MainActor @Observable
 final class SyncService {
@@ -12,7 +12,7 @@ final class SyncService {
     private static let appKey = "urrox-sync-v1"
     private static let secret = "URROX·sync·2026"
 
-    /// خادم المزامنة الافتراضي (يتغيّر من الإعدادات ← المزامنة)
+    /// خادم المزامنة الافتراضي (يتغير من الإعدادات ← المزامنة)
     static let defaultURL = "https://urrox-sync.lf2nx3.workers.dev"
     var url: String = UserDefaults.standard.string(forKey: "syncUrl") ?? SyncService.defaultURL {
         didSet { UserDefaults.standard.set(url, forKey: "syncUrl") }
@@ -107,7 +107,7 @@ final class SyncService {
             else if newFavs.contains(k) { mergedFavs.insert(k) }
         }
         m.applySync(history: items, favs: mergedFavs)
-        // روابط الدليل: لو اللي بالخادم أحدث (تعدّلت بجهاز ثاني) تصير هي اللي عندنا
+        // روابط الدليل: لو اللي بالخادم أحدث (تعدلت بجهاز ثاني) تصير هي اللي عندنا
         if let e = o["epg"] as? [String: Any] {
             let ts = Int64(num(e["ts"]))
             let list = (e["urls"] as? [String] ?? []).filter { $0.hasPrefix("http") }
@@ -142,7 +142,7 @@ struct SyncSettingsSection: View {
                     Label("زامن الآن", systemImage: "arrow.clockwise")
                     Spacer()
                     if sync.busy { ProgressView() }
-                    else if sync.failed { Text("تعذّرت المزامنة").font(.footnote).foregroundStyle(.red) }
+                    else if sync.failed { Text("تعذرت المزامنة").font(.footnote).foregroundStyle(.red) }
                     else if let d = sync.lastSync { Text(d, style: .relative).font(.footnote).foregroundStyle(.secondary) }
                 }
             }

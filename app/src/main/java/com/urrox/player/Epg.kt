@@ -10,10 +10,10 @@ import java.util.Locale
 import java.util.zip.GZIPInputStream
 
 /**
- * دليل برامج خارجي (XMLTV) + تعرّف تلقائي على القنوات.
+ * دليل برامج خارجي (XMLTV) + تعرف تلقائي على القنوات.
  * نفس قواعد نسخة الكمبيوتر: يتجاهل - و _ والفراغات وحالة الأحرف والهمزات، والجودة (HD/4K)،
- * وبادئة الدولة (AR:)، و"Backup 1"، ويوحّد Sports/Sport و"بي ان"/beIN…
- * القراءة بالتدفق (XmlPullParser) وما نحفظ إلا برامج اليوم تقريباً → ذاكرة قليلة.
+ * وبادئة الدولة (AR:)، و"Backup 1"، ويوحد Sports/Sport و"بي ان"/beIN…
+ * القراءة بالتدفق (XmlPullParser) وما نحفظ إلا برامج اليوم تقريبا → ذاكرة قليلة.
  */
 object Epg {
     /** ما فيه دليل جاهز: الروابط تنضاف يدوي من الإعدادات ← دليل البرامج */
@@ -60,7 +60,7 @@ object Epg {
     private val LANG_PREFIX = mapOf("fr" to "fr", "en" to "en", "uk" to "en")
     private val OK_PREFIX = setOf("", "ar", "sa", "ksa", "ae", "uae", "qa", "kw", "eg", "bh", "om", "jo", "lb", "iq", "ma", "dz", "tn", "ara", "arb", "gcc", "mena")
 
-    // نفس القناة لأكثر من منطقة (beIN Sports 1 @MENA/@France/@USA…): نفضّل السعودية ثم العربية ثم الباقي
+    // نفس القناة لأكثر من منطقة (beIN Sports 1 @MENA/@France/@USA…): نفضل السعودية ثم العربية ثم الباقي
     private val ARAB = setOf("ae", "qa", "eg", "lb", "kw", "ma", "iq", "jo", "om", "bh", "dz", "tn", "sy", "ps", "ly", "sd", "ye", "mr", "")
     private val HOME = setOf("sd", "hd", "mena", "middleeast", "arabic", "arabichd", "")
     private val rxRegion = Regex("^.*?(?:\\.([a-z]{2,4}))?(?:@(\\w+))?$")
@@ -75,7 +75,7 @@ object Epg {
         if (o == null || rank(cid) < rank(o)) this[k] = cid
     }
 
-    // (مجهّزة مرة وحدة — كانت تنبني مع كل اسم قناة = بطء وتقطيع بالتمرير)
+    // (مجهزة مرة وحدة — كانت تنبني مع كل اسم قناة = بطء وتقطيع بالتمرير)
     private val rxMarks = Regex("[\\u064B-\\u0652\\u0640]")
     private val rxAlef = Regex("[أإآ]")
     private val rxSpace = Regex("[_\\-.]+")
@@ -125,7 +125,7 @@ object Epg {
     }
 
     // ---------- التحميل ----------
-    /** يحمّل كل الأدلة (من الجهاز لو جديدة، وإلا من النت). يرجّع رسالة حالة. */
+    /** يحمل كل الأدلة (من الجهاز لو جديدة، وإلا من النت). يرجع رسالة حالة. */
     fun load(urls: List<String>, cacheDir: File, force: Boolean = false): String {
         val dir = File(cacheDir, "epg").apply { mkdirs() }
         val files = urls.map { u -> u to File(dir, "${u.hashCode().toUInt()}.xml") }
@@ -139,7 +139,7 @@ object Epg {
         // ملفات الأدلة القديمة (روابط ما عادت مستخدمة): تنحذف
         val keep = files.map { it.second.name }.toSet()
         dir.listFiles()?.filter { it.name.endsWith(".xml") && it.name !in keep }?.forEach { it.delete() }
-        // 1) نحدّث الملفات القديمة من النت (تنزيل مباشر للملف — ما ينحمّل كامل بالذاكرة)
+        // 1) نحدث الملفات القديمة من النت (تنزيل مباشر للملف — ما ينحمل كامل بالذاكرة)
         for ((u, f) in files) {
             try {
                 if (force || !f.exists() || System.currentTimeMillis() - f.lastModified() > TTL || f.length() < 100) Xtream.httpToFile(u, f, 120000)
@@ -154,7 +154,7 @@ object Epg {
             status = statusText(errors, urls.size, 0L)
             return status
         }
-        // 3) نقرا XML (بطيء نسبياً) ونحفظ النتيجة للمرة الجاية
+        // 3) نقرا XML (بطيء نسبيا) ونحفظ النتيجة للمرة الجاية
         val progs = HashMap<String, MutableList<Program>>()
         val names = HashMap<String, String>()
         val labs = HashMap<String, String>()
@@ -183,7 +183,7 @@ object Epg {
         return when {
             programs.isNotEmpty() -> "الدليل فيه ${programs.size} قناة"
             errors >= n && n > 0 -> "تعذر تحميل الدليل"
-            lastSeen in 1 until now -> "الدليل قديم — جرّب رابط ثاني"
+            lastSeen in 1 until now -> "الدليل قديم — جرب رابط ثاني"
             else -> "الدليل فاضي"
         }
     }
@@ -216,7 +216,7 @@ object Epg {
         return runCatching {
             java.io.DataInputStream(f.inputStream().buffered(64 * 1024)).use { i ->
                 val at = i.readLong()
-                if (System.currentTimeMillis() - at > 8 * 3600 * 1000L) return false     // قديمة (برامج اليوم تغيّرت)
+                if (System.currentTimeMillis() - at > 8 * 3600 * 1000L) return false     // قديمة (برامج اليوم تغيرت)
                 val n = i.readInt()
                 val progs = HashMap<String, List<Program>>(n * 2)
                 repeat(n) {
@@ -335,7 +335,7 @@ object Epg {
     }
 
     private fun look(full: String, core: String): String? {
-        byId[full]?.let { return it }          // معرّف القناة أدق من اسمها بالدليل (مثلاً "MBC 5" اسم لقناة MBC مصر)
+        byId[full]?.let { return it }          // معرف القناة أدق من اسمها بالدليل (مثلا "MBC 5" اسم لقناة MBC مصر)
         byFull[full]?.let { return it }
         byId[core]?.let { return it }
         byCore[core]?.let { return it }
@@ -350,7 +350,7 @@ object Epg {
         return null
     }
 
-    /** برامج القناة: الربط اليدوي أول، بعده التعرّف التلقائي. null = ما فيه. */
+    /** برامج القناة: الربط اليدوي أول، بعده التعرف التلقائي. null = ما فيه. */
     /** نتيجة المطابقة لكل قناة (المطابقة ثقيلة — نحسبها مرة وحدة بس لكل قناة). "" = ما فيه. */
     private val matchCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -359,7 +359,7 @@ object Epg {
         if (manual != null) return if (manual.isEmpty()) emptyList() else programs[manual]
         if (!loaded) return null
         val cid = matchCache[ch.id] ?: run {
-            // على الواجهة (تمرير القنوات): ما نطابق هنا — نجهّزها بالخلفية (warm) وترجع بعدين
+            // على الواجهة (تمرير القنوات): ما نطابق هنا — نجهزها بالخلفية (warm) وترجع بعدين
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) { warmLater(ch); return null }
             (match(ch.epgId, ch.name) ?: "").also { matchCache[ch.id] = it }
         }
@@ -369,7 +369,7 @@ object Epg {
     private val warmQ = java.util.concurrent.ConcurrentHashMap<String, Channel>()
     private val warmer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "epg-match").apply { priority = Thread.MIN_PRIORITY } }
     @Volatile private var warmPosted = false
-    /** بعد ما تخلص المطابقة بالخلفية (على الواجهة): كل صفحة مسجّلة تعيد رسم البرامج (مفتاح لكل صفحة) */
+    /** بعد ما تخلص المطابقة بالخلفية (على الواجهة): كل صفحة مسجلة تعيد رسم البرامج (مفتاح لكل صفحة) */
     val onWarm = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
     private val mainH = android.os.Handler(android.os.Looper.getMainLooper())
 

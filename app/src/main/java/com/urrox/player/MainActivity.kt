@@ -47,7 +47,7 @@ class MainActivity : Activity() {
     private lateinit var nav: LinearLayout
     private val screens = HashMap<String, Screen>()
     private val navButtons = HashMap<String, View>()
-    /** ليكود جلاس: فقاعة القائمة الجانبية + فقاعة المحتوى (تنزلق مع التنقّل) */
+    /** ليكود جلاس: فقاعة القائمة الجانبية + فقاعة المحتوى (تنزلق مع التنقل) */
     private var railLens: Glass.Slider? = null
     private var bubble: Glass.Slider? = null
     private var bubbleView: View? = null
@@ -99,7 +99,7 @@ class MainActivity : Activity() {
         intent?.getStringExtra("resume")?.let { pendingResume = it }
     }
 
-    /** يغيّر شكل الواجهة (تلقائي/جوال/تلفزيون) ويعيد فتح الشاشة بالشكل الجديد. */
+    /** يغير شكل الواجهة (تلقائي/جوال/تلفزيون) ويعيد فتح الشاشة بالشكل الجديد. */
     fun setUiMode(mode: String) {
         Store.uiMode = mode
         Device.reset()
@@ -109,11 +109,11 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_AVATAR = 7731
         private const val REQ_BACKUP = 7732
-        /** درجة البلر الموحّدة (الخلفية + القائمة الجانبية + صفحة الفيلم) — «3» */
+        /** درجة البلر الموحدة (الخلفية + القائمة الجانبية + صفحة الفيلم) — «3» */
         const val BACK_BLUR = 15f
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
 
-        /** شاشة نفتحها أول ما نرجع (مثلاً التحميلات من صفحة الفيلم أو الإشعار). */
+        /** شاشة نفتحها أول ما نرجع (مثلا التحميلات من صفحة الفيلم أو الإشعار). */
         var pendingOpen: String? = null
         /** شاشة التلفزيون الرئيسية (Watch Next): مفتاح السجل اللي نكمله أول ما يفتح التطبيق */
         var pendingResume: String? = null
@@ -125,7 +125,7 @@ class MainActivity : Activity() {
         setContentView(LoginScreen(this, edit).view)        // الحواف والكيبورد تنحسب داخل الشاشة نفسها
     }
 
-    /** يفتح الحساب فوراً من الكاش، ويتحقق من الاشتراك بالخلفية. */
+    /** يفتح الحساب فورا من الكاش، ويتحقق من الاشتراك بالخلفية. */
     fun enter(acc: Account, checkLogin: Boolean) {
         Session.open(this, acc)
         buildShell()
@@ -139,8 +139,8 @@ class MainActivity : Activity() {
             }
             screens.values.forEach { (it as? EpgAware)?.onEpgLoaded() }
         }
-        // تجهيز مسبق: نقرا القوائم بالخلفية (بأولوية منخفضة) عشان المباشر والأفلام والمسلسلات تفتح فوراً
-        // التحديث التلقائي (لو جا موعده) — وإلا نجهّز القوائم المحفوظة بالخلفية
+        // تجهيز مسبق: نقرا القوائم بالخلفية (بأولوية منخفضة) عشان المباشر والأفلام والمسلسلات تفتح فورا
+        // التحديث التلقائي (لو جا موعده) — وإلا نجهز القوائم المحفوظة بالخلفية
         if (autoUpdateIfDue(acc)) Unit else scope.launch {
             delay(1500)
             val api = Session.api ?: return@launch
@@ -168,7 +168,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         if (tv) {
-            // التلفزيون: قائمة جانبية فوق المحتوى — أيقونات بس، وتتوسّع بأسمائها لما توقف عليها (مثل Google TV)
+            // التلفزيون: قائمة جانبية فوق المحتوى — أيقونات بس، وتتوسع بأسمائها لما توقف عليها (مثل Google TV)
             val root = FrameLayout(this).apply {
                 setBackgroundColor(C.BG); layoutDirection = View.LAYOUT_DIRECTION_RTL
                 if (Glass.on) background = Glass.ambient()        // ليكود جلاس: ألوان ناعمة ورا الزجاج بكل الصفحات
@@ -185,7 +185,7 @@ class MainActivity : Activity() {
             if (nf) {
             val bd = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f
-                // ليكود جلاس (بلر 3 · إضاءة 3): الصورة نفسها ممَوّهة بدرجة متوسطة وعليها تظليل خفيف
+                // ليكود جلاس (بلر 3 · إضاءة 3): الصورة نفسها مموهة بدرجة متوسطة وعليها تظليل خفيف
                 if (Glass.on) {
                     setColorFilter(0x12000000, android.graphics.PorterDuff.Mode.SRC_ATOP)      // إضاءة 5
                     if (android.os.Build.VERSION.SDK_INT >= 31)
@@ -195,10 +195,10 @@ class MainActivity : Activity() {
             backdrop = bd
             root.addView(bd, FrameLayout.LayoutParams(MATCH, MATCH))
             if (Glass.on) {
-                // ليكود جلاس: نسخة ممَوّهة من الصورة فوقها (تطلع بتلاشي) — Blur خفيف بدون ما يثقّل
+                // ليكود جلاس: نسخة مموهة من الصورة فوقها (تطلع بتلاشي) — Blur خفيف بدون ما يثقل
                 val bl = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0f else 1f
-                    // بلر: طبقة سوداء خفيفة (25%) فوق الصورة الممَوّهة — أفتح
+                    // بلر: طبقة سوداء خفيفة (25%) فوق الصورة المموهة — أفتح
                     setColorFilter(0x12000000, android.graphics.PorterDuff.Mode.SRC_ATOP)      // إضاءة 5
                 }
                 blurView = bl
@@ -224,20 +224,20 @@ class MainActivity : Activity() {
             }
             root.addView(backdropScrim, FrameLayout.LayoutParams(MATCH, MATCH))
             if (Glass.on) {
-                // الإعدادات: الصفحة كلها غامقة فوق الصورة الممَوّهة
+                // الإعدادات: الصفحة كلها غامقة فوق الصورة المموهة
                 settingsDim = View(this).apply { setBackgroundColor(0xB8050609.toInt()); alpha = 0f; visibility = View.GONE }
                 root.addView(settingsDim, FrameLayout.LayoutParams(MATCH, MATCH))
             }
             }
             root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             if (Glass.on) {
-                // قطرة المحتوى فوق الصفحة: وهي تنتقل تمرّ فوق الأفلام اللي بطريقها (ما تختفي وراها)، ووسطها شفاف
+                // قطرة المحتوى فوق الصفحة: وهي تنتقل تمر فوق الأفلام اللي بطريقها (ما تختفي وراها)، ووسطها شفاف
                 val bv = View(this).apply { isFocusable = false; isClickable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
                 val sl = Glass.Slider(bv, dpf(22f), backdrop = false, lens = true)
                 bv.background = sl
                 bubble = sl; bubbleView = bv
-                // زجاج كامل متصل «ورا» البطاقة المحددة (تحت المحتوى): البوستر واسمه فوقه صافيين، والزجاج يموّه
-                // ويلوّن الخلفية اللي وراه (أندرويد 12+). (قبل: كان فوق المحتوى = يغطّي الاسم ويخربطه)
+                // زجاج كامل متصل «ورا» البطاقة المحددة (تحت المحتوى): البوستر واسمه فوقه صافيين، والزجاج يموه
+                // ويلون الخلفية اللي وراه (أندرويد 12+). (قبل: كان فوق المحتوى = يغطي الاسم ويخربطه)
                 // (تجربة الزجاج الكامل/الضبابية ورا البطاقة: متوقفة — رجعنا العدسة الأصلية)
                 val ci = root.indexOfChild(content)
                 if (false && android.os.Build.VERSION.SDK_INT >= 31) {
@@ -249,25 +249,25 @@ class MainActivity : Activity() {
                     val tmp = android.graphics.RectF()
                     sl.onFrame = { r, rad, a -> tmp.set(r); tmp.offset(bv.left.toFloat(), bv.top.toFloat()); gb.place(tmp, rad, a) }
                 }
-                // الحافة واللمعة فوق المحتوى (تبان دايماً) — بس مقصوص مكان البطاقة (البوستر واسمه ما يتغطّون)،
+                // الحافة واللمعة فوق المحتوى (تبان دايما) — بس مقصوص مكان البطاقة (البوستر واسمه ما يتغطون)،
                 // والضبابية تحت المحتوى (تبان ورا البطاقة وحولها)
                 root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             }
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
-            railScrim = View(this).apply { setBackgroundColor(if (Glass.on) 0x4D000000 else 0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }      // جلاس: تغميق خفيف جداً
+            railScrim = View(this).apply { setBackgroundColor(if (Glass.on) 0x4D000000 else 0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }      // جلاس: تغميق خفيف جدا
             root.addView(railScrim, FrameLayout.LayoutParams(MATCH, MATCH))
             if (nf) nav.setBackgroundColor(android.graphics.Color.TRANSPARENT)
             if (Glass.on) {
                 // ليكود جلاس: القائمة كبسولة زجاج عائمة بالنص
-                // زجاج «مثلّج»: صورة ممَوّهة + طبقة غامقة كثيفة = ما يبان اللي وراها
-                // (أ) شريط جانبي زي iOS 27: زجاج يبان وراه المحتوى ممَوّه، والحساب فوق
+                // زجاج «مثلج»: صورة مموهة + طبقة غامقة كثيفة = ما يبان اللي وراها
+                // (أ) شريط جانبي زي iOS 27: زجاج يبان وراه المحتوى مموه، والحساب فوق
                 val lens = Glass.Slider(nav, dpf(24f), backdrop = false, quick = true)
                 railLens = lens
                 nav.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(nav, dpf(30f)), lens))
                 nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> moveRailLens() }
                 nav.setPaddingRelative(dp(8), dp(14), dp(8), dp(14))
-                // ضبابية حيّة للي ورا القائمة (الصفحة نفسها، مو بس الصورة) — والقائمة شفافة فوقها.
-                // أندرويد 12+ بتغبيش النظام، والأقدم بلقطة صغيرة ممَوّهة (نفس الشكل)
+                // ضبابية حية للي ورا القائمة (الصفحة نفسها، مو بس الصورة) — والقائمة شفافة فوقها.
+                // أندرويد 12+ بتغبيش النظام، والأقدم بلقطة صغيرة مموهة (نفس الشكل)
                 run {
                     val behind = ArrayList<View>()
                     for (i in 0 until root.childCount) behind.add(root.getChildAt(i))
@@ -280,7 +280,7 @@ class MainActivity : Activity() {
                         (lb as Glass.Live).pulse()
                     }
                     (nav.background as? android.graphics.drawable.LayerDrawable)?.let { ld ->
-                        ld.setDrawable(0, Glass.Pane(nav, dpf(30f), backdrop = false))       // الضبابية الحيّة تحتها بدل الصورة الثابتة
+                        ld.setDrawable(0, Glass.Pane(nav, dpf(30f), backdrop = false))       // الضبابية الحية تحتها بدل الصورة الثابتة
                     }
                 }
                 root.addView(nav, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(14) })
@@ -294,7 +294,7 @@ class MainActivity : Activity() {
                     setPadding(dp(6), dp(2), dp(6), dp(10))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
-                // صورة الحساب (أول حرف أو اللي اخترته من صفحة الحساب) — تتحدّث لما تغيّرها
+                // صورة الحساب (أول حرف أو اللي اخترته من صفحة الحساب) — تتحدث لما تغيرها
                 val accId = Store.current?.id.orEmpty()
                 val av = android.widget.TextView(this).also { Avatar.apply(it, accId, accName, dpf(20f), 16f, 20f) }
                 Avatar.onChange = { Avatar.apply(av, accId, accName, dpf(20f), 16f, 20f); (screens["settings"] as? SettingsScreen)?.let { if (current == "settings") it.onShow() } }
@@ -318,7 +318,7 @@ class MainActivity : Activity() {
             }
             setContentView(root)
             if (Glass.on) {
-                // فقاعة المحتوى تلحق البطاقة المحددة (تنقّل، تمرير، تكبير البطاقة)
+                // فقاعة المحتوى تلحق البطاقة المحددة (تنقل، تمرير، تكبير البطاقة)
                 root.viewTreeObserver.addOnGlobalFocusChangeListener { _, f -> onFocusMoved(f); liveBlur?.pulse() }
                 root.viewTreeObserver.addOnScrollChangedListener { liveBlur?.pulse(300) }
                 root.viewTreeObserver.addOnGlobalLayoutListener { liveBlur?.pulse(300) }
@@ -355,8 +355,8 @@ class MainActivity : Activity() {
         setContentView(shell)
     }
 
-    // ---------- المشغّل العائم (الجوال — زي يوتيوب الجديد) ----------
-    // نافذة فيديو صغيرة بزوايا مدوّرة: ضغطة = زر إيقاف وإغلاق فوقها، ضغطة ثانية = تكبير للصفحة.
+    // ---------- المشغل العائم (الجوال — زي يوتيوب الجديد) ----------
+    // نافذة فيديو صغيرة بزوايا مدورة: ضغطة = زر إيقاف وإغلاق فوقها، ضغطة ثانية = تكبير للصفحة.
     // تسحبها لأي مكان وتلتصق بأقرب زاوية، وترميها على الحافة = تنخبى بلسان ويوقف الفيديو.
     private var dockBox: FrameLayout? = null
     private var dockPv: androidx.media3.ui.PlayerView? = null
@@ -383,7 +383,7 @@ class MainActivity : Activity() {
         return x to y
     }
 
-    /** نضع النافذة بزاويتها (أو على الحافة لو مخبّية) — ونخبّر صفحة التشغيل وين تنزل بالضبط */
+    /** نضع النافذة بزاويتها (أو على الحافة لو مخبية) — ونخبر صفحة التشغيل وين تنزل بالضبط */
     private fun placeDock(animate: Boolean) {
         val box = dockBox ?: return
         val fw = floatW(); val fh = floatH()
@@ -434,7 +434,7 @@ class MainActivity : Activity() {
             addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(btns, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(prog, FrameLayout.LayoutParams(0, dp(2), Gravity.BOTTOM or Gravity.LEFT))
-            // ضغطة = الأزرار (والثانية = تكبير). سحب = تحرّكها، وتلتصق بأقرب زاوية أو تنخبى على الحافة
+            // ضغطة = الأزرار (والثانية = تكبير). سحب = تحركها، وتلتصق بأقرب زاوية أو تنخبى على الحافة
             var downX = 0f; var downY = 0f; var startX = 0f; var startY = 0f; var moved = false
             var lastX = 0f; var lastAt = 0L; var velX = 0f
             setOnTouchListener { v, e ->
@@ -511,7 +511,7 @@ class MainActivity : Activity() {
         if (place) placeDock(true)
     }
 
-    /** يطلع/يخفي المشغّل العائم حسب اللي شغّال فيه. */
+    /** يطلع/يخفي المشغل العائم حسب اللي شغال فيه. */
     private fun refreshDock() {
         val box = dockBox ?: return
         val p = if (tv) null else (MiniDock.player ?: (if (MiniDock.live) LivePlayer.player else null))
@@ -557,7 +557,7 @@ class MainActivity : Activity() {
 
     private var snapshotFresh = false
 
-    /** تكبير النافذة: القناة ترجع لصفحة المباشر، والفيلم/الحلقة ترجع لصفحته بنفس المشغّل (تكبر من مكان النافذة). */
+    /** تكبير النافذة: القناة ترجع لصفحة المباشر، والفيلم/الحلقة ترجع لصفحته بنفس المشغل (تكبر من مكان النافذة). */
     private fun expandDock() {
         if (MiniDock.live) {
             if (current == "live") { MiniDock.undockLive(); screens["live"]?.onShow() } else show("live")
@@ -569,7 +569,7 @@ class MainActivity : Activity() {
         overridePendingTransition(0, 0)
     }
 
-    /** طالع من صفحة المباشر (لقسم ثاني) والقناة شغّالة؟ تكمل في المشغّل الصغير. */
+    /** طالع من صفحة المباشر (لقسم ثاني) والقناة شغالة؟ تكمل في المشغل الصغير. */
     private fun leaving(old: String, new: String) {
         if (tv || old != "live" || new == "live") return
         (screens["live"] as? LiveScreen)?.dockIfPlaying()
@@ -581,7 +581,7 @@ class MainActivity : Activity() {
     private var backdropScrim: View? = null
     private var settingsDim: View? = null
 
-    /** ليكود جلاس (التلفزيون): الإعدادات = آخر صورة تبقى ممَوّهة وعليها تظليل غامق. */
+    /** ليكود جلاس (التلفزيون): الإعدادات = آخر صورة تبقى مموهة وعليها تظليل غامق. */
     private fun settingsLook(on: Boolean) {
         val v = settingsDim ?: return
         v.animate().cancel()
@@ -595,7 +595,7 @@ class MainActivity : Activity() {
     private var backdropUrl: String? = null
     private var blurView: ImageView? = null
     private var railHeadText: View? = null
-    /** خط فاصل بالقائمة: ما يفرض عرضه (View عادي ياخذ عرض الشاشة كلها = القائمة كانت تتمدّد بكامل الصفحة). */
+    /** خط فاصل بالقائمة: ما يفرض عرضه (View عادي ياخذ عرض الشاشة كلها = القائمة كانت تتمدد بكامل الصفحة). */
     private fun railDivider() = object : View(this) {
         override fun onMeasure(w: Int, h: Int) {
             setMeasuredDimension(if (MeasureSpec.getMode(w) == MeasureSpec.EXACTLY) MeasureSpec.getSize(w) else 0, dp(1))
@@ -604,11 +604,11 @@ class MainActivity : Activity() {
     private var blurCb: ((android.graphics.Bitmap?) -> Unit)? = null
     private var blurLevel = 0f
 
-    /** ليكود جلاس: مقدار تمويه الخلفية (0 واضحة … 1 ممَوّهة). القائمة الجانبية المفتوحة = ممَوّهة كاملة. */
+    /** ليكود جلاس: مقدار تمويه الخلفية (0 واضحة … 1 مموهة). القائمة الجانبية المفتوحة = مموهة كاملة. */
     fun setBlur(level: Float) {
         blurLevel = level
         val bl = blurView ?: return
-        // ليكود جلاس: أندرويد 12+ الصورة نفسها ممَوّهة (النسخة الصغيرة ما نحتاجها) — الأقدم: النسخة الممَوّهة فوقها بنص الشفافية
+        // ليكود جلاس: أندرويد 12+ الصورة نفسها مموهة (النسخة الصغيرة ما نحتاجها) — الأقدم: النسخة المموهة فوقها بنص الشفافية
         bl.animate().cancel(); bl.animate().alpha(if (android.os.Build.VERSION.SDK_INT >= 31) 0f else 1f).setDuration(260).start()
     }
     private var lastContentFocus: java.lang.ref.WeakReference<View>? = null
@@ -627,9 +627,9 @@ class MainActivity : Activity() {
         (content.layoutParams as? FrameLayout.LayoutParams)?.let { it.marginStart = if (on) 0 else dp(RAIL_W); content.layoutParams = it }
     }
 
-    /** التلفزيون: الصورة الكبيرة خلف الشاشة (null = تختفي). تتبدّل بتلاشي ناعم. */
+    /** التلفزيون: الصورة الكبيرة خلف الشاشة (null = تختفي). تتبدل بتلاشي ناعم. */
     fun setBackdrop(url: String?) {
-        liveBlur?.pulse(900)                   // الصورة تتغيّر بتلاشي: الضبابية الحيّة تلحقها
+        liveBlur?.pulse(900)                   // الصورة تتغير بتلاشي: الضبابية الحية تلحقها
         val bd = backdrop ?: return
         val u = url?.takeIf { it.isNotBlank() }
         if (u == backdropUrl) return
@@ -643,7 +643,7 @@ class MainActivity : Activity() {
         }
         val old = bd.drawable
         bd.load(u) {
-            size(1280, 720); crossfade(160)            // أسرع (الصورة جاهزة غالباً من التجهيز المسبق)
+            size(1280, 720); crossfade(160)            // أسرع (الصورة جاهزة غالبا من التجهيز المسبق)
             placeholder(old); error(old)
             if (Glass.on) listener(onSuccess = { _, r -> Glass.setBackdrop(r.drawable) })
         }
@@ -651,7 +651,7 @@ class MainActivity : Activity() {
         backdropScrim?.animate()?.alpha(1f)?.setDuration(160)?.start()
     }
 
-    /** القائمة الجانبية: تتوسّع بأسماء الأقسام لما يوقف عليها الريموت، وترجع أيقونات لما يطلع منها. */
+    /** القائمة الجانبية: تتوسع بأسماء الأقسام لما يوقف عليها الريموت، وترجع أيقونات لما يطلع منها. */
     private fun railExpand(open: Boolean) {
         if (open == railOpen) return
         railOpen = open
@@ -709,14 +709,14 @@ class MainActivity : Activity() {
             railTint(v, key, has)
             if (Glass.on) nav.post { moveRailLens() }
             if (has) {
-                // دخلت القائمة من المحتوى؟ نوقّفك على القسم اللي أنت فيه (مثل Google TV)
+                // دخلت القائمة من المحتوى؟ نوقفك على القسم اللي أنت فيه (مثل Google TV)
                 if (!railOpen && key != current) navButtons[current]?.let { cur -> post { cur.requestFocus() } }
                 railExpand(true)
             } else nav.post { if (!nav.hasFocus()) railExpand(false) }
         }
     }
 
-    /** فقاعة القائمة: على الزر المركّز (أوضح) أو على القسم الحالي (أخف) */
+    /** فقاعة القائمة: على الزر المركز (أوضح) أو على القسم الحالي (أخف) */
     private fun moveRailLens(snap: Boolean = false) {
         val lens = railLens ?: return
         val focused = navButtons.values.firstOrNull { it.hasFocus() }
@@ -768,8 +768,8 @@ class MainActivity : Activity() {
         host.getLocationOnScreen(bLoc); v.getLocationOnScreen(vLoc)
         val w = v.width * v.scaleX; val h = v.height * v.scaleY
         val l = (vLoc[0] - bLoc[0]).toFloat(); val t = (vLoc[1] - bLoc[1]).toFloat()
-        // نفس البطاقة تحرّكت (الصفحة/الصف تمرّر)؟ القطرة تمشي معها بنفس المقدار — فالنابض يحرّكها بس
-        // باتجاه تنقّلك (قبل: لما تنزل والصفحة تطلع، القطرة كانت تجي من تحت لفوق = عكس اتجاهك)
+        // نفس البطاقة تحركت (الصفحة/الصف تمرر)؟ القطرة تمشي معها بنفس المقدار — فالنابض يحركها بس
+        // باتجاه تنقلك (قبل: لما تنزل والصفحة تطلع، القطرة كانت تجي من تحت لفوق = عكس اتجاهك)
         if (bubbleLastView === v) sl.shift(l - bubbleLastL, t - bubbleLastT)
         bubbleLastView = v; bubbleLastL = l; bubbleLastT = t
         val px = maxOf(dpf(8f), w * 0.05f)
@@ -778,7 +778,7 @@ class MainActivity : Activity() {
         sl.moveTo(l - px, t - dpf(8f), l + w + px, t + h + dpf(10f))
     }
 
-    /** ألوان زر القائمة: مركّز = داكن على أبيض، القسم الحالي = أبيض، الباقي = رمادي. */
+    /** ألوان زر القائمة: مركز = داكن على أبيض، القسم الحالي = أبيض، الباقي = رمادي. */
     private fun railTint(b: View, key: String, focused: Boolean = b.hasFocus()) {
         // القسم اللي أنت فيه: أحمر (نمط نتفلكس)، والمحدد داكن على أبيض
         val glass = Glass.on
@@ -829,7 +829,7 @@ class MainActivity : Activity() {
         current = key
         bubbleTarget = null; bubble?.hide(); spreadAround(null)
         if (Glass.on) nav.post { moveRailLens() }
-        val dark = tv && Glass.on && (key == "settings" || key == "search")          // الإعدادات والبحث: غامق وممَوّه
+        val dark = tv && Glass.on && (key == "settings" || key == "search")          // الإعدادات والبحث: غامق ومموه
         if (key != "home" && !dark) setBackdrop(null)
         settingsLook(dark)
         setBlur(0f)
@@ -851,13 +851,13 @@ class MainActivity : Activity() {
         s.view.post { s.focusDefault() }
     }
 
-    /** تنبني الشاشة من جديد أول ما تفتحها (مثلاً تغيّر شكل صفحة المباشر من الإعدادات). */
+    /** تنبني الشاشة من جديد أول ما تفتحها (مثلا تغير شكل صفحة المباشر من الإعدادات). */
     fun dropScreen(key: String) {
         if (key == current) return
         screens.remove(key)?.onHide()
     }
 
-    /** يرجّع شاشة (مثل البحث أو المفضلة) من شاشة "المزيد" على الجوال. */
+    /** يرجع شاشة (مثل البحث أو المفضلة) من شاشة "المزيد" على الجوال. */
     fun openExtra(key: String) {
         leaving(current, key)
         screens[current]?.onHide()
@@ -880,7 +880,7 @@ class MainActivity : Activity() {
         var glass = true; var nfx = false
     }
 
-    /** الكلاسيكي/نتفلكس: الخيار المحدد يتلوّن (بدل القطرة المنزلقة) */
+    /** الكلاسيكي/نتفلكس: الخيار المحدد يتلون (بدل القطرة المنزلقة) */
     private fun paintRows(rows: List<View>, sel: Int, nfx: Boolean) {
         rows.forEachIndexed { i, r ->
             val on = i == sel
@@ -1004,7 +1004,7 @@ class MainActivity : Activity() {
             return false
         }
         val ok = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
-        // (قبل: ضغطة OK الطويلة اللي فتحت القائمة تكرّر نفسها = تختار «نقل» على طول وتختفي الفقاعة)
+        // (قبل: ضغطة OK الطويلة اللي فتحت القائمة تكرر نفسها = تختار «نقل» على طول وتختفي الفقاعة)
         if (ok && event.action == KeyEvent.ACTION_UP) { p.armed = true; return true }
         if (event.action != KeyEvent.ACTION_DOWN) return true
         if (ok && (!p.armed || event.repeatCount > 0)) return true
@@ -1028,7 +1028,7 @@ class MainActivity : Activity() {
             Store.tvAsked = true
             android.app.AlertDialog.Builder(this, dialogTheme)
                 .setTitle("واجهة التلفزيون")
-                .setMessage("يبدو أنك تستخدم جهاز تحكم عن بُعد. هل تريد واجهة التلفزيون؟ (خط أكبر وتنقّل بالأسهم)\nيمكنك تغييرها لاحقاً من الإعدادات ← شكل الواجهة.")
+                .setMessage("يبدو أنك تستخدم جهاز تحكم عن بعد. هل تريد واجهة التلفزيون؟ (خط أكبر وتنقل بالأسهم)\nيمكنك تغييرها لاحقا من الإعدادات ← شكل الواجهة.")
                 .setPositiveButton("نعم") { _, _ -> setUiMode("tv") }
                 .setNegativeButton("لا", null).show()
         }
@@ -1042,7 +1042,7 @@ class MainActivity : Activity() {
             if (f != null && TvHero.isIn(content, f) && !canGoRight(f)) { lastContentFocus = java.lang.ref.WeakReference(f); (navButtons[current] ?: nav).requestFocus(); return true }
         }
         // التلفزيون: يمين/يسار سريع داخل صف — لو البطاقة اللي بعدها ما انرسمت للحين، التركيز كان يطلع فوق (للأزرار/صف ثاني).
-        // الحين: يبقى بنفس الصف — نروح للي بعدها، أو نمرّر الصف لين تنرسم، وآخر الصف يوقف
+        // الحين: يبقى بنفس الصف — نروح للي بعدها، أو نمرر الصف لين تنرسم، وآخر الصف يوقف
         if (tv && event.action == KeyEvent.ACTION_DOWN && !nav.hasFocus() &&
             (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
             val f = currentFocus
@@ -1057,7 +1057,7 @@ class MainActivity : Activity() {
             }
         }
         // التلفزيون: نزول/طلوع سريع بالريموت — لو الرف اللي بعده ما انرسم للحين، التركيز كان يقفز للقائمة الجانبية.
-        // الحين: يبقى داخل الصفحة، ونمرّر الصفحة شوي لين ينرسم الرف ويكمّل النزول
+        // الحين: يبقى داخل الصفحة، ونمرر الصفحة شوي لين ينرسم الرف ويكمل النزول
         if (tv && event.action == KeyEvent.ACTION_DOWN && !nav.hasFocus() &&
             (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN || event.keyCode == KeyEvent.KEYCODE_DPAD_UP)) {
             val f = currentFocus
@@ -1070,7 +1070,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        // التلفزيون: داخل القائمة الجانبية — فوق/تحت يتنقّل بين أقسامها بس (آخرها = يوقف، ما يطلع)، ويمين ما يسوي شي.
+        // التلفزيون: داخل القائمة الجانبية — فوق/تحت يتنقل بين أقسامها بس (آخرها = يوقف، ما يطلع)، ويمين ما يسوي شي.
         // الطلوع منها يسار بس، والدخول لها يمين بس
         if (tv && event.action == KeyEvent.ACTION_DOWN && nav.hasFocus() &&
             (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN || event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
@@ -1093,7 +1093,7 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** الصف الأفقي اللي فيه العنصر (قائمة أفقية أو شريط يتمرّر بالعرض) — null لو مو داخل صف */
+    /** الصف الأفقي اللي فيه العنصر (قائمة أفقية أو شريط يتمرر بالعرض) — null لو مو داخل صف */
     private fun horizontalRow(f: View): android.view.ViewGroup? {
         var p: View? = f.parent as? View
         while (p != null && p !== content) {
@@ -1102,14 +1102,14 @@ class MainActivity : Activity() {
                 val lm = p.layoutManager
                 if (lm is androidx.recyclerview.widget.LinearLayoutManager && lm !is androidx.recyclerview.widget.GridLayoutManager &&
                     lm.orientation == androidx.recyclerview.widget.RecyclerView.HORIZONTAL) return p
-                return null                      // شبكة/قائمة بالطول: التنقّل العادي
+                return null                      // شبكة/قائمة بالطول: التنقل العادي
             }
             p = p.parent as? View
         }
         return null
     }
 
-    /** أقرب قائمة/صفحة تتمرّر بالطول حول العنصر (للنزول السريع) */
+    /** أقرب قائمة/صفحة تتمرر بالطول حول العنصر (للنزول السريع) */
     private fun verticalScroller(f: View, down: Boolean): View? {
         var p: View? = f.parent as? View
         while (p != null && p !== content) {
@@ -1119,7 +1119,7 @@ class MainActivity : Activity() {
         return null
     }
 
-    /** فيه شي على يمين العنصر المحدد داخل الصفحة؟ (صف يقدر يتمرّر لليمين، أو عنصر فعلاً على يمينه) */
+    /** فيه شي على يمين العنصر المحدد داخل الصفحة؟ (صف يقدر يتمرر لليمين، أو عنصر فعلا على يمينه) */
     private fun canGoRight(f: View): Boolean {
         var p: View? = f.parent as? View
         while (p != null && p !== content) {
@@ -1143,13 +1143,13 @@ class MainActivity : Activity() {
         }
         val intent = listOf(open, get).firstOrNull { it.resolveActivity(packageManager) != null }
         if (intent == null) {
-            android.widget.Toast.makeText(this, "لا يوجد مدير ملفات في الجهاز — ثبّت واحداً (مثل X-plore) وحاول مرة أخرى", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, "لا يوجد مدير ملفات في الجهاز — ثبت واحدا (مثل X-plore) وحاول مرة أخرى", android.widget.Toast.LENGTH_LONG).show()
             return
         }
         avatarPick = accId to done
         runCatching { startActivityForResult(intent, REQ_AVATAR) }.onFailure {
             avatarPick = null
-            android.widget.Toast.makeText(this, "تعذّر فتح الملفات", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "تعذر فتح الملفات", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1165,7 +1165,7 @@ class MainActivity : Activity() {
         Thread {
             val where = runCatching { Backup.save(this, Backup.build(this, Store.backupWithAccount)) }.getOrNull()
             runOnUiThread {
-                if (where == null) toast("تعذّر حفظ النسخة")
+                if (where == null) toast("تعذر حفظ النسخة")
                 else { Store.lastBackup = System.currentTimeMillis(); toast("تم حفظ النسخة: $where"); done() }
             }
         }.start()
@@ -1200,7 +1200,7 @@ class MainActivity : Activity() {
         }
         if (i.resolveActivity(packageManager) == null) { toast("لا يحتوي الجهاز على نافذة لاختيار الملفات — ضع الملف في التحميلات ← URROX"); return }
         backupPicked = onPicked
-        runCatching { startActivityForResult(i, REQ_BACKUP) }.onFailure { backupPicked = null; toast("تعذّر فتح الملفات") }
+        runCatching { startActivityForResult(i, REQ_BACKUP) }.onFailure { backupPicked = null; toast("تعذر فتح الملفات") }
     }
 
     @Deprecated("Deprecated in Java")
@@ -1222,7 +1222,7 @@ class MainActivity : Activity() {
         Thread {
             val ok = Avatar.saveCustom(this, accId, uri)
             runOnUiThread {
-                if (ok) { Avatar.notifyChanged(); done() } else android.widget.Toast.makeText(this, "تعذّرت قراءة الصورة", android.widget.Toast.LENGTH_SHORT).show()
+                if (ok) { Avatar.notifyChanged(); done() } else android.widget.Toast.makeText(this, "تعذرت قراءة الصورة", android.widget.Toast.LENGTH_SHORT).show()
             }
         }.start()
     }
@@ -1235,7 +1235,7 @@ class MainActivity : Activity() {
             tv && ::nav.isInitialized && nav.hasFocus() -> confirmExit()
             current == "epg" || current == "history" || current == "downloads" || (!tv && (current == "search" || current == "favorites")) -> show("settings")
             screens[current]?.onBack() == true -> {}
-            // التلفزيون: رجوع من الصفحة = يوقف المشغّل والتحديد ينتقل للقائمة الجانبية (الصفحة تبقى)
+            // التلفزيون: رجوع من الصفحة = يوقف المشغل والتحديد ينتقل للقائمة الجانبية (الصفحة تبقى)
             tv -> backToRail()
             current != "home" -> show("home")
             else -> super.onBackPressed()
@@ -1249,32 +1249,33 @@ class MainActivity : Activity() {
         (navButtons[current] ?: nav).requestFocus()
     }
 
-    /** التلفزيون: "هل تريد الخروج؟" — الاختيار يبدأ على "لا" عشان ما تطلع بالغلط */
+    /** التلفزيون: رجوع وأنت على القائمة الجانبية = إشعار "اضغط مرة أخرى للخروج"، والثانية خلال ثانيتين تطلع */
+    private var lastBack = 0L
+    private var exitToast: android.widget.Toast? = null
     private fun confirmExit() {
-        val d = android.app.AlertDialog.Builder(this, dialogTheme)
-            .setTitle("هل تريد الخروج؟")
-            .setPositiveButton("نعم") { _, _ -> finish() }
-            .setNegativeButton("لا", null)
-            .show()
-        d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastBack <= 2000) { exitToast?.cancel(); finish(); return }
+        lastBack = now
+        exitToast?.cancel()
+        exitToast = android.widget.Toast.makeText(this, "اضغط مرة أخرى للخروج", android.widget.Toast.LENGTH_SHORT).also { it.show() }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         screens.values.forEach { it.onConfig() }
-        // ارتفاع الشريط السفلي يتغيّر مع الاتجاه
+        // ارتفاع الشريط السفلي يتغير مع الاتجاه
         if (!tv) navButtons.values.forEach { b -> (b.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = dp(if (landscape) 50 else 58); b.layoutParams = it } }
     }
 
     override fun onResume() {
         super.onResume()
-        // ليكود جلاس: صفحة الفيلم غيّرت الصورة الممَوّهة — نرجّع صورة هالشاشة
+        // ليكود جلاس: صفحة الفيلم غيرت الصورة المموهة — نرجع صورة هالشاشة
         if (Glass.on) {
             val d = if (backdropUrl != null) backdrop?.drawable else null
             Glass.setBackdrop(d ?: Glass.ambient())
         }
         if (MiniDock.live) LivePlayer.player?.playWhenReady = true     // رجعت للتطبيق: البث الصغير يكمل
-        // المزامنة: نسحب آخر سجل ومفضلة من الأجهزة الثانية، والصفحة الحالية تتحدّث بعدها
+        // المزامنة: نسحب آخر سجل ومفضلة من الأجهزة الثانية، والصفحة الحالية تتحدث بعدها
         Sync.onSynced = { if (current == "home" || current == "history" || current == "favorites") screens[current]?.onShow() }
         Sync.onEpgChanged = {
             scope.launch {
@@ -1307,7 +1308,7 @@ class MainActivity : Activity() {
         if (!tv && !snapshotFresh && android.os.Build.VERSION.SDK_INT == 26) PageSnapshot.take(this)
         snapshotFresh = false
         screens[current]?.onHide()
-        // طلعت من التطبيق: المشغّل الصغير يوقف (ونحفظ وين وقفت)
+        // طلعت من التطبيق: المشغل الصغير يوقف (ونحفظ وين وقفت)
         MiniDock.save()
         if (MiniDock.live) LivePlayer.player?.playWhenReady = false
         MiniDock.player?.playWhenReady = false
@@ -1315,7 +1316,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        // الصفحة انقفلت (مثلاً تغيير الثيم): ما نخلي الزجاج ماسك فيها (تسريب ذاكرة/رسم على صفحة ميتة)
+        // الصفحة انقفلت (مثلا تغيير الثيم): ما نخلي الزجاج ماسك فيها (تسريب ذاكرة/رسم على صفحة ميتة)
         if (Glass.onBlurred === blurCb) Glass.onBlurred = null
         scope.cancel()
         super.onDestroy()
@@ -1324,7 +1325,7 @@ class MainActivity : Activity() {
     fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 }
 
-/** شاشات تتحدّث لما يخلص تحميل دليل البرامج. */
+/** شاشات تتحدث لما يخلص تحميل دليل البرامج. */
 interface EpgAware {
     fun onEpgLoaded()
 }

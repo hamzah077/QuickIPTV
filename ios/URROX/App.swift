@@ -16,10 +16,10 @@ struct URROXApp: App {
                 .environment(Downloads.shared)
                 .environment(\.layoutDirection, AppLang.direction)       // عربي = يمين لليسار، إنجليزي = يسار لليمين
                 .tint(Color.primary)
-                .task { await Guide.shared.load() }          // دليل البرامج (بالخلفية — يتحدّث كل 12 ساعة)
+                .task { await Guide.shared.load() }          // دليل البرامج (بالخلفية — يتحدث كل 12 ساعة)
                 .task { SyncService.shared.model = model; SyncService.shared.kick(after: 1) }      // المزامنة: أول ما يفتح
         }
-        // طلعت من التطبيق: السجل ينحفظ على طول (الحفظ العادي مؤجّل ثانية)
+        // طلعت من التطبيق: السجل ينحفظ على طول (الحفظ العادي مؤجل ثانية)
         .onChange(of: phase) { _, p in
             if p != .active { model.flushHistory(); SyncService.shared.kick(after: 0) }    // وين وقفت يوصل للأجهزة الثانية
             else { SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
@@ -27,7 +27,7 @@ struct URROXApp: App {
     }
 }
 
-/// اتجاه الشاشة: المشغّل بملء الشاشة يطلب أفقي، والباقي حر
+/// اتجاه الشاشة: المشغل بملء الشاشة يطلب أفقي، والباقي حر
 final class AppDelegate: NSObject, UIApplicationDelegate {
     /// الآيفون: يلف مع الجوال (عمودي وأفقي) — زر التكبير يقلبه أفقي لين تلف الجوال بنفسك
     static var orientationLock: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// التحميلات بالخلفية: النظام يصحّي التطبيق لما تخلص
+    /// التحميلات بالخلفية: النظام يصحي التطبيق لما تخلص
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
         MainActor.assumeIsolated { Downloads.shared.bgCompletion = completionHandler }
     }
@@ -66,11 +66,11 @@ enum Orientation {
         (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 
-    /// يفتح اللف بس لما الجوال يكون عمودي فعلاً (عشان ما يرجع يدخل ملء الشاشة لحاله بعد التصغير)
+    /// يفتح اللف بس لما الجوال يكون عمودي فعلا (عشان ما يرجع يدخل ملء الشاشة لحاله بعد التصغير)
     @MainActor
     static func unlockWhenPortrait() { unlockWhen { $0 == .portrait } }
 
-    /// يفتح اللف بس لما الجوال يكون أفقي فعلاً (ضغطت تكبير وأنت ماسكه عمودي: يبقى أفقي لين تلفه بنفسك)
+    /// يفتح اللف بس لما الجوال يكون أفقي فعلا (ضغطت تكبير وأنت ماسكه عمودي: يبقى أفقي لين تلفه بنفسك)
     @MainActor
     static func unlockWhenLandscape() { unlockWhen { $0.isLandscape } }
 
@@ -106,7 +106,7 @@ final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
 
     @MainActor func install() {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            // نوافذ التطبيق بس — نافذة الكيبورد لا (وإلا كل حرف تكتبه يسكّر الكيبورد)
+            // نوافذ التطبيق بس — نافذة الكيبورد لا (وإلا كل حرف تكتبه يسكر الكيبورد)
             for w in scene.windows where !installed.contains(ObjectIdentifier(w)) && w.windowLevel == .normal
                 && !String(describing: type(of: w)).contains("Keyboard") && !String(describing: type(of: w)).contains("TextEffects") {
                 installed.insert(ObjectIdentifier(w))
@@ -120,7 +120,7 @@ final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func hide(_ g: UITapGestureRecognizer) { g.view?.endEditing(true) }
 
-    // ضغطة داخل خانة الكتابة (أو زر المسح اللي فيها) = ما نسكّر
+    // ضغطة داخل خانة الكتابة (أو زر المسح اللي فيها) = ما نسكر
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if touch.window !== g.view { return false }        // ضغطة على الكيبورد نفسه = لا
         var v = touch.view
@@ -142,7 +142,7 @@ struct RootView: View {
             if model.current == nil {
                 LoginView()
             } else if model.updFull {
-                UpdateFullView()            // أول دخول: نجهّز القوائم بعدّاد
+                UpdateFullView()            // أول دخول: نجهز القوائم بعداد
             } else if isPad {      // الشكل حسب الجهاز (مو حسب العرض): الآيفون الكبير بالعرض يبقى بشكل الآيفون
                 IPadShell()                 // آيباد: قائمة جانبية زجاج
             } else {
@@ -174,7 +174,7 @@ enum AppLang {
     static var isArabic: Bool { (Bundle.main.preferredLocalizations.first ?? "ar").hasPrefix("ar") }
     static var direction: LayoutDirection { isArabic ? .rightToLeft : .leftToRight }
 
-    /// "auto" = لغة الجوال، "ar" أو "en" = ثابتة (تتطبّق بعد ما تعيد فتح التطبيق)
+    /// "auto" = لغة الجوال، "ar" أو "en" = ثابتة (تتطبق بعد ما تعيد فتح التطبيق)
     static func set(_ code: String) {
         if code == "auto" { UserDefaults.standard.removeObject(forKey: "AppleLanguages") }
         else { UserDefaults.standard.set([code], forKey: "AppleLanguages") }

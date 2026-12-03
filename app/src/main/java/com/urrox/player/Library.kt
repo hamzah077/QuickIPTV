@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 private data class Shelf(val id: String, val title: String, val items: List<Vod>)
 
 /**
- * الأفلام / المسلسلات (الاختيار ب): صفوف أفقية لكل تصنيف (المفضلة، أُضيف مؤخراً، ثم التصنيفات).
+ * الأفلام / المسلسلات (الاختيار ب): صفوف أفقية لكل تصنيف (المفضلة، أضيف مؤخرا، ثم التصنيفات).
  * "الكل ‹" يفتح التصنيف كامل كشبكة مع ترتيب (الأحدث / الأعلى تقييم / أ-ي).
  * الصفوف نفسها داخل RecyclerView: ما ينرسم إلا اللي ظاهر (خفيف حتى مع مئات التصنيفات).
  */
@@ -175,7 +175,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             val m = all.associateBy { it.id }
             list.add(Shelf(FAV, "المفضلة", favIds.mapNotNull { m[it] }))
         }
-        list.add(Shelf(NEW, "أُضيف مؤخراً", all.sortedByDescending { it.added }.take(30)))
+        list.add(Shelf(NEW, "أضيف مؤخرا", all.sortedByDescending { it.added }.take(30)))
         cats.forEach { c -> byCat[c.id]?.takeIf { it.isNotEmpty() }?.let { list.add(Shelf(c.id, c.name, it)) } }
         shelfAdapter.items = list.filter { it.items.isNotEmpty() }
         hero?.setFeatured(all.maxByOrNull { it.added })
@@ -198,7 +198,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         gridBox.visibility = View.VISIBLE
         gridBox.fadeIn(a.dp(24))
         if (a.tv) {
-            // الصفوف اللي ورا الصفحة تنخفي (قبل: التحديد كان ينزل لها وهي مغطّاة = تنقّل عشوائي)
+            // الصفوف اللي ورا الصفحة تنخفي (قبل: التحديد كان ينزل لها وهي مغطاة = تنقل عشوائي)
             sortRow.findViewWithTag<View>(sort)?.requestFocus()
             mainBox?.visibility = View.INVISIBLE
             grid.postDelayed({ if (gridBox.visibility == View.VISIBLE) firstOf(grid) }, 80)
@@ -252,7 +252,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         return false
     }
 
-    /** نعيد بناء الصفوف بس لو المفضلة تغيّرت (غير كذا الصفحة تبقى زي ما هي: نفس المكان ونفس الصور). */
+    /** نعيد بناء الصفوف بس لو المفضلة تغيرت (غير كذا الصفحة تبقى زي ما هي: نفس المكان ونفس الصور). */
     private var builtFavs: List<String>? = null
     override fun onShow() {
         hero?.restore()
@@ -320,7 +320,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             head.addView(more)
             root.addView(head)
             val posters = PosterAdapter(a, posterW) { a.openDetails(it) }
-            // صف أفقي بـ RecyclerView (يدعم الاتجاه من اليمين لليسار تلقائياً ويعيد استخدام الخانات)
+            // صف أفقي بـ RecyclerView (يدعم الاتجاه من اليمين لليسار تلقائيا ويعيد استخدام الخانات)
             val strip = RecyclerView(a).apply {
                 layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = false }
                 setRecycledViewPool(posterPool(posterW))      // خانات مشتركة بين كل الصفوف
@@ -343,7 +343,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             val list = s.items.take(SHELF_MAX)              // الباقي في "الكل" (صور أقل = أخف)
             if (h.posters.items != list) h.posters.items = list
             h.boundId = s.id
-            // كل صف يتذكّر وين وقفت فيه (ما يرجع للبداية لما ترجع له)
+            // كل صف يتذكر وين وقفت فيه (ما يرجع للبداية لما ترجع له)
             val (p, off) = rowScroll[s.id] ?: (0 to 0)
             (h.strip.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(p, off)
             h.more.setOnClickListener { lastRowFocus = h.bindingAdapterPosition; openGrid(s) }

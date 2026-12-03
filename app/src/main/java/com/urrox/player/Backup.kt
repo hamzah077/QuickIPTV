@@ -62,7 +62,7 @@ object Backup {
         else -> JSONObject().put("t", "s").put("v", v.toString())
     }
 
-    /** يرجّع الإعدادات للحساب [accId] (يستبدل اللي عنده) */
+    /** يرجع الإعدادات للحساب [accId] (يستبدل اللي عنده) */
     fun apply(c: Context, o: JSONObject, accId: String) {
         val prefs = o.optJSONObject("prefs") ?: return
         val e = c.getSharedPreferences("urrox", Context.MODE_PRIVATE).edit()
@@ -106,7 +106,7 @@ object Backup {
     }
 
     // ---------- الحفظ ----------
-    /** يحفظ بالتحميلات ← URROX (وداخل التطبيق). يرجّع وين انحفظ، أو null لو فشل (أو يحتاج إذن). */
+    /** يحفظ بالتحميلات ← URROX (وداخل التطبيق). يرجع وين انحفظ، أو null لو فشل (أو يحتاج إذن). */
     fun save(c: Context, o: JSONObject): String? {
         val bytes = o.toString().toByteArray()
         runCatching { File(c.filesDir, "$PREFIX.json").writeBytes(bytes) }

@@ -8,8 +8,8 @@ final class PlayerLayerView: UIView {
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 }
 
-/// سطح الفيديو حسب المحرّك. active = هذي الشاشة اللي تعرض الحين (الصغيرة أو ملء الشاشة)
-/// شاشة الفيديو وحدة بس وتنتقل بين الصغيرة وملء الشاشة — ما تنعاد تتجهّز = بدون شاشة سودا وحركة التكبير ناعمة
+/// سطح الفيديو حسب المحرك. active = هذي الشاشة اللي تعرض الحين (الصغيرة أو ملء الشاشة)
+/// شاشة الفيديو وحدة بس وتنتقل بين الصغيرة وملء الشاشة — ما تنعاد تتجهز = بدون شاشة سودا وحركة التكبير ناعمة
 struct VideoSurface: View {
     @Environment(PlayerController.self) private var pc
     var active: Bool = true
@@ -72,8 +72,8 @@ struct AirPlayButton: UIViewRepresentable {
 
 struct PlayerOverlay: View {
     @Environment(PlayerController.self) private var pc
-    var compact: Bool                       // المشغّل الصغير فوق الصفحة
-    /// سحب المشغّل لتحت (الجوال): المسافة، وهل خلص السحب
+    var compact: Bool                       // المشغل الصغير فوق الصفحة
+    /// سحب المشغل لتحت (الجوال): المسافة، وهل خلص السحب
     var onDragDown: ((CGFloat, Bool) -> Void)? = nil
     var onFullscreen: () -> Void
 
@@ -89,7 +89,7 @@ struct PlayerOverlay: View {
     enum PMenu: Identifiable { case main, speed, audio, subs; var id: Self { self } }
     @State private var menu: PMenu?
     @State private var showChannels = false
-    /// ضغطة مطوّلة على قناة ← ربط دليل البرامج
+    /// ضغطة مطولة على قناة ← ربط دليل البرامج
     @State private var linking: Channel?
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
@@ -98,15 +98,15 @@ struct PlayerOverlay: View {
 
     var body: some View {
         ZStack {
-            // اللمس: ضغطة = إظهار/إخفاء، ضغطتين يمين/يسار = ±10 (ورا بعض تتجمّع)
+            // اللمس: ضغطة = إظهار/إخفاء، ضغطتين يمين/يسار = ±10 (ورا بعض تتجمع)
             HStack(spacing: 0) {
                 tapZone(-1)
                 tapZone(1)
             }
             .environment(\.layoutDirection, .leftToRight)
-            // (المسافة بالنسبة للشاشة — المشغّل نفسه يتحرك ويصغر وأنت تسحب، فلو قسناها بالنسبة له تتذبذب)
-            // المشغّل الصغير: السحب يبدأ يتبع إصبعك من أول حركة (نفس الأندرويد)
-            // ملء الشاشة: المشغّل ملفوف (rotationEffect) فنقيس السحب بإحداثياته هو، مو الشاشة
+            // (المسافة بالنسبة للشاشة — المشغل نفسه يتحرك ويصغر وأنت تسحب، فلو قسناها بالنسبة له تتذبذب)
+            // المشغل الصغير: السحب يبدأ يتبع إصبعك من أول حركة (نفس الأندرويد)
+            // ملء الشاشة: المشغل ملفوف (rotationEffect) فنقيس السحب بإحداثياته هو، مو الشاشة
             // (قبل: السحب لفوق/تحت بالعرض ينحسب يمين/يسار = تتغير الحلقة)
             .gesture(DragGesture(minimumDistance: compact ? 10 : 30, coordinateSpace: compact ? .global : .local)
             .onChanged { d in
@@ -121,7 +121,7 @@ struct PlayerOverlay: View {
                     withTransaction(t) { pc.fsPull = min(1, up / (up + 160)) }
                     return
                 }
-                // المشغّل فوق الصفحة: سحب لتحت = الصفحة تتبع إصبعك وتصغر (زي يوتيوب)
+                // المشغل فوق الصفحة: سحب لتحت = الصفحة تتبع إصبعك وتصغر (زي يوتيوب)
                 guard let f = onDragDown else { return }
                 if !draggingDown && dy > 0 && dy > abs(dx) { draggingDown = true }
                 if draggingDown { f(max(0, dy), false) }
@@ -200,7 +200,7 @@ struct PlayerOverlay: View {
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .animation(.easeOut(duration: 0.2), value: toast)
         .onAppear { scheduleHide() }
-        // ملء الشاشة: القائمة داخل المشغّل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
+        // ملء الشاشة: القائمة داخل المشغل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
         .overlay {
             if menu != nil && !compact { menuPanel.transition(.opacity) }
         }
@@ -208,7 +208,7 @@ struct PlayerOverlay: View {
         .confirmationDialog(menuTitle, isPresented: Binding(get: { menu != nil && compact }, set: { if !$0 { menu = nil } }), titleVisibility: .visible) {
             menuButtons
         }
-        .environment(\.colorScheme, .dark)          // المشغّل فوق الفيديو: دايماً ليلي (حتى لو التطبيق فاتح)
+        .environment(\.colorScheme, .dark)          // المشغل فوق الفيديو: دايما ليلي (حتى لو التطبيق فاتح)
     }
 
     // MARK: الطبقات
@@ -222,7 +222,7 @@ struct PlayerOverlay: View {
                     if !compact {
                         iconButton("chevron.down") { onFullscreen() }
                     } else if let f = onDragDown, PlayerController.phone {
-                        iconButton("chevron.down") { f(10_000, true) }          // صفحة التشغيل: تصغير للمشغّل الصغير
+                        iconButton("chevron.down") { f(10_000, true) }          // صفحة التشغيل: تصغير للمشغل الصغير
                     }
                     Text(titleLine).font(compact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold)).lineLimit(1)
                     Spacer()
@@ -259,14 +259,14 @@ struct PlayerOverlay: View {
                 .environment(\.layoutDirection, .leftToRight)
                 Spacer()
 
-                // تحت: ملء الشاشة = كبسولة بسطر واحد (الوقت · شريط التقدّم · المتبقي · تصغير)
+                // تحت: ملء الشاشة = كبسولة بسطر واحد (الوقت · شريط التقدم · المتبقي · تصغير)
                 if compact { bottomCompact } else { bottomCapsule }
             }
             .foregroundStyle(.white)
         }
     }
 
-    /// المشغّل الصغير/العمودي: نفس الشكل القديم
+    /// المشغل الصغير/العمودي: نفس الشكل القديم
     private var bottomCompact: some View {
                 VStack(spacing: compact ? 4 : 10) {
             HStack {
@@ -292,7 +292,7 @@ struct PlayerOverlay: View {
                 }
                 iconButton(compact ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") { onFullscreen() }
             }
-            // المشغّل الصغير: الخط الأحمر على حافة الفيديو نفسها (نفس الأندرويد)
+            // المشغل الصغير: الخط الأحمر على حافة الفيديو نفسها (نفس الأندرويد)
             if !pc.isLive && pc.duration > 0 { scrubber.padding(.horizontal, compact ? -10 : 0).offset(y: compact ? 10 : 0) }
         }
         .padding(.horizontal, compact ? 10 : 20)
@@ -362,7 +362,7 @@ struct PlayerOverlay: View {
                 let now = Date()
                 if !pc.isLive, let l = lastTap, l.side == side, now.timeIntervalSince(l.at) < 0.3 {
                     lastTap = nil
-                    visible = l.wasVisible                                          // نرجّع الأزرار لحالتها قبل الضغطة الأولى
+                    visible = l.wasVisible                                          // نرجع الأزرار لحالتها قبل الضغطة الأولى
                     if visible { scheduleHide() }
                     doubleTap(side)
                     return
@@ -520,7 +520,7 @@ struct PlayerOverlay: View {
         }
     }
 
-    /// قائمة الإعدادات بملء الشاشة: لوحة زجاج بالنص داخل المشغّل
+    /// قائمة الإعدادات بملء الشاشة: لوحة زجاج بالنص داخل المشغل
     private var menuPanel: some View {
         ZStack {
             Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { menu = nil }
@@ -579,7 +579,7 @@ struct PlayerOverlay: View {
         if !pc.isLive { pc.learnFromSeek(from: from, to: pc.position) }
     }
 
-    /// قائمة القنوات بملء الشاشة: القناة الشغّالة مميّزة، تضغط قناة = تشتغل
+    /// قائمة القنوات بملء الشاشة: القناة الشغالة مميزة، تضغط قناة = تشتغل
     private var channelsPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -631,7 +631,7 @@ struct PlayerOverlay: View {
     }
 }
 
-// MARK: - المشغّل الصغير (فوق صفحة الفيلم/المسلسل وصفحة المباشر)
+// MARK: - المشغل الصغير (فوق صفحة الفيلم/المسلسل وصفحة المباشر)
 
 struct InlinePlayer: View {
     @Environment(PlayerController.self) private var pc
@@ -641,7 +641,7 @@ struct InlinePlayer: View {
     @State private var to: CGRect = .zero
 
     var body: some View {
-        // نفس حركة الأفلام: الفيديو يصغر مع إصبعك لمكان النافذة العائمة بالضبط وزواياه تتقعّر من أول ما تسحب
+        // نفس حركة الأفلام: الفيديو يصغر مع إصبعك لمكان النافذة العائمة بالضبط وزواياه تتقعر من أول ما تسحب
         let s = from.width > 0 ? 1 + (to.width / from.width - 1) * t : 1
         let r = min(14, t * 120) / max(0.01, s)
         ZStack {
@@ -692,7 +692,7 @@ extension InlinePlayer {
     }
 }
 
-// MARK: - ملء الشاشة: يكبر من مكان المشغّل الصغير ويلف ربع لفّة (زي يوتيوب) — مرسوم داخل التطبيق = سلس 100٪
+// MARK: - ملء الشاشة: يكبر من مكان المشغل الصغير ويلف ربع لفة (زي يوتيوب) — مرسوم داخل التطبيق = سلس 100٪
 
 struct FullscreenPlayer: View {
     @Environment(PlayerController.self) private var pc
@@ -704,7 +704,7 @@ struct FullscreenPlayer: View {
     var body: some View {
         GeometryReader { g in
             let W = g.size.width, H = g.size.height
-            // الواجهة نفسها تلف أفقي (لفّة النظام) — ما نلف الفيديو بأنفسنا
+            // الواجهة نفسها تلف أفقي (لفة النظام) — ما نلف الفيديو بأنفسنا
             let rot = false
             let fw = rot ? H : W, fh = rot ? W : H
             let f = pc.inlineFrame.width > 0 ? pc.inlineFrame : CGRect(x: 0, y: (H - W * 9 / 16) / 2, width: W, height: W * 9 / 16)
@@ -720,7 +720,7 @@ struct FullscreenPlayer: View {
                 }
                 .frame(width: cw, height: ch)
                 .clipped()
-                // اتجاه الصفحة (عربي يمين لليسار / إنجليزي يسار لليمين) يعكس اللفّة — نثبّتها يمين بالاثنين
+                // اتجاه الصفحة (عربي يمين لليسار / إنجليزي يسار لليمين) يعكس اللفة — نثبتها يمين بالاثنين
                 .rotationEffect(.degrees(rot ? angle * p * (layoutDirection == .rightToLeft ? 1 : -1) : 0))
                 .position(x: f.midX + (W / 2 - f.midX) * p, y: f.midY + (H / 2 - f.midY) * p)
             }
@@ -728,9 +728,9 @@ struct FullscreenPlayer: View {
         .ignoresSafeArea()
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        // الواجهة صارت أفقي فعلاً: شريط الخروج تحت — سحبة أولى تطلّعه والثانية تطلعك من التطبيق
+        // الواجهة صارت أفقي فعلا: شريط الخروج تحت — سحبة أولى تطلعه والثانية تطلعك من التطبيق
         .defersSystemGestures(on: .bottom)
-        // لفّيت الجوال للجهة الثانية وهو بملء الشاشة: الفيديو يلف معك (التطبيق نفسه يبقى عمودي)
+        // لفيت الجوال للجهة الثانية وهو بملء الشاشة: الفيديو يلف معك (التطبيق نفسه يبقى عمودي)
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             let o = UIDevice.current.orientation
             guard shown, o == .landscapeLeft || o == .landscapeRight else { return }
@@ -738,7 +738,7 @@ struct FullscreenPlayer: View {
             if a != angle { withAnimation(.easeInOut(duration: 0.35)) { angle = a } }
         }
         .onAppear {
-            // اتجاه اللفّة حسب مسكة الجوال
+            // اتجاه اللفة حسب مسكة الجوال
             angle = UIDevice.current.orientation == .landscapeLeft ? 90 : -90      // الافتراضي: يلف لليمين
             // الجوال: الواجهة كلها تلف أفقي (شريط الخروج تحت، وقوائم النظام بالعرض)
             // ماسك الجوال عمودي؟ نقلبه أفقي ويبقى لين تلف الجوال بنفسك — بعدها يلف معك عادي
@@ -753,7 +753,7 @@ struct FullscreenPlayer: View {
     }
 
     /// الخروج من ملء الشاشة (السهم فوق أو السحب لتحت).
-    /// الآيفون والواجهة أفقي: نرجّعها عمودي أول والفيديو ماليها (لفّة النظام الناعمة)، وبعد ما تخلص اللفّة
+    /// الآيفون والواجهة أفقي: نرجعها عمودي أول والفيديو ماليها (لفة النظام الناعمة)، وبعد ما تخلص اللفة
     /// يصغر الفيديو لمكانه بالصفحة — قبل كان يصغر وهو أفقي لمكان محسوب للعمودي وبعدين يلف = لقلقة
     private func exit() {
         guard !exiting else { return }
@@ -762,7 +762,7 @@ struct FullscreenPlayer: View {
         if PlayerController.phone, scene?.interfaceOrientation.isLandscape == true {
             Orientation.set(.portrait)
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(420))       // مدة لفّة النظام
+                try? await Task.sleep(for: .milliseconds(420))       // مدة لفة النظام
                 shrink()
             }
         } else {
@@ -775,7 +775,7 @@ struct FullscreenPlayer: View {
             pc.fullscreen = false
             pc.autoFullscreen = false
             exiting = false
-            // ما فيه صفحة تعرضه (مثل التشغيل من التحميلات)؟ يكمل في المشغّل الصغير تحت
+            // ما فيه صفحة تعرضه (مثل التشغيل من التحميلات)؟ يكمل في المشغل الصغير تحت
             if PlayerController.phone, let r = pc.req, pc.watchVod == nil, pc.watchLive == nil, !pc.hostVisible(r), !pc.mini { pc.mini = true }
             if PlayerController.phone {
                 // الواجهة صارت عمودي — ترجع تلف مع الجوال لما تمسكه عمودي
@@ -788,7 +788,7 @@ struct FullscreenPlayer: View {
 }
 
 
-// MARK: - أجزاء صغيرة تقرا وقت التشغيل (يتغيّر كل نص ثانية) — عشان ما ينعاد رسم المشغّل كله ولا الصفحة معه
+// MARK: - أجزاء صغيرة تقرا وقت التشغيل (يتغير كل نص ثانية) — عشان ما ينعاد رسم المشغل كله ولا الصفحة معه
 
 /// الخط الأحمر الرفيع (لما الأزرار مخفية، وتحت النافذة العائمة)
 struct PlaybackLine: View {
@@ -844,7 +844,7 @@ struct PlaybackScrubber: View {
     }
 }
 
-/// المباشر (ملء الشاشة) داخل شريط «مباشر»: الآن والتالي تحت بعض + شريط تقدّم البرنامج الحالي
+/// المباشر (ملء الشاشة) داخل شريط «مباشر»: الآن والتالي تحت بعض + شريط تقدم البرنامج الحالي
 /// (ما يطلع شي لو القناة مو بالدليل)
 struct LiveNowInline: View {
     @Environment(PlayerController.self) private var pc
@@ -889,7 +889,7 @@ struct LiveNowInline: View {
 }
 
 extension View {
-    /// زر "مباشر"/"القنوات" بالمشغّل — الآيباد: داخل شريط الزجاج بدون زجاج ثاني (ويتجاوب باللمس بالمشغّل الصغير)،
+    /// زر "مباشر"/"القنوات" بالمشغل — الآيباد: داخل شريط الزجاج بدون زجاج ثاني (ويتجاوب باللمس بالمشغل الصغير)،
     /// الآيفون: زي ما كان
     @ViewBuilder
     fileprivate func barPill(compact: Bool) -> some View {

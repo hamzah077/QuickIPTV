@@ -13,17 +13,17 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** الحالة المشتركة بين الشاشات: الحساب الحالي وقائمة التشغيل للمشغّل. */
+/** الحالة المشتركة بين الشاشات: الحساب الحالي وقائمة التشغيل للمشغل. */
 object Session {
     var api: Xtream? = null
     var userInfo: org.json.JSONObject? = null
 
-    // قائمة القنوات اللي انفتح منها المشغّل (للتنقل فوق/تحت بالريموت)
+    // قائمة القنوات اللي انفتح منها المشغل (للتنقل فوق/تحت بالريموت)
     var playlist: List<Channel> = emptyList()
     var playIndex: Int = 0
     var playCategory: String = ""
 
-    /** السيرفر ما يشغّل HLS (اشتغلت TS بعد فشل HLS): القنوات الجاية تبدأ TS على طول بدون انتظار الفشل. */
+    /** السيرفر ما يشغل HLS (اشتغلت TS بعد فشل HLS): القنوات الجاية تبدأ TS على طول بدون انتظار الفشل. */
     @Volatile var preferTs = false
 
     fun open(ctx: Context, acc: Account) {
@@ -34,9 +34,9 @@ object Session {
 }
 
 /**
- * مشغّل خفيف للأجهزة الضعيفة:
+ * مشغل خفيف للأجهزة الضعيفة:
  * - بداية سريعة (يبدأ بعد ثانية بفر)، وذاكرة بفر محدودة.
- * - فك الفيديو بقطع الجهاز، ولو فشل يرجع لبديل تلقائياً.
+ * - فك الفيديو بقطع الجهاز، ولو فشل يرجع لبديل تلقائيا.
  */
 @OptIn(UnstableApi::class)
 fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
@@ -57,11 +57,11 @@ fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
     val renderers = DefaultRenderersFactory(ctx)
         .setEnableDecoderFallback(true)
         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
-    // شاشات التلفزيون: الوضع غير المتزامن لفك الفيديو (الافتراضي بأندرويد 12+) يجمّد الصورة على بعض
-    // الشاشات والصوت يكمل — نرجع للوضع العادي المجرّب على كل الأجهزة
+    // شاشات التلفزيون: الوضع غير المتزامن لفك الفيديو (الافتراضي بأندرويد 12+) يجمد الصورة على بعض
+    // الشاشات والصوت يكمل — نرجع للوضع العادي المجرب على كل الأجهزة
     if (Device.autoTv(ctx)) renderers.forceDisableMediaCodecAsynchronousQueueing()
     return ExoPlayer.Builder(ctx, renderers)
-        .setMediaSourceFactory(FastSourceFactory(ctx, MemoRedirects(http)))   // http + ملفات محمّلة، بداية سريعة لبث TS/HLS
+        .setMediaSourceFactory(FastSourceFactory(ctx, MemoRedirects(http)))   // http + ملفات محملة، بداية سريعة لبث TS/HLS
         .setLoadControl(load)
         .setSeekBackIncrementMs(10_000)        // تأخير 10 ثواني
         .setSeekForwardIncrementMs(10_000)     // تقديم 10 ثواني
@@ -69,10 +69,10 @@ fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
 }
 
 /**
- * يحفظ التحويل (redirect) لروابط الأفلام والحلقات: سيرفرات Xtream تحوّل كل طلب لعنوان ثاني،
- * والمشغّل يطلب الملف أكثر من مرة قبل ما يبدأ (البداية، النهاية، الرجوع…). بدل ما نمر على
+ * يحفظ التحويل (redirect) لروابط الأفلام والحلقات: سيرفرات Xtream تحول كل طلب لعنوان ثاني،
+ * والمشغل يطلب الملف أكثر من مرة قبل ما يبدأ (البداية، النهاية، الرجوع…). بدل ما نمر على
  * التحويل كل مرة، نروح للعنوان النهائي مباشرة = بداية أسرع وتقديم أسرع.
- * لو العنوان المحفوظ ما اشتغل (انتهت صلاحيته) نرجع للرابط الأصلي تلقائياً.
+ * لو العنوان المحفوظ ما اشتغل (انتهت صلاحيته) نرجع للرابط الأصلي تلقائيا.
  */
 @OptIn(UnstableApi::class)
 private class MemoRedirects(private val up: androidx.media3.datasource.DataSource.Factory) : androidx.media3.datasource.DataSource.Factory {
@@ -111,7 +111,7 @@ private class MemoRedirects(private val up: androidx.media3.datasource.DataSourc
 
 /**
  * مصدر الفيديو مع إعدادات بداية سريعة لبث IPTV:
- * كثير من القنوات (TS/HLS) ما تعلّم الإطارات المفتاحية بالطريقة القياسية، فالمشغّل ينتظر ثواني لين
+ * كثير من القنوات (TS/HLS) ما تعلم الإطارات المفتاحية بالطريقة القياسية، فالمشغل ينتظر ثواني لين
  * يلقى إطار "كامل" قبل ما يعرض. نسمح بالبداية من أول إطار مفتاحي يلقاه = الصورة تطلع أسرع بكثير.
  */
 @OptIn(UnstableApi::class)
@@ -142,21 +142,21 @@ private class FastSourceFactory(ctx: Context, http: androidx.media3.datasource.D
 }
 
 /**
- * مشغّل البث المباشر مشترك بين الشاشة الصغيرة وملء الشاشة:
- * لما تكبّر القناة ما ينقطع البث ولا يعيد التحميل — نفس المشغّل ينتقل للشاشة الكبيرة.
+ * مشغل البث المباشر مشترك بين الشاشة الصغيرة وملء الشاشة:
+ * لما تكبر القناة ما ينقطع البث ولا يعيد التحميل — نفس المشغل ينتقل للشاشة الكبيرة.
  */
 object LivePlayer {
     var player: ExoPlayer? = null
         private set
     var url: String = ""
         private set
-    /** القناة شغّالة من صفحة المباشر وبترجع لها بعد ملء الشاشة (لا تطفي المشغّل). */
+    /** القناة شغالة من صفحة المباشر وبترجع لها بعد ملء الشاشة (لا تطفي المشغل). */
     var keepForPreview = false
 
     fun get(ctx: Context): ExoPlayer = player ?: buildPlayer(ctx.applicationContext, live = true).also { player = it }
 
     /**
-     * انقطع البث (شبكة/سيرفر)؟ نعيد الاتصال بنفس القناة تلقائياً: 3 محاولات (1.5، 3، 4.5 ثانية).
+     * انقطع البث (شبكة/سيرفر)؟ نعيد الاتصال بنفس القناة تلقائيا: 3 محاولات (1.5، 3، 4.5 ثانية).
      * true = بنحاول، false = خلصت المحاولات (تطلع رسالة الخطأ).
      */
     fun recover(ctx: Context, error: androidx.media3.common.PlaybackException): Boolean {
@@ -177,7 +177,7 @@ object LivePlayer {
     private var retries = 0
     private var retryUrl = ""
 
-    /** يشغّل الرابط، إلا لو هو نفسه شغّال (ما نعيد الاتصال). */
+    /** يشغل الرابط، إلا لو هو نفسه شغال (ما نعيد الاتصال). */
     fun play(ctx: Context, u: String, force: Boolean = false) {
         val p = get(ctx)
         if (!force && u == url && p.playbackState != androidx.media3.common.Player.STATE_IDLE) {
@@ -193,7 +193,7 @@ object LivePlayer {
         pending?.let { main.removeCallbacks(it) }
         val start = Runnable {
             pending = null
-            if (player !== p || url != u) return@Runnable          // تغيّرت القناة مرة ثانية أثناء الانتظار
+            if (player !== p || url != u) return@Runnable          // تغيرت القناة مرة ثانية أثناء الانتظار
             p.setMediaItem(androidx.media3.common.MediaItem.fromUri(u))
             p.prepare()
             p.playWhenReady = true
@@ -204,15 +204,15 @@ object LivePlayer {
     private var pending: Runnable? = null
 
     /**
-     * حارس بعد نقل البث لشاشة ثانية (تكبير/تصغير): بعض أجهزة التلفزيون تعلّق الصورة لما تتغيّر الشاشة.
-     * بعد 3 ثواني: لو ما وصلت صور جديدة أو البث ما تقدّم → نعيد الاتصال بنفس القناة تلقائياً.
+     * حارس بعد نقل البث لشاشة ثانية (تكبير/تصغير): بعض أجهزة التلفزيون تعلق الصورة لما تتغير الشاشة.
+     * بعد 3 ثواني: لو ما وصلت صور جديدة أو البث ما تقدم → نعيد الاتصال بنفس القناة تلقائيا.
      */
     @OptIn(UnstableApi::class)
     fun healAfterSwitch(ctx: Context, scope: kotlinx.coroutines.CoroutineScope) {
         val p = player ?: return
         val app = ctx.applicationContext
         scope.launch {
-            // نعيد الاتصال بس لو البث فعلاً واقف (خطأ/انتهى) — عدّاد الصور يتصفّر طبيعي لما تتغيّر الشاشة
+            // نعيد الاتصال بس لو البث فعلا واقف (خطأ/انتهى) — عداد الصور يتصفر طبيعي لما تتغير الشاشة
             // فما نعتمد عليه (كان يسبب إعادة اتصال وبافرينج بدون داعي).
             delay(4000)
             if (player !== p || !p.playWhenReady || url.isEmpty()) return@launch
@@ -221,7 +221,7 @@ object LivePlayer {
         }
     }
 
-    // ---------- حارس الصورة: الصوت شغّال والصورة واقفة؟ نصلّحها تلقائياً ----------
+    // ---------- حارس الصورة: الصوت شغال والصورة واقفة؟ نصلحها تلقائيا ----------
     /** الشاشة اللي تعرض البث الحين (المعاينة أو ملء الشاشة) */
     private var view: androidx.media3.ui.PlayerView? = null
     private var lastFrames = -1
@@ -247,13 +247,13 @@ object LivePlayer {
             val pv = view ?: return
             main.postDelayed(this, 1500)
             if (url != fixedUrl) { fixedUrl = url; fixes = 0 }
-            // نراقب بس وهو فعلاً يشتغل (مو موقّف ولا يحمّل) وفيه فيديو
+            // نراقب بس وهو فعلا يشتغل (مو موقف ولا يحمل) وفيه فيديو
             if (!p.isPlaying || p.playbackState != androidx.media3.common.Player.STATE_READY || p.videoFormat == null || !pv.isShown) {
                 lastFrames = -1; stuckChecks = 0; return
             }
             val c = p.videoDecoderCounters ?: return
             c.ensureUpdated()
-            // أي حركة بالفيديو (صور ظهرت أو انتخطت أو سقطت) = الفك شغّال، مو واقف
+            // أي حركة بالفيديو (صور ظهرت أو انتخطت أو سقطت) = الفك شغال، مو واقف
             val n = c.renderedOutputBufferCount + c.skippedOutputBufferCount + c.droppedBufferCount
             if (n != lastFrames) { lastFrames = n; stuckChecks = 0; return }
             // نصبر أكثر قبل ما نتدخل (كان يتدخل بسرعة ويقطع البث بدون داعي على بعض الشاشات)
@@ -281,7 +281,7 @@ object LivePlayer {
 }
 
 /**
- * يربط المشغّل بالشاشة أول ما يكون سطح العرض جاهز. لو ربطناه قبل، المشغّل يترك الشاشة القديمة
+ * يربط المشغل بالشاشة أول ما يكون سطح العرض جاهز. لو ربطناه قبل، المشغل يترك الشاشة القديمة
  * ويعرض على "لا شيء" لحظة = ومضة سودا. كذا الصورة تبقى على القديمة لين الجديدة تجهز.
  */
 fun androidx.media3.ui.PlayerView.attachSmooth(p: androidx.media3.common.Player) {
@@ -300,23 +300,23 @@ fun androidx.media3.ui.PlayerView.attachSmooth(p: androidx.media3.common.Player)
     })
 }
 
-/** يفك المشغّل عن الشاشة (ويلغي أي ربط ينتظر). */
+/** يفك المشغل عن الشاشة (ويلغي أي ربط ينتظر). */
 fun androidx.media3.ui.PlayerView.detachPlayer() {
     setTag(R.id.pending_player, null)
     player = null
 }
 
 /**
- * تسليم مشغّل الفيلم/الحلقة بين المشغّل المصغّر (صفحة التفاصيل) وملء الشاشة:
- * نفس المشغّل ينتقل بدون ما يوقف أو يعيد التحميل.
+ * تسليم مشغل الفيلم/الحلقة بين المشغل المصغر (صفحة التفاصيل) وملء الشاشة:
+ * نفس المشغل ينتقل بدون ما يوقف أو يعيد التحميل.
  */
 object VodHandoff {
     var player: ExoPlayer? = null
     var key: String = ""
-    var req: VodReq? = null       // الحلقة/الفيلم الحالي (ممكن تغيّر بملء الشاشة: الحلقة التالية)
+    var req: VodReq? = null       // الحلقة/الفيلم الحالي (ممكن تغير بملء الشاشة: الحلقة التالية)
     var watching = false          // ماسك اتصال مشاهدة من حد الاشتراك
     var ownerAlive = false        // صفحة التفاصيل اللي بترجع لها لسا موجودة
-    var toPortrait = false        // ضغط زر التصغير: نرجع عمودي ونكمل في المصغّر حتى لو الجوال بيده أفقي
+    var toPortrait = false        // ضغط زر التصغير: نرجع عمودي ونكمل في المصغر حتى لو الجوال بيده أفقي
 
     fun take(): ExoPlayer? = player.also { player = null }
 
@@ -332,7 +332,7 @@ data class VodReq(val url: String, val key: String, val title: String, val sub: 
 
 /**
  * حلقات المسلسل الحالي بالترتيب (كل المواسم ورا بعض) — للحلقة السابقة/التالية
- * في المشغّل الصغير وملء الشاشة.
+ * في المشغل الصغير وملء الشاشة.
  */
 object SeriesQueue {
     var seriesId = ""
@@ -373,7 +373,7 @@ object SeriesQueue {
 
 /**
  * خيوط خلفية بأولوية منخفضة للشغل الثقيل (قراءة القوائم والدليل):
- * على الأجهزة الضعيفة الواجهة تاخذ الأولوية دايماً، فما تعلّق الشاشة وقت التحديث.
+ * على الأجهزة الضعيفة الواجهة تاخذ الأولوية دايما، فما تعلق الشاشة وقت التحديث.
  */
 object Bg {
     val io: kotlinx.coroutines.CoroutineDispatcher = java.util.concurrent.Executors.newFixedThreadPool(2) { r ->

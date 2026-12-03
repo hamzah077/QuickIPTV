@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * المشغّل بملء الشاشة.
- * المباشر: زر "مباشر" يرجّعك للحظة الحالية، فوق/تحت (أو CH+/CH-) يبدّل القناة، والأرقام تقفز لرقم القناة.
+ * المشغل بملء الشاشة.
+ * المباشر: زر "مباشر" يرجعك للحظة الحالية، فوق/تحت (أو CH+/CH-) يبدل القناة، والأرقام تقفز لرقم القناة.
  * الأفلام والحلقات: يكمل من حيث وقفت، ويحفظ مكانك كل 10 ثواني.
  */
 @OptIn(UnstableApi::class)
@@ -45,10 +45,10 @@ class PlayerActivity : Activity() {
     private lateinit var loading: ProgressBar
     private lateinit var numBadge: android.widget.TextView
     private lateinit var topBar: LinearLayout
-    private lateinit var bar: PlayerBar                 // شريط الأزرار الموحّد (تحت)
+    private lateinit var bar: PlayerBar                 // شريط الأزرار الموحد (تحت)
     private var live = false
-    private var returnsToPreview = false      // انفتح من الشاشة الصغيرة وبيرجع لها (لا نطفي المشغّل)
-    private var handedOff = false             // المشغّل جاي من المصغّر وبيرجع له لما نرجع
+    private var returnsToPreview = false      // انفتح من الشاشة الصغيرة وبيرجع لها (لا نطفي المشغل)
+    private var handedOff = false             // المشغل جاي من المصغر وبيرجع له لما نرجع
     private var key = ""
     private var type = ""
     private var triedTs = false
@@ -57,7 +57,7 @@ class PlayerActivity : Activity() {
     private var curUrl = ""                    // رابط الفيلم/الحلقة الحالي
     private var subBase = ""                   // سطر الموسم/الحلقة (بدون "من التحميلات")
 
-    // قائمة القنوات الجانبية (المشغّل التفاعلي للمباشر)
+    // قائمة القنوات الجانبية (المشغل التفاعلي للمباشر)
     private lateinit var panel: LinearLayout
     private lateinit var panelTitle: android.widget.TextView
     private lateinit var panelList: androidx.recyclerview.widget.RecyclerView
@@ -80,7 +80,7 @@ class PlayerActivity : Activity() {
         Glass.tv = isTv()
         installFocusMotion()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // ملء الشاشة لشي جديد: المشغّل الصغير يتقفل (اتصال واحد بالسيرفر)
+        // ملء الشاشة لشي جديد: المشغل الصغير يتقفل (اتصال واحد بالسيرفر)
         if (MiniDock.active && !intent.getBooleanExtra("handoff", false)) MiniDock.stop()
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         immersive()
@@ -89,23 +89,23 @@ class PlayerActivity : Activity() {
         returnsToPreview = live && LivePlayer.keepForPreview
 
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
-        // ليكود جلاس (تلفزيون أندرويد 12+): الفيديو TextureView عشان ينرسم ممَوّه ورا ألواح الزجاج (الأزرار/الحلقات)
-        val blurVideo = Glass.on && isTv() && Glass.videoBlurSupported          // أندرويد 7+ (الأقدم: زجاج ملوّن)
+        // ليكود جلاس (تلفزيون أندرويد 12+): الفيديو TextureView عشان ينرسم مموه ورا ألواح الزجاج (الأزرار/الحلقات)
+        val blurVideo = Glass.on && isTv() && Glass.videoBlurSupported          // أندرويد 7+ (الأقدم: زجاج ملون)
         pv = (if (blurVideo) layoutInflater.inflate(R.layout.mini_player, null) as PlayerView else PlayerView(this)).apply {
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(0xFF000000.toInt())
             setKeepContentOnPlayerReset(true)          // تغيير القناة: آخر صورة تبقى لين تجي الجديدة (بدل شاشة سودا)
-            useController = false                                  // أزرارنا الموحّدة (PlayerBar) بدل أزرار المكتبة
-            // الصورة نفسها ما تاخذ التحديد أبداً (كانت تقدر تمسكه أول ما تفتح = الريموت ما يوصل للأزرار)
+            useController = false                                  // أزرارنا الموحدة (PlayerBar) بدل أزرار المكتبة
+            // الصورة نفسها ما تاخذ التحديد أبدا (كانت تقدر تمسكه أول ما تفتح = الريموت ما يوصل للأزرار)
             isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
         root.addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // شريط الأزرار تحت: يمين/يسار مقسّم (نفس الشكل بالجوال والتلفزيون)
+        // شريط الأزرار تحت: يمين/يسار مقسم (نفس الشكل بالجوال والتلفزيون)
         bar = PlayerBar(this, live = live, autoHide = true).apply {
             fullscreenMode = true
             if (!isTv()) onFullscreen = {
-                // زر التصغير: الأفلام ترجع للمشغّل الصغير عمودي، والمباشر للشاشة الصغيرة (بدون انقطاع)
+                // زر التصغير: الأفلام ترجع للمشغل الصغير عمودي، والمباشر للشاشة الصغيرة (بدون انقطاع)
                 if (!live) VodHandoff.toPortrait = true
                 finish()
             }
@@ -128,7 +128,7 @@ class PlayerActivity : Activity() {
             }
         }
         root.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (blurVideo) bar.post { bar.enableVideoBlur(pv) }        // بعد ما ينرتّب الشريط (الكبسولة والنوافذ)
+        if (blurVideo) bar.post { bar.enableVideoBlur(pv) }        // بعد ما ينرتب الشريط (الكبسولة والنوافذ)
 
         // فوق: الاسم والبرنامج/الحلقة بس (بدون أزرار)
         topBar = LinearLayout(this).apply {
@@ -169,7 +169,7 @@ class PlayerActivity : Activity() {
             panel.addView(panelList, lp(MATCH, 0, 1f))
             val pw = minOf(dp(if (isTv()) 420 else 360), resources.displayMetrics.widthPixels * 55 / 100)
             if (Glass.on && isTv()) {
-                // ليكود جلاس: لوح زجاج داكن عائم، والقناة المحددة = القطرة المنزلقة (تتمطّط باتجاهك)
+                // ليكود جلاس: لوح زجاج داكن عائم، والقناة المحددة = القطرة المنزلقة (تتمطط باتجاهك)
                 panel.background = Glass.Pane(panel, dpf(30f), dark = true)
                 panel.clipToOutline = true
                 root.addView(panel, FrameLayout.LayoutParams(pw, MATCH, Gravity.START).apply { setMargins(dp(24), dp(24), dp(24), dp(24)) })
@@ -191,14 +191,14 @@ class PlayerActivity : Activity() {
         root.addView(numBadge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(80) })
         setContentView(root)
 
-        // المباشر: نفس مشغّل الشاشة الصغيرة (ما ينقطع ولا يعيد التحميل). الأفلام: مشغّل خاص.
-        // فيلم/حلقة جاية من المشغّل المصغّر: ناخذ نفس المشغّل (يكمل بدون توقف)
+        // المباشر: نفس مشغل الشاشة الصغيرة (ما ينقطع ولا يعيد التحميل). الأفلام: مشغل خاص.
+        // فيلم/حلقة جاية من المشغل المصغر: ناخذ نفس المشغل (يكمل بدون توقف)
         handedOff = !live && intent.getBooleanExtra("handoff", false) && VodHandoff.player != null && VodHandoff.key == (intent.getStringExtra("key") ?: "")
-        // جاي من المشغّل الصغير بحركتنا (يكبر ويلف): لا نخلي أندرويد يضيف لفّة/حركة فوقها
+        // جاي من المشغل الصغير بحركتنا (يكبر ويلف): لا نخلي أندرويد يضيف لفة/حركة فوقها
         if (handedOff) window.attributes = window.attributes.also { it.rotationAnimation = android.view.WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT }
         player = (if (live) LivePlayer.get(this) else if (handedOff) VodHandoff.take()!! else buildPlayer(this, false)).also { p ->
             pv.attachSmooth(p)        // الصورة تنتقل أول ما تجهز الشاشة الكبيرة (بدون ومضة سودا)
-            if (live) LivePlayer.watch(pv)      // الصوت شغّال والصورة واقفة؟ يصلّحها تلقائياً
+            if (live) LivePlayer.watch(pv)      // الصوت شغال والصورة واقفة؟ يصلحها تلقائيا
             p.addListener(listener)
             bar.player = p
         }
@@ -238,11 +238,11 @@ class PlayerActivity : Activity() {
                         return
                     }
                     if (live && LivePlayer.recover(this@PlayerActivity, error)) {
-                        loading.visibility = View.VISIBLE       // انقطاع مؤقت: نعيد الاتصال تلقائياً
+                        loading.visibility = View.VISIBLE       // انقطاع مؤقت: نعيد الاتصال تلقائيا
                         return
                     }
                     loading.visibility = View.GONE
-                    status.text = "تعذر التشغيل (${error.errorCodeName}).\n${if (live) "جرّب قناة ثانية بالأسهم فوق/تحت" else "تأكد من الاتصال وجرّب مرة ثانية"}"
+                    status.text = "تعذر التشغيل (${error.errorCodeName}).\n${if (live) "جرب قناة ثانية بالأسهم فوق/تحت" else "تأكد من الاتصال وجرب مرة ثانية"}"
                     status.visibility = View.VISIBLE
                 }
             }
@@ -267,7 +267,7 @@ class PlayerActivity : Activity() {
     // ---------- المباشر ----------
     private var zapJob: Job? = null
 
-    /** zap = تقليب سريع بالريموت (فوق/تحت): الاسم يتغيّر فوراً والبث يبدأ لما توقف (بدون اتصالات ضايعة). */
+    /** zap = تقليب سريع بالريموت (فوق/تحت): الاسم يتغير فورا والبث يبدأ لما توقف (بدون اتصالات ضايعة). */
     private fun playChannel(i: Int, reuse: Boolean = false, zap: Boolean = false) {
         val list = Session.playlist
         if (list.isEmpty()) { finish(); return }
@@ -278,22 +278,22 @@ class PlayerActivity : Activity() {
         triedTs = false
         title.text = "${idx + 1}. ${ch.name}"
         sub.text = Session.playCategory
-        // نفس القناة الشغّالة في الشاشة الصغيرة؟ نكمل عليها مباشرة بدون إعادة اتصال
+        // نفس القناة الشغالة في الشاشة الصغيرة؟ نكمل عليها مباشرة بدون إعادة اتصال
         loading.visibility = View.VISIBLE
         val shared = LivePlayer.player
         val api = Session.api ?: run { finish(); return }
         zapJob?.cancel()
         if (reuse && shared != null && shared.playbackState != Player.STATE_IDLE) shared.playWhenReady = true   // نفس البث يكمل (حتى لو صيغته TS)
         else if (zap) {
-            shared?.stop()                         // نقفل اتصال القناة السابقة فوراً (السيرفرات تسمح باتصال واحد غالباً)
+            shared?.stop()                         // نقفل اتصال القناة السابقة فورا (السيرفرات تسمح باتصال واحد غالبا)
             zapJob = scope.launch { delay(300); LivePlayer.play(this@PlayerActivity, api.liveUrl(ch.id), force = true) }
         } else LivePlayer.play(this, api.liveUrl(ch.id), force = !reuse)
-        if (reuse) LivePlayer.healAfterSwitch(this, scope)      // لو الصورة علّقت بعد التكبير نعيد الاتصال
+        if (reuse) LivePlayer.healAfterSwitch(this, scope)      // لو الصورة علقت بعد التكبير نعيد الاتصال
         if (player?.playbackState == Player.STATE_READY) loading.visibility = View.GONE
         Store.addHistory(HistoryItem("live:${ch.id}", "live", ch.name, Session.playCategory, ch.icon, ""))
         showBar()
         scope.launch {
-            val progs = withContext(Bg.io) { Epg.programsFor(ch) } ?: return@launch        // بالخلفية (على الواجهة المطابقة تتأجّل) — الدليل الجديد بس
+            val progs = withContext(Bg.io) { Epg.programsFor(ch) } ?: return@launch        // بالخلفية (على الواجهة المطابقة تتأجل) — الدليل الجديد بس
             val now = progs.firstOrNull { it.isNow } ?: return@launch
             Live.nowCache[ch.id] = now
             if (Session.playIndex == idx) {
@@ -330,17 +330,17 @@ class PlayerActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // رجوع: يقفل قائمة القنوات أول، وبعدها يرجّعك لصفحة المباشر
+        // رجوع: يقفل قائمة القنوات أول، وبعدها يرجعك لصفحة المباشر
         if (panelOpen) { closePanel(); return }
         if (!live && bar.isPauseShown()) { bar.hidePause(); bar.focusPlay(); return }
         if (!live && bar.overlayOpen()) { bar.closeEpisodes(); return }
-        if (!live && bar.cancelAutoNext()) return        // وقت عدّاد الحلقة التالية: رجوع = أكمل التتر
-        if (bar.barVisible) { bar.hide(); return }         // الشريط طالع: رجوع = يخفيه بس (المرة الثانية تطلع من المشغّل)
+        if (!live && bar.cancelAutoNext()) return        // وقت عداد الحلقة التالية: رجوع = أكمل التتر
+        if (bar.barVisible) { bar.hide(); return }         // الشريط طالع: رجوع = يخفيه بس (المرة الثانية تطلع من المشغل)
         @Suppress("DEPRECATION")
         super.onBackPressed()
     }
 
-    /** زر "مباشر": لو البث متوقف أو راجع لورا يرجّعك للحظة الحالية. */
+    /** زر "مباشر": لو البث متوقف أو راجع لورا يرجعك للحظة الحالية. */
     private fun goLive() {
         val p = player ?: return
         if (p.isCurrentMediaItemLive && p.isCurrentMediaItemSeekable) p.seekToDefaultPosition()
@@ -376,7 +376,7 @@ class PlayerActivity : Activity() {
         val local = Downloads.localFile(key)
         val startAt = intent.getLongExtra("start", 0)
         if (handedOff) {
-            // نفس المشغّل شغّال من المصغّر: ما نعيد شي
+            // نفس المشغل شغال من المصغر: ما نعيد شي
             if (VodHandoff.watching) { watchingVod = true; VodHandoff.watching = false }
             if (local != null) sub.text = listOf(sub.text.toString(), "من التحميلات").filter { it.isNotEmpty() }.joinToString(" · ")
             loading.visibility = if (player?.playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
@@ -393,8 +393,8 @@ class PlayerActivity : Activity() {
     }
 
     /**
-     * حلقة مشغّلة من برّا صفحة المسلسل (الرئيسية/«أكمل المشاهدة»): قائمة الحلقات ما كانت محمّلة، فما يطلع
-     * «الحلقات» ولا «التالي». نجيب حلقات المسلسل بالخلفية ونرتّبها — نفس لو شغّلتها من صفحة المسلسل.
+     * حلقة مشغلة من برا صفحة المسلسل (الرئيسية/«أكمل المشاهدة»): قائمة الحلقات ما كانت محملة، فما يطلع
+     * «الحلقات» ولا «التالي». نجيب حلقات المسلسل بالخلفية ونرتبها — نفس لو شغلتها من صفحة المسلسل.
      */
     private fun loadSeriesQueue() {
         if (type != "episode" || SeriesQueue.has(key)) return
@@ -412,7 +412,7 @@ class PlayerActivity : Activity() {
         }
     }
 
-    /** الحلقة السابقة/التالية بنفس المشغّل (بدون ما نطلع من ملء الشاشة). */
+    /** الحلقة السابقة/التالية بنفس المشغل (بدون ما نطلع من ملء الشاشة). */
     private fun switchEpisode(i: Int) {
         val r = SeriesQueue.req(i) ?: return
         val p = player ?: return
@@ -508,10 +508,10 @@ class PlayerActivity : Activity() {
 
     private fun handleKey(event: KeyEvent): Boolean {
         val k = event.keyCode
-        // شبكة أمان (التلفزيون): ما فيه شي محدد أبداً (اختفى اللي كان محدد) — أول ضغطة ترجّع التحديد لزر التشغيل
+        // شبكة أمان (التلفزيون): ما فيه شي محدد أبدا (اختفى اللي كان محدد) — أول ضغطة ترجع التحديد لزر التشغيل
         if (isTv() && !live && currentFocus == null && !bar.overlayOpen() && k in intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) { bar.focusPlay(); return true }
-        // نمط نتفلكس: شاشة "أنت تشاهد" — OK/تشغيل = يكمل، أي زر ثاني = يرجّع الأزرار
+        // نمط نتفلكس: شاشة "أنت تشاهد" — OK/تشغيل = يكمل، أي زر ثاني = يرجع الأزرار
         if (!live && bar.isPauseShown()) {
             bar.hidePause()
             if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_MEDIA_PLAY ||
@@ -542,11 +542,11 @@ class PlayerActivity : Activity() {
                 return true
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (bar.barVisible && bar.hasFocusInside()) { bar.poke(); return false }   // تنقّل بين الأزرار
+                if (bar.barVisible && bar.hasFocusInside()) { bar.poke(); return false }   // تنقل بين الأزرار
                 if (live) { bar.focusPlay(); return true }
-                // الأزرار ظاهرة (مثلاً أول ما يبدأ الفيلم) بس التحديد مركون برّاها: أول ضغطة تدخل الأزرار بدل ما تقدّم/تأخّر
+                // الأزرار ظاهرة (مثلا أول ما يبدأ الفيلم) بس التحديد مركون براها: أول ضغطة تدخل الأزرار بدل ما تقدم/تأخر
                 if (isTv() && bar.barVisible && !bar.isPeeking()) { bar.focusPlay(); return true }
-                // الأفلام والأزرار مخفية: يمين = تقديم 10 ثواني، يسار = تأخير 10 ثواني (مطوّل = أسرع)
+                // الأفلام والأزرار مخفية: يمين = تقديم 10 ثواني، يسار = تأخير 10 ثواني (مطول = أسرع)
                 if (isTv()) bar.peekSeek(k == KeyEvent.KEYCODE_DPAD_RIGHT, event.repeatCount)
                 else { bar.seek(k == KeyEvent.KEYCODE_DPAD_RIGHT); bar.show() }
                 return true
@@ -584,21 +584,21 @@ class PlayerActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) immersive()
-        // أول ما تجهز نافذة المشغّل: أندرويد يحط التحديد على أول عنصر يلقاه (مو بالضرورة الأزرار) — نرجّعه لزر التشغيل
+        // أول ما تجهز نافذة المشغل: أندرويد يحط التحديد على أول عنصر يلقاه (مو بالضرورة الأزرار) — نرجعه لزر التشغيل
         if (hasFocus && !firstFocusDone && isTv() && ::bar.isInitialized) { firstFocusDone = true; bar.post { bar.startFocus() } }
     }
     private var firstFocusDone = false
 
     override fun finish() {
         super.finish()
-        if (handedOff) overridePendingTransition(0, 0)     // الرجوع للمصغّر بحركتنا (يلف ويصغر) بدل حركة أندرويد
+        if (handedOff) overridePendingTransition(0, 0)     // الرجوع للمصغر بحركتنا (يلف ويصغر) بدل حركة أندرويد
     }
 
     override fun onPause() {
         super.onPause()
         saveProgress()
         Sync.kick()                    // وين وقفت يوصل للأجهزة الثانية
-        // رجوع للمشغّل المصغّر: نسلّمه نفس المشغّل وهو شغّال (قبل ما تكمل الصفحة اللي تحت)
+        // رجوع للمشغل المصغر: نسلمه نفس المشغل وهو شغال (قبل ما تكمل الصفحة اللي تحت)
         if (handedOff && isFinishing && VodHandoff.ownerAlive && player?.playbackState != Player.STATE_ENDED) {
             val p = player!!
             p.removeListener(listener)
@@ -631,7 +631,7 @@ class PlayerActivity : Activity() {
     }
 }
 
-/** خلفية زر بلون معيّن مع إطار أبيض لما يتركز عليه بالريموت. */
+/** خلفية زر بلون معين مع إطار أبيض لما يتركز عليه بالريموت. */
 object StateListFocus {
     fun make(ctx: Context, color: Int): android.graphics.drawable.Drawable =
         android.graphics.drawable.StateListDrawable().apply {

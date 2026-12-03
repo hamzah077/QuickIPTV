@@ -1,7 +1,7 @@
 import SwiftUI
 
-// MARK: - صفحة التشغيل والمشغّل العائم (الجوال) — نفس يوتيوب الجديد (2025)
-// تسحب الفيديو لتحت: الصفحة تنزل وتتلاشى، والفيديو يصغر لين يصير نافذة عائمة بزوايا مدوّرة فوق الشريط السفلي.
+// MARK: - صفحة التشغيل والمشغل العائم (الجوال) — نفس يوتيوب الجديد (2025)
+// تسحب الفيديو لتحت: الصفحة تنزل وتتلاشى، والفيديو يصغر لين يصير نافذة عائمة بزوايا مدورة فوق الشريط السفلي.
 // النافذة: ضغطة = يطلع زر الإيقاف والإغلاق فوق الفيديو، ضغطة ثانية = تكبير للصفحة.
 // تسحبها لأي مكان وتلتصق بأقرب زاوية، وترميها على حافة الشاشة = تنخبى بلسان صغير ويوقف الفيديو
 // (تضغط اللسان = ترجع وتكمل).
@@ -14,7 +14,7 @@ struct WatchPanel: View {
     let t: CGFloat
     /// الزاوية: 0 فوق يسار، 1 فوق يمين، 2 تحت يسار، 3 تحت يمين
     @Binding var corner: Int
-    /// مخبّية على الحافة: -1 يسار، 1 يمين، 0 ظاهرة
+    /// مخبية على الحافة: -1 يسار، 1 يمين، 0 ظاهرة
     @Binding var hiddenSide: Int
     /// سحب الصفحة الكاملة لتحت: المسافة، وهل خلص
     let onDrag: (CGFloat, Bool) -> Void
@@ -36,7 +36,7 @@ struct WatchPanel: View {
         let y = c < 2 ? top + 8 : Self.floorY(H: H, bottom: bottom) - fh
         return CGPoint(x: x, y: y)
     }
-    /// مكان النافذة العائمة بإحداثيات الشاشة (عشان مشغّل المباشر يصغر لنفس المكان بالضبط)
+    /// مكان النافذة العائمة بإحداثيات الشاشة (عشان مشغل المباشر يصغر لنفس المكان بالضبط)
     @MainActor static func floatRect(corner c: Int) -> CGRect {
         let win = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         let b = win?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
@@ -51,7 +51,7 @@ struct WatchPanel: View {
     static func range(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat) -> CGFloat {
         max(200, floorY(H: H, bottom: bottom) - (W * 0.5) * 9 / 16 - top - head)
     }
-    /// مسافة فوق الفيديو: صفر — الفيديو تحت شريط الحالة على طول (كانت ٤٤ فاضية = فراغ أسود فوق المشغّل).
+    /// مسافة فوق الفيديو: صفر — الفيديو تحت شريط الحالة على طول (كانت ٤٤ فاضية = فراغ أسود فوق المشغل).
     /// زر التصغير على الفيديو نفسه
     static let head: CGFloat = 0
 
@@ -90,11 +90,11 @@ struct WatchPanel: View {
                     .allowsHitTesting(false)
             }
 
-            // الفيديو: مقاسه ثابت (بعرض الشاشة) ونصغّره بالتكبير/التصغير على كرت الشاشة —
+            // الفيديو: مقاسه ثابت (بعرض الشاشة) ونصغره بالتكبير/التصغير على كرت الشاشة —
             // ما ينعاد ترتيبه مع كل حركة إصبع = سحب ناعم بدون لاج
             let fullW = W, fullH = W * 9 / 16
             let s = max(0.01, v.width / fullW)
-            // الزوايا تتقعّر من أول ما تسحب (ما تنتظر آخر الحركة)
+            // الزوايا تتقعر من أول ما تسحب (ما تنتظر آخر الحركة)
             let radius = min(14, t * 120) / s
             ZStack {
                 Color.black
@@ -112,9 +112,9 @@ struct WatchPanel: View {
             .scaleEffect(1 + pc.fsPull * 0.12)              // سحب لفوق: يكبر شوي مع إصبعك (زي يوتيوب)
             .scaleEffect(s, anchor: .topLeading)
             .frame(width: v.width, height: v.height, alignment: .topLeading)
-            .overlay { if t >= 1 { floatingOverlay } }           // أزرار النافذة بمقاسها الحقيقي (مو مصغّرة)
+            .overlay { if t >= 1 { floatingOverlay } }           // أزرار النافذة بمقاسها الحقيقي (مو مصغرة)
             .clipShape(RoundedRectangle(cornerRadius: min(14, t * 120), style: .continuous))
-            .shadow(color: .black.opacity(t >= 1 ? 0.5 : 0), radius: 12, y: 5)   // الظل بس وهي واقفة (الظل المتحرك يثقّل)
+            .shadow(color: .black.opacity(t >= 1 ? 0.5 : 0), radius: 12, y: 5)   // الظل بس وهي واقفة (الظل المتحرك يثقل)
             .offset(x: v.minX, y: v.minY)
             .gesture(floatDrag, including: t >= 1 ? .all : .subviews)
 
@@ -139,7 +139,7 @@ struct WatchPanel: View {
                 .contentShape(Rectangle())
                 .onTapGesture { onExpand() }
                 .accessibilityElement()
-                .accessibilityLabel("تكبير المشغّل")
+                .accessibilityLabel("تكبير المشغل")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { onExpand() }
             HStack {
@@ -219,10 +219,10 @@ struct WatchPanel: View {
                 .shadow(color: .black.opacity(0.5), radius: 8)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("إظهار المشغّل")
+        .accessibilityLabel("إظهار المشغل")
     }
 
-    /// تنخبى على الحافة ويوقف الفيديو (يكمل لما ترجّعها)
+    /// تنخبى على الحافة ويوقف الفيديو (يكمل لما ترجعها)
     private func hide(_ side: Int) {
         hiddenSide = side
         corner = side < 0 ? (corner < 2 ? 0 : 2) : (corner < 2 ? 1 : 3)

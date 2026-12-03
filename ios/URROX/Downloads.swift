@@ -53,7 +53,7 @@ final class Downloads: NSObject {
 
     override init() {
         super.init()
-        // نربط المهام اللي كانت شغّالة قبل ما ينقفل التطبيق
+        // نربط المهام اللي كانت شغالة قبل ما ينقفل التطبيق
         session.getAllTasks { all in
             Task { @MainActor in
                 for t in all { if let k = t.taskDescription, let dt = t as? URLSessionDownloadTask { self.tasks[k] = dt } }
@@ -127,7 +127,7 @@ final class Downloads: NSObject {
 
     // MARK: أحداث التحميل (من النظام)
     fileprivate func progress(_ key: String, _ got: Int64, _ total: Int64) {
-        if let l = lastUI[key], Date().timeIntervalSince(l) < 0.5 { return }       // ما نحدّث الواجهة أكثر من مرتين بالثانية
+        if let l = lastUI[key], Date().timeIntervalSince(l) < 0.5 { return }       // ما نحدث الواجهة أكثر من مرتين بالثانية
         lastUI[key] = Date()
         guard let i = items.firstIndex(where: { $0.key == key }) else { return }
         items[i].received = got; items[i].total = total
@@ -228,9 +228,9 @@ struct DownloadButton: View {
 
     static func label(_ status: String?, frac: Double) -> String {
         switch status {
-        case "running": return String(localized: "جارٍ التحميل، اضغط للإيقاف")
+        case "running": return String(localized: "جار التحميل، اضغط للإيقاف")
         case "paused": return String(localized: "التحميل متوقف، اضغط للإكمال")
-        case "done": return String(localized: "محمّل")
+        case "done": return String(localized: "محمل")
         default: return String(localized: "تحميل")
         }
     }
@@ -270,7 +270,7 @@ struct DownloadsView: View {
                                 Image(systemName: it.status == "running" ? "pause.circle" : "arrow.clockwise.circle").font(.title2)
                                     .frame(width: 44, height: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                            .accessibilityLabel(it.status == "running" ? String(localized: "إيقاف التحميل مؤقتاً") : String(localized: "إكمال التحميل"))
+                            .accessibilityLabel(it.status == "running" ? String(localized: "إيقاف التحميل مؤقتا") : String(localized: "إكمال التحميل"))
                         }
                     }
                 }

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// الصفحات اللي شريطها مخفي (كبسولة البحث): سحبة الرجوع من الطرف تبقى شغّالة
+/// الصفحات اللي شريطها مخفي (كبسولة البحث): سحبة الرجوع من الطرف تبقى شغالة
 extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
     override open func viewDidLoad() {
         super.viewDidLoad()
@@ -58,7 +58,7 @@ struct PhoneShell: View {
     @Environment(AppModel.self) private var model
     @State private var tab: AppSection = .home
 
-    /// صفحة التشغيل/المشغّل الصغير ظاهر؟ (فيلم/مسلسل بصفحته، أو أي شي صغّرته)
+    /// صفحة التشغيل/المشغل الصغير ظاهر؟ (فيلم/مسلسل بصفحته، أو أي شي صغرته)
     private var panelOn: Bool { pc.req != nil && (pc.watchVod != nil || pc.watchLive != nil || pc.mini) }
 
     var body: some View {
@@ -77,7 +77,7 @@ struct PhoneShell: View {
             if panelOn {
                 PanelHost(tab: $tab)
                     // تطلع من تحت، وتختفي (إغلاق/رجوع للمباشر) بتصغير خفيف وتلاشي — نفس الأندرويد
-                    // المصغّر يتسكّر بتلاشي بس (بدون تكبير/تصغير)
+                    // المصغر يتسكر بتلاشي بس (بدون تكبير/تصغير)
                     .transition(reduceMotion || pc.mini ? .opacity : .asymmetric(insertion: .move(edge: .bottom), removal: .scale(scale: 0.85).combined(with: .opacity)))
                     .zIndex(5)
             }
@@ -85,17 +85,17 @@ struct PhoneShell: View {
         }
         .animation(PanelHost.spring, value: pc.watchVod?.id)
         .animation(PanelHost.spring, value: pc.watchLive == nil)
-        // لفّيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجّعته عمودي = يطلع من ملء الشاشة
+        // لفيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجعته عمودي = يطلع من ملء الشاشة
         .onChange(of: vsize) { _, v in
             if v == .compact { landscapeFullscreen() }
             else if pc.fullscreen { pc.autoFullscreen = false; pc.fullscreen = false }
         }
-        // وأنت بالعرض: تشغّل فيلم/حلقة/قناة (أو تكبّر المشغّل الصغير) = يفتح بملء الشاشة على طول
+        // وأنت بالعرض: تشغل فيلم/حلقة/قناة (أو تكبر المشغل الصغير) = يفتح بملء الشاشة على طول
         .onChange(of: pc.req?.key) { _, _ in landscapeFullscreen() }
         .onChange(of: pc.mini) { _, _ in landscapeFullscreen() }
     }
 
-    /// بالعرض ما فيه مكان لصفحة التشغيل: المشغّل يفتح بملء الشاشة
+    /// بالعرض ما فيه مكان لصفحة التشغيل: المشغل يفتح بملء الشاشة
     private func landscapeFullscreen() {
         guard vsize == .compact, pc.req != nil, !pc.fullscreen, !pc.mini,
               pc.watchVod != nil || pc.watchLive != nil else { return }
@@ -126,7 +126,7 @@ struct PhoneShell: View {
 }
 
 extension Animation {
-    /// "تقليل الحركة" مفعّل: تلاشي قصير بدل النابض/الانزلاق
+    /// "تقليل الحركة" مفعل: تلاشي قصير بدل النابض/الانزلاق
     static func calm(_ a: Animation) -> Animation { PanelHost.reduceMotion ? .easeInOut(duration: 0.2) : a }
 }
 
@@ -137,11 +137,11 @@ struct PanelHost: View {
     @Binding var tab: AppSection
     /// أثناء سحب صفحة التشغيل: وين وصلت (0 صفحة كاملة … 1 نافذة عائمة)
     @State private var dragT: CGFloat?
-    /// مكان النافذة العائمة (زاوية) ومخبّية على الحافة؟
+    /// مكان النافذة العائمة (زاوية) ومخبية على الحافة؟
     @State private var miniHidden = 0
 
     /// نابض ناعم: يبدأ بسرعة إصبعك ويهدى بدون ارتداد مزعج
-    /// "تقليل الحركة" مفعّل في الجهاز: تلاشي قصير هادي بدل النابض والانزلاق
+    /// "تقليل الحركة" مفعل في الجهاز: تلاشي قصير هادي بدل النابض والانزلاق
     static var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
     static var spring: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .interpolatingSpring(mass: 1, stiffness: 210, damping: 27) }
     /// نفس منحنى الأندرويد بالضبط: يبدأ بسرعة ويهدى بالتدريج، والمدة حسب المسافة الباقية
@@ -252,7 +252,7 @@ private struct SidebarNowPlaying: View {
                 HStack(spacing: 10) {
                     Poster(url: r.image, radius: 8).frame(width: 54, height: 32)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("يُشغَّل الآن").font(.caption.weight(.semibold))
+                        Text("يشغل الآن").font(.caption.weight(.semibold))
                         Text(r.title).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -311,7 +311,7 @@ struct LoginView: View {
     @State private var busy = false
     @State private var err: String?
     @State private var showPass = false
-    /// الخانة اللي تكتب فيها: الصفحة تتمرّر لها فوق الكيبورد، و"التالي" ينقلك للي بعدها
+    /// الخانة اللي تكتب فيها: الصفحة تتمرر لها فوق الكيبورد، و"التالي" ينقلك للي بعدها
     enum Field: Hashable { case name, user, pass, server }
     @FocusState private var focus: Field?
     /// استرجاع نسخة احتياطية من شاشة الدخول
@@ -325,7 +325,7 @@ struct LoginView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(edit == nil ? "URROX PLAYER" : String(localized: "تعديل الحساب"))
                     .font(focus == nil ? .largeTitle.weight(.bold) : .title2.weight(.bold)).padding(.top, focus == nil ? 40 : 12)
-                if focus == nil { Text(edit == nil ? String(localized: "أضف حساب Xtream Codes للبدء") : String(localized: "عدّل البيانات ثم اضغط حفظ")).foregroundStyle(Theme.muted) }     // وقت الكتابة: مساحة أكثر
+                if focus == nil { Text(edit == nil ? String(localized: "أضف حساب Xtream Codes للبدء") : String(localized: "عدل البيانات ثم اضغط حفظ")).foregroundStyle(Theme.muted) }     // وقت الكتابة: مساحة أكثر
                 field(String(localized: "الاسم"), String(localized: "أي اسم تريده (يظهر في الترحيب)"), $name, icon: "person", content: .name)
                     .focused($focus, equals: .name).submitLabel(.next).onSubmit { focus = .user }.id(Field.name)
                 field(String(localized: "اسم المستخدم"), String(localized: "اسم المستخدم"), $user, ltr: true, icon: "at", content: .username)
@@ -347,7 +347,7 @@ struct LoginView: View {
                 .padding(.top, 6)
                 .id("go")
                 if edit == nil {
-                    // استرجاع نسخة احتياطية: يطلع اسم المستخدم والسيرفر اللي فيها، ويرجّع الحساب وإعداداته
+                    // استرجاع نسخة احتياطية: يطلع اسم المستخدم والسيرفر اللي فيها، ويرجع الحساب وإعداداته
                     Button { importing = true } label: {
                         Label("استرجاع نسخة احتياطية", systemImage: "arrow.counterclockwise")
                             .font(.headline).frame(maxWidth: .infinity).frame(height: 50)
@@ -362,7 +362,7 @@ struct LoginView: View {
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: focus) { _, f in
             guard let f else { return }
-            // آخر خانة: نبيّن زر الدخول تحتها بعد
+            // آخر خانة: نبين زر الدخول تحتها بعد
             Task { try? await Task.sleep(for: .milliseconds(250))
                 withAnimation(.easeOut(duration: 0.25)) {
                     if f == .server { proxy.scrollTo("go", anchor: .bottom) } else { proxy.scrollTo(f, anchor: .bottom) }
@@ -400,7 +400,7 @@ struct LoginView: View {
 
     private func field(_ label: String, _ hint: String, _ v: Binding<String>, ltr: Bool = false, secure: Bool = false,
                        icon: String, content: UITextContentType? = nil, keyboard: UIKeyboardType = .default) -> some View {
-        // نمط حقول iOS 26/27: كبسولة معبّأة بلون النظام بدون حدود، أيقونة بالبداية، وزر مسح (أو العين لكلمة المرور) بالنهاية
+        // نمط حقول iOS 26/27: كبسولة معبأة بلون النظام بدون حدود، أيقونة بالبداية، وزر مسح (أو العين لكلمة المرور) بالنهاية
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
                 .padding(.horizontal, 18)
@@ -416,7 +416,7 @@ struct LoginView: View {
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if secure {
                     Button {
-                        showPass.toggle(); focus = .pass         // التبديل يبدّل الخانة، نرجّع الكتابة فيها
+                        showPass.toggle(); focus = .pass         // التبديل يبدل الخانة، نرجع الكتابة فيها
                     } label: {
                         Image(systemName: showPass ? "eye.slash" : "eye").foregroundStyle(.secondary)
                             .frame(width: 30, height: 44).contentShape(Rectangle())
@@ -456,7 +456,7 @@ struct LoginView: View {
             if edit != nil { try await model.updateAccount(a) } else { try await model.addAccount(a) }
             if let b = pendingBackup { model.applyBackup(b); pendingBackup = nil }      // النسخة الاحتياطية
             busy = false
-            dismiss()                    // نافذة الإضافة/التعديل تتسكّر (أول دخول: ما فيه نافذة، تجاهل)
+            dismiss()                    // نافذة الإضافة/التعديل تتسكر (أول دخول: ما فيه نافذة، تجاهل)
         } catch { err = error.localizedDescription; busy = false }
     }
 }
@@ -484,7 +484,7 @@ struct HomeView: View {
                          title: isPad ? nil : model.greeting, largeTitle: true, shuffle: isPad ? nil : { surprise() },
                          categories: isPad ? nil : { browsing = true }))
         .sheet(isPresented: $browsing) { CategoryBrowser().presentationDragIndicator(.visible) }
-        // (أُلغي: تجهيز أنواع الأفلام بالخلفية كان يرسل طلب لكل فيلم = السيرفر يحظر الحساب)
+        // (ألغي: تجهيز أنواع الأفلام بالخلفية كان يرسل طلب لكل فيلم = السيرفر يحظر الحساب)
         .task { GenreCleanup.run() }
     }
 
@@ -527,10 +527,10 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                 }
 
-                // مضاف حديثاً: شبكة بوسترات (٦ أو ٨ بالصف)
+                // مضاف حديثا: شبكة بوسترات (٦ أو ٨ بالصف)
                 let recent = Array(model.movies.prefix(padCols(min: 130) * 2))
                 if !recent.isEmpty {
-                    SectionHeader(title: String(localized: "مضاف حديثاً"))
+                    SectionHeader(title: String(localized: "مضاف حديثا"))
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: padCols(min: 130)), spacing: 14) {
                         ForEach(recent) { v in
                             DetailsLink(vod: v) { Color.clear.aspectRatio(2 / 3, contentMode: .fit).overlay { Poster(url: v.icon) } }
@@ -571,7 +571,7 @@ struct HomeView: View {
     }
 }
 
-/// الآيباد: بطاقة متابعة المشاهدة بعرض العمود (صورة ١٦:٩ وخط التقدّم)
+/// الآيباد: بطاقة متابعة المشاهدة بعرض العمود (صورة ١٦:٩ وخط التقدم)
 struct PadContinueTile: View {
     let h: HistoryItem
 
@@ -590,11 +590,11 @@ struct PadContinueTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("يُكمل من حيث توقفت")
+        .accessibilityHint("يكمل من حيث توقفت")
     }
 }
 
-/// الآيباد: قناة بالرئيسية — الشعار والاسم والبرنامج الحالي وتقدّمه
+/// الآيباد: قناة بالرئيسية — الشعار والاسم والبرنامج الحالي وتقدمه
 struct PadLiveCard: View {
     let ch: Channel
 
@@ -636,7 +636,7 @@ struct ContinueHero: View {
                     Text(h.title).font(.largeTitle.weight(.bold)).foregroundStyle(.white).lineLimit(2)
                     Text(h.continueText).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.8))
                     if h.dur > 0 { ProgressLine(value: h.pos / h.dur, height: 4).clipShape(Capsule()).frame(maxWidth: 320, maxHeight: 4) }
-                    // نفس الزر الأساسي (لون الثيم) — فوق الصورة الغامقة دايماً بشكل الليلي عشان يبان
+                    // نفس الزر الأساسي (لون الثيم) — فوق الصورة الغامقة دايما بشكل الليلي عشان يبان
                     Label("تابع المشاهدة", systemImage: "play.fill").font(.headline)
                         .foregroundStyle(Theme.bg)
                         .padding(.horizontal, 22).frame(height: Btn.large)
@@ -651,7 +651,7 @@ struct ContinueHero: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("يُكمل من حيث توقفت")
+        .accessibilityHint("يكمل من حيث توقفت")
     }
 }
 
@@ -675,7 +675,7 @@ struct ContinueCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("يُكمل من حيث توقفت")
+        .accessibilityHint("يكمل من حيث توقفت")
     }
 
     private var sub: String { h.continueText }
@@ -692,7 +692,7 @@ extension HistoryItem {
     }
 }
 
-// MARK: - الرئيسية (الجوال): كل شي بشاشة وحدة بدون تمرير — رفوف تتمرّر بالعرض
+// MARK: - الرئيسية (الجوال): كل شي بشاشة وحدة بدون تمرير — رفوف تتمرر بالعرض
 
 struct HomeDashboard: View {
     @Environment(AppModel.self) private var model
@@ -700,7 +700,7 @@ struct HomeDashboard: View {
     @State private var recentKind = 0          // 0 الكل · 1 أفلام · 2 مسلسلات
 
     var body: some View {
-        // شاشة وحدة: يتمرّر بس لو الجوال ما يكفيه (الصغير أو بالعرض)
+        // شاشة وحدة: يتمرر بس لو الجوال ما يكفيه (الصغير أو بالعرض)
         ScrollView { content.padding(.bottom, 16) }
             .scrollBounceBehavior(.basedOnSize)
     }
@@ -724,7 +724,7 @@ struct HomeDashboard: View {
             }
 
             if !recentAll.isEmpty {
-                header(String(localized: "مضاف حديثاً")) {
+                header(String(localized: "مضاف حديثا")) {
                     HStack(spacing: 3) {
                         kindChip(String(localized: "الكل"), 0)
                         kindChip(String(localized: "الأفلام"), 1)
@@ -756,7 +756,7 @@ struct HomeDashboard: View {
 
             if !model.loading && model.error == nil && cont.isEmpty && recentAll.isEmpty && favCh.isEmpty {
                 ContentUnavailableView("لا يوجد محتوى بعد", systemImage: "play.rectangle",
-                                       description: Text("حدّث القوائم من الإعدادات"))
+                                       description: Text("حدث القوائم من الإعدادات"))
                     .padding(.top, 40)
             }
         }
@@ -777,9 +777,9 @@ struct HomeDashboard: View {
         Text(t).font(.callout.weight(.medium)).foregroundStyle(Theme.muted)
     }
 
-    // MARK: مضاف حديثاً
+    // MARK: مضاف حديثا
 
-    /// آخر 12 انضافوا للسيرفر (القوائم مرتّبة من الأحدث أصلاً)
+    /// آخر 12 انضافوا للسيرفر (القوائم مرتبة من الأحدث أصلا)
     private var recentAll: [Vod] { Array((model.movies.prefix(12) + model.seriesList.prefix(12)).sorted { $0.added > $1.added }.prefix(12)) }
     private var recent: [Vod] {
         switch recentKind {
@@ -806,7 +806,7 @@ struct HomeDashboard: View {
     /// المفضلة قليلة: نمر عليها هي بدل ما نفحص آلاف القنوات
     private var favIds: Set<String> { Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil }) }
 
-    /// المباشر بالرئيسية: المفضلة أول، بعدها آخر قنوات شفتها، وإذا قليلة نكمّل من أول القنوات (حد 15)
+    /// المباشر بالرئيسية: المفضلة أول، بعدها آخر قنوات شفتها، وإذا قليلة نكمل من أول القنوات (حد 15)
     private var liveRow: [Channel] {
         guard !model.channels.isEmpty else { return [] }
         let fav = favIds
@@ -828,7 +828,7 @@ struct HomeDashboard: View {
         return Button { playChannel(ch, all: all) } label: {
             VStack(spacing: 6) {
                 Circle().fill(Theme.surface)
-                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fill).clipShape(Circle()) }     // الصورة تعبّي الدائرة
+                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fill).clipShape(Circle()) }     // الصورة تعبي الدائرة
                     .overlay { Circle().strokeBorder(on ? Color.green : .clear, lineWidth: 2.5) }
                     .overlay(alignment: .topLeading) {
                         if fav {
@@ -887,11 +887,11 @@ private struct ContinueTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("يُكمل من حيث توقفت")
+        .accessibilityHint("يكمل من حيث توقفت")
     }
 }
 
-/// بوستر مضاف حديثاً: متى انضاف + قلب المفضلة من مكانه
+/// بوستر مضاف حديثا: متى انضاف + قلب المفضلة من مكانه
 private struct RecentPoster: View {
     @Environment(AppModel.self) private var model
     let v: Vod

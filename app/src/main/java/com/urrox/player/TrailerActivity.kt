@@ -16,7 +16,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 
 /**
- * التريلر داخل التطبيق (يوتيوب مضمّن بملء الشاشة) بدل ما يطلع لتطبيق يوتيوب.
+ * التريلر داخل التطبيق (يوتيوب مضمن بملء الشاشة) بدل ما يطلع لتطبيق يوتيوب.
  * الريموت: OK/تشغيل = إيقاف/تشغيل، يمين/يسار = ±10 ثواني، رجوع = إغلاق.
  * لو يوتيوب رفض التضمين (أو الجهاز ما فيه WebView) نرجع للطريقة القديمة (تطبيق يوتيوب/المتصفح).
  */
@@ -44,7 +44,7 @@ class TrailerActivity : Activity() {
             for (u in tries) {
                 try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); return } catch (_: Exception) {}
             }
-            android.widget.Toast.makeText(ctx, "تعذّر فتح الإعلان", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, "تعذر فتح الإعلان", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

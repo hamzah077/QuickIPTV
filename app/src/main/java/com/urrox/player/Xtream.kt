@@ -46,7 +46,7 @@ data class Program(val title: String, val desc: String, val start: Long, val end
 class XtreamError(msg: String) : Exception(msg)
 
 /**
- * عميل Xtream Codes. كل الدوال تحجب (تُستدعى داخل Dispatchers.IO).
+ * عميل Xtream Codes. كل الدوال تحجب (تستدعى داخل Dispatchers.IO).
  * القوائم الكبيرة تنحفظ على الجهاز 6 ساعات، وتنقرأ من الذاكرة بعد أول مرة → فتح فوري.
  */
 class Xtream(val acc: Account, private val cacheDir: File) {
@@ -109,7 +109,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                         u = URL(URL(u), c.getHeaderField("Location") ?: throw XtreamError("تحويل بدون رابط")).toString()
                         return@repeat
                     }
-                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غير صحيحة" else "ردّ الخادم بخطأ $code")
+                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غير صحيحة" else "رد الخادم بخطأ $code")
                     val ins = if ("gzip".equals(c.contentEncoding, true)) GZIPInputStream(c.inputStream) else c.inputStream
                     return ins.use { it.readBytes() }
                 } finally {
@@ -119,7 +119,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
             throw XtreamError("تحويلات كثيرة")
         }
 
-        /** تنزيل مباشر لملف (بدون ما نحمّل الرد كامل بالذاكرة — مهم للقوائم الكبيرة على الأجهزة الضعيفة). */
+        /** تنزيل مباشر لملف (بدون ما نحمل الرد كامل بالذاكرة — مهم للقوائم الكبيرة على الأجهزة الضعيفة). */
         fun httpToFile(url: String, out: File, timeout: Int = 120000, progress: ((Long, Long) -> Unit)? = null) {
             var u = url
             repeat(4) {
@@ -135,11 +135,11 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                         u = URL(URL(u), c.getHeaderField("Location") ?: throw XtreamError("تحويل بدون رابط")).toString()
                         return@repeat
                     }
-                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غير صحيحة" else "ردّ الخادم بخطأ $code")
+                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غير صحيحة" else "رد الخادم بخطأ $code")
                     val ins = if ("gzip".equals(c.contentEncoding, true)) GZIPInputStream(c.inputStream) else c.inputStream
                     out.parentFile?.mkdirs()
                     val tmp = File(out.path + ".tmp")
-                    // الحجم الكامل (لو السيرفر يقوله وما هو مضغوط) عشان عدّاد التحديث
+                    // الحجم الكامل (لو السيرفر يقوله وما هو مضغوط) عشان عداد التحديث
                     val total = if ("gzip".equals(c.contentEncoding, true)) -1L else (c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L)
                     ins.use { i -> tmp.outputStream().buffered().use { o ->
                         if (progress == null) i.copyTo(o, 64 * 1024)
@@ -152,7 +152,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                             progress(got, total)
                         }
                     } }
-                    if (tmp.length() < 2) throw XtreamError("ردّ فارغ من الخادم")
+                    if (tmp.length() < 2) throw XtreamError("رد فارغ من الخادم")
                     tmp.renameTo(out)
                     return
                 } finally {
@@ -179,7 +179,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
     private fun apiFile(action: String, force: Boolean = false, progress: ((Long, Long) -> Unit)? = null): File {
         val url = apiUrl(action)
         val f = File(cacheDir, "xt/${md5(url)}.json")
-        // القوائم الكبيرة تبقى لين يجي موعد التحديث التلقائي (أو تحدّث يدوي) — ما تنتهي لحالها
+        // القوائم الكبيرة تبقى لين يجي موعد التحديث التلقائي (أو تحدث يدوي) — ما تنتهي لحالها
         if (!force && f.exists() && f.length() > 2) return f
         return try {
             httpToFile(url, f, progress = progress)
@@ -271,7 +271,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
 
     private fun friendly(e: Exception): String = when (e) {
         is XtreamError -> e.message ?: "خطأ"
-        is java.net.UnknownHostException -> "تعذّر الوصول إلى الخادم. تأكد من الرابط والإنترنت"
+        is java.net.UnknownHostException -> "تعذر الوصول إلى الخادم. تأكد من الرابط والإنترنت"
         is java.net.SocketTimeoutException -> "لم يستجب الخادم في الوقت المحدد. حاول مرة أخرى"
         else -> "تعذر الاتصال: ${e.message ?: e.javaClass.simpleName}"
     }
@@ -284,11 +284,11 @@ class Xtream(val acc: Account, private val cacheDir: File) {
     // ---------- الدخول ----------
     fun login(): JSONObject {
         val txt = api(null, cache = false)
-        val o = try { JSONObject(txt) } catch (e: Exception) { throw XtreamError("ردّ غير متوقع من الخادم") }
+        val o = try { JSONObject(txt) } catch (e: Exception) { throw XtreamError("رد غير متوقع من الخادم") }
         val ui = o.optJSONObject("user_info") ?: throw XtreamError("بيانات الدخول غير صحيحة")
         if (ui.optInt("auth", 1) == 0) throw XtreamError("اسم المستخدم أو كلمة المرور غير صحيحة")
         val st = ui.optString("status", "Active")
-        if (!st.equals("Active", true)) throw XtreamError("الاشتراك غير فعّال ($st)")
+        if (!st.equals("Active", true)) throw XtreamError("الاشتراك غير فعال ($st)")
         return o
     }
 
@@ -305,7 +305,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
     fun vodCategories(force: Boolean = false) = cats("get_vod_categories", force)
     fun seriesCategories(force: Boolean = false) = cats("get_series_categories", force)
 
-    /** القنوات محمّلة بالذاكرة؟ (عشان ما نحجب الواجهة). */
+    /** القنوات محملة بالذاكرة؟ (عشان ما نحجب الواجهة). */
     fun hasLive(): Boolean = mem.containsKey("live")
 
     fun liveStreams(force: Boolean = false, progress: ((Long, Long) -> Unit)? = null): List<Channel> = once("live", force) {
@@ -361,7 +361,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
         }
     }
 
-    /** أحدث الأفلام/المسلسلات: من الذاكرة لو محمّلة، وإلا من الملخص الصغير (بدون قراءة القائمة كاملة). */
+    /** أحدث الأفلام/المسلسلات: من الذاكرة لو محملة، وإلا من الملخص الصغير (بدون قراءة القائمة كاملة). */
     fun newest(series: Boolean): List<Vod>? {
         val key = if (series) "series" else "vod"
         @Suppress("UNCHECKED_CAST")

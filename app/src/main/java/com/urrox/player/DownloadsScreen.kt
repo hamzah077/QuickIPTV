@@ -16,8 +16,8 @@ import coil.load
 
 /**
  * صفحة التحميلات (مثل نسخة الكمبيوتر):
- * فلاتر (الكل / قيد التحميل / المكتملة / أفلام / حلقات)، الحلقات مجمّعة حسب المسلسل والموسم
- * مع أزرار للموسم كامل، وتقدّم مباشر يتحدّث بمكانه بدون ما تنبني الصفحة كل مرة.
+ * فلاتر (الكل / قيد التحميل / المكتملة / أفلام / حلقات)، الحلقات مجمعة حسب المسلسل والموسم
+ * مع أزرار للموسم كامل، وتقدم مباشر يتحدث بمكانه بدون ما تنبني الصفحة كل مرة.
  */
 class DownloadsScreen(private val a: MainActivity) : Screen {
     private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(8), 0, a.dp(24)) }
@@ -67,14 +67,14 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
         val active = all.count { it.active }
         col.addView(a.listRow(R.drawable.ic_download, "المساحة المتاحة ${fmtBytes(Downloads.freeSpace())}",
             value = "${Downloads.maxParallel} في الوقت نفسه",
-            subtitle = "المحمّل ${fmtBytes(Downloads.usedSpace())}" + (if (active > 0) " · $active قيد التحميل" else "") +
-                "\nالملفات داخل التطبيق: تُحذف عند حذف التطبيق") { chooseParallel() })
+            subtitle = "المحمل ${fmtBytes(Downloads.usedSpace())}" + (if (active > 0) " · $active قيد التحميل" else "") +
+                "\nالملفات داخل التطبيق: تحذف عند حذف التطبيق") { chooseParallel() })
         col.addView(a.divider())
         val limit = Session.userInfo?.optString("max_connections")?.toIntOrNull() ?: 0
-        col.addView(a.listRow(R.drawable.ic_refresh, "مسرّع التحميل",
+        col.addView(a.listRow(R.drawable.ic_refresh, "مسرع التحميل",
             value = if (Downloads.connections > 1) "${Downloads.connections} اتصالات" else "متوقف",
-            subtitle = "يقسّم الملف ويحمّله عبر عدة اتصالات في الوقت نفسه" +
-                (if (limit in 1..2) "\nيسمح اشتراكك بـ $limit اتصال — يُقيَّد المسرّع تلقائياً لتجنّب الحظر" else "")) { chooseConnections() })
+            subtitle = "يقسم الملف ويحمله عبر عدة اتصالات في الوقت نفسه" +
+                (if (limit in 1..2) "\nيسمح اشتراكك بـ $limit اتصال — يقيد المسرع تلقائيا لتجنب الحظر" else "")) { chooseConnections() })
         col.addView(a.divider())
 
         // الفلاتر
@@ -93,7 +93,7 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
         if (list.isEmpty()) {
             empty(all.isEmpty())
         } else {
-            // أفلام لحالها، والحلقات مجمّعة (مسلسل + موسم)؛ الأحدث فوق
+            // أفلام لحالها، والحلقات مجمعة (مسلسل + موسم)؛ الأحدث فوق
             val blocks = LinkedHashMap<String, MutableList<Dl>>()
             list.sortedByDescending { it.addedAt }.forEach { d ->
                 blocks.getOrPut(if (d.kind == "episode") "g:" + groupKey(d) else "m:" + d.id) { ArrayList() }.add(d)
@@ -107,7 +107,7 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(a.dp(24), a.dp(60), a.dp(24), a.dp(24)) }
         box.addView(a.icon(R.drawable.ic_download, C.FAINT, 44))
         box.addView(a.text(if (nothing) "لا توجد تحميلات بعد" else "لا توجد عناصر هنا", 17f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, a.dp(14), 0, a.dp(6)) }, lp(MATCH, WRAP))
-        box.addView(a.text(if (nothing) "افتح أي فيلم أو مسلسل واضغط \"تحميل\" لمشاهدته دون إنترنت." else "جرّب تصفية أخرى من الأعلى.", 13.5f, C.MUTED, lines = 3).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
+        box.addView(a.text(if (nothing) "افتح أي فيلم أو مسلسل واضغط \"تحميل\" لمشاهدته دون إنترنت." else "جرب تصفية أخرى من الأعلى.", 13.5f, C.MUTED, lines = 3).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
         if (nothing) box.addView(a.button("تصفح الأفلام", R.drawable.ic_movie, primary = true) { a.show("movie") }, lp(WRAP, WRAP).apply { topMargin = a.dp(18) })
         col.addView(box, lp(MATCH, WRAP))
     }
@@ -116,7 +116,7 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
         max = 1000
         progressTintList = ColorStateList.valueOf(C.ACCENT)
         progressBackgroundTintList = ColorStateList.valueOf(C.SURFACE3)
-        layoutDirection = View.LAYOUT_DIRECTION_RTL     // يتعبّى من اليمين
+        layoutDirection = View.LAYOUT_DIRECTION_RTL     // يتعبى من اليمين
     }
 
     private fun thumb(url: String, w: Int, h: Int) = ImageView(a).apply {
@@ -175,11 +175,11 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
         r.bar.progressTintList = ColorStateList.valueOf(when (d.status) { "failed" -> C.LIVE; "paused", "queued" -> C.MUTED; else -> C.ACCENT })
         r.status.setTextColor(if (d.status == "failed") C.LIVE else if (d.status == "completed") 0xFF6FCF97.toInt() else C.MUTED)
         r.status.text = when {
-            d.status == "downloading" && d.waiting -> "متوقف أثناء المشاهدة — يُستأنف تلقائياً بعدها"
+            d.status == "downloading" && d.waiting -> "متوقف أثناء المشاهدة — يستأنف تلقائيا بعدها"
             d.status == "downloading" && d.error.isNotEmpty() -> d.error
-            d.status == "downloading" -> (if (d.conns > 1) "⚡ ${d.conns} اتصالات · " else "") + if (d.speed > 0) "السرعة ${fmtBytes(d.speed)}" + (if (d.total > 0) " · متبقي \u200E${fmtTime((d.total - d.received) / d.speed.coerceAtLeast(1))}\u200E" else "") else "جارٍ الاتصال…"
+            d.status == "downloading" -> (if (d.conns > 1) "⚡ ${d.conns} اتصالات · " else "") + if (d.speed > 0) "السرعة ${fmtBytes(d.speed)}" + (if (d.total > 0) " · متبقي \u200E${fmtTime((d.total - d.received) / d.speed.coerceAtLeast(1))}\u200E" else "") else "جار الاتصال…"
             d.status == "queued" -> "في الانتظار"
-            d.status == "paused" -> "متوقف مؤقتاً"
+            d.status == "paused" -> "متوقف مؤقتا"
             d.status == "completed" -> "✓ مكتمل · يعمل دون إنترنت"
             else -> "فشل: ${d.error}"
         }
@@ -197,15 +197,15 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
                 r.btns.addView(a.iconButton(ic, desc) { act() }.apply { tag = "btn:${d.id}:$desc" }, lp(a.dp(44), a.dp(44)))
             }
             when (kind) {
-                "run" -> { add(R.drawable.ic_pause, "إيقاف مؤقت") { Downloads.pause(d.id) }; add(R.drawable.ic_close, "إلغاء") { confirm("إلغاء التحميل وحذف الجزء المحمّل؟") { Downloads.remove(d.id) } } }
-                "paused" -> { add(R.drawable.ic_play, "استئناف") { Downloads.resume(d.id) }; add(R.drawable.ic_close, "إلغاء") { confirm("إلغاء التحميل وحذف الجزء المحمّل؟") { Downloads.remove(d.id) } } }
+                "run" -> { add(R.drawable.ic_pause, "إيقاف مؤقت") { Downloads.pause(d.id) }; add(R.drawable.ic_close, "إلغاء") { confirm("إلغاء التحميل وحذف الجزء المحمل؟") { Downloads.remove(d.id) } } }
+                "paused" -> { add(R.drawable.ic_play, "استئناف") { Downloads.resume(d.id) }; add(R.drawable.ic_close, "إلغاء") { confirm("إلغاء التحميل وحذف الجزء المحمل؟") { Downloads.remove(d.id) } } }
                 "completed" -> { add(R.drawable.ic_play, "تشغيل") { play(d) }; add(R.drawable.ic_trash, "حذف") { confirm("حذف \"${d.title}\" من الجهاز؟") { Downloads.remove(d.id) } } }
                 else -> { add(R.drawable.ic_refresh, "إعادة المحاولة") { Downloads.resume(d.id) }; add(R.drawable.ic_trash, "إزالة") { Downloads.remove(d.id) } }
             }
         }
     }
 
-    /** مجموعة حلقات موسم واحد: تقدّم إجمالي وأزرار للموسم كامل، وتوسيع/طي. */
+    /** مجموعة حلقات موسم واحد: تقدم إجمالي وأزرار للموسم كامل، وتوسيع/طي. */
     private fun addGroup(key: String, ds: List<Dl>) {
         val d0 = ds[0]
         val open = expanded[key] ?: ds.any { it.status != "completed" }
@@ -258,10 +258,10 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
         g.status.text = when {
             done == n -> "✓ اكتمل الموسم — يعمل دون إنترنت"
             running.any { it.waiting } -> "متوقف أثناء المشاهدة"
-            running.isNotEmpty() -> if (speed > 0) "جارٍ التحميل · السرعة ${fmtBytes(speed)}" else "جارٍ التحميل…"
+            running.isNotEmpty() -> if (speed > 0) "جار التحميل · السرعة ${fmtBytes(speed)}" else "جار التحميل…"
             failed > 0 -> "$failed حلقة فشل تحميلها"
             ds.any { it.status == "queued" } -> "في الانتظار"
-            else -> "متوقف مؤقتاً"
+            else -> "متوقف مؤقتا"
         }
         val anyRun = ds.any { it.active }
         val anyPaused = ds.any { it.status == "paused" || it.status == "failed" }
@@ -317,7 +317,7 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
         val opts = arrayOf(1, 2, 4, 6, 8)
         val labels = opts.map { if (it == 1) "متوقف (اتصال واحد)" else "$it اتصالات" }.toTypedArray()
         AlertDialog.Builder(a, dialogTheme)
-            .setTitle("مسرّع التحميل")
+            .setTitle("مسرع التحميل")
             .setSingleChoiceItems(labels, opts.indexOf(Downloads.connections).coerceAtLeast(0)) { dlg, w -> Downloads.connections = opts[w]; dlg.dismiss(); rebuild() }
             .show()
     }
@@ -325,7 +325,7 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
     private fun chooseParallel() {
         val opts = arrayOf("1", "2", "3", "4")
         AlertDialog.Builder(a, dialogTheme)
-            .setTitle("كم ملفاً يُحمَّل في الوقت نفسه؟")
+            .setTitle("كم ملفا يحمل في الوقت نفسه؟")
             .setSingleChoiceItems(opts, Downloads.maxParallel - 1) { dlg, w -> Downloads.maxParallel = w + 1; dlg.dismiss(); rebuild() }
             .show()
     }

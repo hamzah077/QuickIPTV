@@ -114,15 +114,15 @@ class DetailsActivity : Activity() {
         }
         hist = Store.history().associateBy { it.key }
         render()
-        // جاي من المشغّل الصغير (كبّرته): نفس المشغّل يرجع هنا ويكمل بدون إعادة تحميل
+        // جاي من المشغل الصغير (كبرته): نفس المشغل يرجع هنا ويكمل بدون إعادة تحميل
         if (intent.getBooleanExtra("fromDock", false)) {
             adoptDock()
-            // تبدأ من مكان المشغّل الصغير وتكبر لصفحة كاملة (نفس الحركة بالعكس)
+            // تبدأ من مكان المشغل الصغير وتكبر لصفحة كاملة (نفس الحركة بالعكس)
             if (stage != null && mini != null) {
                 // تكمل من النقطة اللي وصل لها إصبعك وأنت تسحب المربع لفوق (أو من المربع نفسه لو ضغطته)
                 val from = intent.getFloatExtra("fromT", 1f).coerceIn(0f, 1f)
                 val dragging = intent.getBooleanExtra("dragging", false)
-                // أول رسمة للصفحة تكون بنفس شكل المربع وهو مكبّر (بدون شاشة سودا ولا قفزة)، وبعدها تكمل
+                // أول رسمة للصفحة تكون بنفس شكل المربع وهو مكبر (بدون شاشة سودا ولا قفزة)، وبعدها تكمل
                 root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
                     var tries = 0
                     override fun onPreDraw(): Boolean {
@@ -143,7 +143,7 @@ class DetailsActivity : Activity() {
 
         if (Session.api == null) Store.current?.let { Session.open(this, it) }
         val api = Session.api ?: return finish()
-        // "متابعة المشاهدة" من الرئيسية: يشتغل على طول من نفس المكان (عمودي = المشغّل الصغير)
+        // "متابعة المشاهدة" من الرئيسية: يشتغل على طول من نفس المكان (عمودي = المشغل الصغير)
         val autoKey = intent.getStringExtra("autoKey")
         intent.getStringExtra("autoUrl")?.let { u ->
             if (autoKey != null) play(u, autoKey, name, intent.getStringExtra("autoSub") ?: "", Store.resumePoint(autoKey), intent.getStringExtra("autoType") ?: "movie")
@@ -158,11 +158,11 @@ class DetailsActivity : Activity() {
                     kicker = meta(info.optString("releaseDate").take(4), info.optString("genre"), info.optString("rating"))
                     seasons = s
                     season = seriesResume()?.first?.season ?: s.keys.firstOrNull() ?: 1
-                    // شغّال من "متابعة المشاهدة": نجهّز الحلقة السابقة/التالية وتعلّم المقدمة والتتر
+                    // شغال من "متابعة المشاهدة": نجهز الحلقة السابقة/التالية وتعلم المقدمة والتتر
                     if (autoKey != null) s.values.flatten().firstOrNull { "ep:${it.id}" == autoKey }?.let { e ->
                         SeriesQueue.set(id, name, s, e); season = e.season; updateMiniNav()
                     }
-                    // "متابعة المشاهدة" وخلّصت الحلقة: نشغّل التالية على طول
+                    // "متابعة المشاهدة" وخلصت الحلقة: نشغل التالية على طول
                     if (intent.getBooleanExtra("autoResume", false) && mini == null) seriesResume()?.first?.let { e -> season = e.season; pendingPlay = e }
                 } else {
                     val info = withContext(Dispatchers.IO) { api.vodInfo(id) }
@@ -189,7 +189,7 @@ class DetailsActivity : Activity() {
         if (t.isNotEmpty()) TrailerActivity.open(this, t)
     }
 
-    /** تبديل حلقة: نحدّث القائمة بس (التحديد والتقدّم) بدل ما نبني الصفحة كلها من جديد. */
+    /** تبديل حلقة: نحدث القائمة بس (التحديد والتقدم) بدل ما نبني الصفحة كلها من جديد. */
     private fun refreshEpisodes(oldSeason: Int) {
         if (wide || epList == null || season != oldSeason) { render(); return }
         episodes.refreshRows()
@@ -200,7 +200,7 @@ class DetailsActivity : Activity() {
         // ملء الشاشة بنفس الصفحة (زر التكبير/التصغير)
         if (fsPending == 1 && landscape) { fsEntered(); return }
         if (fsPending == -1 && !landscape) { fsExited(); return }
-        // لفّيت الجوال بيدك وهو يشتغل: يدخل/يطلع من ملء الشاشة بدون حركتنا (أندرويد يلف)
+        // لفيت الجوال بيدك وهو يشتغل: يدخل/يطلع من ملء الشاشة بدون حركتنا (أندرويد يلف)
         if (!isTv() && mini != null && landscape && !fs && !portraitLocked) {
             setWindowOpaque(true)
             fs = true; immersive(true); miniBar?.fullscreenMode = true; render(); slotBack?.visibility = View.GONE; return
@@ -220,10 +220,10 @@ class DetailsActivity : Activity() {
     // البناء
     private val wide get() = isTv() || (landscape && !fs)
 
-    // ---------- ملء الشاشة بنفس الصفحة (زي يوتيوب): نفس المشغّل ونفس الصورة، بدون صفحة جديدة ----------
+    // ---------- ملء الشاشة بنفس الصفحة (زي يوتيوب): نفس المشغل ونفس الصورة، بدون صفحة جديدة ----------
     private var fs = false
-    private var fsPending = 0            // 1 = داخل لملء الشاشة، -1 = طالع منه (ننتظر لفّ الشاشة)
-    private var exitSign = 1f            // اتجاه اللفّة بالرجوع (حسب اتجاه الجوال الأفقي)
+    private var fsPending = 0            // 1 = داخل لملء الشاشة، -1 = طالع منه (ننتظر لف الشاشة)
+    private var exitSign = 1f            // اتجاه اللفة بالرجوع (حسب اتجاه الجوال الأفقي)
 
     private fun immersive(on: Boolean) {
         @Suppress("DEPRECATION")
@@ -233,7 +233,7 @@ class DetailsActivity : Activity() {
         else (View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
     }
 
-    /** يكبر ويلف (الحركة أ) ثم الشاشة تلف فوراً — والصورة أصلاً بمكانها النهائي = بدون قفزة. */
+    /** يكبر ويلف (الحركة أ) ثم الشاشة تلف فورا — والصورة أصلا بمكانها النهائي = بدون قفزة. */
     private fun enterFs() {
         if (fs || animating || mini == null || isTv()) return
         val g = fsBegin()
@@ -244,12 +244,12 @@ class DetailsActivity : Activity() {
         fsCommit(g, 0f)
     }
 
-    // ---------- التكبير مع الإصبع: تسحب المشغّل لفوق = يكبر ويلف شوي شوي، وتتركه = يكمل أو يرجع ----------
+    // ---------- التكبير مع الإصبع: تسحب المشغل لفوق = يكبر ويلف شوي شوي، وتتركه = يكمل أو يرجع ----------
     private class FsDrag(val box: View, val dim: View, val ty: Float, val scale: Float, val s0: Float)
     private var fsDrag: FsDrag? = null
     private var fsAnim: android.animation.ValueAnimator? = null
 
-    /** نجهّز الحركة: الفيديو فوق كل شي وخلفية سودا وراه (بشفافية صفر) */
+    /** نجهز الحركة: الفيديو فوق كل شي وخلفية سودا وراه (بشفافية صفر) */
     private fun fsBegin(): FsDrag? {
         if (fs || animating || mini == null || isTv()) return null
         val box = miniBox ?: return null; val slot = topSlot ?: return null
@@ -274,7 +274,7 @@ class DetailsActivity : Activity() {
     private fun fsApply(g: FsDrag, p: Float) {
         g.box.translationY = g.ty * p
         g.box.rotation = 90f * p
-        val sc = g.s0 + (g.scale - g.s0) * p          // يبدأ من حجمه الحالي (لو كبّر شوي وأنت تسحب)
+        val sc = g.s0 + (g.scale - g.s0) * p          // يبدأ من حجمه الحالي (لو كبر شوي وأنت تسحب)
         g.box.scaleX = sc; g.box.scaleY = sc
         g.dim.alpha = minOf(1f, p * 1.3f)
     }
@@ -333,7 +333,7 @@ class DetailsActivity : Activity() {
             .setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).start()
     }
 
-    /** يرجع عمودي: الشاشة تلف فوراً والفيديو يبدأ بنفس شكله الأفقي ثم يلف ويصغر لمكانه. */
+    /** يرجع عمودي: الشاشة تلف فورا والفيديو يبدأ بنفس شكله الأفقي ثم يلف ويصغر لمكانه. */
     private fun exitFs() {
         if (!fs || animating) return
         @Suppress("DEPRECATION")
@@ -342,17 +342,17 @@ class DetailsActivity : Activity() {
         setWindowOpaque(true)
         setRotationAnim(rotationJumpcut)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        portraitLocked = true          // يبقى عمودي (حتى لو الجوال بيدك أفقي) لين تكبّر مرة ثانية أو تطلع
+        portraitLocked = true          // يبقى عمودي (حتى لو الجوال بيدك أفقي) لين تكبر مرة ثانية أو تطلع
         fsTimeout()
     }
 
-    /** لو لفّ الشاشة ما وصل (نادر): نكمل على كل حال. */
+    /** لو لف الشاشة ما وصل (نادر): نكمل على كل حال. */
     private fun fsTimeout() {
         val want = fsPending
         root.postDelayed({ if (fsPending == want && want != 0) onConfigurationChanged(resources.configuration) }, 1500)
     }
 
-    /** بعد ما الشاشة لفّت أفقي: الفيديو يملى الشاشة بدون حركة (هو أصلاً بنفس الشكل). */
+    /** بعد ما الشاشة لفت أفقي: الفيديو يملى الشاشة بدون حركة (هو أصلا بنفس الشكل). */
     private fun fsEntered() {
         fsPending = 0
         fs = true
@@ -372,7 +372,7 @@ class DetailsActivity : Activity() {
         root.postDelayed({ if (fs) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }, 1500)
     }
 
-    /** بعد ما الشاشة لفّت عمودي: نبدأ الفيديو بشكله الأفقي ثم يلف ويصغر لمكانه (عكس الحركة). */
+    /** بعد ما الشاشة لفت عمودي: نبدأ الفيديو بشكله الأفقي ثم يلف ويصغر لمكانه (عكس الحركة). */
     private fun fsExited() {
         fsPending = 0
         fs = false
@@ -413,12 +413,12 @@ class DetailsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (fs) { exitFs(); return }           // رجوع بملء الشاشة = تصغير (زي يوتيوب)
-        if (!isTv() && !wide && mini != null) { if (morphAnim == null) collapseToDock(); return }     // رجوع وهو شغّال (الجوال) = الصفحة تنزل وتصير المشغّل الصغير
+        if (!isTv() && !wide && mini != null) { if (morphAnim == null) collapseToDock(); return }     // رجوع وهو شغال (الجوال) = الصفحة تنزل وتصير المشغل الصغير
         @Suppress("DEPRECATION")
         super.onBackPressed()
     }
 
-    // عمودي ووقت التشغيل: مكان ثابت فوق للمشغّل. ما ينبني من جديد ولا ينتقل (= بدون ومضة سودا)،
+    // عمودي ووقت التشغيل: مكان ثابت فوق للمشغل. ما ينبني من جديد ولا ينتقل (= بدون ومضة سودا)،
     // والقائمة تحته بس اللي تتحرك.
     private var topSlot: FrameLayout? = null
     private var slotBack: View? = null
@@ -446,7 +446,7 @@ class DetailsActivity : Activity() {
         val mv = miniBox ?: handedBox
         val fixed = mv != null
         if (mv != null) {
-            // المشغّل ثابت فوق (خارج القائمة): نفس المكان، ما نفكّه ولا ننقله
+            // المشغل ثابت فوق (خارج القائمة): نفس المكان، ما نفكه ولا ننقله
             val slot = topSlot ?: FrameLayout(this).also { s ->
                 s.setBackgroundColor(0xFF000000.toInt())
                 topSlot = s
@@ -591,7 +591,7 @@ class DetailsActivity : Activity() {
             val key = "movie:$id"
             val resume = Store.resumePoint(key)
             val local = Downloads.localFile(key) != null
-            box.addView(button(if (resume > 0) "متابعة · ${fmtTime(resume)}" else if (local) "تشغيل (محمّل)" else "تشغيل", R.drawable.ic_play, primary = true) {
+            box.addView(button(if (resume > 0) "متابعة · ${fmtTime(resume)}" else if (local) "تشغيل (محمل)" else "تشغيل", R.drawable.ic_play, primary = true) {
                 Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", resume, "movie") }
             }.apply { tag = "primary" }, lp(MATCH, WRAP))
             if (resume > 0) addSec(button("من البداية", R.drawable.ic_refresh) { Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", 0, "movie") } }.apply { tag = "restart" })
@@ -606,7 +606,7 @@ class DetailsActivity : Activity() {
         if (trailer.isNotBlank()) addSec(button("الإعلان", R.drawable.ic_play) { openTrailer() }.apply { tag = "trailer" })
         val kind = if (series) "series" else "movie"
         val fav = Store.isFav(kind, id)
-        addSec(button(if (fav) "مفضّل" else "المفضلة", R.drawable.ic_heart) { Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render() }.apply {
+        addSec(button(if (fav) "مفضل" else "المفضلة", R.drawable.ic_heart) { Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render() }.apply {
             tag = "fav"
             if (fav) (getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(C.HEART)
         })
@@ -658,8 +658,8 @@ class DetailsActivity : Activity() {
 
     /**
      * التلفزيون (زي نتفليكس) للفيلم والمسلسل: خلفية العمل تملى الشاشة، فوق العنوان والقصة والأزرار،
-     * وتحت مثبّت بأسفل الشاشة: المسلسل = المواسم وصف الحلقات، الفيلم = أفلام مشابهة.
-     * (الجزء اللي تحت مثبّت بأسفل الشاشة عشان يبان دايماً مهما طال الكلام فوق)
+     * وتحت مثبت بأسفل الشاشة: المسلسل = المواسم وصف الحلقات، الفيلم = أفلام مشابهة.
+     * (الجزء اللي تحت مثبت بأسفل الشاشة عشان يبان دايما مهما طال الكلام فوق)
      */
     private fun renderTvSeries() {
         val sw = resources.displayMetrics.widthPixels
@@ -677,7 +677,7 @@ class DetailsActivity : Activity() {
                 size(1280, 720)
                 if (Glass.on) listener(onSuccess = { _, r ->
                     Glass.setBackdrop(r.drawable)                       // زجاج البطاقة يعرض اللي وراه
-                    // الأجهزة الأقدم (بدون بلر حي): نحط النسخة الممَوّهة نفسها
+                    // الأجهزة الأقدم (بدون بلر حي): نحط النسخة المموهة نفسها
                     if (android.os.Build.VERSION.SDK_INT < 31) Glass.blurred?.let { b -> iv.post { iv.setImageBitmap(b) } }
                 })
             }
@@ -712,7 +712,7 @@ class DetailsActivity : Activity() {
         hero.addView(tvActions(), lp(WRAP, WRAP).apply { topMargin = dp(16) })
         root.addView(hero, FrameLayout.LayoutParams((sw * 0.58f).toInt(), WRAP, Gravity.TOP or Gravity.RIGHT))      // الكلام يمين (عربي)
 
-        // تحت: مثبّت بأسفل الشاشة
+        // تحت: مثبت بأسفل الشاشة
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -781,7 +781,7 @@ class DetailsActivity : Activity() {
         }
     }
 
-    /** الأزرار بصف واحد: كمّل/شغّل + المفضلة + تحميل الموسم */
+    /** الأزرار بصف واحد: كمل/شغل + المفضلة + تحميل الموسم */
     private fun tvActions(): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         if (series) {
@@ -794,7 +794,7 @@ class DetailsActivity : Activity() {
             val key = "movie:$id"
             val resume = Store.resumePoint(key)
             val local = Downloads.localFile(key) != null
-            row.addView(button(if (resume > 0) "متابعة · ${fmtTime(resume)}" else if (local) "تشغيل (محمّل)" else "تشغيل", R.drawable.ic_play, primary = true) {
+            row.addView(button(if (resume > 0) "متابعة · ${fmtTime(resume)}" else if (local) "تشغيل (محمل)" else "تشغيل", R.drawable.ic_play, primary = true) {
                 Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", resume, "movie") }
             }.apply { tag = "primary" }, lp(WRAP, WRAP))
             if (resume > 0) row.addView(button("من البداية", R.drawable.ic_refresh) { Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", 0, "movie") } }.apply { tag = "restart" },
@@ -806,7 +806,7 @@ class DetailsActivity : Activity() {
             lp(WRAP, WRAP).apply { marginStart = dp(10) })
         val kind = if (series) "series" else "movie"
         val fav = Store.isFav(kind, id)
-        row.addView(button(if (fav) "مفضّل" else "المفضلة", R.drawable.ic_heart) { Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render() }.apply {
+        row.addView(button(if (fav) "مفضل" else "المفضلة", R.drawable.ic_heart) { Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render() }.apply {
             tag = "fav"
             if (fav) (getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(C.HEART)
         }, lp(WRAP, WRAP).apply { marginStart = dp(10) })
@@ -885,7 +885,7 @@ class DetailsActivity : Activity() {
             return VH(row, thumb, title, sub, bar, dl)
         }
 
-        /** بطاقة حلقة (التلفزيون): صورة ١٦:٩ عريضة، تحتها العنوان والمدة، والتقدّم خط أحمر على الصورة */
+        /** بطاقة حلقة (التلفزيون): صورة ١٦:٩ عريضة، تحتها العنوان والمدة، والتقدم خط أحمر على الصورة */
         private fun tvCard(): VH {
             val c = this@DetailsActivity
             val tw = dp(190)
@@ -935,7 +935,7 @@ class DetailsActivity : Activity() {
             val playing = miniReq?.key == key
             val current = playing || (miniReq == null && key == lastEpKey)
             holder.row.tag = "ep:${e.id}"
-            // الحلقة الحالية (شغّالة الحين أو آخر وحدة شفتها): خلفية مميّزة وإطار
+            // الحلقة الحالية (شغالة الحين أو آخر وحدة شفتها): خلفية مميزة وإطار
             // الحلقة الحالية: رمادي خفيف بنفس ستايل التطبيق (والتحديد بالريموت يبقى تحديد التطبيق العادي)
             // ليكود جلاس: بدون خلفية (الفقاعة هي التحديد)، والحلقة الحالية حد خفيف على صورتها
             if (isTv() && Glass.on && tvCards) (holder.thumb.parent as? FrameLayout)?.foreground =
@@ -990,7 +990,7 @@ class DetailsActivity : Activity() {
             d.status == "paused" -> "paused"
             else -> "run:" + (if (d.total > 0) (d.frac * 100).toInt() else -1)
         }
-        if (box.getTag(R.id.dl_state) == state) return       // ما تغيّر شي = ما نلمس الواجهة
+        if (box.getTag(R.id.dl_state) == state) return       // ما تغير شي = ما نلمس الواجهة
         box.setTag(R.id.dl_state, state)
         box.removeAllViews()
         when {
@@ -1002,11 +1002,11 @@ class DetailsActivity : Activity() {
         }
     }
 
-    /** الحلقة اللي نكمل منها: آخر حلقة شغّلتها (أو اللي بعدها لو خلصتها). */
+    /** الحلقة اللي نكمل منها: آخر حلقة شغلتها (أو اللي بعدها لو خلصتها). */
     private fun seriesResume(): Pair<Episode, String>? {
         if (seasons.isEmpty()) return null
         val all = seasons.values.flatten()
-        // وين وصلت (أبعد حلقة شاهدتها فعلاً) — مو آخر حلقة فتحتها بالغلط
+        // وين وصلت (أبعد حلقة شاهدتها فعلا) — مو آخر حلقة فتحتها بالغلط
         val last = Store.seriesFrontier(id) ?: return all.firstOrNull()?.let { it to "تشغيل · م${it.season} ح${it.num}" }
         val i = all.indexOfFirst { "ep:${it.id}" == last.key }
         if (i < 0) return all.firstOrNull()?.let { it to "تشغيل · م${it.season} ح${it.num}" }
@@ -1034,7 +1034,7 @@ class DetailsActivity : Activity() {
         if (d == null) {
             val api = Session.api ?: return
             Downloads.add("movie:$id", "movie", name, api.vodUrl(id, ext), ext, icon)?.let { toast(it) } ?: run {
-                toast("أُضيف إلى التحميلات"); askNotify()
+                toast("أضيف إلى التحميلات"); askNotify()
             }
             refreshDl()
         } else openDownloads()
@@ -1047,7 +1047,7 @@ class DetailsActivity : Activity() {
             d.status == "downloading" || d.status == "queued" -> Downloads.pause(d.id)
             d.status == "paused" -> Downloads.resume(d.id)
             d.status == "completed" -> AlertDialog.Builder(this, dialogTheme)
-                .setMessage("الحلقة محمّلة وتعمل دون إنترنت.\nهل تريد حذفها من الجهاز؟")
+                .setMessage("الحلقة محملة وتعمل دون إنترنت.\nهل تريد حذفها من الجهاز؟")
                 .setPositiveButton("حذف") { _, _ -> Downloads.remove(d.id) }
                 .setNegativeButton("إلغاء", null).show()
         }
@@ -1063,7 +1063,7 @@ class DetailsActivity : Activity() {
     private fun downloadSeason() {
         val list = seasons[season] ?: return
         val n = list.count { Downloads.find("ep:${it.id}") == null && addEpisode(it) }
-        toast(if (n > 0) "أُضيفت $n حلقة إلى التحميلات" else "كل حلقات الموسم في التحميلات")
+        toast(if (n > 0) "أضيفت $n حلقة إلى التحميلات" else "كل حلقات الموسم في التحميلات")
         if (n > 0) askNotify()
         refreshDl()
     }
@@ -1076,16 +1076,16 @@ class DetailsActivity : Activity() {
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
-    /** يحدّث حالة أزرار التحميل بمكانها (بدون إعادة بناء الصفحة). */
+    /** يحدث حالة أزرار التحميل بمكانها (بدون إعادة بناء الصفحة). */
     private fun refreshDl() {
         dlBtn?.let { b ->
             val d = Downloads.find("movie:$id")
             val (ic, label) = when {
                 d == null -> R.drawable.ic_download to "تحميل"
-                d.status == "completed" -> R.drawable.ic_check to "محمّل"
+                d.status == "completed" -> R.drawable.ic_check to "محمل"
                 d.status == "paused" -> R.drawable.ic_pause to "متوقف ${(d.frac * 100).toInt()}%"
                 d.waiting -> R.drawable.ic_download to "بانتظار"
-                else -> R.drawable.ic_download to (if (d.total > 0) "${(d.frac * 100).toInt()}%" else "جارٍ…")
+                else -> R.drawable.ic_download to (if (d.total > 0) "${(d.frac * 100).toInt()}%" else "جار…")
             }
             (b.getChildAt(0) as? ImageView)?.setImageResource(ic)
             (b.getChildAt(b.childCount - 1) as? TextView)?.text = label
@@ -1097,7 +1097,7 @@ class DetailsActivity : Activity() {
     private fun play(url: String, key: String, title: String, sub: String, start: Long, type: String) {
         val r = VodReq(url, key, title, sub, type)
         clearBackJob?.cancel()
-        if (MiniDock.active) MiniDock.stop()        // شي ثاني شغّال بالمشغّل الصغير؟ نقفله (السيرفر يسمح باتصال واحد غالباً)
+        if (MiniDock.active) MiniDock.stop()        // شي ثاني شغال بالمشغل الصغير؟ نقفله (السيرفر يسمح باتصال واحد غالبا)
         if (wide) { stopMini(); backToMini = r; openFull(r, start) } else startMini(r, start)
     }
 
@@ -1108,7 +1108,7 @@ class DetailsActivity : Activity() {
             .putExtra("start", start).putExtra("handoff", handoff).putExtra("plot", plot))
     }
 
-    // ---------- المشغّل المصغّر (الجوال عمودي) ----------
+    // ---------- المشغل المصغر (الجوال عمودي) ----------
     private var mini: ExoPlayer? = null
     private var miniBox: FrameLayout? = null        // الصورة + شريط الأزرار
     private var miniPv: PlayerView? = null
@@ -1116,10 +1116,10 @@ class DetailsActivity : Activity() {
     private var miniReq: VodReq? = null
     private var miniJob: Job? = null
     private var miniWatching = false
-    private var backToMini: VodReq? = null      // رجعنا من ملء الشاشة: نكمل في المصغّر
+    private var backToMini: VodReq? = null      // رجعنا من ملء الشاشة: نكمل في المصغر
 
     private fun startMini(r: VodReq, start: Long) {
-        // المشغّل الصغير شغّال: نفس المشغّل يبدّل الحلقة على طول (بدون ما نقفله ونبني واحد جديد)
+        // المشغل الصغير شغال: نفس المشغل يبدل الحلقة على طول (بدون ما نقفله ونبني واحد جديد)
         mini?.let { p ->
             saveMini()
             Store.addHistory(HistoryItem(r.key, r.type, r.title, r.sub, icon, r.url, if (series) id else ""))
@@ -1173,7 +1173,7 @@ class DetailsActivity : Activity() {
 
     private suspend fun saveLoop() { while (true) { delay(10_000); saveMini() } }
 
-    /** يبني الشاشة الصغيرة: الصورة + شريط الأزرار الموحّد. */
+    /** يبني الشاشة الصغيرة: الصورة + شريط الأزرار الموحد. */
     private fun makeMini(p: ExoPlayer) {
         // TextureView: الصورة نفسها تكبر وتلف مع الحركة (SurfaceView ما يلف = تقطيع)
         val pv = (layoutInflater.inflate(R.layout.mini_player, root, false) as PlayerView).apply {
@@ -1183,11 +1183,11 @@ class DetailsActivity : Activity() {
         val bar = PlayerBar(this, live = false, autoHide = true).apply {
             player = p
             fullscreenMode = false
-            onFullscreen = { if (fs) exitFs() else enterFs() }   // تكبير/تصغير بنفس الصفحة ونفس المشغّل (زي يوتيوب)
+            onFullscreen = { if (fs) exitFs() else enterFs() }   // تكبير/تصغير بنفس الصفحة ونفس المشغل (زي يوتيوب)
         }
         miniBox = DragDownFrame(this).apply {
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF000000.toInt()) }   // (زواياه تتقعّر وأنت تسحب)
-            // الجوال عمودي: اسحب المشغّل لتحت = يكمل في المشغّل الصغير تحت وترجع للصفحة اللي قبل (زي يوتيوب)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF000000.toInt()) }   // (زواياه تتقعر وأنت تسحب)
+            // الجوال عمودي: اسحب المشغل لتحت = يكمل في المشغل الصغير تحت وترجع للصفحة اللي قبل (زي يوتيوب)
             // وبملء الشاشة: اسحب لتحت = يرجع عمودي
             canDrag = { !isTv() && (fs || !wide) && !animating && fsPending == 0 }
             onDrag = { dy, ended -> if (fs) { if (ended && dy > dp(90)) exitFs() } else onPageDrag(dy, ended) }
@@ -1205,7 +1205,7 @@ class DetailsActivity : Activity() {
         miniBar?.nav = miniReq?.let { r -> SeriesQueue.nav(r.key) { i -> switchMini(i) } }
     }
 
-    /** الحلقة السابقة/التالية بنفس المشغّل الصغير. */
+    /** الحلقة السابقة/التالية بنفس المشغل الصغير. */
     private fun switchMini(i: Int) {
         val r = SeriesQueue.req(i) ?: return
         val p = mini ?: return
@@ -1225,16 +1225,16 @@ class DetailsActivity : Activity() {
         refreshEpisodes(old)
     }
 
-    /** آخر حلقة شفتها من هالمسلسل (للتحديد لما ما فيه شي شغّال). */
+    /** آخر حلقة شفتها من هالمسلسل (للتحديد لما ما فيه شي شغال). */
     private val lastEpKey: String?
         get() = Store.seriesFrontier(id)?.key
 
-    private var handedBox: FrameLayout? = null      // الشاشة الصغيرة وقت ما المشغّل بملء الشاشة
+    private var handedBox: FrameLayout? = null      // الشاشة الصغيرة وقت ما المشغل بملء الشاشة
     private var handedPv: PlayerView? = null
     private var handedBar: PlayerBar? = null
 
-    /** تكبير بدون انقطاع: نفس المشغّل (وهو شغّال) ينتقل لملء الشاشة — بدون إيقاف ولا إعادة تحميل. */
-    // ---------- حركة التكبير/التصغير (أ): الفيديو يطلع من مكانه، يكبر ويلف ربع لفّة لين يملى الشاشة ----------
+    /** تكبير بدون انقطاع: نفس المشغل (وهو شغال) ينتقل لملء الشاشة — بدون إيقاف ولا إعادة تحميل. */
+    // ---------- حركة التكبير/التصغير (أ): الفيديو يطلع من مكانه، يكبر ويلف ربع لفة لين يملى الشاشة ----------
     private var animating = false
     private var dim: View? = null
     private val rotationJumpcut get() = android.view.WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT
@@ -1243,8 +1243,8 @@ class DetailsActivity : Activity() {
         window.attributes = window.attributes.also { it.rotationAnimation = v }
     }
 
-    /** النافذة الشفّافة (عشان الصفحة اللي تحت تبان وقت السحب) تخلّي أندرويد يتجاهل اللفّة الفورية ويلفّ لفّته
-     *  الافتراضية فوق حركتنا = لخبطة. فقبل اللف نخليها عادية (معتمة)، ونرجّعها شفّافة بعد ما ترجع عمودي. */
+    /** النافذة الشفافة (عشان الصفحة اللي تحت تبان وقت السحب) تخلي أندرويد يتجاهل اللفة الفورية ويلف لفته
+     *  الافتراضية فوق حركتنا = لخبطة. فقبل اللف نخليها عادية (معتمة)، ونرجعها شفافة بعد ما ترجع عمودي. */
     private var opaqueNow = false
     private fun setWindowOpaque(opaque: Boolean) {
         if (!seeThrough || opaqueNow == opaque) return
@@ -1285,7 +1285,7 @@ class DetailsActivity : Activity() {
             .setDuration(480).setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f))
             .withEndAction { animating = false; doGoFull(); overridePendingTransition(0, 0) }
             .start()
-        setRotationAnim(rotationJumpcut)       // لفّة أندرويد الافتراضية ما تطلع فوق حركتنا
+        setRotationAnim(rotationJumpcut)       // لفة أندرويد الافتراضية ما تطلع فوق حركتنا
     }
 
     /** رجعنا من ملء الشاشة: نفس الحركة بالعكس (يلف ويصغر لمكانه). */
@@ -1338,7 +1338,7 @@ class DetailsActivity : Activity() {
         openFull(r, p.currentPosition / 1000, handoff = true)
     }
 
-    /** رجعنا من ملء الشاشة: ناخذ نفس المشغّل ونكمل في الصغير بدون أي توقف (حتى لو تغيّرت الحلقة هناك). */
+    /** رجعنا من ملء الشاشة: ناخذ نفس المشغل ونكمل في الصغير بدون أي توقف (حتى لو تغيرت الحلقة هناك). */
     private fun adoptBack(r: VodReq): Boolean {
         val req = VodHandoff.req ?: r
         val p = VodHandoff.take() ?: return false
@@ -1348,7 +1348,7 @@ class DetailsActivity : Activity() {
         val box = handedBox; val pv = handedPv; val bar = handedBar
         handedBox = null; handedPv = null; handedBar = null
         if (box != null && pv != null && bar != null) {
-            pv.detachPlayer(); pv.attachSmooth(p)  // نرجّع الصورة للشاشة الصغيرة (أول ما تجهز = بدون ومضة)
+            pv.detachPlayer(); pv.attachSmooth(p)  // نرجع الصورة للشاشة الصغيرة (أول ما تجهز = بدون ومضة)
             bar.player = p
             miniBox = box; miniPv = pv; miniBar = bar
             updateMiniNav()
@@ -1359,7 +1359,7 @@ class DetailsActivity : Activity() {
         return true
     }
 
-    // ---------- سحب الصفحة كاملة لتحت ← تصير المشغّل الصغير (الجوال) ----------
+    // ---------- سحب الصفحة كاملة لتحت ← تصير المشغل الصغير (الجوال) ----------
     private var stage: FrameLayout? = null
     private var snapView: ImageView? = null
     private var shade: View? = null
@@ -1375,7 +1375,7 @@ class DetailsActivity : Activity() {
 
     private fun boxH(): Float = (if (MiniDock.dockH > 0) MiniDock.dockH else dp(68)).toFloat()
 
-    /** أعلى المشغّل الصغير (فوق الشريط السفلي مباشرة) — بإحداثيات الصفحة نفسها */
+    /** أعلى المشغل الصغير (فوق الشريط السفلي مباشرة) — بإحداثيات الصفحة نفسها */
     private fun miniTop(): Float {
         val h = root.height.toFloat()
         val loc = IntArray(2); stage?.getLocationOnScreen(loc)
@@ -1409,12 +1409,12 @@ class DetailsActivity : Activity() {
                 b.pivotX = 0f; b.pivotY = 0f; b.scaleX = s; b.scaleY = s
                 b.translationX = lerp(0f, tx, t)
                 b.translationY = lerp(0f, ty - inT, t)
-                // الزوايا تتقعّر من أول ما تسحب (مقسومة على التصغير عشان تطلع بنفس المقاس على الشاشة)
+                // الزوايا تتقعر من أول ما تسحب (مقسومة على التصغير عشان تطلع بنفس المقاس على الشاشة)
                 val r = minOf(dp(14).toFloat(), t * dp(120)) / s
                 (b.background as? android.graphics.drawable.GradientDrawable)?.cornerRadius = r
                 b.clipToOutline = r > 0f
                 b.invalidateOutline()
-                b.elevation = if (t >= 0.999f) dp(10).toFloat() else 0f        // الظل بس آخر الحركة (المتحرك يثقّل)
+                b.elevation = if (t >= 0.999f) dp(10).toFloat() else 0f        // الظل بس آخر الحركة (المتحرك يثقل)
             }
         }
         miniBar?.alpha = (1f - t * 4f).coerceAtLeast(0f)
@@ -1465,7 +1465,7 @@ class DetailsActivity : Activity() {
         if (t < 0.7f || vel < -dp(900)) animateMorph(0f) else collapseToDock()
     }
 
-    /** سحب من المشغّل: الصفحة تتبع إصبعك، ولما تترك: ثلث المسافة يكفي عشان تصير مشغّل صغير. */
+    /** سحب من المشغل: الصفحة تتبع إصبعك، ولما تترك: ثلث المسافة يكفي عشان تصير مشغل صغير. */
     private fun onPageDrag(dy: Float, ended: Boolean) {
         val range = (floatTarget().second - inT).coerceAtLeast(dp(200).toFloat())
         val t = (dy / range).coerceIn(0f, 1f)
@@ -1480,7 +1480,7 @@ class DetailsActivity : Activity() {
         morphSub?.visibility = if (r.sub.isBlank()) View.GONE else View.VISIBLE
     }
 
-    /** الصفحة كلها تنزل وتصير المربع الصغير، وبعدها المشغّل نفسه ينتقل له (بدون توقف). */
+    /** الصفحة كلها تنزل وتصير المربع الصغير، وبعدها المشغل نفسه ينتقل له (بدون توقف). */
     private fun collapseToDock() {
         if (stage == null || mini == null) { dock(); return }
         setWindowOpaque(false)
@@ -1488,7 +1488,7 @@ class DetailsActivity : Activity() {
         animateMorph(1f) { dock(instant = true) }
     }
 
-    /** يسلّم المشغّل للمشغّل الصغير تحت (الجوال) ويرجع للصفحة اللي قبل — الفيديو يكمل بدون توقف. */
+    /** يسلم المشغل للمشغل الصغير تحت (الجوال) ويرجع للصفحة اللي قبل — الفيديو يكمل بدون توقف. */
     private fun dock(instant: Boolean = false) {
         val p = mini ?: return
         val r = miniReq ?: return
@@ -1513,7 +1513,7 @@ class DetailsActivity : Activity() {
         overridePendingTransition(0, if (instant) 0 else R.anim.slide_down_out)
     }
 
-    /** كبّرت المشغّل الصغير: ناخذ نفس المشغّل ونكمل هنا. */
+    /** كبرت المشغل الصغير: ناخذ نفس المشغل ونكمل هنا. */
     private fun adoptDock() {
         val (p, r, w) = MiniDock.takeVod() ?: return
         mini = p; miniReq = r; miniWatching = w
@@ -1564,10 +1564,10 @@ class DetailsActivity : Activity() {
         Downloads.addListener(dlListener)
         val wasPaused = paused
         paused = false
-        // رجعنا من ملء الشاشة والجوال عمودي: نكمل من نفس المكان في المصغّر
+        // رجعنا من ملء الشاشة والجوال عمودي: نكمل من نفس المكان في المصغر
         // (لو الشاشة لسا أفقي لحظة الرجوع، نكمل أول ما ترجع عمودي)
         resumedAt = System.currentTimeMillis()
-        // زر التصغير: نثبّت الصفحة عمودي (حتى لو الجوال أفقي) لين يخلص المشغّل المصغّر أو تطلع
+        // زر التصغير: نثبت الصفحة عمودي (حتى لو الجوال أفقي) لين يخلص المشغل المصغر أو تطلع
         if (VodHandoff.toPortrait) {
             VodHandoff.toPortrait = false
             if (!isTv()) { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; portraitLocked = true }
@@ -1577,26 +1577,26 @@ class DetailsActivity : Activity() {
                 backToMini = null
                 hist = Store.history().associateBy { it.key }
                 render()
-                // رجعت والجوال أفقي فعلاً (مو بس تأخير لفّ الشاشة): نوقف المصغّر
+                // رجعت والجوال أفقي فعلا (مو بس تأخير لف الشاشة): نوقف المصغر
                 if (wide && !portraitLocked) scope.launch { delay(1500); if (wide && mini != null) { saveMini(); stopMini(); render() } }
                 return
             }
         }
-        // الشاشة الصغيرة اللي كانت تنتظر المشغّل (ما رجع: خلص أو انقفل): نشيلها
+        // الشاشة الصغيرة اللي كانت تنتظر المشغل (ما رجع: خلص أو انقفل): نشيلها
         handedBox?.let {
             handedPv?.detachPlayer(); handedBar?.player = null; handedBox = null; handedPv = null; handedBar = null
             dim = null; root.clipChildren = true
             setRotationAnim(android.view.WindowManager.LayoutParams.ROTATION_ANIMATION_ROTATE)
         }
         if (wasPaused) {
-            // رجعنا من المشغّل: نحدّث التقدّم والزر الأساسي
+            // رجعنا من المشغل: نحدث التقدم والزر الأساسي
             hist = Store.history().associateBy { it.key }
             render()
         }
         if (!wide) resumeMini()
-        // ما قدرنا ناخذ المشغّل (الصفحة ما تعرضه): لا نخليه شغّال بالخلفية
+        // ما قدرنا ناخذ المشغل (الصفحة ما تعرضه): لا نخليه شغال بالخلفية
         if (VodHandoff.player != null && mini == null && backToMini == null) VodHandoff.drop()
-        // الرجوع ينتظر لفّ الشاشة 3 ثواني بس؛ بعدها ننساه (عشان ما يشتغل لحاله بعدين)
+        // الرجوع ينتظر لف الشاشة 3 ثواني بس؛ بعدها ننساه (عشان ما يشتغل لحاله بعدين)
         clearBackJob?.cancel()
         if (backToMini != null) clearBackJob = scope.launch {
             delay(3000)

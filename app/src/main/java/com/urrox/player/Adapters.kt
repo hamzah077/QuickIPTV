@@ -13,7 +13,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 
-/** صف قناة: الرقم، الشعار، الاسم، البرنامج الحالي + شريط التقدّم. */
+/** صف قناة: الرقم، الشعار، الاسم، البرنامج الحالي + شريط التقدم. */
 class ChannelAdapter(
     private val ctx: Context,
     private val onClick: (Channel, Int) -> Unit,
@@ -108,7 +108,7 @@ class ChannelAdapter(
 /** بوستر فيلم/مسلسل (الصورة بحجمها المعروض بس = ذاكرة أقل). */
 class PosterAdapter(
     private val ctx: Context,
-    private val posterW: Int,   // لا تسمّه width: داخل apply{} يصير View.width (= صفر)
+    private val posterW: Int,   // لا تسمه width: داخل apply{} يصير View.width (= صفر)
     private val onClick: (Vod) -> Unit,
 ) : RecyclerView.Adapter<PosterAdapter.VH>() {
 
@@ -200,7 +200,7 @@ class CategoryAdapter(
     var selectedId: String = ""
         set(v) {
             field = v
-            // نحدّث الظاهر بمكانه (بدون notify): الكبسولة المحددة ما تنعاد بنايتها، فالتحديد ما يضيع والريموت يكمل
+            // نحدث الظاهر بمكانه (بدون notify): الكبسولة المحددة ما تنعاد بنايتها، فالتحديد ما يضيع والريموت يكمل
             val r = rv
             if (r == null || r.isComputingLayout) { notifyDataSetChanged(); return }
             for (i in 0 until r.childCount) {

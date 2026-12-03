@@ -55,7 +55,7 @@ struct AccountDetailsView: View {
         }
         .sheet(isPresented: $editing) { if let acc { LoginView(edit: acc) } }
         .task(id: acc.map { "\($0.server)|\($0.username)|\($0.password)" }) { await refresh() }
-        .onChange(of: acc == nil) { _, gone in if gone { dismiss() } }      // انحذف = الصفحة تتسكّر
+        .onChange(of: acc == nil) { _, gone in if gone { dismiss() } }      // انحذف = الصفحة تتسكر
     }
 
     private func content(_ a: Account) -> some View {
@@ -137,7 +137,7 @@ struct AccountDetailsView: View {
                     .frame(maxWidth: .infinity)
             } footer: {
                 if let i = info, loadFailed {
-                    Text("تعذّر الوصول إلى الخادم — آخر تحديث \(i.fetched.formatted(.relative(presentation: .named)))")
+                    Text("تعذر الوصول إلى الخادم — آخر تحديث \(i.fetched.formatted(.relative(presentation: .named)))")
                 }
             }
         }
@@ -147,7 +147,7 @@ struct AccountDetailsView: View {
             Button("حذف الحساب", role: .destructive) { model.removeAccount(a); dismiss() }
             Button("إلغاء", role: .cancel) {}
         } message: {
-            Text("يُحذف من التطبيق فقط (لا يتأثر اشتراكك)")
+            Text("يحذف من التطبيق فقط (لا يتأثر اشتراكك)")
         }
     }
 
@@ -160,7 +160,7 @@ struct AccountDetailsView: View {
         let text = [i.map(statusText), current ? String(localized: "الحساب الحالي") : nil].compactMap { $0 }.joined(separator: " · ")
         return HStack(spacing: 6) {
             Circle().fill(color).frame(width: 7, height: 7)
-            Text(text.isEmpty ? (loading ? String(localized: "جارٍ التحقق…") : "—") : text)
+            Text(text.isEmpty ? (loading ? String(localized: "جار التحقق…") : "—") : text)
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(color == .secondary ? Color.secondary : color)
@@ -196,9 +196,9 @@ struct AccountDetailsView: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
         } else if loading {
-            HStack { ProgressView(); Text("جارٍ جلب بيانات الاشتراك…").foregroundStyle(Theme.muted) }
+            HStack { ProgressView(); Text("جار جلب بيانات الاشتراك…").foregroundStyle(Theme.muted) }
         } else {
-            Label("تعذّر جلب بيانات الاشتراك. اسحب للأسفل وحاول مرة أخرى.", systemImage: "wifi.exclamationmark")
+            Label("تعذر جلب بيانات الاشتراك. اسحب للأسفل وحاول مرة أخرى.", systemImage: "wifi.exclamationmark")
                 .foregroundStyle(Theme.muted)
         }
     }
@@ -206,7 +206,7 @@ struct AccountDetailsView: View {
     private func statusText(_ i: AccountInfo) -> String {
         if i.expired { return String(localized: "منتهي") }
         if !i.isActive { return String(localized: "موقوف") }
-        return String(localized: "فعّال")
+        return String(localized: "فعال")
     }
     private func statusColor(_ i: AccountInfo) -> Color {
         if i.expired || !i.isActive { return .red }

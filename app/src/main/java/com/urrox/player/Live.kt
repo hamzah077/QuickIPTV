@@ -30,7 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** كاش البرنامج الحالي من دليل السيرفر (للقنوات اللي تشغّلت). */
+/** كاش البرنامج الحالي من دليل السيرفر (للقنوات اللي تشغلت). */
 object Live {
     val nowCache = HashMap<String, Program>()
     const val FAV = "__fav"
@@ -45,17 +45,17 @@ object Live {
 @OptIn(UnstableApi::class)
 class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     override val view: View
-    /** شكل الصفحة بالتلفزيون: a = البث يملى الشاشة، c = أعمدة، z = مشغّل كبير + قائمة */
+    /** شكل الصفحة بالتلفزيون: a = البث يملى الشاشة، c = أعمدة، z = مشغل كبير + قائمة */
     private val style = if (a.tv) Store.liveStyle else ""
     private val full get() = style == "a"
     private val catAdapter = CategoryAdapter(a, horizontal = !a.tv || style == "a") { selectCategory(it.id) }
     private val chAdapter = ChannelAdapter(a, { ch, i -> clicked(ch, i) }, { ch, _ -> channelMenu(ch) })
     private val catList = RecyclerView(a)
-    // الجوال بالوضع الأفقي: التصنيفات قائمة جانبية ظاهرة دايماً (بدل زر التصنيف)
+    // الجوال بالوضع الأفقي: التصنيفات قائمة جانبية ظاهرة دايما (بدل زر التصنيف)
     private val catSideAdapter = CategoryAdapter(a, horizontal = false) { selectCategory(it.id) }
     private val catSide = RecyclerView(a)
     private val chList = RecyclerView(a)
-    /** ليكود جلاس (تلفزيون أندرويد 7+): TextureView عشان البث ينرسم ممَوّه ورا الألواح */
+    /** ليكود جلاس (تلفزيون أندرويد 7+): TextureView عشان البث ينرسم مموه ورا الألواح */
     private val blurLive = Glass.on && a.tv && Glass.videoBlurSupported
     private val playerView: PlayerView = if (blurLive) a.layoutInflater.inflate(R.layout.mini_player, null) as PlayerView else PlayerView(a)
     private val title = a.text("", 15f, C.TEXT, bold = true)
@@ -64,7 +64,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private val status = a.text("", 14f, C.MUTED, lines = 3).apply { gravity = Gravity.CENTER }
     private val loading = ProgressBar(a).apply { indeterminateTintList = ColorStateList.valueOf(C.ACCENT) }
     private val catBtn = a.text("", 13f, C.TEXT2)
-    // شريط الأزرار الموحّد تحت الشاشة الصغيرة: تأخير/إيقاف/تقديم يسار، ومباشر + تكبير يمين (ظاهر دايماً)
+    // شريط الأزرار الموحد تحت الشاشة الصغيرة: تأخير/إيقاف/تقديم يسار، ومباشر + تكبير يمين (ظاهر دايما)
     private val bar = PlayerBar(a, live = true, autoHide = !a.tv).apply {
         onLive = { goLive() }
         onFullscreen = { current?.let { openFull(it) } }
@@ -91,7 +91,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         background = rounded(C.ACCENT, a.dpf(12f)); setPadding(a.dp(18), a.dp(6), a.dp(18), a.dp(6)); visibility = View.GONE
     }
 
-    // ملاحظة: لازم تكون قبل init (كوتلن يهيّئ الخصائص بالترتيب)
+    // ملاحظة: لازم تكون قبل init (كوتلن يهيئ الخصائص بالترتيب)
     private val root = FrameLayout(a)
     private lateinit var screenBox: FrameLayout
     private val phoneBar = LinearLayout(a)
@@ -114,7 +114,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         Epg.onWarm["live"] = { if (chList.isAttachedToWindow) chAdapter.notifyItemRangeChanged(0, chAdapter.itemCount, "epg") }
         catList.layoutManager = SmoothLM(a, if (a.tv) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL)
         catList.adapter = catAdapter
-        catList.itemAnimator = null          // تحديث الكبسولات بدون حركة تبديل (كانت تضيّع التحديد)
+        catList.itemAnimator = null          // تحديث الكبسولات بدون حركة تبديل (كانت تضيع التحديد)
         catSide.layoutManager = SmoothLM(a)
         catSide.adapter = catSideAdapter
         catSide.setHasFixedSize(true)
@@ -131,7 +131,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
         val screen = DragDownFrame(a).apply {
             background = rounded(0xFF000000.toInt(), a.dpf(12f)); clipToOutline = true
-            // الجوال عمودي: اسحب الشاشة لتحت = القناة تكمل في المشغّل الصغير والقنوات تاخذ المكان كله
+            // الجوال عمودي: اسحب الشاشة لتحت = القناة تكمل في المشغل الصغير والقنوات تاخذ المكان كله
             canDrag = { !a.tv && !a.landscape && current != null && player != null }
             // نفس حركة الأفلام: الشاشة تصغر مع إصبعك لمكان النافذة العائمة بالضبط
             onDrag = { dy, ended -> liveDrag(dy, ended) }
@@ -146,11 +146,11 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
         screenBox = screen
         if (full) {
-            // البث يملى الشاشة ورا اللوحة: بدون حواف ولا أزرار (OK على القناة الشغّالة = تخفي اللوحة)
+            // البث يملى الشاشة ورا اللوحة: بدون حواف ولا أزرار (OK على القناة الشغالة = تخفي اللوحة)
             screen.background = android.graphics.drawable.ColorDrawable(0xFF000000.toInt()); screen.clipToOutline = false
             bar.visibility = View.GONE
         } else if (a.tv) {
-            // التلفزيون: المشغّل نفسه يتحدد (يسار من القنوات) — إطار رمادي فاتح ويكبر شوي، و OK = ملء الشاشة
+            // التلفزيون: المشغل نفسه يتحدد (يسار من القنوات) — إطار رمادي فاتح ويكبر شوي، و OK = ملء الشاشة
             screen.isFocusable = true
             screen.isClickable = true
             screen.setTag(R.id.own_focus_anim, true)
@@ -160,7 +160,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 addState(intArrayOf(), rounded(0x00000000, a.dpf(12f)))
             }
             screen.setOnFocusChangeListener { v, has ->
-                // بدون تكبير: تغيير حجم شاشة الفيديو وهي شغّالة يجمّد الصورة على بعض الشاشات (الإطار يكفي)
+                // بدون تكبير: تغيير حجم شاشة الفيديو وهي شغالة يجمد الصورة على بعض الشاشات (الإطار يكفي)
                 if (has) bar.poke()
             }
             screen.setOnClickListener { current?.let { openFull(it) } }
@@ -187,7 +187,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     /**
      * ترتيب الشاشة حسب الاتجاه:
      * - عمودي (جوال): الشاشة فوق والقنوات تحت.
-     * - أفقي (جوال) والتلفزيون: عمودين — القنوات بجنب، والشاشة والدليل بجنب (القنوات تبقى ظاهرة دايماً).
+     * - أفقي (جوال) والتلفزيون: عمودين — القنوات بجنب، والشاشة والدليل بجنب (القنوات تبقى ظاهرة دايما).
      */
     // ---------- التلفزيون: التصنيفات تنطوي وأنت بالقنوات (عمودين بدل ثلاثة — المعاينة تكبر) ----------
 
@@ -228,7 +228,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         else if (wide) {
             val row = LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL
-                // (الهوامش الآمنة للتلفزيون موجودة أصلاً على كل الصفحات — MainActivity.content)
+                // (الهوامش الآمنة للتلفزيون موجودة أصلا على كل الصفحات — MainActivity.content)
                 setPadding(a.dp(12), a.dp(if (a.tv) 14 else 6), a.dp(12), a.dp(8))
             }
             tvRow = if (a.tv) row else null
@@ -293,7 +293,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val p = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(14), a.dp(27), a.dp(10), a.dp(27)) }
         if (Glass.on) {
             // ليكود جلاس: لوحة القنوات زجاج كثيف عائم فوق البث (والتظليل أخف)
-            // (أندرويد 12+ البث ممَوّه وراها: تثليج أخف عشان البلر يبان)
+            // (أندرويد 12+ البث مموه وراها: تثليج أخف عشان البلر يبان)
             p.background = Glass.Pane(p, a.dpf(28f), tint = 0x14FFFFFF, backdrop = false, frost = if (blurLive) 0x9914161C.toInt() else 0xD914161C.toInt())
             p.setPadding(a.dp(14), a.dp(18), a.dp(14), a.dp(18))
             shade.alpha = 0.55f
@@ -340,7 +340,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         if (a.tv) for (t in listOf(title, nowText)) { t.maxLines = 1; t.ellipsize = android.text.TextUtils.TruncateAt.END }
         if (blurLive) Glass.videoBlur(root, info, a.dpf(22f), a.dpf(28f)) { listOf(playerView) }
         infoBox = info
-        // لما اللوحة مخفية: التركيز على الصفحة نفسها (عشان أي زر يرجّع اللوحة)
+        // لما اللوحة مخفية: التركيز على الصفحة نفسها (عشان أي زر يرجع اللوحة)
         root.isFocusable = true
         root.setTag(R.id.own_focus_anim, true)
     }
@@ -355,7 +355,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         if (on) focusChannels() else root.requestFocus()
     }
 
-    // ---------- ز: مشغّل كبير + قائمة القنوات المضغوطة (زر التصنيف فوقها) ----------
+    // ---------- ز: مشغل كبير + قائمة القنوات المضغوطة (زر التصنيف فوقها) ----------
     private fun arrangeBig() {
         val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(a.dp(12), a.dp(14), a.dp(12), a.dp(8)) }
         val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
@@ -405,7 +405,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 catSideAdapter.items = catAdapter.items
                 val last = Store.lastCategory("live")
                 selectCategory(if (last.isNotEmpty() && catAdapter.items.any { it.id == last }) last else cats.firstOrNull()?.id ?: Live.ALL)
-                // أ: البث يملى الشاشة — نشغّل آخر قناة شفتها (أو أول قناة) عشان الخلفية ما تكون فاضية
+                // أ: البث يملى الشاشة — نشغل آخر قناة شفتها (أو أول قناة) عشان الخلفية ما تكون فاضية
                 if (full && current == null) {
                     val lastId = Store.history().firstOrNull { it.type == "live" }?.key?.removePrefix("live:")
                     (visible.firstOrNull { it.id == lastId } ?: visible.firstOrNull())?.let { preview(it) }
@@ -433,7 +433,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         chList.scrollToPosition(0)
         val i = catAdapter.items.indexOfFirst { it.id == id }
         if (i >= 0) { catList.scrollToPosition(i); catSide.scrollToPosition(i) }
-        // اخترت التصنيف بالريموت: التحديد يبقى على الكبسولة (لو ضاع وهي تتحدّث نرجّعه)
+        // اخترت التصنيف بالريموت: التحديد يبقى على الكبسولة (لو ضاع وهي تتحدث نرجعه)
         if (fromChip) catList.post { if (!catList.hasFocus() && !chList.hasFocus()) focusCategories() }
     }
 
@@ -453,19 +453,19 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     override fun onEpgLoaded() {
-        // بدون notifyDataSetChanged (يعيد بناء القائمة ويضيّع تحديد الريموت): نحدّث النص بمكانه
+        // بدون notifyDataSetChanged (يعيد بناء القائمة ويضيع تحديد الريموت): نحدث النص بمكانه
         chAdapter.notifyItemRangeChanged(0, chAdapter.itemCount, "epg"); current?.let { showEpg(it) }
     }
 
     // ---------- التشغيل ----------
     private fun clicked(ch: Channel, index: Int) {
-        if (current?.id == ch.id && player != null) { if (full) showPanel(false) else openFull(ch) }     // أ: OK على الشغّالة = تخفي اللوحة وتتفرج
+        if (current?.id == ch.id && player != null) { if (full) showPanel(false) else openFull(ch) }     // أ: OK على الشغالة = تخفي اللوحة وتتفرج
         else preview(ch)
     }
 
     private fun preview(ch: Channel) {
         if (MiniDock.live) MiniDock.undockLive()          // اخترت قناة: ترجع لشاشة المعاينة هنا
-        else if (MiniDock.active) MiniDock.stop()         // فيلم بالمشغّل الصغير؟ نقفله (اتصال واحد بالسيرفر)
+        else if (MiniDock.active) MiniDock.stop()         // فيلم بالمشغل الصغير؟ نقفله (اتصال واحد بالسيرفر)
         showPreview(true)
         current = ch
         chAdapter.playingId = ch.id
@@ -496,12 +496,12 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 triedTs = true
                 Session.api?.let { playUrl(it.liveUrl(ch.id, "ts"), force = true) }
             } else if (LivePlayer.recover(a, error)) {
-                showStatus("انقطع البث — جارٍ إعادة الاتصال…")            // انقطاع مؤقت: يرجع لحاله
-            } else showStatus("تعذّر تشغيل القناة (${error.errorCodeName}). حاول مرة أخرى أو جرّب قناة أخرى.")
+                showStatus("انقطع البث — جار إعادة الاتصال…")            // انقطاع مؤقت: يرجع لحاله
+            } else showStatus("تعذر تشغيل القناة (${error.errorCodeName}). حاول مرة أخرى أو جرب قناة أخرى.")
         }
     }
 
-    /** نربط الشاشة الصغيرة بالمشغّل المشترك. */
+    /** نربط الشاشة الصغيرة بالمشغل المشترك. */
     private fun ensurePlayer(): ExoPlayer {
         val p = LivePlayer.get(a)
         if (player !== p) {
@@ -509,7 +509,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             player = p
             p.addListener(listener)
             playerView.attachSmooth(p)       // أول ما تجهز الشاشة الصغيرة (بدون ومضة سودا)
-            LivePlayer.watch(playerView)     // الصوت شغّال والصورة واقفة؟ يصلّحها تلقائياً
+            LivePlayer.watch(playerView)     // الصوت شغال والصورة واقفة؟ يصلحها تلقائيا
             bar.player = p
         }
         return p
@@ -523,7 +523,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         syncPause()
     }
 
-    /** زر مباشر: يرجّع للحظة الحالية (لو البث متوقف أو متأخر). */
+    /** زر مباشر: يرجع للحظة الحالية (لو البث متوقف أو متأخر). */
     private fun goLive() {
         val p = player ?: return
         if (p.isCurrentMediaItemLive && p.isCurrentMediaItemSeekable) p.seekToDefaultPosition()
@@ -542,7 +542,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
     private fun syncPause() = bar.refresh()
 
-    /** ملء الشاشة بدون انقطاع: نفس المشغّل ينتقل للشاشة الكبيرة (ما يعيد الاتصال). */
+    /** ملء الشاشة بدون انقطاع: نفس المشغل ينتقل للشاشة الكبيرة (ما يعيد الاتصال). */
     // ---------- السحب لفوق: تكبير ولف مع الإصبع ثم ملء الشاشة ----------
 
     private fun liveFsDrag(up: Float, ended: Boolean) {
@@ -612,7 +612,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun liveDrag(dy: Float, ended: Boolean) {
         val b = screenBox
         if (dragT == 0f && dragAnim == null) {
-            // أول السحب: مكانها الحالي، ونخلي الأب ما يقصّها وهي طالعة برا حدوده
+            // أول السحب: مكانها الحالي، ونخلي الأب ما يقصها وهي طالعة برا حدوده
             val loc = IntArray(2); b.getLocationOnScreen(loc); restX = loc[0].toFloat(); restY = loc[1].toFloat()
             var p = b.parent
             while (p is ViewGroup) { p.clipChildren = false; p.clipToPadding = false; p = p.parent }
@@ -636,7 +636,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         }
     }
 
-    /** القناة تنتقل للمشغّل الصغير تحت (الجوال): نفس البث يكمل بدون انقطاع. */
+    /** القناة تنتقل للمشغل الصغير تحت (الجوال): نفس البث يكمل بدون انقطاع. */
     fun dockIfPlaying() {
         val ch = current ?: return
         val p = player ?: return
@@ -646,11 +646,11 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         showPreview(false)
     }
 
-    /** شاشة المعاينة فوق القنوات: تختفي لما القناة بالمشغّل الصغير (القنوات تاخذ المكان). */
+    /** شاشة المعاينة فوق القنوات: تختفي لما القناة بالمشغل الصغير (القنوات تاخذ المكان). */
     private fun showPreview(on: Boolean) {
         if (a.tv || a.landscape) return
         val v = if (on) View.VISIBLE else View.GONE
-        // الشاشة تختفي/ترجع بحركة: القنوات تطلع لفوق بنعومة بدل ما تقفز (المشغّل راح للنافذة العائمة)
+        // الشاشة تختفي/ترجع بحركة: القنوات تطلع لفوق بنعومة بدل ما تقفز (المشغل راح للنافذة العائمة)
         if (screenBox.visibility != v && root.isLaidOut)
             android.transition.TransitionManager.beginDelayedTransition(root, android.transition.AutoTransition().apply {
                 duration = 280; interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
@@ -659,7 +659,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun stopPlayer() {
-        if (MiniDock.live) { detach(); return }        // القناة بالمشغّل الصغير: تكمل (ما نطفيها)
+        if (MiniDock.live) { detach(); return }        // القناة بالمشغل الصغير: تكمل (ما نطفيها)
         if (LivePlayer.keepForPreview) { player?.removeListener(listener); player = null; bar.player = null; return }   // انتقل لملء الشاشة: لا نفك الصورة
         detach()
         LivePlayer.release()
@@ -669,7 +669,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun showEpg(ch: Channel) {
         epgJob?.cancel()
         epgJob = a.scope.launch {
-            // بالخلفية: على الواجهة المطابقة تتأجّل وترجع null (= "لا يتوفر دليل" بالغلط)
+            // بالخلفية: على الواجهة المطابقة تتأجل وترجع null (= "لا يتوفر دليل" بالغلط)
             val progs = withContext(Bg.io) { Epg.programsFor(ch) } ?: emptyList()        // الدليل الجديد بس (بدون دليل السيرفر)
             if (current?.id != ch.id) return@launch
             val now = progs.firstOrNull { it.isNow }
@@ -696,7 +696,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         }
     }
 
-    // ---------- قائمة القناة (ضغط مطوّل) ----------
+    // ---------- قائمة القناة (ضغط مطول) ----------
     private fun channelMenu(ch: Channel) {
         val fav = Store.isFav("live", ch.id)
         val items = arrayOf("تشغيل ملء الشاشة", if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", "ربط دليل البرامج…")
@@ -713,7 +713,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
     // ---------- الأرقام ----------
     override fun onKey(keyCode: Int, event: KeyEvent): Boolean {
-        // التصنيفات مطوية: السهم باتجاهها (من القنوات) يرجّعها ويحدد التصنيف الحالي — مو يروح للقائمة الجانبية
+        // التصنيفات مطوية: السهم باتجاهها (من القنوات) يرجعها ويحدد التصنيف الحالي — مو يروح للقائمة الجانبية
         val towardCats = if (root.layoutDirection == View.LAYOUT_DIRECTION_RTL) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
         if (a.tv && catsFolded && keyCode == towardCats && chList.hasFocus()) {
             foldCats(false); catList.post { focusCategories() }; return true
@@ -734,33 +734,33 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_MENU) { current?.let { channelMenu(it) }; return true }
-        // التلفزيون: التحديد ضاع (بعد اختيار تصنيف طويل مثل "كل القنوات") = أي سهم يرجّعه للقنوات بدل ما الريموت يوقف
+        // التلفزيون: التحديد ضاع (بعد اختيار تصنيف طويل مثل "كل القنوات") = أي سهم يرجعه للقنوات بدل ما الريموت يوقف
         if (a.tv && !(full && panelHidden) && keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
             val f = a.currentFocus
             if (f == null || f === root || (f.parent == null && !f.isAttachedToWindow)) { focusChannels(); return true }
         }
-        // أ: اللوحة مخفية = أي سهم أو OK يرجّعها
+        // أ: اللوحة مخفية = أي سهم أو OK يرجعها
         if (full && panelHidden && keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) { showPanel(true); return true }
         if (full) when (keyCode) {
             // القنوات ← لا شي يسارها (البث ورا اللوحة)، والتصنيفات فوقها
             KeyEvent.KEYCODE_DPAD_LEFT -> if (chList.hasFocus()) return true
             // فوق داخل القنوات (كل الثيمات): القناة اللي فوقها مباشرة، ومن أول قناة = التصنيف المختار
-            // (القوائم الطويلة مثل "كل القنوات" كان فوق يعلّق في الكلاسيكي)
+            // (القوائم الطويلة مثل "كل القنوات" كان فوق يعلق في الكلاسيكي)
             KeyEvent.KEYCODE_DPAD_UP -> if (a.tv && chList.hasFocus()) {
                 val pos = chList.focusedChild?.let { chList.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
                 if (pos == 0) { focusCategories(); return true }
                 if (pos > 0) { focusAt(chList, pos - 1); return true }
             }
         }
-        // ز: القائمة (والتصنيف فوقها) ↔ المشغّل الكبير
+        // ز: القائمة (والتصنيف فوقها) ↔ المشغل الكبير
         if (style == "z") when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if ((chList.hasFocus() || catBtn.isFocused) && current != null) { screenBox.requestFocus(); return true }
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (screenBox.isFocused) { focusChannels(); return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (screenBox.isFocused) return true
         }
-        // التلفزيون (الأعمدة): التنقّل بين الأعمدة (من اليمين: التصنيفات ← القنوات ← المشغّل)
+        // التلفزيون (الأعمدة): التنقل بين الأعمدة (من اليمين: التصنيفات ← القنوات ← المشغل)
         if (a.tv && style == "c") when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> when {
                 chList.hasFocus() -> { if (current != null) { screenBox.requestFocus(); return true } }
@@ -770,7 +770,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 screenBox.isFocused -> { focusChannels(); return true }
                 chList.hasFocus() -> { focusCategories(); return true }
             }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (screenBox.isFocused) return true      // يبقى على المشغّل
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (screenBox.isFocused) return true      // يبقى على المشغل
         }
         // أزرار الميديا بالريموت
         when (keyCode) {
@@ -784,22 +784,22 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     override fun onShow() {
         if (panelHidden) showPanel(true, focus = false)       // رجعت للصفحة: اللوحة ظاهرة
         if (LivePlayer.keepForPreview && LivePlayer.player != null) {
-            // رجعنا من ملء الشاشة: نكمل نفس البث بدون إعادة اتصال (والقناة ممكن تغيّرت هناك)
+            // رجعنا من ملء الشاشة: نكمل نفس البث بدون إعادة اتصال (والقناة ممكن تغيرت هناك)
             LivePlayer.keepForPreview = false
             Session.playlist.getOrNull(Session.playIndex)?.let { ch ->
                 current = ch; chAdapter.playingId = ch.id; title.text = ch.name; showEpg(ch)
             }
             player?.removeListener(listener); player = null
-            playerView.detachPlayer()          // (ما يمسح شي: الصورة حالياً على الشاشة الكبيرة)
-            ensurePlayer()                    // نرجع الصورة للشاشة الصغيرة بنفس المشغّل
+            playerView.detachPlayer()          // (ما يمسح شي: الصورة حاليا على الشاشة الكبيرة)
+            ensurePlayer()                    // نرجع الصورة للشاشة الصغيرة بنفس المشغل
             player?.playWhenReady = true
             loading.visibility = if (player?.playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
             syncPause()
-            LivePlayer.healAfterSwitch(a, a.scope)      // لو الصورة علّقت بعد التصغير نعيد الاتصال
+            LivePlayer.healAfterSwitch(a, a.scope)      // لو الصورة علقت بعد التصغير نعيد الاتصال
         } else if (current != null && player == null) preview(current!!)
     }
 
-    /** التلفزيون: رجوع للقائمة الجانبية = البث يوقف (القناة تبقى محددة — OK عليها تشغّلها من جديد) */
+    /** التلفزيون: رجوع للقائمة الجانبية = البث يوقف (القناة تبقى محددة — OK عليها تشغلها من جديد) */
     override fun stopPlayback() {
         stopPlayer()
         epgJob?.cancel()
@@ -812,7 +812,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         epgJob?.cancel()
     }
 
-    /** القنوات: لو فيه قناة شغّالة بالقائمة يبدأ منها، وإلا من أول قناة. */
+    /** القنوات: لو فيه قناة شغالة بالقائمة يبدأ منها، وإلا من أول قناة. */
     private fun focusChannels() {
         val i = visible.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
         focusAt(chList, i)
@@ -839,10 +839,10 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 }
 
-/** ربط قناة بدليل البرامج يدوياً: بحث + قائمة، أو رجوع للتلقائي، أو بدون دليل. */
+/** ربط قناة بدليل البرامج يدويا: بحث + قائمة، أو رجوع للتلقائي، أو بدون دليل. */
 fun remapDialog(a: MainActivity, ch: Channel, done: () -> Unit) {
     val all = Epg.channels()
-    if (all.isEmpty()) { a.toast("لا يوجد دليل برامج محمّل. أضف رابطاً من الإعدادات"); return }
+    if (all.isEmpty()) { a.toast("لا يوجد دليل برامج محمل. أضف رابطا من الإعدادات"); return }
     val (_, core) = Epg.keys(ch.name)
     val sorted = all.sortedBy { (_, n) -> if (Epg.keys(n).second.startsWith(core.take(5))) 0 else 1 }
     var shown = sorted
@@ -851,7 +851,7 @@ fun remapDialog(a: MainActivity, ch: Channel, done: () -> Unit) {
     val mode = Epg.mode(ch)
     col.addView(TextView(a).apply {
         typeface = Fonts.regular
-        text = when (mode) { "manual" -> "مربوطة يدوياً"; "none" -> "بدون دليل"; else -> "تلقائي" }
+        text = when (mode) { "manual" -> "مربوطة يدويا"; "none" -> "بدون دليل"; else -> "تلقائي" }
         setTextColor(C.MUTED)
     })
     col.addView(q)

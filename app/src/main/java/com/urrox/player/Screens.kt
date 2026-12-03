@@ -75,14 +75,14 @@ fun MainActivity.openDetails(v: Vod) {
 }
 
 fun MainActivity.playHistory(h: HistoryItem) {
-    // خلّصت الحلقة اللي وصلت لها: نفتح المسلسل ونشغّل الحلقة التالية (عمودي = المشغّل الصغير، أفقي = ملء الشاشة)
+    // خلصت الحلقة اللي وصلت لها: نفتح المسلسل ونشغل الحلقة التالية (عمودي = المشغل الصغير، أفقي = ملء الشاشة)
     if (h.type == "episode" && h.finished && h.seriesId.isNotEmpty()) {
         startActivity(Intent(this, DetailsActivity::class.java)
             .putExtra("id", h.seriesId).putExtra("series", true)
             .putExtra("name", h.title).putExtra("icon", h.image).putExtra("autoResume", true))
         return
     }
-    // الجوال عمودي: يكمل في المشغّل الصغير عمودي (صفحة الفيلم/المسلسل). أفقي أو تلفزيون: ملء الشاشة أفقي.
+    // الجوال عمودي: يكمل في المشغل الصغير عمودي (صفحة الفيلم/المسلسل). أفقي أو تلفزيون: ملء الشاشة أفقي.
     val portrait = !tv && resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
     val detailsId = when (h.type) { "episode" -> h.seriesId; "movie" -> h.key.substringAfter("movie:", ""); else -> "" }
     if (portrait && detailsId.isNotEmpty() && h.url.isNotEmpty()) {
@@ -132,7 +132,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         col.addView(err, lp(MATCH, WRAP).apply { bottomMargin = a.dp(8) })
         val ok = a.button("دخول", R.drawable.ic_play, primary = true) { submit() }
         col.addView(ok, lp(MATCH, WRAP))
-        // استرجاع نسخة احتياطية: يطلع اسم المستخدم والسيرفر اللي فيها، ويرجّع الحساب وكل إعداداته
+        // استرجاع نسخة احتياطية: يطلع اسم المستخدم والسيرفر اللي فيها، ويرجع الحساب وكل إعداداته
         col.addView(a.button("استرجاع نسخة احتياطية", R.drawable.ic_refresh) { restoreBackup() }, lp(MATCH, WRAP).apply { topMargin = a.dp(8) })
         val others = Store.accounts.filter { it.id != id }
         if (others.isNotEmpty()) {
@@ -148,7 +148,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         box.addView(col, FrameLayout.LayoutParams(minOf(a.dp(520), a.resources.displayMetrics.widthPixels), WRAP, Gravity.CENTER))
         sc.addView(box)
         view = sc
-        // الكيبورد: الصفحة ترتفع فوقه (نضيف مكانه تحت) والخانة اللي تكتب فيها تتمرّر لين تبان مع زر الدخول تحتها
+        // الكيبورد: الصفحة ترتفع فوقه (نضيف مكانه تحت) والخانة اللي تكتب فيها تتمرر لين تبان مع زر الدخول تحتها
         var kbOpen = false
         sc.setOnApplyWindowInsetsListener { v, ins ->
             val e = IntArray(5)       // يسار، فوق، يمين، تحت، الكيبورد
@@ -183,7 +183,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         sc.offsetDescendantRectToMyCoords(f, r)
         val visTop = sc.scrollY + sc.paddingTop
         val visBottom = sc.scrollY + sc.height - sc.paddingBottom
-        val want = r.bottom + a.dp(if (f === server) 96 else 24)          // آخر خانة: نبيّن زر الدخول تحتها
+        val want = r.bottom + a.dp(if (f === server) 96 else 24)          // آخر خانة: نبين زر الدخول تحتها
         val dy = when {
             want > visBottom -> want - visBottom
             r.top < visTop -> r.top - visTop - a.dp(12)
@@ -229,7 +229,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         val p = pass.text.toString()
         if (s.isEmpty() || u.isEmpty() || p.isEmpty()) { err.text = "أكمل رابط الخادم واسم المستخدم وكلمة المرور"; return }
         val acc = Account(id, name.text.toString().trim().ifEmpty { u }, Xtream.normalizeServer(s), u, p)
-        err.setTextColor(C.MUTED); err.text = "جارٍ التحقق…"
+        err.setTextColor(C.MUTED); err.text = "جار التحقق…"
         a.scope.launch {
             try {
                 val info = withContext(Dispatchers.IO) { Xtream(acc, a.cacheDir).login() }
@@ -252,7 +252,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
 class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     // التلفزيون: مسافة كبيرة تحت عشان آخر صف يقدر يطلع لفوق (كل صف تنزل له يصير أول الشاشة — نمط نتفلكس)
     private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(6), 0, a.dp(if (a.nf) 220 else 24)) }
-    // التلفزيون: التمرير الرأسي كله منّا (الصف المحدد يطلع لأول الشاشة) — نوقف تمرير ScrollView التلقائي عشان ما يتعاركون
+    // التلفزيون: التمرير الرأسي كله منا (الصف المحدد يطلع لأول الشاشة) — نوقف تمرير ScrollView التلقائي عشان ما يتعاركون
     private val scroll = object : ScrollView(a) {
         override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int =
             if (a.nf) 0
@@ -287,7 +287,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private var seriesMap: Map<String, Vod> = emptyMap()
     private var liveSlot: LinearLayout? = null
 
-    // الصفحة تنبني مرة وحدة، وكل قسم يتحدّث لحاله بس لو تغيّر محتواه (ما ترمش ولا تعيد تحميل الصور).
+    // الصفحة تنبني مرة وحدة، وكل قسم يتحدث لحاله بس لو تغير محتواه (ما ترمش ولا تعيد تحميل الصور).
     private var shell = false
     private val sigs = HashMap<String, String>()
     private val contSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
@@ -337,12 +337,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         spinner.visibility = if (newMovies == null && newSeries == null && quickLive == null && live == null) View.VISIBLE else View.GONE
         if (a.nf) pickFeatured(cont)
-        // أول ما ينفتح التطبيق: لو ما فيه شي محدد فعلاً (أو التحديد على الصفحة نفسها) نحدد أول عنصر
+        // أول ما ينفتح التطبيق: لو ما فيه شي محدد فعلا (أو التحديد على الصفحة نفسها) نحدد أول عنصر
         val cf = a.currentFocus
         if (a.current == "home" && (cf == null || cf is ScrollView || cf === view || !cf.isShown)) focusDefault()
     }
 
-    /** يعيد بناء قسم واحد بس لو تغيّرت بصمته. */
+    /** يعيد بناء قسم واحد بس لو تغيرت بصمته. */
     private fun slot(name: String, sig: String, v: LinearLayout, fill: (LinearLayout) -> Unit) {
         if (sigs[name] == sig) return
         sigs[name] = sig
@@ -381,7 +381,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     init { Epg.onWarm["home"] = { onEpgLoaded() } }        // قناة تطابقت بالخلفية بعد ما انرسمت الرئيسية
 
     /**
-     * 1) فوراً: الملخص الصغير (20 فيلم، 20 مسلسل، أول القنوات) — الرئيسية تفتح بدون ما نقرا القوائم الكاملة.
+     * 1) فورا: الملخص الصغير (20 فيلم، 20 مسلسل، أول القنوات) — الرئيسية تفتح بدون ما نقرا القوائم الكاملة.
      * 2) بعدها بهدوء (بخيط منخفض الأولوية): القوائم الكاملة للمفضلة. أول مرة بس (ما فيه ملخص) نقراها على طول.
      */
     private fun loadLists() {
@@ -419,7 +419,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         if (dot) h.addView(View(a).apply { background = rounded(C.LIVE, a.dpf(4f)) }, lp(a.dp(8), a.dp(8)).apply { marginEnd = a.dp(8) })
         h.addView(a.text(title, if (a.tv) 14f else 16.5f, C.TEXT, bold = true), lp(0, WRAP, 1f))
         if (onMore != null && !(a.tv && Glass.on)) h.addView(a.text("$more  ‹", 13f, if (a.nf) C.TEXT2 else C.ACCENT).apply {      // «الكل»: الكلاسيكي ونتفلكس (مو الليكود جلاس)
-            tag = "more"          // التلفزيون: الدخول من القائمة الجانبية يتخطّاه ويروح لأول عنصر
+            tag = "more"          // التلفزيون: الدخول من القائمة الجانبية يتخطاه ويروح لأول عنصر
             setPadding(a.dp(10), a.dp(6), a.dp(10), a.dp(6)); background = a.focusBg(radius = 8)
             isFocusable = true; isClickable = true; setOnClickListener { onMore() }
         })
@@ -464,7 +464,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         slot.addView(sc)
     }
 
-    /** شريط تقدّم رفيع (وزن بدل حساب العرض = بدون إعادة رسم). */
+    /** شريط تقدم رفيع (وزن بدل حساب العرض = بدون إعادة رسم). */
     private fun progressLine(frac: Float, color: Int): View = LinearLayout(a).apply {
         orientation = LinearLayout.HORIZONTAL
         background = rounded(C.SURFACE3, a.dpf(2f))
@@ -553,8 +553,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun firstItem(): View? {
-        // أول عنصر يتركّز عليه (للريموت)
-        // التلفزيون: أول عنصر بأول قسم (نتخطّى «الكل/السجل ‹» اللي جنب العنوان)
+        // أول عنصر يتركز عليه (للريموت)
+        // التلفزيون: أول عنصر بأول قسم (نتخطى «الكل/السجل ‹» اللي جنب العنوان)
         fun find(v: View): View? {
             if (v.visibility != View.VISIBLE || v.tag == "more") return null
             if (v.isFocusable && v !is ScrollView && v !is HorizontalScrollView && v !is androidx.recyclerview.widget.RecyclerView) return v
@@ -566,7 +566,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 
     // =================================================================================
     // التلفزيون — نمط نتفلكس: إعلان كبير فوق (TvHero) وخلفه صورة العمل بكامل الشاشة.
-    // تنزل للصفوف: الإعلان يتحوّل لتفاصيل اللي واقف عليه والصف يطلع لأول الشاشة.
+    // تنزل للصفوف: الإعلان يتحول لتفاصيل اللي واقف عليه والصف يطلع لأول الشاشة.
     // =================================================================================
     private val heroBox: TvHero? = if (a.nf) TvHero(a, "home") else null
 
@@ -601,7 +601,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         if (!on) scroll.smoothScrollTo(0, 0)
     }
 
-    // ---------- نقل بطاقة «متابعة المشاهدة» (ضغطة طويلة ← نقل): يمين/يسار يحرّكها، OK/رجوع = تم ----------
+    // ---------- نقل بطاقة «متابعة المشاهدة» (ضغطة طويلة ← نقل): يمين/يسار يحركها، OK/رجوع = تم ----------
     private var moving: HistoryItem? = null
     private var movingList: List<HistoryItem> = emptyList()
 
@@ -609,7 +609,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 
     private fun startMove(h: HistoryItem) {
         moving = h; movingList = contItems()
-        a.toast("◀ ▶ حرّك البطاقة · OK = تم")
+        a.toast("◀ ▶ حرك البطاقة · OK = تم")
         // البطاقة اللي تتحرك: مرفوعة شوي بس (بدون إطار، بدون حركات زايدة) والتحديد عليها
         contSlot.post { findCard(contSlot, h.key)?.let { c -> c.requestFocus(); c.animate().translationY(-a.dpf(4f)).setDuration(180).start() } }
     }
@@ -632,7 +632,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         moving?.let { m ->
             when (keyCode) {
                 android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    // نبدّل مكان البطاقة بالصف نفسه (بدون ما نبني الصف من جديد = حركة هادية) — يسار = للي بعده
+                    // نبدل مكان البطاقة بالصف نفسه (بدون ما نبني الصف من جديد = حركة هادية) — يسار = للي بعده
                     val card = findCard(contSlot, m.key) ?: return true
                     val row = card.parent as? android.view.ViewGroup ?: return true
                     val i = row.indexOfChild(card)
@@ -684,7 +684,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         return false
     }
 
-    /** العمل المميّز: آخر شي كنت تتابعه، وإلا أحدث فيلم. */
+    /** العمل المميز: آخر شي كنت تتابعه، وإلا أحدث فيلم. */
     private fun pickFeatured(cont: List<HistoryItem>) {
         val h = heroBox ?: return
         val k = h.featuredKey()
@@ -694,7 +694,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 }
 
 // =====================================================================
-/** البحث في القنوات والأفلام والمسلسلات (محلياً من القوائم المحفوظة). */
+/** البحث في القنوات والأفلام والمسلسلات (محليا من القوائم المحفوظة). */
 class SearchScreen(private val a: MainActivity) : Screen {
     private val input = a.field("ابحث عن قناة أو فيلم أو مسلسل…").apply {
         layoutDirection = View.LAYOUT_DIRECTION_RTL; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -736,10 +736,10 @@ class SearchScreen(private val a: MainActivity) : Screen {
     }
 
     override fun onShow() {
-        // نجهّز الفهرس أول ما تفتح الصفحة (بالخلفية) عشان أول حرف تكتبه يطلع نتيجته فوراً
+        // نجهز الفهرس أول ما تفتح الصفحة (بالخلفية) عشان أول حرف تكتبه يطلع نتيجته فورا
         val api = Session.api ?: return
         if (SearchIndex.readyFor(api)) return
-        status.text = "جارٍ تجهيز البحث…"
+        status.text = "جار تجهيز البحث…"
         a.scope.launch {
             withContext(Bg.io) { SearchIndex.build(api) }
             if (input.text.isNullOrBlank()) status.text = "" else search(input.text.toString())
@@ -753,7 +753,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
             val nq = SearchIndex.tokens(q).joinToString("")
             if (nq.length < 2) { chResults = emptyList(); chAdapter.items = emptyList(); vodAdapter.items = emptyList(); status.text = ""; showSections(false, false); return@launch }
             delay(if (SearchIndex.readyFor(api)) 120 else 250)
-            if (!SearchIndex.readyFor(api)) status.text = "جارٍ تجهيز البحث…"
+            if (!SearchIndex.readyFor(api)) status.text = "جار تجهيز البحث…"
             val idx = withContext(Bg.io) { SearchIndex.build(api) }
             val (ch, vods) = withContext(Dispatchers.Default) { idx.find(q) }
             chResults = ch
@@ -851,7 +851,7 @@ class FavoritesScreen(private val a: MainActivity) : Screen {
                 c to (m + s)
             }
             if (chans.isEmpty() && vods.isEmpty()) {
-                col.addView(a.text("لا يوجد شيء بعد. اضغط مطوّلاً على أي قناة، أو افتح فيلماً واضغط المفضلة.", 14f, C.MUTED, lines = 3).apply { setPadding(0, a.dp(20), 0, 0) })
+                col.addView(a.text("لا يوجد شيء بعد. اضغط مطولا على أي قناة، أو افتح فيلما واضغط المفضلة.", 14f, C.MUTED, lines = 3).apply { setPadding(0, a.dp(20), 0, 0) })
                 return@launch
             }
             if (chans.isNotEmpty()) {
@@ -874,10 +874,10 @@ class FavoritesScreen(private val a: MainActivity) : Screen {
 }
 
 // =====================================================================
-/** "المزيد" (الجوال) / الإعدادات (التلفزيون): قائمة مسطّحة بأسطر مرتبة. */
+/** "المزيد" (الجوال) / الإعدادات (التلفزيون): قائمة مسطحة بأسطر مرتبة. */
 class SettingsScreen(private val a: MainActivity) : Screen {
     private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(8), 0, a.dp(24)) }
-    /** التلفزيون (أقسام + تفاصيل): الصفحة ثابتة ما تطلع وتنزل — التمرير داخل التفاصيل بس. الجوال: تتمرّر عادي */
+    /** التلفزيون (أقسام + تفاصيل): الصفحة ثابتة ما تطلع وتنزل — التمرير داخل التفاصيل بس. الجوال: تتمرر عادي */
     private var pageLocked = false
     override val view: View = object : ScrollView(a) {
         override fun scrollTo(x: Int, y: Int) { if (pageLocked) super.scrollTo(0, 0) else super.scrollTo(x, y) }
@@ -916,7 +916,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             // ليكود جلاس: الإعدادات لوح زجاج واحد مثل القائمة الجانبية (خطوط بين الصفوف، والمحدد قطرة تنزلق)
             val sl = Glass.Slider(col, a.dpf(22f), backdrop = false, calm = true)
             slider = sl
-            // لوح زجاج داكن (الصفحة نفسها غامقة وممَوّهة وراه — MainActivity.settingsDim)
+            // لوح زجاج داكن (الصفحة نفسها غامقة ومموهة وراه — MainActivity.settingsDim)
             col.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(col, a.dpf(30f), dark = true), sl))
             col.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(16))
             (col.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { it.setMargins(a.dp(4), a.dp(4), a.dp(4), a.dp(24)); col.layoutParams = it }
@@ -935,7 +935,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         add(accRow)
 
         if (!a.tv) {
-            col.addView(a.sectionHeader("تصفّح"))
+            col.addView(a.sectionHeader("تصفح"))
             add(a.listRow(R.drawable.ic_search, "بحث") { a.openExtra("search") })
             add(a.listRow(R.drawable.ic_heart, "المفضلة") { a.openExtra("favorites") })
         }
@@ -948,14 +948,14 @@ class SettingsScreen(private val a: MainActivity) : Screen {
 
         col.addView(a.sectionHeader("الإعدادات"))
         add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
-            subtitle = "تلقائي: يتعرّف تلقائياً على كون الجهاز تلفزيوناً") { chooseUiMode() })
+            subtitle = "تلقائي: يتعرف تلقائيا على كون الجهاز تلفزيونا") { chooseUiMode() })
         if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
         if (a.tv) add(a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
         syncRows().forEach { add(it) }
         add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
-            // نافذة منبثقة بالعدّاد، ولما يخلص: الأقسام تنبني من جديد بالقوائم الجديدة
+            // نافذة منبثقة بالعداد، ولما يخلص: الأقسام تنبني من جديد بالقوائم الجديدة
             a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
         })
         add(a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() })
@@ -1026,7 +1026,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             },
             Cat("الواجهة", "الشكل والثيم", R.drawable.ic_settings) { listOf(
                 a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
-                    subtitle = "تلقائي: يتعرّف تلقائياً على كون الجهاز تلفزيوناً") { chooseUiMode() },
+                    subtitle = "تلقائي: يتعرف تلقائيا على كون الجهاز تلفزيونا") { chooseUiMode() },
                 a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() },
             ) },
             // المزامنة والنسخة الاحتياطية بقسم واحد
@@ -1040,14 +1040,14 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         )
     }
 
-    /** عنوان صغير بين مجموعتين داخل قسم واحد (مثلاً "دليل البرامج" تحت البث المباشر) — ما يتحدد */
+    /** عنوان صغير بين مجموعتين داخل قسم واحد (مثلا "دليل البرامج" تحت البث المباشر) — ما يتحدد */
     private fun sectionLabel(t: String): View = a.text(t, 13f, 0xFFA8ADB5.toInt(), bold = true).apply {
         setPadding(a.dp(6), a.dp(14), a.dp(6), a.dp(4)); isFocusable = false
     }
 
-    /** دليل البرامج داخل الإعدادات (التلفزيون): نفس صفوف الثيم، والعدّ بالخلفية (كان يعلّق الصفحة) */
+    /** دليل البرامج داخل الإعدادات (التلفزيون): نفس صفوف الثيم، والعد بالخلفية (كان يعلق الصفحة) */
     private fun epgRows(): List<View> {
-        val stat = a.listRow(R.drawable.ic_info, "القنوات التي تم التعرّف عليها", "…", subtitle = Epg.status.ifEmpty { "—" }, chevron = false) {}
+        val stat = a.listRow(R.drawable.ic_info, "القنوات التي تم التعرف عليها", "…", subtitle = Epg.status.ifEmpty { "—" }, chevron = false) {}
         a.scope.launch {
             val (m, t) = withContext(Bg.io) {
                 val chans = runCatching { Session.api?.let { if (it.hasLive()) it.liveStreams() else null } }.getOrNull() ?: emptyList()
@@ -1080,7 +1080,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     }
 
     private fun reloadEpg() {
-        a.toast(if (Store.epgUrls.isEmpty()) "جارٍ مسح الدليل…" else "جارٍ تحديث الدليل…")
+        a.toast(if (Store.epgUrls.isEmpty()) "جار مسح الدليل…" else "جار تحديث الدليل…")
         refreshKeep()
         a.scope.launch {
             withContext(Bg.io) { Epg.load(Store.epgUrls, a.cacheDir, force = true) }
@@ -1088,7 +1088,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         }
     }
 
-    /** المزامنة (التلفزيون والجوال): الصفوف تتحدّث بمكانها — ما تنبني الصفحة من جديد */
+    /** المزامنة (التلفزيون والجوال): الصفوف تتحدث بمكانها — ما تنبني الصفحة من جديد */
     private fun syncRows(): List<LinearLayout> {
         fun last() = Store.lastSync.takeIf { it > 0 }?.let { "آخر مزامنة: " + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "لم تتم المزامنة بعد"
         fun host() = Store.syncUrl.removePrefix("https://").removePrefix("http://").ifEmpty { "غير مضبوط" }
@@ -1098,11 +1098,11 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         fun setVal(r: LinearLayout, t: String) { r.findViewWithTag<TextView>("value")?.text = t }
         fun setSub(r: LinearLayout, t: String) { (((r.getChildAt(2) as? LinearLayout)?.getChildAt(1)) as? TextView)?.text = t }
         fun syncNow() {
-            if (Store.syncUrl.isBlank()) { a.toast("أدخل رابط المزامنة أولاً"); return }
-            setSub(nowRow, "جارٍ المزامنة…")
+            if (Store.syncUrl.isBlank()) { a.toast("أدخل رابط المزامنة أولا"); return }
+            setSub(nowRow, "جار المزامنة…")
             a.scope.launch {
                 val ok = withContext(Bg.io) { Sync.run() }
-                setSub(nowRow, if (ok) last() else "تعذّرت المزامنة — تأكد من الرابط والإنترنت")
+                setSub(nowRow, if (ok) last() else "تعذرت المزامنة — تأكد من الرابط والإنترنت")
                 if (ok) listOf("home", "history", "favorites").forEach { a.dropScreen(it) }
             }
         }
@@ -1127,7 +1127,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         return listOf(onRow, urlRow, nowRow)
     }
 
-    /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدّث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
+    /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
     private fun backupRows(): List<View> {
         fun lastText() = "بالتحميلات ← URROX · آخر نسخة: " + (Store.lastBackup.takeIf { it > 0 }
             ?.let { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "لا يوجد")
@@ -1141,15 +1141,15 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             Store.backupWithAccount = !Store.backupWithAccount
             accRow.findViewWithTag<TextView>("value")?.text = if (Store.backupWithAccount) "تشغيل" else "إيقاف"
         }
-        val restoreRow = a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "تُستعاد الإعدادات والمفضلة والسجل") {
+        val restoreRow = a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "تستعاد الإعدادات والمفضلة والسجل") {
             a.backupPick { o ->
                 AlertDialog.Builder(a, dialogTheme)
                     .setTitle("استرجاع النسخة؟")
-                    .setMessage("${Backup.summary(o)}\nستُستبدل إعدادات الحساب الحالي بما في النسخة.")
+                    .setMessage("${Backup.summary(o)}\nستستبدل إعدادات الحساب الحالي بما في النسخة.")
                     .setPositiveButton("استرجاع") { _, _ ->
                         val look = Store.tvTheme to Store.uiMode
                         Store.current?.let { Backup.apply(a, o, it.id) }
-                        // الثيم أو شكل الواجهة تغيّر: لازم تنبني من جديد — وإلا نبقى بنفس الصفحة ونفس الخيار
+                        // الثيم أو شكل الواجهة تغير: لازم تنبني من جديد — وإلا نبقى بنفس الصفحة ونفس الخيار
                         if (look != (Store.tvTheme to Store.uiMode)) a.recreate()
                         else { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) }; accRow.findViewWithTag<TextView>("value")?.text = if (Store.backupWithAccount) "تشغيل" else "إيقاف"; a.toast("رجعت النسخة") }
                     }
@@ -1199,7 +1199,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10))
                 addView(a.icon(c.icon, 0xFFE6E8EB.toInt(), 20), lp(a.dp(20), a.dp(20)).apply { marginEnd = a.dp(12) })
                 addView(a.text(c.title, 15f, C.TEXT).apply { maxLines = 1 }, lp(0, WRAP, 1f))
-                // الكلاسيكي/نتفلكس: تحديد الثيم نفسه (والقسم المختار يبقى مبيّن وأنت بالتفاصيل)
+                // الكلاسيكي/نتفلكس: تحديد الثيم نفسه (والقسم المختار يبقى مبين وأنت بالتفاصيل)
                 if (!Glass.on) { background = a.focusBg(radius = if (nfx) 4 else 12); isActivated = i == catIdx }
                 setOnFocusChangeListener { cv, has ->
                     if (has) {
@@ -1224,7 +1224,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         }
         val dsl = Glass.Slider(det, a.dpf(16f), backdrop = false, calm = true)
         detSl = dsl
-        // الأقسام ثابتة مكانها — بس التفاصيل تتمرّر مع الريموت (لوحها الزجاج ثابت، والصفوف تمشي داخله)
+        // الأقسام ثابتة مكانها — بس التفاصيل تتمرر مع الريموت (لوحها الزجاج ثابت، والصفوف تمشي داخله)
         val detScroll = ScrollView(a).apply {
             isVerticalScrollBarEnabled = false; isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER
             val r = a.dpf(28f)
@@ -1239,7 +1239,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         detail = det
         row.addView(detScroll, lp(0, MATCH, 1f))
         col.addView(row, lp(MATCH, MATCH))
-        // الصفحة نفسها ما تتمرّر: ارتفاع الصف = ارتفاع الشاشة (التمرير داخل التفاصيل بس)
+        // الصفحة نفسها ما تتمرر: ارتفاع الصف = ارتفاع الشاشة (التمرير داخل التفاصيل بس)
         glassRow = row
         fitGlassRow()
         if (!fitHooked) { fitHooked = true; view.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) fitGlassRow() } }
@@ -1291,7 +1291,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     private fun themePane(r: Float) = if (nfx) rounded(0xF2141414.toInt(), a.dpf(6f), 0x26FFFFFF, a.dp(1))
         else rounded(0xF21C1F25.toInt(), a.dpf(r), 0x1AFFFFFF, a.dp(1))
 
-    /** يحدّث الصفحة ويبقي التحديد على نفس الخيار (ما يطلع منها) */
+    /** يحدث الصفحة ويبقي التحديد على نفس الخيار (ما يطلع منها) */
     private fun refreshKeep() {
         if (!a.tv) { onShow(); return }
         val det = detail ?: return
@@ -1364,11 +1364,11 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             }.show()
     }
 
-    private fun glassName(l: Int) = when (l) { 0 -> "واضح جداً"; 2 -> "ملوّن"; else -> "افتراضي" }
+    private fun glassName(l: Int) = when (l) { 0 -> "واضح جدا"; 2 -> "ملون"; else -> "افتراضي" }
 
     /** شفافية الزجاج (مثل سلايدر iOS 27) — الواجهة تنبني من جديد بالمستوى الجديد. */
     private fun chooseGlassLevel() {
-        val opts = arrayOf("واضح جداً", "افتراضي", "ملوّن (أوضح للقراءة)")
+        val opts = arrayOf("واضح جدا", "افتراضي", "ملون (أوضح للقراءة)")
         AlertDialog.Builder(a, dialogTheme)
             .setTitle("شفافية الزجاج")
             .setSingleChoiceItems(opts, Store.glassLevel.coerceIn(0, 2)) { d, w ->
@@ -1389,7 +1389,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             }.show()
     }
 
-    private fun liveStyleName(k: String) = when (k) { "c" -> "أعمدة"; "z" -> "مشغّل كبير + قائمة"; else -> "البث يملأ الشاشة" }
+    private fun liveStyleName(k: String) = when (k) { "c" -> "أعمدة"; "z" -> "مشغل كبير + قائمة"; else -> "البث يملأ الشاشة" }
 
     private fun chooseLiveStyle() {
         val keys = arrayOf("a", "c", "z")
@@ -1427,8 +1427,8 @@ class EpgScreen(private val a: MainActivity) : Screen {
         (head.getChildAt(2) as? LinearLayout)?.let { (it.getChildAt(0) as? TextView)?.apply { textSize = 20f; typeface = Fonts.bold } }
         col.addView(head); first = head
 
-        // العدّ (قراءة القنوات + مطابقتها) بالخلفية — كان يعلّق الصفحة وقت الدخول
-        val stat = a.listRow(R.drawable.ic_info, "القنوات التي تم التعرّف عليها", "…", subtitle = Epg.status, chevron = false)
+        // العد (قراءة القنوات + مطابقتها) بالخلفية — كان يعلق الصفحة وقت الدخول
+        val stat = a.listRow(R.drawable.ic_info, "القنوات التي تم التعرف عليها", "…", subtitle = Epg.status, chevron = false)
         col.addView(stat)
         a.scope.launch {
             val (m, t) = withContext(Bg.io) {
@@ -1461,7 +1461,7 @@ class EpgScreen(private val a: MainActivity) : Screen {
             col.addView(a.listRow(R.drawable.ic_refresh, "تحديث الدليل الآن", chevron = false) { refresh() })
             col.addView(a.divider())
         }
-        col.addView(a.text("للربط اليدوي: اضغط مطوّلاً على أي قناة ← ربط دليل البرامج.", 12.5f, C.MUTED, lines = 3)
+        col.addView(a.text("للربط اليدوي: اضغط مطولا على أي قناة ← ربط دليل البرامج.", 12.5f, C.MUTED, lines = 3)
             .apply { setPadding(a.dp(16), a.dp(4), a.dp(16), 0) })
     }
 
@@ -1478,7 +1478,7 @@ class EpgScreen(private val a: MainActivity) : Screen {
     }
 
     private fun refresh() {
-        a.toast(if (Store.epgUrls.isEmpty()) "جارٍ مسح الدليل…" else "جارٍ تحديث الدليل…")
+        a.toast(if (Store.epgUrls.isEmpty()) "جار مسح الدليل…" else "جار تحديث الدليل…")
         a.scope.launch {
             withContext(Bg.io) { Epg.load(Store.epgUrls, a.cacheDir, force = true) }
             if (a.current == "epg") onShow()
@@ -1500,7 +1500,7 @@ class HistoryScreen(private val a: MainActivity) : Screen {
         col.addView(a.text("سجل المشاهدة", 22f, C.TEXT, bold = true).apply { setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(8)) })
         val hist = Store.displayHistory()          // مسلسل = مدخل واحد (الحلقة اللي وصلت لها)
         if (hist.isEmpty()) {
-            col.addView(a.text("لم تشاهد شيئاً بعد.", 14f, C.MUTED).apply { setPadding(a.dp(16), a.dp(20), a.dp(16), 0) })
+            col.addView(a.text("لم تشاهد شيئا بعد.", 14f, C.MUTED).apply { setPadding(a.dp(16), a.dp(20), a.dp(16), 0) })
             return
         }
         val api = Session.api
@@ -1540,9 +1540,9 @@ class HistoryScreen(private val a: MainActivity) : Screen {
     override fun focusDefault() { (first ?: view).requestFocus() }
 }
 
-/** قائمة اختيار مع بحث (للتصنيفات): ترجع المعرّف المختار. */
+/** قائمة اختيار مع بحث (للتصنيفات): ترجع المعرف المختار. */
 /**
- * قائمة الضغطة المطوّلة (التلفزيون): نافذة صغيرة زجاج داكن فوق البطاقة نفسها، واللي وراها ممَوّه وغامق شوي.
+ * قائمة الضغطة المطولة (التلفزيون): نافذة صغيرة زجاج داكن فوق البطاقة نفسها، واللي وراها مموه وغامق شوي.
  * [items]: (أيقونة، النص، أحمر؟، الفعل).
  */
 fun MainActivity.longPressMenu(anchor: View, items: List<Triple<Int, String, Pair<Boolean, () -> Unit>>>) {

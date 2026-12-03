@@ -13,7 +13,7 @@ final class AppModel {
     var current: Account? { accounts.first { $0.id == currentId } ?? accounts.first }
     private(set) var api: Xtream?
 
-    // MARK: المحتوى (يتحمّل مرة وحدة ويبقى بالذاكرة)
+    // MARK: المحتوى (يتحمل مرة وحدة ويبقى بالذاكرة)
     var liveCats: [Category] = []
     var channels: [Channel] = []
     var movieCats: [Category] = []
@@ -23,10 +23,10 @@ final class AppModel {
     var loading = false
     var error: String?
 
-    // MARK: تحديث القوائم بعدّاد (المباشر ← الأفلام ← المسلسلات)
+    // MARK: تحديث القوائم بعداد (المباشر ← الأفلام ← المسلسلات)
     struct UpdStep: Identifiable {
         let id: Int; let title: String; let unit: String
-        var state = 0            // 0 بالانتظار، 1 يتحدّث، 2 خلص، 3 تعذّر
+        var state = 0            // 0 بالانتظار، 1 يتحدث، 2 خلص، 3 تعذر
         var frac = 0.0
         var bytes: Int64 = 0
         var count = 0
@@ -138,10 +138,10 @@ final class AppModel {
         accounts.append(a)
         saveAccounts()
         open(a)
-        firstUpdate()           // أول دخول: صفحة التحديث بالعدّاد (المباشر ← الأفلام ← المسلسلات)
+        firstUpdate()           // أول دخول: صفحة التحديث بالعداد (المباشر ← الأفلام ← المسلسلات)
     }
 
-    /// تعديل حساب موجود: مكانه بالقائمة ما يتغير. السيرفر أو الدخول تغيّر؟ نتأكد منه، ولو هو الحالي نحدّث القوائم
+    /// تعديل حساب موجود: مكانه بالقائمة ما يتغير. السيرفر أو الدخول تغير؟ نتأكد منه، ولو هو الحالي نحدث القوائم
     func updateAccount(_ a: Account) async throws {
         guard let i = accounts.firstIndex(where: { $0.id == a.id }) else { return try await addAccount(a) }
         let old = accounts[i]
@@ -158,7 +158,7 @@ final class AppModel {
         saveAccounts()
     }
 
-    /// يحمّل القوائم (مرة وحدة) — بالخلفية
+    /// يحمل القوائم (مرة وحدة) — بالخلفية
     func loadAll(force: Bool = false) async {
         guard let api, let acc = current, !updating, !updFull, force || channels.isEmpty || movies.isEmpty else { return }
         error = nil
@@ -183,7 +183,7 @@ final class AppModel {
             g.addTask { .seriesCats((try? await api.vodCategories(series: true)) ?? []) }
             g.addTask { .series(((try? await api.series()) ?? []).sorted { $0.added > $1.added }) }
             for await part in g {
-                guard current?.id == acc.id else { continue }            // غيّرت الحساب بالنص؟ نتجاهل
+                guard current?.id == acc.id else { continue }            // غيرت الحساب بالنص؟ نتجاهل
                 switch part {                                            // فاضي = فشل الطلب: نخلي المحفوظ
                 case .liveCats(let v): if !v.isEmpty { liveCats = v }
                 case .channels(let v): if !v.isEmpty { channels = v }
@@ -198,7 +198,7 @@ final class AppModel {
         loading = false
         SearchNorm.warm(channels.map(\.name) + movies.map(\.name) + seriesList.map(\.name))   // أول بحث يكون سريع
         guard current?.id == acc.id else { return }
-        if channels.isEmpty && movies.isEmpty && seriesList.isEmpty { error = String(localized: "تعذّر تحميل المحتوى. تأكد من الاتصال والاشتراك."); return }
+        if channels.isEmpty && movies.isEmpty && seriesList.isEmpty { error = String(localized: "تعذر تحميل المحتوى. تأكد من الاتصال والاشتراك."); return }
 
         markUpdated(acc.id)
         // ٣) نحفظ نسخة بالجهاز للمرة الجاية (بالخلفية)
@@ -232,7 +232,7 @@ final class AppModel {
     /// المزامنة: المدموج من الخادم يصير هو اللي عندنا
     func applySync(history h: [HistoryItem], favs f: Set<String>) {
         var byKey: [String: HistoryItem] = [:]
-        for it in h + history { if let o = byKey[it.key], o.ts >= it.ts { continue }; byKey[it.key] = it }    // الأحدث يفوز (تقدّم صار وقت الطلب يبقى)
+        for it in h + history { if let o = byKey[it.key], o.ts >= it.ts { continue }; byKey[it.key] = it }    // الأحدث يفوز (تقدم صار وقت الطلب يبقى)
         history = Array(byKey.values.sorted { $0.ts > $1.ts }.prefix(200))
         favs = f
         if let a = current { Persist.save("favs:\(a.id)", Array(favs)) }
@@ -240,7 +240,7 @@ final class AppModel {
     }
 
     // MARK: السجل
-    /// حفظ السجل: مؤجّل ثانية ويتجمّع (بدال ترميز وكتابة 200 عنصر على الواجهة مع كل ضغطة تشغيل وكل 10 ثواني)
+    /// حفظ السجل: مؤجل ثانية ويتجمع (بدال ترميز وكتابة 200 عنصر على الواجهة مع كل ضغطة تشغيل وكل 10 ثواني)
     @ObservationIgnored private var historySave: Task<Void, Never>?
     private func saveHistory() {
         historySave?.cancel()
@@ -260,14 +260,14 @@ final class AppModel {
         let old = history.first { $0.key == r.key }
         var h = HistoryItem(key: r.key, type: r.type, title: r.title, sub: r.sub, image: r.image, url: r.url.absoluteString,
                             seriesId: r.seriesId, season: r.season, epNum: r.epNum)
-        if let old { h.pos = old.pos; h.dur = old.dur }     // التشغيل من جديد ما يصفّر التقدّم
+        if let old { h.pos = old.pos; h.dur = old.dur }     // التشغيل من جديد ما يصفر التقدم
         history.removeAll { $0.key == r.key }
         history.insert(h, at: 0)
         if history.count > 200 { history.removeLast(history.count - 200) }
         saveHistory()
     }
 
-    // MARK: النسخة الاحتياطية لسجل المشاهدة (ملف يتصدّر/يتستورد — مثلاً من قوقل درايف)
+    // MARK: النسخة الاحتياطية لسجل المشاهدة (ملف يتصدر/يتستورد — مثلا من قوقل درايف)
 
     /// ملف النسخة: سجل المشاهدة للحساب الحالي
     func historyBackupData(withAccount: Bool = UserDefaults.standard.object(forKey: "backupWithAcc") as? Bool ?? true) -> Data? {
@@ -326,7 +326,7 @@ final class AppModel {
         return b
     }
 
-    /// يرجّع النسخة كاملة: السجل (دمج) + المفضلة + الإعدادات
+    /// يرجع النسخة كاملة: السجل (دمج) + المفضلة + الإعدادات
     @discardableResult
     func applyBackup(_ b: HistoryBackup) -> Int {
         let n = mergeHistory(b.history)
@@ -359,7 +359,7 @@ final class AppModel {
         h.pos = pos; h.dur = dur; h.ts = Date()
         if i == 0 { history[0] = h } else { history.remove(at: i); history.insert(h, at: 0) }
         saveHistory()
-        SyncService.shared.kick(after: 8)          // يتأجّل وهو يشتغل، ويتزامن بعد ما توقف
+        SyncService.shared.kick(after: 8)          // يتأجل وهو يشتغل، ويتزامن بعد ما توقف
     }
 
     func resumePoint(_ key: String) -> Double {
@@ -367,7 +367,7 @@ final class AppModel {
         return h.pos
     }
 
-    /// وين وصلت في المسلسل: أبعد حلقة (بالموسم والحلقة) شاهدتها فعلاً — تشغيل حلقة قديمة بالغلط ما يغيّره
+    /// وين وصلت في المسلسل: أبعد حلقة (بالموسم والحلقة) شاهدتها فعلا — تشغيل حلقة قديمة بالغلط ما يغيره
     func seriesFrontier(_ seriesId: String) -> HistoryItem? {
         let eps = history.filter { $0.type == "episode" && $0.seriesId == seriesId }
         if eps.isEmpty { return nil }
@@ -384,14 +384,14 @@ final class AppModel {
             if !seen.insert(h.seriesId).inserted { continue }
             out.append(seriesFrontier(h.seriesId) ?? h)
         }
-        return out.uniqued()          // نفس المعرّف مرتين بالقائمة = ممكن كراش
+        return out.uniqued()          // نفس المعرف مرتين بالقائمة = ممكن كراش
     }
 
     var continueWatching: [HistoryItem] {
         displayHistory.filter { $0.type != "live" && $0.dur > 0 && $0.pos > 30 && ($0.type == "episode" || $0.pos < $0.dur - 60) }
     }
 
-    // MARK: تعلّم المقدمة والتتر لكل مسلسل (آخر 3 مرات، ناخذ الوسط)
+    // MARK: تعلم المقدمة والتتر لكل مسلسل (آخر 3 مرات، ناخذ الوسط)
     private func skipList(_ k: String) -> [Double] { UserDefaults.standard.array(forKey: k) as? [Double] ?? [] }
     private func pushSkip(_ k: String, _ v: Double) { UserDefaults.standard.set(Array((skipList(k) + [v]).suffix(3)), forKey: k) }
     private func median(_ l: [Double]) -> Double? { l.isEmpty ? nil : l.sorted()[l.count / 2] }

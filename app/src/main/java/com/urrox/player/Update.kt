@@ -15,13 +15,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * تحديث القوائم بالترتيب: البث المباشر ← الأفلام ← المسلسلات، وكل خطوة بعدّادها.
+ * تحديث القوائم بالترتيب: البث المباشر ← الأفلام ← المسلسلات، وكل خطوة بعدادها.
  * - أول دخول بعد تسجيل الحساب: صفحة كاملة، ولما تخلص تدخل التطبيق.
  * - من الإعدادات: نافذة منبثقة (تقدر تخفيها والتحديث يكمل بالخلفية).
  */
 object ListsUpdate {
     class Step(val title: String, val unit: String) {
-        var state = 0          // 0 بالانتظار، 1 يتحدّث، 2 خلص، 3 تعذّر
+        var state = 0          // 0 بالانتظار، 1 يتحدث، 2 خلص، 3 تعذر
         var frac = 0f
         var bytes = 0L
         var count = 0
@@ -35,7 +35,7 @@ object ListsUpdate {
 
     val total: Int get() = (steps.sumOf { (if (it.state >= 2) 1f else it.frac).toDouble() } / steps.size * 100).toInt()
 
-    /** يبدأ التحديث (لو شغّال: يكمل نفسه). onDone ينادى بالخيط الرئيسي لما يخلص. */
+    /** يبدأ التحديث (لو شغال: يكمل نفسه). onDone ينادى بالخيط الرئيسي لما يخلص. */
     fun start(a: MainActivity, onDone: () -> Unit) {
         if (running) return
         val api = Session.api ?: return onDone()
@@ -116,8 +116,8 @@ class UpdateRows(private val a: MainActivity, big: Boolean) {
             }
             r.count.text = when (s.state) {
                 2 -> "%,d ${s.unit}".format(java.util.Locale.US, s.count)
-                1 -> if (s.frac >= 0.9f) "جارٍ الترتيب…" else if (s.bytes > 0) "%.1f م.ب".format(java.util.Locale.US, s.bytes / 1_048_576.0) else "جارٍ الاتصال…"
-                3 -> "تعذّر — سيُستخدم الموجود"
+                1 -> if (s.frac >= 0.9f) "جار الترتيب…" else if (s.bytes > 0) "%.1f م.ب".format(java.util.Locale.US, s.bytes / 1_048_576.0) else "جار الاتصال…"
+                3 -> "تعذر — سيستخدم الموجود"
                 else -> "في الانتظار"
             }
             r.bar.progress = ((if (s.state >= 2) 1f else s.frac) * 1000).toInt()
@@ -129,7 +129,7 @@ class UpdateRows(private val a: MainActivity, big: Boolean) {
 fun MainActivity.showFirstUpdate(acc: Account) {
     Session.open(this, acc)
     val pct = text("0٪", 40f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER }
-    val sub = text("جارٍ تجهيز قوائمك…", 14f, C.MUTED).apply { gravity = Gravity.CENTER }
+    val sub = text("جار تجهيز قوائمك…", 14f, C.MUTED).apply { gravity = Gravity.CENTER }
     val rows = UpdateRows(this, big = true)
     val root = FrameLayout(this).apply { setBackgroundColor(C.BG); layoutDirection = View.LAYOUT_DIRECTION_RTL }
     if (tv) {
@@ -144,12 +144,12 @@ fun MainActivity.showFirstUpdate(acc: Account) {
         col.addView(pct, lp(MATCH, WRAP)); col.addView(sub, lp(MATCH, WRAP).apply { topMargin = dp(4); bottomMargin = dp(28) })
         col.addView(rows.view, lp(MATCH, WRAP))
         root.addView(col, FrameLayout.LayoutParams(minOf(dp(520), resources.displayMetrics.widthPixels), WRAP, Gravity.CENTER_HORIZONTAL))
-        root.addView(text("في المرة الأولى فقط — بعدها يُفتح مباشرة", 12.5f, C.MUTED).apply { gravity = Gravity.CENTER },
+        root.addView(text("في المرة الأولى فقط — بعدها يفتح مباشرة", 12.5f, C.MUTED).apply { gravity = Gravity.CENTER },
             FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = dp(28) })
     }
-    // السيرفر بطيء؟ تخطّي = تدخل التطبيق والتحديث يكمل بالخلفية
+    // السيرفر بطيء؟ تخطي = تدخل التطبيق والتحديث يكمل بالخلفية
     var entered = false
-    val skip = button("تخطٍّ — أكمل في الخلفية") {
+    val skip = button("تخط — أكمل في الخلفية") {
         if (entered) return@button
         entered = true; ListsUpdate.listen(null); enter(acc, checkLogin = false)
     }
@@ -159,7 +159,7 @@ fun MainActivity.showFirstUpdate(acc: Account) {
     ListsUpdate.listen { pct.text = "${ListsUpdate.total}٪"; rows.refresh() }
     if (tv) skip.post { skip.requestFocus() }
     ListsUpdate.start(this) {
-        if (entered) {             // دخلت قبل: نحدّث الأقسام بالقوائم الجديدة بس
+        if (entered) {             // دخلت قبل: نحدث الأقسام بالقوائم الجديدة بس
             listOf("home", "live", "movie", "series").forEach { dropScreen(it) }
             toast("تم تحديث القوائم")
             return@start
@@ -175,7 +175,7 @@ fun MainActivity.autoUpdateIfDue(acc: Account): Boolean {
     if (!Store.autoUpdateDue(acc.id)) return false
     ListsUpdate.start(this) {
         listOf("home", "live", "movie", "series").forEach { dropScreen(it) }
-        toast("تم تحديث القوائم تلقائياً")
+        toast("تم تحديث القوائم تلقائيا")
     }
     return true
 }
@@ -203,7 +203,7 @@ fun MainActivity.showUpdatePopup(onDone: () -> Unit) {
     d.window?.setBackgroundDrawable(ColorDrawable(0))
     d.window?.setLayout(minOf(dp(if (tv) 460 else 380), resources.displayMetrics.widthPixels - dp(32)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
     d.setOnDismissListener { ListsUpdate.listen(null) }
-    Glass.blurDialog(d)                    // ليكود جلاس: اللي ورا النافذة ممَوّه
+    Glass.blurDialog(d)                    // ليكود جلاس: اللي ورا النافذة مموه
     d.show()
     hide.requestFocus()
     ListsUpdate.listen { pct.text = "${ListsUpdate.total}٪"; rows.refresh() }

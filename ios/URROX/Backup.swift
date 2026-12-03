@@ -11,7 +11,7 @@ struct BackupView: View {
     @State private var importing = false
     @State private var pending: HistoryBackup?
     @State private var message: String?
-    /// النسخة تشمل كلمة المرور (تقدر ترجّع الحساب كامل من شاشة الدخول)
+    /// النسخة تشمل كلمة المرور (تقدر ترجع الحساب كامل من شاشة الدخول)
     @AppStorage("backupWithAcc") private var withAccount = true
 
     var body: some View {
@@ -21,7 +21,7 @@ struct BackupView: View {
                 LabeledContent("المفضلة", value: String(localized: "\(model.favs.count) عنصر"))
                 Toggle("مع بيانات الحساب", isOn: $withAccount)
             } footer: {
-                Text("اسم المستخدم وكلمة المرور والخادم — يمكنك استعادة الحساب كاملاً من شاشة الدخول. لا ترسل الملف لأحد.")
+                Text("اسم المستخدم وكلمة المرور والخادم — يمكنك استعادة الحساب كاملا من شاشة الدخول. لا ترسل الملف لأحد.")
             }
             SwiftUI.Section {
                 if let u = exportURL {
@@ -35,7 +35,7 @@ struct BackupView: View {
                     Label("استيراد من ملف…", systemImage: "square.and.arrow.down")
                 }
             } footer: {
-                Text("يفتح التصدير قائمة المشاركة: اختر Drive لحفظ النسخة في Google Drive. وعند الاستيراد اختر الملف من Drive داخل تطبيق الملفات، وسيُدمج مع سجلك الحالي دون حذف أي شيء.")
+                Text("يفتح التصدير قائمة المشاركة: اختر Drive لحفظ النسخة في Google Drive. وعند الاستيراد اختر الملف من Drive داخل تطبيق الملفات، وسيدمج مع سجلك الحالي دون حذف أي شيء.")
             }
         }
         .navigationTitle("النسخة الاحتياطية")
@@ -53,14 +53,14 @@ struct BackupView: View {
         }
         .modifier(RestoreAlert(pending: $pending) { b in
             let n = model.applyBackup(b)
-            message = n > 0 ? String(localized: "أُضيف \(n) عنصر إلى سجلك") : String(localized: "سجلك يحتوي على كل ما في النسخة")
+            message = n > 0 ? String(localized: "أضيف \(n) عنصر إلى سجلك") : String(localized: "سجلك يحتوي على كل ما في النسخة")
         })
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("تم", role: .cancel) { message = nil }
         }
     }
 
-    /// يجهّز ملف النسخة (اسمه فيه التاريخ) عشان زر المشاركة يكون جاهز
+    /// يجهز ملف النسخة (اسمه فيه التاريخ) عشان زر المشاركة يكون جاهز
     private func makeFile() {
         guard let d = model.historyBackupData(withAccount: withAccount) else { exportURL = nil; return }
         let day = Date().formatted(.iso8601.year().month().day())
@@ -75,7 +75,7 @@ private struct RestoreAlert: ViewModifier {
     let restore: (HistoryBackup) -> Void
 
     private func info(_ b: HistoryBackup) -> Text {
-        Text("نسخة \(b.created.formatted(date: .abbreviated, time: .shortened)) · \(b.history.count) عنصر\nتُدمج مع سجلك الحالي (لن يُحذف شيء)")
+        Text("نسخة \(b.created.formatted(date: .abbreviated, time: .shortened)) · \(b.history.count) عنصر\nتدمج مع سجلك الحالي (لن يحذف شيء)")
     }
 
     func body(content: Content) -> some View {

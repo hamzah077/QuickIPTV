@@ -40,7 +40,7 @@ object Avatar {
     private const val INITIAL_BG = 0xFF2B3A5C.toInt()
     private const val INITIAL_FG = 0xFFA9C1FF.toInt()
 
-    /** تتنادى لما تتغير صورة (الدائرة فوق القائمة الجانبية تتحدّث) */
+    /** تتنادى لما تتغير صورة (الدائرة فوق القائمة الجانبية تتحدث) */
     var onChange: (() -> Unit)? = null
 
     private fun prefs(c: Context) = c.getSharedPreferences("avatars", Context.MODE_PRIVATE)
@@ -48,7 +48,7 @@ object Avatar {
     const val CUSTOM = -2
     fun file(c: Context, accId: String) = java.io.File(c.filesDir, "avatar-${accId.hashCode()}.png")
 
-    /** يحفظ صورة من الجهاز: نصغّرها (256) ونقصّها دائرة بحافة خفيفة */
+    /** يحفظ صورة من الجهاز: نصغرها (256) ونقصها دائرة بحافة خفيفة */
     fun saveCustom(c: Context, accId: String, uri: android.net.Uri): Boolean = runCatching {
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         c.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
@@ -116,7 +116,7 @@ object AccountPage {
         val d = Dialog(a, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
         d.window?.setBackgroundDrawable(ColorDrawable(0xB3000000.toInt()))
-        Glass.blurDialog(d)                 // اللي ورا النافذة ممَوّه
+        Glass.blurDialog(d)                 // اللي ورا النافذة مموه
         val glass = Glass.on
 
         fun panel(v: View, r: Float) { v.background = if (glass) Glass.Pane(v, a.dpf(r)) else rounded(C.SURFACE2, a.dpf(r)) }
@@ -141,7 +141,7 @@ object AccountPage {
         val active = !expired && (status.isEmpty() || status.equals("active", true))
         val daysLeft = if (expSec > 0) maxOf(0L, (expSec - now) / 86_400) else -1L
         val stColor = when { !active -> 0xFFFF453A.toInt(); daysLeft in 0..7 -> 0xFFFF9F0A.toInt(); else -> 0xFF30D158.toInt() }
-        val stText = when { expired -> "منتهي"; !active -> "موقوف"; else -> "فعّال" }
+        val stText = when { expired -> "منتهي"; !active -> "موقوف"; else -> "فعال" }
         val fmt = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("ar"))
         val maxCons = ui?.optString("max_connections")?.toIntOrNull() ?: 0
         val actCons = ui?.optString("active_cons")?.toIntOrNull() ?: 0
@@ -212,7 +212,7 @@ object AccountPage {
             addView(button("حذف الحساب", danger = true) {
                 android.app.AlertDialog.Builder(a, dialogTheme)
                     .setTitle("حذف ${acc.name}؟")
-                    .setMessage("يُحذف من الجهاز فقط (لا يتأثر اشتراكك)")
+                    .setMessage("يحذف من الجهاز فقط (لا يتأثر اشتراكك)")
                     .setPositiveButton("حذف") { _, _ -> d.dismiss(); Store.removeAccount(acc.id); Store.current?.let { a.enter(it, true) } ?: a.showLogin() }
                     .setNegativeButton("إلغاء", null).show()
             }, LinearLayout.LayoutParams(0, a.dp(46), 1f))

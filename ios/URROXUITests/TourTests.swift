@@ -80,7 +80,7 @@ final class TourTests: XCTestCase {
             fill(tf.element(boundBy: 2), "http://127.0.0.1:8000/get.php?username=test&password=test")   // لصق رابط الاشتراك كامل
             shot("login-filled")
             app.typeText("\n")                                     // زر "انتقال" يدخل مباشرة
-            if !el("الخير").waitForExistence(timeout: 20) {         // احتياط: نسكّر الكيبورد ونضغط دخول
+            if !el("الخير").waitForExistence(timeout: 20) {         // احتياط: نسكر الكيبورد ونضغط دخول
                 app.staticTexts["URROX Player"].firstMatch.tap(); pause(1)
                 tap(app.buttons["دخول"])
             }
@@ -109,7 +109,7 @@ final class TourTests: XCTestCase {
         let play = app.buttons.matching(NSPredicate(format: "label CONTAINS 'تشغيل' OR label CONTAINS 'متابعة'")).firstMatch
         tap(play); pause(2)
 
-        // نحفظ مكان المشغّل من زر الإيقاف (في نص المشغّل)
+        // نحفظ مكان المشغل من زر الإيقاف (في نص المشغل)
         var center = CGPoint(x: 200, y: 230)
         let pp = app.buttons.matching(NSPredicate(format: "identifier == 'pause.fill' OR identifier == 'play.fill'")).firstMatch
         if pp.waitForExistence(timeout: 10) { center = CGPoint(x: pp.frame.midX, y: pp.frame.midY) }

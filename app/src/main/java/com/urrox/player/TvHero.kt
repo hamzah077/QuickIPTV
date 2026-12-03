@@ -12,9 +12,9 @@ import kotlinx.coroutines.withContext
 /**
  * التلفزيون — إعلان نتفلكس فوق الصفحة: اسم كبير، تفاصيل (سنة · تصنيف · مدة · تقييم)، قصة قصيرة،
  * وزرين تشغيل/معلومات. وخلف الشاشة كلها صورة العمل (MainActivity.setBackdrop).
- *  - العمل المميّز (featured): يطلع والتحديد على الأزرار.
+ *  - العمل المميز (featured): يطلع والتحديد على الأزرار.
  *  - تنزل للصفوف (rows): الأزرار تختفي والإعلان يعرض تفاصيل البوستر اللي واقف عليه.
- * العناصر تعرّف نفسها بـ setTag(R.id.hero_item, Vod/HistoryItem/Channel).
+ * العناصر تعرف نفسها بـ setTag(R.id.hero_item, Vod/HistoryItem/Channel).
  */
 class TvHero(private val a: MainActivity, private val screenKey: String) {
     private class Item(
@@ -31,7 +31,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
     private var infoJob: Job? = null
     private val w = (a.resources.displayMetrics.widthPixels * 0.5f).toInt()
 
-    // مقاسات ثابتة (سطر للاسم، سطر للتفاصيل، 3 أسطر للقصة حتى لو فاضية): لما تتحمّل القصة ما يتزحزح المحتوى تحت
+    // مقاسات ثابتة (سطر للاسم، سطر للتفاصيل، 3 أسطر للقصة حتى لو فاضية): لما تتحمل القصة ما يتزحزح المحتوى تحت
     // (د) بسيط وأنيق: اسم كبير بظل ناعم، تحته خط قصير، وتفاصيل صغيرة رمادية — كل سطر بمقاس ثابت (ما يتزحزح شي)
     private val title = a.text("", 32f, C.TEXT, bold = true).apply {
         setLines(1); ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -103,7 +103,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
     val hasFeatured get() = featured != null
     fun contains(v: View): Boolean = isIn(view, v)
 
-    /** العمل المميّز (اللي تشغّله أزرار الإعلان). */
+    /** العمل المميز (اللي تشغله أزرار الإعلان). */
     fun setFeatured(o: Any?) {
         val it = o?.let { itemOf(it) }
         if (it?.key == featured?.key) return
@@ -133,14 +133,14 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         btns.animate().cancel(); btns.alpha = 1f
         btns.visibility = if (on) View.GONE else View.VISIBLE
         plot.visibility = if (on) View.GONE else View.VISIBLE
-        // ليكود جلاس: وأنت بالصفوف الخلفية تتموّه خفيف (بدون بطاقة حول العنوان)
+        // ليكود جلاس: وأنت بالصفوف الخلفية تتموه خفيف (بدون بطاقة حول العنوان)
         if (glass) {
-            a.setBlur(if (on) 0.6f else 0f)          // وأنت بالصفوف: الخلفية تتموّه خفيف (عمق)
+            a.setBlur(if (on) 0.6f else 0f)          // وأنت بالصفوف: الخلفية تتموه خفيف (عمق)
         }
         if (!on) featured?.let { apply(it) }
     }
 
-    /** تحديد جديد: لو العنصر (أو أحد آبائه) معرّف نفسه، نعرض تفاصيله. */
+    /** تحديد جديد: لو العنصر (أو أحد آبائه) معرف نفسه، نعرض تفاصيله. */
     fun showFocused(v: View) {
         var p: View? = v
         while (p != null && p.getTag(R.id.hero_item) == null) p = p.parent as? View
@@ -175,7 +175,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val changed = shown?.key != item.key
         shown = item
         title.text = shortTitle(item.title)
-        // يتبدّل بتلاشي سريع (بدون ما يتغير مقاسه)
+        // يتبدل بتلاشي سريع (بدون ما يتغير مقاسه)
         if (changed) for (v in listOf<View>(title, meta)) { v.animate().cancel(); v.alpha = 0.15f; v.animate().alpha(1f).setDuration(180).start() }
         val cached = if (item.infoId.isNotEmpty()) infoCache[ck(item)] else null
         meta.text = listOf(item.meta, cached?.meta.orEmpty()).filter { it.isNotBlank() }.joinToString(SEP)
@@ -197,7 +197,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
 
     /**
      * تجهيز مسبق: تفاصيل وصور خلفية البطاقات اللي جنب المحددة (3 يمين و3 يسار) — فلما توصل لها
-     * الصورة تتبدّل على طول بدل ما تنتظر السيرفر.
+     * الصورة تتبدل على طول بدل ما تنتظر السيرفر.
      */
     private var prefetchJob: kotlinx.coroutines.Job? = null
     private fun prefetchAround(card: View) {
@@ -209,7 +209,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         if (near.isEmpty()) return
         prefetchJob?.cancel()
         prefetchJob = a.scope.launch {
-            delay(250)                                   // ما نجهّز وأنت تمر بسرعة — بس لما توقف شوي
+            delay(250)                                   // ما نجهز وأنت تمر بسرعة — بس لما توقف شوي
             val loader = coil.Coil.imageLoader(a)
             for (it in near) {
                 val k = ck(it)
@@ -234,7 +234,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         return Info(pl, m, bd)
     }
 
-    /** تشغيل/معلومات للعمل المميّز. */
+    /** تشغيل/معلومات للعمل المميز. */
     private fun act(playIt: Boolean) {
         val f = featured ?: return
         val h = f.hist
@@ -262,7 +262,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
     companion object {
         private const val SEP = "    "
         private val infoCache = HashMap<String, Info>()     // مشتركة بين الصفحات
-        /** متابعة التحديد بالنافذة وهي ظاهرة بس: نضيف المراقب مع الظهور ونشيله مع الاختفاء (ما يتسرّب). */
+        /** متابعة التحديد بالنافذة وهي ظاهرة بس: نضيف المراقب مع الظهور ونشيله مع الاختفاء (ما يتسرب). */
         fun watchFocus(host: View, cb: (View?) -> Unit) {
             val l = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, nv -> cb(nv) }
             host.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -271,7 +271,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
             })
         }
 
-        /** أقرب عنصر قابل للتحديد داخل [box] لمكان [from] أفقياً (للتنقل فوق/تحت بين الصفوف). */
+        /** أقرب عنصر قابل للتحديد داخل [box] لمكان [from] أفقيا (للتنقل فوق/تحت بين الصفوف). */
         fun nearest(box: View, from: View): View? {
             val list = ArrayList<View>()
             box.addFocusables(list, View.FOCUS_DOWN)
@@ -302,7 +302,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
             }
         }
 
-        /** يحدد العنصر رقم [idx] بالصف (ولو مو ظاهر نمرّر له أول). */
+        /** يحدد العنصر رقم [idx] بالصف (ولو مو ظاهر نمرر له أول). */
         fun focusItem(row: View, idx: Int) {
             if (row is androidx.recyclerview.widget.RecyclerView) {
                 val n = row.adapter?.itemCount ?: 0

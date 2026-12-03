@@ -47,8 +47,8 @@ class Dl(
 ) {
     @Volatile var speed: Long = 0
     @Volatile var waiting: Boolean = false     // ينتظر يخلص المشاهدة (حد اتصالات الاشتراك)
-    @Volatile var conns: Int = 0               // كم اتصال شغّال الحين (المسرّع)
-    /** أجزاء الملف (المسرّع): كل جزء [بداية، وين وصل، نهاية]. فاضي = تحميل عادي باتصال واحد. */
+    @Volatile var conns: Int = 0               // كم اتصال شغال الحين (المسرع)
+    /** أجزاء الملف (المسرع): كل جزء [بداية، وين وصل، نهاية]. فاضي = تحميل عادي باتصال واحد. */
     @Volatile var segs: List<Seg> = emptyList()
 
     class Seg(val start: Long, @Volatile var pos: Long, @Volatile var end: Long) {
@@ -85,9 +85,9 @@ class Dl(
 }
 
 /**
- * محرّك التحميلات (نفس فكرة نسخة الكمبيوتر):
+ * محرك التحميلات (نفس فكرة نسخة الكمبيوتر):
  * طابور + حد للتحميلات المتزامنة، إيقاف/استئناف من نفس المكان (HTTP Range)، إعادة محاولة تلقائية،
- * ومشاركة اتصالات الاشتراك مع المشاهدة (لو حدّك اتصال واحد، التحميل يتوقف وقت المشاهدة ويكمل بعدها).
+ * ومشاركة اتصالات الاشتراك مع المشاهدة (لو حدك اتصال واحد، التحميل يتوقف وقت المشاهدة ويكمل بعدها).
  */
 object Downloads {
     private const val CHUNK = 128 * 1024
@@ -110,7 +110,7 @@ object Downloads {
         get() = Store.dlParallel
         set(v) { Store.dlParallel = v.coerceIn(1, 4); pump() }
 
-    /** المسرّع: كم اتصال لكل ملف (1 = متوقف). ينحدّ تلقائياً بحد اتصالات اشتراكك. */
+    /** المسرع: كم اتصال لكل ملف (1 = متوقف). ينحد تلقائيا بحد اتصالات اشتراكك. */
     var connections: Int
         get() = Store.dlConnections
         set(v) { Store.dlConnections = v.coerceIn(1, 8) }
@@ -125,7 +125,7 @@ object Downloads {
             val a = JSONArray(dbFile.readText())
             for (i in 0 until a.length()) items.add(Dl.from(a.getJSONObject(i)))
         }
-        // بعد إعادة تشغيل التطبيق: اللي كان شغّال يرجع للطابور ويكمل من نفس المكان
+        // بعد إعادة تشغيل التطبيق: اللي كان شغال يرجع للطابور ويكمل من نفس المكان
         items.forEach { d ->
             if (d.status == "downloading") d.status = "queued"
             if (d.status != "completed") d.received = if (d.segs.isNotEmpty()) d.segs.sumOf { it.pos - it.start } else File(d.path + ".part").length()
@@ -144,7 +144,7 @@ object Downloads {
         items.firstOrNull { it.key == key && it.accId == acc && it.status != "failed" }
     }
 
-    /** الملف المحمّل كامل (لو موجود) عشان نشغّله بدون إنترنت. */
+    /** الملف المحمل كامل (لو موجود) عشان نشغله بدون إنترنت. */
     fun localFile(key: String): File? = find(key)?.takeIf { it.status == "completed" }?.file?.takeIf { it.exists() && it.length() > 0 }
 
     fun addListener(l: (Dl?) -> Unit) { synchronized(listeners) { listeners.add(l) } }
@@ -174,7 +174,7 @@ object Downloads {
     }
 
     // ---------- واجهة عامة ----------
-    /** يضيف فيلم أو حلقة للطابور. يرجّع رسالة خطأ لو ما انضاف. */
+    /** يضيف فيلم أو حلقة للطابور. يرجع رسالة خطأ لو ما انضاف. */
     fun add(key: String, kind: String, title: String, url: String, ext: String, poster: String,
             group: String = "", seriesId: String = "", season: Int = 0, epNum: Int = 0): String? {
         val acc = Store.currentId
@@ -229,12 +229,12 @@ object Downloads {
         synchronized(lock) { items.filter { it.status == "failed" } }.forEach { remove(it.id) }
     }
 
-    /** مشغّل شغّال من الإنترنت = اتصال محجوز من حد الاشتراك (التحميل يتنازل عنه). */
+    /** مشغل شغال من الإنترنت = اتصال محجوز من حد الاشتراك (التحميل يتنازل عنه). */
     fun setWatching(tag: String, on: Boolean) {
         synchronized(lock) { if (on) watching.add(tag) else watching.remove(tag); lock.notifyAll() }
     }
 
-    /** يرجّع true لو فيه تحميل بيتنازل عن اتصاله الحين (المشغّل ينتظر شوي قبل ما يبدأ). */
+    /** يرجع true لو فيه تحميل بيتنازل عن اتصاله الحين (المشغل ينتظر شوي قبل ما يبدأ). */
     fun mustYieldFor(): Boolean = synchronized(lock) { activeConns > budget() }
 
     private fun budget(): Int {
@@ -279,7 +279,7 @@ object Downloads {
         false
     }
 
-    /** اتصال إضافي للمسرّع: ياخذ مقعد لو فيه فاضي، وإلا يرجع على طول (ما ينتظر). */
+    /** اتصال إضافي للمسرع: ياخذ مقعد لو فيه فاضي، وإلا يرجع على طول (ما ينتظر). */
     private fun tryAcquire(): Boolean = synchronized(lock) {
         if (activeConns < budget()) { activeConns++; true } else false
     }
@@ -311,7 +311,7 @@ object Downloads {
                         finalStatus = "failed"
                         d.error = when {
                             code == 404 || code == 410 -> "الملف غير موجود على الخادم"
-                            code in LIMIT_CODES -> "رفض الخادم الاتصال (حدّ الاتصالات؟)"
+                            code in LIMIT_CODES -> "رفض الخادم الاتصال (حد الاتصالات؟)"
                             else -> e.message ?: "انقطع الاتصال"
                         }
                         break
@@ -338,7 +338,7 @@ object Downloads {
         if (d.status == "completed") DownloadService.notifyDone(ctx, d)
     }
 
-    private class HttpCode(val code: Int) : IOException("ردّ الخادم بخطأ $code")
+    private class HttpCode(val code: Int) : IOException("رد الخادم بخطأ $code")
 
     /** يفتح اتصال (يتبع التحويلات) مع Range اختياري. */
     private fun open(url: String, from: Long, to: Long = -1): HttpURLConnection {
@@ -365,7 +365,7 @@ object Downloads {
     private fun fetch(d: Dl, stop: AtomicBoolean) {
         val part = File(d.path + ".part")
         part.parentFile?.mkdirs()
-        // استئناف تحميل مسرّع: كل جزء يكمل من مكانه
+        // استئناف تحميل مسرع: كل جزء يكمل من مكانه
         if (d.segs.isNotEmpty() && d.total > 0 && part.exists() && part.length() == d.total) {
             accelerated(d, stop, part, null)
             return
@@ -383,7 +383,7 @@ object Downloads {
             if (d.total > 0 && freeSpace() < (d.total - have) + 50L * 1024 * 1024) throw IOException("المساحة غير كافية على الجهاز")
             d.received = have; d.error = ""
             emit(d)
-            // المسرّع: ملف كبير من البداية، والسيرفر يقبل الأجزاء، وفيه اتصالات فاضية
+            // المسرع: ملف كبير من البداية، والسيرفر يقبل الأجزاء، وفيه اتصالات فاضية
             val ranges = code == 206 || conn.getHeaderField("Accept-Ranges")?.contains("bytes", true) == true
             if (have == 0L && ranges && d.total >= ACCEL_MIN && connections > 1 && budgetFree() > 0) {
                 RandomAccessFile(part, "rw").use { it.setLength(d.total) }       // نحجز المساحة كاملة
@@ -428,9 +428,9 @@ object Downloads {
     }
 
     /**
-     * المسرّع: الملف ينقسم أجزاء وكل اتصال يحمّل جزء بنفس الوقت.
+     * المسرع: الملف ينقسم أجزاء وكل اتصال يحمل جزء بنفس الوقت.
      * لما يخلص اتصال جزئه، ياخذ نص أكبر جزء باقي (عشان كلهم يخلصون مع بعض = أسرع).
-     * عدد الاتصالات ينحد بحد اشتراكك، ولو بدأت مشاهدة تتنازل الاتصالات الإضافية فوراً.
+     * عدد الاتصالات ينحد بحد اشتراكك، ولو بدأت مشاهدة تتنازل الاتصالات الإضافية فورا.
      */
     private fun accelerated(d: Dl, stop: AtomicBoolean, part: File, first: HttpURLConnection?) {
         val segLock = Any()
@@ -455,7 +455,7 @@ object Downloads {
             s
         }
 
-        /** يحمّل جزء لين يخلص (نهايته ممكن تقصر لو أحد أخذ نصه). */
+        /** يحمل جزء لين يخلص (نهايته ممكن تقصر لو أحد أخذ نصه). */
         fun run(seg: Dl.Seg, preOpened: HttpURLConnection?, isMain: Boolean, onFirst: (() -> Unit)? = null) {
             var firstHook = onFirst
             val c = preOpened ?: open(d.url, seg.pos, seg.end - 1)
@@ -490,7 +490,7 @@ object Downloads {
         // أول ما يرفض السيرفر اتصال نثبت على العدد اللي اشتغل (بدون ما نكرر محاولات مرفوضة).
         val helpers = ArrayList<Thread>()
         val pending = AtomicBoolean(false)
-        val okConns = java.util.concurrent.atomic.AtomicInteger(1)     // الأساسي + الإضافية اللي اشتغلت فعلاً
+        val okConns = java.util.concurrent.atomic.AtomicInteger(1)     // الأساسي + الإضافية اللي اشتغلت فعلا
         fun spawnOne() {
             synchronized(helpers) {
                 if (pending.get() || stop.get() || helpersStop.get()) return
@@ -527,7 +527,7 @@ object Downloads {
         }
         fun spawnHelpers() = spawnOne()
 
-        // متابعة التقدّم والسرعة
+        // متابعة التقدم والسرعة
         val monitor = Thread({
             var last = System.currentTimeMillis(); var lastBytes = 0L
             while (!stop.get()) {
@@ -541,7 +541,7 @@ object Downloads {
         }, "dl-mon").apply { isDaemon = true; start() }
 
         try {
-            // الاتصال الأساسي يحجز جزئه أول (قبل ما تبدأ الإضافية) — وإلا اثنين يحمّلون نفس الجزء ويخرب الملف
+            // الاتصال الأساسي يحجز جزئه أول (قبل ما تبدأ الإضافية) — وإلا اثنين يحملون نفس الجزء ويخرب الملف
             var mine: Dl.Seg? = if (first != null) synchronized(segLock) { d.segs[0].also { it.owned = true } } else claim()
             spawnHelpers()
             var pre = first
@@ -560,7 +560,7 @@ object Downloads {
                 pre = null
                 try { run(seg, usePre, true); errors = 0 }
                 catch (e: Exception) { if (++errors > 3) throw e; Thread.sleep(1500L * errors) }
-                if (helpers.count { it.isAlive } < cap.get() - 1) spawnHelpers()   // مقعد فضى؟ نرجع نسرّع
+                if (helpers.count { it.isAlive } < cap.get() - 1) spawnHelpers()   // مقعد فضى؟ نرجع نسرع
             }
             helpers.forEach { it.join(10000) }
         } finally {
@@ -598,7 +598,7 @@ private fun fmtBytesRaw(b: Long): String = when {
 
 /**
  * خدمة أمامية تخلي التحميل يكمل لو قفلت التطبيق أو طفت الشاشة،
- * مع إشعار فيه التقدّم. تقفل نفسها أول ما تخلص التحميلات.
+ * مع إشعار فيه التقدم. تقفل نفسها أول ما تخلص التحميلات.
  */
 class DownloadService : Service() {
     private var wake: PowerManager.WakeLock? = null
@@ -642,7 +642,7 @@ class DownloadService : Service() {
     private fun build(): Notification {
         val act = Downloads.snapshot().filter { it.active }
         val cur = act.firstOrNull { it.status == "downloading" } ?: act.firstOrNull()
-        val title = if (act.size > 1) "جارٍ تحميل ${act.size} عناصر" else "جارٍ التحميل"
+        val title = if (act.size > 1) "جار تحميل ${act.size} عناصر" else "جار التحميل"
         val txt = cur?.let { d ->
             val n = if (d.kind == "episode") "${d.group} · م${d.season} ح${d.epNum}" else d.title
             n + (if (d.total > 0) " · ${(d.frac * 100).toInt()}%" else "") + (if (d.speed > 0) " · ${fmtBytes(d.speed)}/ث" else "")
