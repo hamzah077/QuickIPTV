@@ -266,7 +266,7 @@ class MainActivity : Activity() {
                 root.addView(bv, FrameLayout.LayoutParams(MATCH, MATCH).apply { marginStart = dp(RAIL_W) })
             }
             // القائمة مفتوحة: المحتوى يغمق وراها (نمط نتفلكس)
-            railScrim = View(this).apply { setBackgroundColor(if (Glass.on) 0x4D000000 else 0x8C000000.toInt()); alpha = 0f; visibility = View.GONE }      // جلاس: تغميق خفيف جدا
+            railScrim = View(this).apply { setBackgroundColor(SCRIM_DARK); alpha = 0f; visibility = View.GONE }      // تغميق + بلر (أندرويد 11 وأقل: صورة مموهة للصفحة)
             root.addView(railScrim, FrameLayout.LayoutParams(MATCH, MATCH))
             if (nf) nav.setBackgroundColor(android.graphics.Color.TRANSPARENT)
             if (Glass.on) {
@@ -604,6 +604,29 @@ class MainActivity : Activity() {
         liveBlur?.pulse(700)
     }
     private var railScrim: View? = null
+    private val SCRIM_DARK = 0x99000000.toInt()
+
+    /** أندرويد 11 وأقل (بدون بلر بالنظام): صورة صغيرة للصفحة مموهة، مكانها بالضبط، وفوقها تغميق */
+    private fun blurredContent(): android.graphics.drawable.Drawable {
+        val dark = android.graphics.drawable.ColorDrawable(SCRIM_DARK)
+        val sc = railScrim ?: return dark
+        val w = content.width; val h = content.height
+        if (w < 16 || h < 16 || sc.width < 16) return dark
+        val k = 8          // 1/8 من المقاس: خفيف وسريع (والتمويه يخفي النعومة)
+        val bmp = runCatching { android.graphics.Bitmap.createBitmap(w / k, h / k, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return dark
+        runCatching {
+            val c = android.graphics.Canvas(bmp)
+            c.drawColor(C.BG)
+            c.scale(1f / k, 1f / k)
+            content.draw(c)
+        }
+        Glass.boxBlur(bmp, 3)
+        val img = android.graphics.drawable.BitmapDrawable(resources, bmp).apply { isFilterBitmap = true }
+        return android.graphics.drawable.LayerDrawable(arrayOf(img, dark)).apply {
+            // الصورة بمكان الصفحة بالضبط (القائمة الجانبية على الطرف الثاني)
+            setLayerInset(0, content.left, content.top, sc.width - content.right, sc.height - content.bottom)
+        }
+    }
     private var backdropUrl: String? = null
     private var blurView: ImageView? = null
     private var railHeadText: View? = null
@@ -739,13 +762,15 @@ class MainActivity : Activity() {
         nav.elevation = if (open) dp(12).toFloat() else 0f
         if (Glass.on) {
             setBlur(blurLevel)
-            // الصفحة وراء القائمة المفتوحة: بلر خفيف وتغميق خفيف (والقائمة نفسها ضبابيتها أقوى)
-            if (android.os.Build.VERSION.SDK_INT >= 31) content.setRenderEffect(
-                if (open) android.graphics.RenderEffect.createBlurEffect(dpf(4f), dpf(4f), android.graphics.Shader.TileMode.CLAMP) else null)      // بلر خفيف بس
             liveBlur?.pulse(400)
         }
+        // الصفحة وراء القائمة المفتوحة: بلر وتغميق (كل الثيمات)
+        // أندرويد 12+: بلر حقيقي للصفحة. أندرويد 11 وأقل: صورة صغيرة مموهة للصفحة تحت التغميق
+        if (android.os.Build.VERSION.SDK_INT >= 31) content.setRenderEffect(
+            if (open) android.graphics.RenderEffect.createBlurEffect(dpf(10f), dpf(10f), android.graphics.Shader.TileMode.CLAMP) else null)
         railScrim?.let { sc ->
             sc.animate().cancel()
+            if (open && android.os.Build.VERSION.SDK_INT < 31 && sc.visibility != View.VISIBLE) sc.background = blurredContent()
             if (open) { sc.visibility = View.VISIBLE; sc.animate().alpha(1f).setDuration(180).start() }
             else sc.animate().alpha(0f).setDuration(150).withEndAction { sc.visibility = View.GONE }.start()
         }
