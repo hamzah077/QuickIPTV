@@ -378,6 +378,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     override fun onEpgLoaded() { sigs.remove("live"); if (shell) refresh() }
+    init { Epg.onWarm["home"] = { onEpgLoaded() } }        // قناة تطابقت بالخلفية بعد ما انرسمت الرئيسية
 
     /**
      * 1) فوراً: الملخص الصغير (20 فيلم، 20 مسلسل، أول القنوات) — الرئيسية تفتح بدون ما نقرا القوائم الكاملة.

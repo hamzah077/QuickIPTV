@@ -369,8 +369,8 @@ object Epg {
     private val warmQ = java.util.concurrent.ConcurrentHashMap<String, Channel>()
     private val warmer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "epg-match").apply { priority = Thread.MIN_PRIORITY } }
     @Volatile private var warmPosted = false
-    /** بعد ما تخلص المطابقة بالخلفية (على الواجهة): الصفحات تعيد رسم البرامج */
-    var onWarm: (() -> Unit)? = null
+    /** بعد ما تخلص المطابقة بالخلفية (على الواجهة): كل صفحة مسجّلة تعيد رسم البرامج (مفتاح لكل صفحة) */
+    val onWarm = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
     private val mainH = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun warmLater(ch: Channel) {
@@ -382,7 +382,7 @@ object Epg {
             warmPosted = false
             val list = warmQ.values.toList(); warmQ.clear()
             list.forEach { c -> if (!matchCache.containsKey(c.id)) matchCache[c.id] = match(c.epgId, c.name) ?: "" }
-            if (list.isNotEmpty()) mainH.post { onWarm?.invoke() }
+            if (list.isNotEmpty()) mainH.post { onWarm.values.forEach { runCatching { it() } } }
         }
     }
 

@@ -16,8 +16,8 @@ struct URROXApp: App {
                 .environment(Downloads.shared)
                 .environment(\.layoutDirection, AppLang.direction)       // عربي = يمين لليسار، إنجليزي = يسار لليمين
                 .tint(Color.primary)
-                .task { await Guide.shared.load() }
-                .task { SyncService.shared.model = model; SyncService.shared.kick(after: 1) }      // المزامنة: أول ما يفتح          // دليل البرامج (بالخلفية — يتحدّث كل 12 ساعة)
+                .task { await Guide.shared.load() }          // دليل البرامج (بالخلفية — يتحدّث كل 12 ساعة)
+                .task { SyncService.shared.model = model; SyncService.shared.kick(after: 1) }      // المزامنة: أول ما يفتح
         }
         // طلعت من التطبيق: السجل ينحفظ على طول (الحفظ العادي مؤجّل ثانية)
         .onChange(of: phase) { _, p in

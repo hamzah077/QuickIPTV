@@ -8,8 +8,9 @@ import java.security.MessageDigest
 
 /**
  * مزامنة سجل المشاهدة والمفضلة بين كل الأجهزة (أندرويد/آيفون/آيباد) عن طريق Cloudflare Worker.
- * الأجهزة اللي فيها نفس الاشتراك (نفس السيرفر واسم المستخدم) تشترك بسجل واحد.
+ * الأجهزة اللي فيها نفس الاشتراك (نفس السيرفر واسم المستخدم وكلمة المرور) تشترك بسجل واحد.
  * للخادم يوصل رمز مشفّر بس (syncId) — ما يوصل اسم المستخدم ولا كلمة المرور ولا السيرفر.
+ * كلمة المرور داخلة بالرمز: الكود عام، فبدونها أي أحد يعرف السيرفر واسم المستخدم يقدر يحسب الرمز ويقرا السجل.
  * نفس القواعد بالآيفون (Sync.swift) وبالخادم (cloudflare/worker.js): الأحدث يفوز لكل عنصر.
  */
 object Sync {
@@ -17,12 +18,12 @@ object Sync {
     /** خادم المزامنة الافتراضي (يتغيّر من الإعدادات ← المزامنة ← رابط المزامنة) */
     const val DEFAULT_URL = "https://urrox-sync.lf2nx3.workers.dev"
     private const val SECRET = "URROX·sync·2026"
-    @Volatile var busy = false
-        private set
+    private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    val busy get() = running.get()
 
     fun syncId(acc: Account): String {
         val server = acc.server.trim().lowercase().removePrefix("http://").removePrefix("https://").trimEnd('/')
-        val raw = "$server|${acc.username.trim().lowercase()}|$SECRET"
+        val raw = "v2|$server|${acc.username.trim().lowercase()}|${acc.password}|$SECRET"
         return MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
@@ -51,8 +52,8 @@ object Sync {
     fun run(): Boolean {
         val acc = Store.current ?: return false
         val base = Store.syncUrl.trim().trimEnd('/')
-        if (!Store.syncOn || base.isEmpty() || busy) return false
-        busy = true
+        if (!Store.syncOn || base.isEmpty()) return false
+        if (!running.compareAndSet(false, true)) return false      // مزامنة وحدة بنفس الوقت (التلقائية + "زامن الآن")
         return try {
             val body = local().toString().toByteArray()
             val c = URL("$base/v1/sync/${syncId(acc)}").openConnection() as HttpURLConnection
@@ -68,7 +69,7 @@ object Sync {
             apply(out)
             Store.lastSync = System.currentTimeMillis()
             true
-        } catch (e: Exception) { false } finally { busy = false }
+        } catch (e: Exception) { false } finally { running.set(false) }
     }
 
     /** اللي عندنا بصيغة الخادم */
@@ -84,23 +85,33 @@ object Sync {
         return JSONObject().put("history", hist).put("favs", favs).put("removed", removed)
     }
 
-    /** المدموج من الخادم يصير هو اللي عندنا */
+    /**
+     * ندمج اللي رجع من الخادم مع اللي عندنا الحين (مو استبدال): أي تغيير صار محلياً
+     * وقت الطلب (تقدّم مشاهدة، مفضلة) أحدث من نسخة الخادم = يبقى.
+     */
     private fun apply(o: JSONObject) {
-        val arr = o.optJSONArray("history") ?: JSONArray()
-        val list = (0 until arr.length()).mapNotNull { runCatching { HistoryItem.from(arr.getJSONObject(it)) }.getOrNull() }
-        Store.replaceHistory(list.sortedByDescending { it.ts }.take(200))
-        val favs = o.optJSONObject("favs") ?: JSONObject()
-        val byKind = HashMap<String, MutableList<Pair<String, Long>>>()
-        val times = HashMap<String, Long>()
-        favs.keys().forEach { k ->
-            val v = favs.optJSONObject(k) ?: return@forEach
-            val t = v.optLong("ts"); times[k] = t
-            if (v.optBoolean("on")) byKind.getOrPut(k.substringBefore(':')) { ArrayList() }.add(k.substringAfter(':') to t)
-        }
-        for (kind in listOf("live", "movie", "series"))
-            Store.setFavs(kind, byKind[kind].orEmpty().sortedByDescending { it.second }.map { it.first })
-        Store.setFavTimes(times)
         val rem = o.optJSONObject("removed") ?: JSONObject()
-        Store.setSyncRemoved(rem.keys().asSequence().associateWith { rem.optLong(it) })
+        val removed = HashMap(Store.syncRemoved())
+        rem.keys().forEach { k -> val t = rem.optLong(k); if ((removed[k] ?: 0L) < t) removed[k] = t }
+
+        val arr = o.optJSONArray("history") ?: JSONArray()
+        val server = (0 until arr.length()).mapNotNull { runCatching { HistoryItem.from(arr.getJSONObject(it)) }.getOrNull() }
+        Store.mergeHistory(server, removed)
+
+        val favs = o.optJSONObject("favs") ?: JSONObject()
+        Store.mergeFavs { localTimes, localOn ->
+            val times = HashMap<String, Long>(); val on = HashMap<String, Boolean>()
+            favs.keys().forEach { k ->
+                val v = favs.optJSONObject(k) ?: return@forEach
+                times[k] = v.optLong("ts"); on[k] = v.optBoolean("on")
+            }
+            // المحلي أحدث (أو مو موجود بالخادم) = يبقى زي ما هو
+            for ((k, isOn) in localOn) {
+                val lt = localTimes[k] ?: 0L
+                if (k !in times || lt > (times[k] ?: 0L)) { times[k] = lt; on[k] = isOn }
+            }
+            times to on
+        }
+        Store.setSyncRemoved(removed)
     }
 }

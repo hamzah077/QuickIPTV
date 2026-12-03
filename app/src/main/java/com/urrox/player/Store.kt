@@ -216,13 +216,13 @@ object Store {
 
     fun isFav(kind: String, id: String) = id in favs(kind)
 
-    fun toggleFav(kind: String, id: String): Boolean {
+    fun toggleFav(kind: String, id: String): Boolean = synchronized(favLock) {
         val f = favs(kind)
         val now = if (id in f) { f.remove(id); false } else { f.add(0, id); true }
         p.edit().putString(accKey("fav_$kind"), JSONArray(f).toString()).apply()
         setFavTimes(favTimes() + ("$kind:$id" to System.currentTimeMillis()))      // للمزامنة: الأحدث يفوز
         Sync.kick()
-        return now
+        now
     }
 
     fun setFavs(kind: String, ids: List<String>) = p.edit().putString(accKey("fav_$kind"), JSONArray(ids).toString()).apply()
@@ -249,7 +249,32 @@ object Store {
     /** المحذوف من السجل (عشان ما يرجع من جهاز ثاني) */
     fun syncRemoved() = longMap("syncRemoved")
     fun setSyncRemoved(m: Map<String, Long>) = putLongMap("syncRemoved", m)
-    fun replaceHistory(list: List<HistoryItem>) = synchronized(histLock) { writeHistory(list) }
+    /** المزامنة: لكل مدخل الأحدث (المحلي أو الخادم) يفوز، والمحذوف (أقدم من وقت الحذف) يطلع */
+    fun mergeHistory(server: List<HistoryItem>, removed: Map<String, Long>) = synchronized(histLock) {
+        val byKey = LinkedHashMap<String, HistoryItem>()
+        for (h in server + history()) { val o = byKey[h.key]; if (o == null || h.ts > o.ts) byKey[h.key] = h }
+        writeHistory(byKey.values.filter { (removed[it.key] ?: -1L) < it.ts }.sortedByDescending { it.ts }.take(200))
+    }
+
+    private val favLock = Any()
+    /**
+     * المزامنة: [merge] تاخذ (أوقات المفضلة المحلية، حالة كل مفتاح محلياً) وترجّع (الأوقات، الحالة) بعد الدمج.
+     * نفس القفل مع toggleFav — ما يضيع ضغط مفضلة صار وقت المزامنة.
+     */
+    fun mergeFavs(merge: (Map<String, Long>, Map<String, Boolean>) -> Pair<Map<String, Long>, Map<String, Boolean>>) = synchronized(favLock) {
+        val lt = favTimes()
+        val localOn = HashMap<String, Boolean>()
+        lt.keys.forEach { localOn[it] = false }
+        for (kind in listOf("live", "movie", "series")) favs(kind).forEach { localOn["$kind:$it"] = true }
+        val (times, on) = merge(lt, localOn)
+        for (kind in listOf("live", "movie", "series")) {
+            val idx = favs(kind).withIndex().associate { "$kind:${it.value}" to it.index }      // التعادل: نفس ترتيبنا
+            setFavs(kind, on.filter { it.value && it.key.substringBefore(':') == kind }.keys
+                .sortedWith(compareByDescending<String> { times[it] ?: 0L }.thenBy { idx[it] ?: Int.MAX_VALUE })
+                .map { it.substringAfter(':') })
+        }
+        setFavTimes(times)
+    }
 
     // ---------- السجل والاستئناف ----------
     // السجل في الذاكرة (ما نقرا ونحلّل JSON كل مرة) + قفل واحد لكل التعديلات (ما تتضارب)

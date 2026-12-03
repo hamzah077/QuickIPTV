@@ -22,6 +22,8 @@ export default {
     let inc;
     try { inc = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
     const out = merge(cur, inc);
+    // نكتب بـ KV بس لو تغيّر شي (الخطة المجانية فيها حد يومي للكتابة — وأغلب الطلبات ما فيها جديد)
+    if (same(cur, out)) return json(cur);
     await env.SYNC.put(id, JSON.stringify(out));
     return json(out);
   },
@@ -45,6 +47,17 @@ function merge(a, b) {
   for (const k of Object.keys(removed)) if (removed[k] < old) delete removed[k];
   for (const k of Object.keys(favs)) if (!favs[k].on && (favs[k].ts || 0) < old) delete favs[k];
   return { history, favs, removed, updated: Date.now() };
+}
+
+function same(a, b) {
+  const pick = o => JSON.stringify([o.history || [], sorted(o.favs), sorted(o.removed)]);
+  return pick(a) === pick(b);
+}
+
+function sorted(o) {
+  const r = {};
+  for (const k of Object.keys(o || {}).sort()) r[k] = o[k];
+  return r;
 }
 
 function json(o, status = 200) {

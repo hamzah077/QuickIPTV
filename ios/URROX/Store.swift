@@ -231,7 +231,9 @@ final class AppModel {
 
     /// المزامنة: المدموج من الخادم يصير هو اللي عندنا
     func applySync(history h: [HistoryItem], favs f: Set<String>) {
-        history = Array(h.sorted { $0.ts > $1.ts }.prefix(200))
+        var byKey: [String: HistoryItem] = [:]
+        for it in h + history { if let o = byKey[it.key], o.ts >= it.ts { continue }; byKey[it.key] = it }    // الأحدث يفوز (تقدّم صار وقت الطلب يبقى)
+        history = Array(byKey.values.sorted { $0.ts > $1.ts }.prefix(200))
         favs = f
         if let a = current { Persist.save("favs:\(a.id)", Array(favs)) }
         flushHistory()

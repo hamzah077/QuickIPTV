@@ -293,7 +293,7 @@ class PlayerActivity : Activity() {
         Store.addHistory(HistoryItem("live:${ch.id}", "live", ch.name, Session.playCategory, ch.icon, ""))
         showBar()
         scope.launch {
-            val progs = Epg.programsFor(ch) ?: return@launch        // الدليل الجديد بس (بدون دليل السيرفر)
+            val progs = withContext(Bg.io) { Epg.programsFor(ch) } ?: return@launch        // بالخلفية (على الواجهة المطابقة تتأجّل) — الدليل الجديد بس
             val now = progs.firstOrNull { it.isNow } ?: return@launch
             Live.nowCache[ch.id] = now
             if (Session.playIndex == idx) {

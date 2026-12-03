@@ -5,6 +5,7 @@ import SwiftUI
 /// مزامنة سجل المشاهدة والمفضلة بين كل الأجهزة (أندرويد/آيفون/آيباد) عن طريق Cloudflare Worker.
 /// نفس قواعد الأندرويد (Sync.kt) والخادم (cloudflare/worker.js): الأحدث يفوز لكل عنصر.
 /// للخادم يوصل رمز مشفّر بس — ما يوصل اسم المستخدم ولا كلمة المرور ولا السيرفر.
+/// كلمة المرور داخلة بالرمز: الكود عام، فبدونها أي أحد يعرف السيرفر واسم المستخدم يقدر يحسب الرمز.
 @MainActor @Observable
 final class SyncService {
     static let shared = SyncService()
@@ -27,11 +28,11 @@ final class SyncService {
 
     var ready: Bool { on && !url.trimmingCharacters(in: .whitespaces).isEmpty && model?.current != nil }
 
-    static func syncId(server: String, username: String) -> String {
+    static func syncId(server: String, username: String, password: String) -> String {
         var s = server.trimmingCharacters(in: .whitespaces).lowercased()
         for p in ["http://", "https://"] where s.hasPrefix(p) { s.removeFirst(p.count) }
         while s.hasSuffix("/") { s.removeLast() }
-        let raw = "\(s)|\(username.trimmingCharacters(in: .whitespaces).lowercased())|\(secret)"
+        let raw = "v2|\(s)|\(username.trimmingCharacters(in: .whitespaces).lowercased())|\(password)|\(secret)"
         return SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -58,7 +59,7 @@ final class SyncService {
     func run() async -> Bool {
         guard let m = model, let acc = m.current, on, !busy else { return false }
         let base = url.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let u = URL(string: "\(base)/v1/sync/\(Self.syncId(server: acc.server, username: acc.username))") else { failed = true; return false }
+        guard let u = URL(string: "\(base)/v1/sync/\(Self.syncId(server: acc.server, username: acc.username, password: acc.password))") else { failed = true; return false }
         busy = true; defer { busy = false }
         // اللي عندنا بصيغة الخادم (ts بالميلي ثانية)
         let hist: [[String: Any]] = m.history.map { h in
@@ -94,7 +95,16 @@ final class SyncService {
             newTimes[k] = Int64(num(v["ts"]))
             if v["on"] as? Bool == true { newFavs.insert(k) }
         }
-        m.applySync(history: items, favs: newFavs)
+        // دمج مع اللي عندنا الحين (مو استبدال): أي تغيير صار وقت الطلب وهو أحدث = يبقى
+        let localTimes = favTimes
+        var mergedFavs = Set<String>()
+        var keys = Set(newTimes.keys); keys.formUnion(localTimes.keys); keys.formUnion(m.favs)
+        for k in keys {
+            let lt = localTimes[k] ?? 0
+            if newTimes[k] == nil || lt > newTimes[k]! { newTimes[k] = lt; if m.favs.contains(k) { mergedFavs.insert(k) } }
+            else if newFavs.contains(k) { mergedFavs.insert(k) }
+        }
+        m.applySync(history: items, favs: mergedFavs)
         favTimes = newTimes
         lastSync = Date(); failed = false
         UserDefaults.standard.set(lastSync, forKey: "syncLast")
