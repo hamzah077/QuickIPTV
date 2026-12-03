@@ -29,39 +29,21 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     override val view: View
     private val posterW = a.dp(if (a.tv) 124 else 100)
     /**
-     * ليكود جلاس (التلفزيون): ثلاث صفوف بالشاشة بدون إعلان — الصف المحدد دايما بالنص،
-     * وربع الصف اللي فوق (من فوق) وربع اللي تحت (من تحت) يتلاشى.
+     * ليكود جلاس (التلفزيون): بدون إعلان — الصفوف ثابتة والمؤشر هو اللي يطلع وينزل بينها
+     * (الصفوف ما تتحرك إلا لما الصف اللي تروح له مو ظاهر كامل). أول صف فوق.
      */
     private val three = Glass.on && a.tv
-    /** ارتفاع الصف (ثلث المساحة) */
-    private val rowH: Int = run {
-        val dm = a.resources.displayMetrics
-        ((dm.heightPixels - a.dp(54)) / 3).coerceAtLeast(a.dp(120))       // 54 = الهوامش الآمنة فوق وتحت
+    /** خمس بوسترات بعرض الصف (مع أسمائها) */
+    private val shelfW: Int = if (!three) posterW else run {
+        val w = a.resources.displayMetrics.widthPixels - a.dp(92 + 48)       // القائمة الجانبية + الهامش الآمن
+        ((w - a.dp(20)) / 5 - a.dp(10)).coerceAtLeast(a.dp(90))
     }
-    /** البوستر بالصفوف الثلاثة: يملى الصف (العنوان والهوامش ~60) */
-    private val shelfW = if (three) ((rowH - a.dp(60)) / 1.45f).toInt().coerceAtLeast(a.dp(56)) else posterW
     private val rows = object : RecyclerView(a) {
-        private val fadePaint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
-        private var fadeH = 0
         override fun getBottomFadingEdgeStrength(): Float = if (a.nf) 0f else super.getBottomFadingEdgeStrength()
-        override fun draw(c: android.graphics.Canvas) {
-            if (!three || width == 0 || height == 0) { super.draw(c); return }
-            // التلاشي: قناع فوق كل الرسمة (ربع الصف الأعلى من فوق وربع الأسفل من تحت)
-            val sc = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-            super.draw(c)
-            if (fadeH != height) {
-                fadeH = height
-                val q = (rowH / 4f) / height
-                fadePaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, height.toFloat(),
-                    intArrayOf(0, 0xFF000000.toInt(), 0xFF000000.toInt(), 0), floatArrayOf(0f, q, 1f - q, 1f), android.graphics.Shader.TileMode.CLAMP)
-            }
-            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fadePaint)
-            c.restoreToCount(sc)
-        }
     }.apply {
         if (three) {
-            // مساحة صف فوق وصف تحت: أول صف وآخر صف يقدرون يجون للنص
-            setPadding(0, rowH, 0, rowH); clipToPadding = false
+            // مسافة صغيرة فوق: البوستر المحدد يكبر بدون ما ينقص
+            setPadding(0, a.dp(6), 0, a.dp(6)); clipToPadding = false
         } else if (a.nf) {
             // الصفوف تقص على حدودها (ما تطلع فوق الإعلان) والصف اللي فوق يذوب بنعومة
             clipToPadding = true; setTag(R.id.keep_clip, true)
@@ -154,17 +136,13 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             head.addView(a.iconButton(R.drawable.ic_search, "بحث", 48) { a.openExtra("search") })
             main.addView(head)
         }
-        rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf && !three }     // التلفزيون: الصف المحدد فوق (ليكود جلاس: بالنص)
+        rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf && !three; minimal = three }     // التلفزيون: الصف المحدد فوق (ليكود جلاس: الصفوف ثابتة)
         rows.adapter = shelfAdapter
         rows.setHasFixedSize(true)
         rows.itemAnimator = null              // بدون حركات = سحب أنعم
         rows.setItemViewCacheSize(4)          // الصفوف اللي طلعت للتو تبقى جاهزة لو رجعت لها
         rows.setItemViewCacheSize(4)
-        if (three) {
-            // بالضبط ثلاث صفوف (بالنص عموديا)
-            main.gravity = Gravity.CENTER_VERTICAL
-            main.addView(rows, lp(MATCH, rowH * 3))
-        } else main.addView(rows, lp(MATCH, 0, 1f))
+        main.addView(rows, lp(MATCH, 0, 1f))
         root.addView(main)
 
         // شبكة "الكل"
@@ -356,7 +334,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val root = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = RecyclerView.LayoutParams(MATCH, if (three) rowH else WRAP)
+                layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
                 setPadding(0, a.dp(if (three) 2 else 6), 0, a.dp(if (three) 2 else 6))
                 if (three) clipChildren = false          // البوستر المحدد يكبر شوي بدون ما ينقص
             }
@@ -373,7 +351,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             if (a.nf) more.visibility = View.GONE        // التلفزيون (نتفلكس): الصف فيه كل التصنيف — بدون زر بين الصفوف يلخبط التنقل
             head.addView(more)
             root.addView(head)
-            val posters = PosterAdapter(a, shelfW, showTitles = !three) { a.openDetails(it) }
+            val posters = PosterAdapter(a, shelfW) { a.openDetails(it) }
             // صف أفقي بـ RecyclerView (يدعم الاتجاه من اليمين لليسار تلقائيا ويعيد استخدام الخانات)
             val strip = RecyclerView(a).apply {
                 layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = false }
