@@ -877,7 +877,17 @@ class FavoritesScreen(private val a: MainActivity) : Screen {
 /** "المزيد" (الجوال) / الإعدادات (التلفزيون): قائمة مسطّحة بأسطر مرتبة. */
 class SettingsScreen(private val a: MainActivity) : Screen {
     private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(8), 0, a.dp(24)) }
-    override val view: View = ScrollView(a).apply { addView(col) }
+    /** التلفزيون (أقسام + تفاصيل): الصفحة ثابتة ما تطلع وتنزل — التمرير داخل التفاصيل بس. الجوال: تتمرّر عادي */
+    private var pageLocked = false
+    override val view: View = object : ScrollView(a) {
+        override fun scrollTo(x: Int, y: Int) { if (pageLocked) super.scrollTo(0, 0) else super.scrollTo(x, y) }
+        override fun requestChildRectangleOnScreen(child: View, rect: android.graphics.Rect, immediate: Boolean): Boolean =
+            if (pageLocked) false else super.requestChildRectangleOnScreen(child, rect, immediate)
+        override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int =
+            if (pageLocked) 0 else super.computeScrollDeltaToGetChildRectOnScreen(rect)
+        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean = if (pageLocked) false else super.onInterceptTouchEvent(ev)
+        override fun executeKeyEvent(event: KeyEvent): Boolean = if (pageLocked) false else super.executeKeyEvent(event)
+    }.apply { addView(col) }
     private var first: View? = null
 
     /** ليكود جلاس: قطرة زجاج وحدة تنزلق بين الصفوف (مثل القائمة الجانبية) */
@@ -1150,6 +1160,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     }
 
     private fun buildGlass() {
+        pageLocked = true; view.scrollTo(0, 0)
         col.removeAllViews(); first = null; catViews.clear()
         col.background = null
         col.setPadding(a.dp(4), a.dp(2), a.dp(4), a.dp(20))
