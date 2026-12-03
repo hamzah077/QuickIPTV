@@ -1032,6 +1032,9 @@ class MainActivity : Activity() {
                 .setPositiveButton("نعم") { _, _ -> setUiMode("tv") }
                 .setNegativeButton("لا", null).show()
         }
+        // صفحة تسجيل الدخول (أول مرة): القائمة الجانبية والصفحات ما انبنت للحين — الأزرار تشتغل عادي
+        // (قبل: أي زر بالريموت يوصل لـ nav قبل لا تنبني = التطبيق يطفي)
+        if (current == "" || !::nav.isInitialized || !::content.isInitialized) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && screens[current]?.onKey(event.keyCode, event) == true) return true
         // التلفزيون: سهم يمين من آخر شي على اليمين بالصفحة = القائمة الجانبية على طول (مو ينزل تحت)
         if (tv && event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && !nav.hasFocus()) {
@@ -1229,7 +1232,7 @@ class MainActivity : Activity() {
         when {
             current == "" -> super.onBackPressed()
             // التلفزيون: رجوع وأنت على القائمة الجانبية = "هل تريد الخروج؟"
-            tv && nav.hasFocus() -> confirmExit()
+            tv && ::nav.isInitialized && nav.hasFocus() -> confirmExit()
             current == "epg" || current == "history" || current == "downloads" || (!tv && (current == "search" || current == "favorites")) -> show("settings")
             screens[current]?.onBack() == true -> {}
             // التلفزيون: رجوع من الصفحة = يوقف المشغّل والتحديد ينتقل للقائمة الجانبية (الصفحة تبقى)
