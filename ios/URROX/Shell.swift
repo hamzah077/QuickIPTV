@@ -227,11 +227,13 @@ private struct PadTabs: View {
         // بدون مجموعات — الأقسام اللي داخل مجموعة ما تطلع بالشريط اللي فوق
         TabView(selection: $sel) {
             ForEach(Self.order) { s in
-                Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen } }
+                Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen }.tint(Color.primary) }
             }
-            Tab(value: Item.search, role: .search) { NavigationStack { SearchView() } }
+            Tab(value: Item.search, role: .search) { NavigationStack { SearchView() }.tint(Color.primary) }
         }
         .tabViewStyle(.sidebarAdaptable)
+        // المختار بالقائمة: رمادي (كان أبيض بالليلي والكتابة تختفي) — الصفحات نفسها ترجع للونها
+        .tint(Theme.sidebarSelection)
         .tabViewSidebarHeader {
             Text(verbatim: "URROX").font(.title2.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading)
         }

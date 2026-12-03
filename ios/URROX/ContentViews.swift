@@ -694,8 +694,8 @@ struct DetailsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // المشغّل ثابت فوق (ما يتحرك مع القائمة)
-            if showInline { InlinePlayer() }
+            // المشغّل ثابت فوق (ما يتحرك مع القائمة) — ياخذ مقاسه كامل أول (بعرض الصفحة) والباقي للقائمة تحته
+            if showInline { InlinePlayer().frame(maxWidth: .infinity).layoutPriority(1) }
             // الجوال: الصورة ثابتة فوق بنفس مقاس الفيديو بالضبط — لما تضغط تشغيل الفيديو ياخذ مكانها
             // والكلام تحته ما يتحرك (نفس المكان ونفس التمرير)
             if PlayerController.phone && !inPanel {
