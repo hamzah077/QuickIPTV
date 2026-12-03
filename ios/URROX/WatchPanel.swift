@@ -52,7 +52,8 @@ struct WatchPanel: View {
         max(200, floorY(H: H, bottom: bottom) - (W * 0.5) * 9 / 16 - top - head)
     }
     /// شريط فوق الفيديو بنفس ارتفاع شريط الصفحة: الفيديو يطلع بنفس مكان الصورة بالضبط (الصفحة ما "تتغير")
-    static let head: CGFloat = 44
+    /// (كان فيه شريط فوق الفيديو بزر تصغير ثاني — انشال: زر التصغير موجود على الفيديو نفسه)
+    static let head: CGFloat = 0
 
     /// مكان الفيديو: من فوق الصفحة بعرضها، لمكان النافذة العائمة
     private var video: CGRect {
@@ -82,21 +83,6 @@ struct WatchPanel: View {
                     .offset(y: top + Self.head + W * 9 / 16 + t * 220)
                     .opacity(Double(max(0, 1 - t * 1.4)))
                     .allowsHitTesting(t < 0.05)
-                // فوق: نفس شريط الصفحة (زر تصغير مكان زر الرجوع)
-                HStack {
-                    Spacer()
-                    Button { onDrag(10_000, true) } label: {
-                        Image(systemName: "chevron.down").font(.body.weight(.semibold))          // يكبر مع حجم الخط (Dynamic Type)
-                            .foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("تصغير")
-                    .padding(.trailing, 8)
-                }
-                .frame(width: W, height: Self.head)
-                .padding(.top, top)
-                .background(Theme.bg)
-                .opacity(Double(max(0, 1 - t * 3)))
-                .allowsHitTesting(t < 0.05)
             }
 
             // الفيديو: مقاسه ثابت (بعرض الشاشة) ونصغّره بالتكبير/التصغير على كرت الشاشة —
