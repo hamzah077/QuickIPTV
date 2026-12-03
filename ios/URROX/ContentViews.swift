@@ -610,8 +610,14 @@ struct DetailsView: View {
     /// التريلر (يوتيوب) من بيانات السيرفر
     @State private var trailer = ""
     @State private var showTrailer = false
+    /// صورة عريضة (backdrop) من بيانات السيرفر — الآيباد: خلفية الصفحة فوق
+    @State private var backdrop = ""
+    /// القصة كاملة (الآيباد: ٣ أسطر وزر "المزيد")
+    @State private var plotOpen = false
     @Environment(\.openURL) private var openURL
     @MainActor static var trailers: [String: String] = [:]
+    @MainActor static var backdrops: [String: String] = [:]
+    private var backdropURL: String { backdrop.isEmpty ? (Self.backdrops[key] ?? "") : backdrop }
     private var trailerID: String {
         let t = (trailer.isEmpty ? (Self.trailers[key] ?? "") : trailer).trimmingCharacters(in: .whitespaces)
         if t.isEmpty { return "" }
@@ -713,46 +719,91 @@ struct DetailsView: View {
         .onChange(of: season) { _, _ in if loaded { saveCache() } }
     }
 
-    /// الآيباد: عمودين — على الجنب البوستر والأزرار، وجنبه العنوان والقصة والحلقات. الصورة فوق تمتد تحت القائمة الجانبية.
+    /// الآيباد بأسلوب تطبيق Apple TV: صورة عريضة بعرض الصفحة (تمتد تحت القائمة الجانبية)، وفوقها من تحت
+    /// العنوان والمعلومات والأزرار والقصة — وبعدها الحلقات بصف يتمرّر بالعرض
     private var padContent: some View {
-        ZStack(alignment: .top) {
-            if !showInline {
-                Poster(url: vod.icon, radius: 0)
-                    .frame(maxWidth: .infinity).frame(height: 320)
-                    .clipped().opacity(0.55)
-                    .heroExtension()
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(colors: [.clear, Theme.bg], startPoint: .top, endPoint: .bottom).frame(height: 110)
+        VStack(alignment: .leading, spacing: 28) {
+            ZStack(alignment: .bottomLeading) {
+                padHeroImage
+                HStack(alignment: .bottom, spacing: 24) {
+                    if backdropURL.isEmpty {
+                        // ما فيه صورة عريضة: البوستر نفسه جنب العنوان
+                        Poster(url: vod.icon, radius: 14).aspectRatio(2 / 3, contentMode: .fit).frame(width: 170).posterDepth(14)
                     }
-            }
-            HStack(alignment: .top, spacing: 28) {
-                VStack(spacing: 12) {
-                    Poster(url: vod.icon, radius: 16).aspectRatio(2 / 3, contentMode: .fit).posterDepth(16)
-                    actions
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(vod.name).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
+                        padMetaRow
+                        actions
+                        if !plot.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(plot).font(.body).foregroundStyle(.primary.opacity(0.85))
+                                    .lineLimit(plotOpen ? nil : 3)
+                                    .frame(maxWidth: 620, alignment: .leading)
+                                if plot.count > 180 {
+                                    Button(plotOpen ? String(localized: "أقل") : String(localized: "المزيد")) {
+                                        withAnimation(.snappy) { plotOpen.toggle() }
+                                    }
+                                    .font(.subheadline.weight(.semibold)).buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(width: 220)
-                VStack(alignment: .leading, spacing: 12) {
-                    if !meta.isEmpty { Text(meta).font(.subheadline).foregroundStyle(Theme.muted) }
-                    Text(vod.name).font(.largeTitle.weight(.bold))
-                    if !plot.isEmpty { Text(plot).font(.body).foregroundStyle(.primary.opacity(0.85)).frame(maxWidth: 680, alignment: .leading) }
-                    if vod.isSeries { episodes }
-                }
-                .padding(.top, showInline ? 0 : 150)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 40).padding(.bottom, 8)
             }
-            .padding(.horizontal, 28)
-            .padding(.top, showInline ? 20 : 110)
+            .frame(minHeight: showInline ? 0 : 520, alignment: .bottom)
+
+            if vod.isSeries { episodes.padding(.horizontal, 40) }
         }
         .padding(.bottom, 40)
+    }
+
+    /// الصورة فوق: العريضة لو موجودة، وإلا البوستر مغبّش (عشان ما يتمطّط)
+    @ViewBuilder private var padHeroImage: some View {
+        if !showInline {
+            Group {
+                if !backdropURL.isEmpty {
+                    Poster(url: backdropURL, radius: 0)
+                        .frame(maxWidth: .infinity).frame(height: 520).clipped()
+                } else {
+                    Poster(url: vod.icon, radius: 0)
+                        .frame(maxWidth: .infinity).frame(height: 520).clipped()
+                        .blur(radius: 40).opacity(0.6)
+                }
+            }
+            .heroExtension()
+            // تتلاشى لتحت في لون الخلفية عشان النص فوقها يبان (فاتح أو ليلي)
+            .overlay {
+                LinearGradient(stops: [.init(color: .clear, location: 0.25),
+                                       .init(color: Theme.bg.opacity(0.75), location: 0.68),
+                                       .init(color: Theme.bg, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// سطر المعلومات: فيلم/مسلسل · السنة · النوع · المدة — والتقييم بشارة صغيرة
+    private var padMetaRow: some View {
+        HStack(spacing: 10) {
+            if !meta.isEmpty { Text(meta).font(.subheadline.weight(.medium)).foregroundStyle(.secondary) }
+            if let r = Double(vod.rating), r > 0 {
+                Label(String(format: "%.1f", r), systemImage: "star.fill")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .overlay(Capsule().stroke(.secondary.opacity(0.5), lineWidth: 1))
+            }
+        }
     }
 
     /// الجوال: زر التشغيل والأزرار بصف واحد — الآيباد: زر التشغيل وتحته الأزرار
     private var actions: some View {
         Group {
             if isPad && !inPanel {
-                VStack(spacing: 10) {
-                    playButton
-                    HStack(spacing: 12) { sideButtons }
+                HStack(spacing: 12) {
+                    playButton.frame(maxWidth: 300)
+                    sideButtons
                 }
             } else {
                 HStack(spacing: 10) {
@@ -798,7 +849,49 @@ struct DetailsView: View {
 
     // MARK: الحلقات
 
-    private var episodes: some View {
+    @ViewBuilder private var episodes: some View {
+        if isPad && !inPanel { padEpisodes } else { phoneEpisodes }
+    }
+
+    /// الآيباد: "الحلقات" وجنبها اختيار الموسم، والحلقات بطاقات بصف يتمرّر بالعرض (أسلوب Apple TV)
+    private var padEpisodes: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Text("الحلقات").font(.title2.weight(.bold))
+                Spacer()
+                if seasons.count > 1 {
+                    Menu {
+                        Picker(String(localized: "الموسم"), selection: $season) {
+                            ForEach(seasons.keys.sorted(), id: \.self) { n in Text("الموسم \(n)").tag(n) }
+                        }
+                    } label: {
+                        Label("الموسم \(season)", systemImage: "chevron.down").labelStyle(TrailingIcon())
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                            .padding(.horizontal, 16).frame(height: Btn.regular).contentShape(Capsule())
+                    }
+                    .glass(Btn.regular / 2, interactive: true)
+                } else if let only = seasons.keys.first {
+                    Text("الموسم \(only)").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            if !loaded { ProgressView().frame(maxWidth: .infinity) }
+            let frontier = pc.req == nil ? model.seriesFrontier(vod.id)?.key : nil
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 16) {
+                        ForEach(seasons[season] ?? []) { e in episodeTile(e, frontier: frontier).frame(width: 300).id(e.id) }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollClipDisabled()
+                // يبدأ من آخر حلقة شاهدتها
+                .onAppear { if let f = frontier, let e = (seasons[season] ?? []).first(where: { "ep:\($0.id)" == f }) { proxy.scrollTo(e.id, anchor: .leading) } }
+            }
+        }
+    }
+
+    private var phoneEpisodes: some View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -815,15 +908,8 @@ struct DetailsView: View {
             }
             if !loaded { ProgressView().frame(maxWidth: .infinity) }
             let frontier = pc.req == nil ? model.seriesFrontier(vod.id)?.key : nil      // مرة وحدة للقائمة كلها
-            if isPad && !inPanel {
-                // الآيباد: شبكة صور (٣ بالصف والقائمة مفتوحة، ٤ وهي مقفلة)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 14)], alignment: .leading, spacing: 16) {
-                    ForEach(seasons[season] ?? []) { e in episodeTile(e, frontier: frontier) }
-                }
-            } else {
-                LazyVStack(spacing: 4) {
-                    ForEach(seasons[season] ?? []) { e in episodeRow(e, frontier: frontier) }
-                }
+            LazyVStack(spacing: 4) {
+                ForEach(seasons[season] ?? []) { e in episodeRow(e, frontier: frontier) }
             }
         }
     }
@@ -850,9 +936,12 @@ struct DetailsView: View {
                     .overlay {
                         if current { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(.primary.opacity(0.5), lineWidth: 2) }
                     }
+                Text(playing ? String(localized: "▶ تعرض الآن") : current ? String(localized: "آخر حلقة شاهدتها") : watched ? String(localized: "✓ شاهدتها") : [String(localized: "الحلقة \(e.num)"), e.duration].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(watched && !current ? Color.green.opacity(0.8) : Theme.muted)
                 Text(verbatim: e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : e.title).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
-                Text(playing ? String(localized: "▶ تعرض الآن") : current ? String(localized: "آخر حلقة شاهدتها") : watched ? String(localized: "✓ شاهدتها") : e.duration)
-                    .font(.caption.monospacedDigit()).foregroundStyle(watched && !current ? Color.green.opacity(0.8) : Theme.muted)
+                if !e.plot.isEmpty {
+                    Text(e.plot).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                }
             }
             .contentShape(Rectangle())
         }
@@ -955,6 +1044,7 @@ struct DetailsView: View {
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
                 trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
+                backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
                 meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 seasons = s
@@ -963,12 +1053,20 @@ struct DetailsView: View {
         } else if let info = try? await api.vodInfo(vod.id) {
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
             trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
+            backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
         }
         loaded = true
         if !plot.isEmpty || !meta.isEmpty || !seasons.isEmpty { saveCache() }
         autoplay()
+    }
+
+    /// أول صورة عريضة من بيانات السيرفر (backdrop_path يجي قائمة أو نص)
+    static func firstBackdrop(_ info: [String: Any]) -> String {
+        if let a = info["backdrop_path"] as? [Any], let f = a.first as? String, f.hasPrefix("http") { return f }
+        let s = info.str("backdrop_path")
+        return s.hasPrefix("http") ? s : ""
     }
 
     /// "متابعة المشاهدة": يشتغل على طول

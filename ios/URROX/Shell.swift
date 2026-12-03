@@ -214,28 +214,20 @@ struct IPadShell: View {
 }
 
 /// آيباد (iOS 18 وأحدث) بأسلوب iPadOS: قائمة جانبية من النظام (زجاج حقيقي على iPadOS 26+) تنطوي لشريط تبويبات فوق.
-/// مجموعتين (شاهد · مكتبتي)، اسم التطبيق فوق، والتشغيل الحالي تحت مع زر إيقاف وإغلاق.
+/// كل الأقسام بالقائمة والشريط اللي فوق، اسم التطبيق فوق، والتشغيل الحالي تحت مع زر إيقاف وإغلاق.
 @available(iOS 18.0, *)
 private struct PadTabs: View {
     enum Item: Hashable { case section(AppSection), search }
     @State private var sel: Item = .section(.home)
-    private static let watch: [AppSection] = [.home, .live, .movies, .series]
-    private static let library: [AppSection] = [.history, .downloads]
+    /// الترتيب: المشاهدة أول، بعدها مكتبتك، والإعدادات آخر شي (والبحث من النظام)
+    private static let order: [AppSection] = [.home, .live, .movies, .series, .history, .downloads, .settings]
 
     var body: some View {
+        // نفس الأقسام وبنفس الترتيب في القائمة الجانبية وفي الشريط اللي فوق (لما تنطوي القائمة):
+        // بدون مجموعات — الأقسام اللي داخل مجموعة ما تطلع بالشريط اللي فوق
         TabView(selection: $sel) {
-            TabSection("شاهد") {
-                ForEach(Self.watch) { s in
-                    Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen } }
-                }
-            }
-            TabSection("مكتبتي") {
-                ForEach(Self.library) { s in
-                    Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen } }
-                }
-            }
-            Tab(AppSection.settings.title, systemImage: AppSection.settings.icon, value: Item.section(.settings)) {
-                NavigationStack { AppSection.settings.screen }
+            ForEach(Self.order) { s in
+                Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen } }
             }
             Tab(value: Item.search, role: .search) { NavigationStack { SearchView() } }
         }
