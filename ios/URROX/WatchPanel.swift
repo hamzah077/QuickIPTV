@@ -51,9 +51,9 @@ struct WatchPanel: View {
     static func range(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat) -> CGFloat {
         max(200, floorY(H: H, bottom: bottom) - (W * 0.5) * 9 / 16 - top - head)
     }
-    /// مسافة فوق الفيديو بنفس ارتفاع شريط صفحة الفيلم: الفيديو يطلع بنفس مكان الصورة بالضبط (ما يقفز).
-    /// فاضية — زر التصغير على الفيديو نفسه (كان فيه زر ثاني هنا مكرر وانشال)
-    static let head: CGFloat = 44
+    /// مسافة فوق الفيديو: صفر — الفيديو تحت شريط الحالة على طول (كانت ٤٤ فاضية = فراغ أسود فوق المشغّل).
+    /// زر التصغير على الفيديو نفسه
+    static let head: CGFloat = 0
 
     /// مكان الفيديو: من فوق الصفحة بعرضها، لمكان النافذة العائمة
     private var video: CGRect {

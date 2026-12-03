@@ -22,6 +22,12 @@ struct TrailerPlayer: View {
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        // التريلر دايماً بالعرض (الآيفون والآيباد) — ولما يتقفل يرجع زي ما كان
+        .onAppear { Orientation.set(.landscape) }
+        .onDisappear {
+            if UIDevice.current.userInterfaceIdiom == .phone { Orientation.set(.portrait); Orientation.unlockWhenPortrait() }
+            else { Orientation.unlock() }
+        }
     }
 
     private func fallback() {
