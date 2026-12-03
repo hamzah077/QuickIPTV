@@ -27,6 +27,8 @@ interface Screen {
     fun onKey(keyCode: Int, event: KeyEvent): Boolean = false
     /** رجوع داخل الشاشة نفسها (مثل الرجوع من "الكل" لصفوف الأفلام). true = تعامل معه. */
     fun onBack(): Boolean = false
+    /** التلفزيون: رجوع من الصفحة للقائمة الجانبية = يوقف أي تشغيل فيها (الصفحة نفسها تبقى). */
+    fun stopPlayback() {}
     fun focusDefault() { view.requestFocus() }
     /** الجوال انقلب (عمودي ↔ أفقي). */
     fun onConfig() {}
@@ -1109,9 +1111,6 @@ class MainActivity : Activity() {
         return null
     }
 
-    /** الخروج من الرئيسية (التلفزيون): رجوع مرتين ثم تأكيد */
-    private var lastBack = 0L
-
     /** فيه شي على يمين العنصر المحدد داخل الصفحة؟ (صف يقدر يتمرّر لليمين، أو عنصر فعلاً على يمينه) */
     private fun canGoRight(f: View): Boolean {
         var p: View? = f.parent as? View
@@ -1224,23 +1223,26 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         when {
             current == "" -> super.onBackPressed()
+            // التلفزيون: رجوع وأنت على القائمة الجانبية = "هل تريد الخروج؟"
+            tv && nav.hasFocus() -> confirmExit()
             current == "epg" || current == "history" || current == "downloads" || (!tv && (current == "search" || current == "favorites")) -> show("settings")
             screens[current]?.onBack() == true -> {}
+            // التلفزيون: رجوع من الصفحة = يوقف المشغّل والتحديد ينتقل للقائمة الجانبية (الصفحة تبقى)
+            tv -> backToRail()
             current != "home" -> show("home")
-            tv -> confirmExit()
             else -> super.onBackPressed()
         }
     }
 
-    /** التلفزيون: أول رجوع = تنبيه، الثاني خلال ثانيتين = "هل تريد الخروج؟" (الاختيار يبدأ على "لا") */
+    /** التلفزيون: يوقف التشغيل بالصفحة وينقل التحديد للقسم الحالي بالقائمة الجانبية (يسار يرجعك لنفس المكان) */
+    private fun backToRail() {
+        screens[current]?.stopPlayback()
+        lastContentFocus = currentFocus?.takeIf { TvHero.isIn(content, it) }?.let { java.lang.ref.WeakReference(it) }
+        (navButtons[current] ?: nav).requestFocus()
+    }
+
+    /** التلفزيون: "هل تريد الخروج؟" — الاختيار يبدأ على "لا" عشان ما تطلع بالغلط */
     private fun confirmExit() {
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastBack > 2000) {
-            lastBack = now
-            android.widget.Toast.makeText(this, "اضغط رجوع مرة أخرى للخروج", android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
-        lastBack = 0L
         val d = android.app.AlertDialog.Builder(this, dialogTheme)
             .setTitle("هل تريد الخروج؟")
             .setPositiveButton("نعم") { _, _ -> finish() }

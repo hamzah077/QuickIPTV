@@ -753,6 +753,13 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         } else if (current != null && player == null) preview(current!!)
     }
 
+    /** التلفزيون: رجوع للقائمة الجانبية = البث يوقف (القناة تبقى محددة — OK عليها تشغّلها من جديد) */
+    override fun stopPlayback() {
+        stopPlayer()
+        epgJob?.cancel()
+        loading.visibility = View.GONE
+    }
+
     override fun onHide() {
         if (panelHidden) showPanel(true, focus = false)      // طلعت من المباشر: القائمة الجانبية والهوامش ترجع
         stopPlayer()
