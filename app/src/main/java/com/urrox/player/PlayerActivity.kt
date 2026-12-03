@@ -90,7 +90,7 @@ class PlayerActivity : Activity() {
 
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         // ليكود جلاس (تلفزيون أندرويد 12+): الفيديو TextureView عشان ينرسم ممَوّه ورا ألواح الزجاج (الأزرار/الحلقات)
-        val blurVideo = Glass.on && isTv() && android.os.Build.VERSION.SDK_INT >= 31
+        val blurVideo = Glass.on && isTv() && Glass.videoBlurSupported          // أندرويد 7+ (الأقدم: زجاج ملوّن)
         pv = (if (blurVideo) layoutInflater.inflate(R.layout.mini_player, null) as PlayerView else PlayerView(this)).apply {
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(0xFF000000.toInt())

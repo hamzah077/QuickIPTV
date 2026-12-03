@@ -602,7 +602,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
      */
     private var blurOn = false
     fun enableVideoBlur(video: View) {
-        if (blurOn || !Glass.on || !act.isTv() || android.os.Build.VERSION.SDK_INT < 31) return
+        if (blurOn || !Glass.on || !act.isTv() || !Glass.videoBlurSupported) return
         blurOn = true
         val src = { listOf(video) }
         val r = act.dpf(34f)

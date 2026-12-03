@@ -52,14 +52,16 @@ object Glass {
 
     /** صورة خلفية جديدة: نصغّرها ونمَوّهها مرة وحدة، وكل ألواح الزجاج تعيد رسمها. */
     fun setBackdrop(d: Drawable?) {
-        blurred = d?.let { runCatching { blur(it) }.getOrNull() }
+        blurred = d?.let { runCatching { blur(it).also { b -> if (android.os.Build.VERSION.SDK_INT < 31) boxBlur(b, 2) } }.getOrNull() }
         onBlurred?.invoke(blurred)
         hosts.removeAll { it.get() == null }
         hosts.forEach { it.get()?.invalidate() }
     }
 
     private fun blur(d: Drawable): Bitmap {
-        val w = 96; val h = 54
+        // أندرويد 12+ يكفيه نسخة صغيرة (الصورة نفسها ممَوّهة بالنظام) — الأقدم: أكبر شوي + تغبيش = نفس النعومة
+        val old31 = android.os.Build.VERSION.SDK_INT < 31
+        val w = if (old31) 192 else 96; val h = if (old31) 108 else 54
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         if (d is android.graphics.drawable.LayerDrawable) {
@@ -226,7 +228,8 @@ object Glass {
      * نستدعيها قبل show().
      */
     fun blurDialog(d: android.app.Dialog, radiusDp: Float = 22f) {
-        if (!on || android.os.Build.VERSION.SDK_INT < 31) return
+        if (!on) return
+        if (android.os.Build.VERSION.SDK_INT < 31) { snapshotBehind(d); return }
         val w = d.window ?: return
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         w.attributes = w.attributes.also { it.blurBehindRadius = (radiusDp * w.context.resources.displayMetrics.density).toInt() }
@@ -563,8 +566,8 @@ object Glass {
      * مكانه وحجمه وزواياه، يرسم الفيديو ممَوّه ويتحدّث كل إطار طول ما اللوح ظاهر.
      */
     fun videoBlur(container: ViewGroup, target: View, radiusPx: Float, blurPx: Float, sources: () -> List<View>) {
-        if (android.os.Build.VERSION.SDK_INT < 31 || target.parent !== container) return
-        val lb = LiveBlur(container.context, sources, radiusPx, blurPx)
+        if (!videoBlurSupported || target.parent !== container) return
+        val lb = liveBlur(container.context, sources, radiusPx, blurPx, video = true)
         lb.setTag(R.id.video_blur, true)
         container.addView(lb, container.indexOfChild(target), android.widget.FrameLayout.LayoutParams(1, 1, android.view.Gravity.TOP or android.view.Gravity.LEFT))
         container.viewTreeObserver.addOnPreDrawListener {
@@ -577,7 +580,7 @@ object Glass {
                 if (lb.x != target.x) lb.x = target.x
                 if (lb.y != target.y) lb.y = target.y
                 if (lb.alpha != target.alpha) lb.alpha = target.alpha
-                lb.pulse(120)            // الفيديو يتحرك: نعيد الرسم كل إطار طول ما اللوح ظاهر
+                (lb as Live).pulse(120)            // الفيديو يتحرك: نعيد الرسم كل إطار طول ما اللوح ظاهر
             }
             true
         }
@@ -642,8 +645,168 @@ object Glass {
         override fun layout(l: Int, t: Int, r: Int, b: Int) { if (own_ || width == 0) super.layout(l, t, r, b) }
     }
 
+    /** لوح زجاج "حي" (يغبّش اللي وراه وهو يتحرك) — [pulse] = حدّث لفترة */
+    interface Live { fun pulse(ms: Long = 700) }
+
+    /** الفيديو ورا ألواح الزجاج (TextureView): أندرويد 7+ — الأقدم يبقى زجاج ملوّن بدون تغبيش */
+    val videoBlurSupported get() = android.os.Build.VERSION.SDK_INT >= 24
+
+    /** زجاج حي: أندرويد 12+ بتغبيش النظام، الأقدم بلقطة صغيرة ممَوّهة ([SoftBlur]) */
+    fun liveBlur(ctx: android.content.Context, sources: () -> List<View>, radiusPx: Float, blurPx: Float, video: Boolean = false): View =
+        if (android.os.Build.VERSION.SDK_INT >= 31) LiveBlur(ctx, sources, radiusPx, blurPx)
+        else SoftBlur(ctx, sources, radiusPx, blurPx, video)
+
+    /** تغبيش سريع على صورة صغيرة (مربعين أفقي وعمودي، مرتين = قريب من الضبابية الحقيقية) */
+    fun boxBlur(b: Bitmap, r: Int) {
+        if (r < 1) return
+        val w = b.width; val h = b.height
+        val a = IntArray(w * h); val t = IntArray(w * h)
+        b.getPixels(a, 0, w, 0, 0, w, h)
+        repeat(2) { boxPass(a, t, w, h, r, true); boxPass(t, a, w, h, r, false) }
+        b.setPixels(a, 0, w, 0, 0, w, h)
+    }
+    internal fun boxPass(inp: IntArray, out: IntArray, w: Int, h: Int, r: Int, horiz: Boolean) {
+        val len = if (horiz) w else h; val lines = if (horiz) h else w
+        val div = 2 * r + 1
+        for (line in 0 until lines) {
+            val base = if (horiz) line * w else line
+            val step = if (horiz) 1 else w
+            var sa = 0; var sr = 0; var sg = 0; var sb = 0
+            for (i in -r..r) {
+                val p = inp[base + i.coerceIn(0, len - 1) * step]
+                sa += p ushr 24; sr += (p shr 16) and 255; sg += (p shr 8) and 255; sb += p and 255
+            }
+            for (i in 0 until len) {
+                out[base + i * step] = ((sa / div) shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+                val pin = inp[base + (i + r + 1).coerceAtMost(len - 1) * step]
+                val pout = inp[base + (i - r).coerceAtLeast(0) * step]
+                sa += (pin ushr 24) - (pout ushr 24)
+                sr += ((pin shr 16) and 255) - ((pout shr 16) and 255)
+                sg += ((pin shr 8) and 255) - ((pout shr 8) and 255)
+                sb += (pin and 255) - (pout and 255)
+            }
+        }
+    }
+
+    /**
+     * أندرويد 11 وأقل: نفس الزجاج الحي بدون تغبيش النظام — لقطة صغيرة (١/٨) للي ورا اللوح، تتغبّش بسرعة
+     * وتنرسم مكبّرة داخل زوايا اللوح. تتحدّث بس وقت الحركة (٣٠ مرة بالثانية، والفيديو ١٥)، ولما يوقف كل شي توقف.
+     * الفيديو (TextureView) ناخذ صورته منه مباشرة. أي خطأ بالرسم = نوقفها (الزجاج يبقى ملوّن بدون تغبيش).
+     */
+    class SoftBlur(ctx: android.content.Context, private val sources: () -> List<View>, private val radiusPx: Float,
+                   blurPx: Float, private val video: Boolean = false) : View(ctx), Live {
+        private val scale = 8
+        private val r = maxOf(1, (blurPx / scale / 2f).toInt())
+        private var small: Bitmap? = null
+        private var frame: Bitmap? = null
+        private var pix = IntArray(0); private var tmp = IntArray(0)
+        private val own = IntArray(2); private val src = IntArray(2); private val tvLoc = IntArray(2)
+        private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        private val clip = Path(); private val dst = Rect()
+        private var pulseUntil = 0L; private var lastShot = 0L
+        private var dead = false
+        /** جهاز بطيء (اللقطة تاخذ وقت): نقلّل مرات التحديث بدل ما نعلّق الواجهة */
+        private var slowHits = 0; private var gap = if (video) 66L else 33L
+        init {
+            isFocusable = false; isClickable = false
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setWillNotDraw(false)
+        }
+        override fun pulse(ms: Long) {
+            pulseUntil = maxOf(pulseUntil, android.os.SystemClock.uptimeMillis() + ms); postInvalidateOnAnimation()
+        }
+        override fun onDraw(c: Canvas) {
+            if (dead || width < 2 || height < 2) return
+            val now = android.os.SystemClock.uptimeMillis()
+            if (small == null || now - lastShot >= gap) {
+                lastShot = now
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                capture()
+                val took = android.os.SystemClock.elapsedRealtime() - t0
+                if (took > 14) { if (++slowHits >= 3 && gap < 200) { gap *= 2; slowHits = 0 } } else slowHits = 0
+            }
+            small?.let { b ->
+                clip.reset(); clip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radiusPx, radiusPx, Path.Direction.CW)
+                dst.set(0, 0, width, height)
+                val sc = c.save(); c.clipPath(clip); c.drawBitmap(b, null, dst, paint); c.restoreToCount(sc)
+            }
+            if (now < pulseUntil) postInvalidateOnAnimation()
+        }
+        private fun capture() {
+            val w = maxOf(2, width / scale); val h = maxOf(2, height / scale)
+            val b = small?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { small = it }
+            b.eraseColor(0)
+            val cs = Canvas(b)
+            cs.scale(w / width.toFloat(), h / height.toFloat())
+            getLocationOnScreen(own)
+            try {
+                for (v in sources()) {
+                    if (v === this || v.visibility != VISIBLE || v.alpha <= 0f) continue
+                    v.getLocationOnScreen(src)
+                    val tv = if (video) findTexture(v) else null          // الفيديو: صورته من TextureView مباشرة
+                    if (tv != null) drawTexture(cs, tv)
+                    else {
+                        cs.save(); cs.translate((src[0] - own[0]).toFloat(), (src[1] - own[1]).toFloat())
+                        v.draw(cs)
+                        cs.restore()
+                    }
+                }
+            } catch (e: Throwable) { dead = true; small = null; return }
+            val n = w * h
+            if (pix.size != n) { pix = IntArray(n); tmp = IntArray(n) }
+            b.getPixels(pix, 0, w, 0, 0, w, h)
+            repeat(2) { Glass.boxPass(pix, tmp, w, h, r, true); Glass.boxPass(tmp, pix, w, h, r, false) }
+            b.setPixels(pix, 0, w, 0, 0, w, h)
+        }
+        /** الفيديو: صورته الحالية (مصغّرة) بمكانه */
+        private fun drawTexture(cs: Canvas, tv: android.view.TextureView) {
+            if (!tv.isAvailable || tv.width < 2) return
+            val fw = maxOf(2, tv.width / scale); val fh = maxOf(2, tv.height / scale)
+            val f = frame?.takeIf { it.width == fw && it.height == fh } ?: Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888).also { frame = it }
+            tv.getBitmap(f)
+            tv.getLocationOnScreen(tvLoc)
+            val l = (tvLoc[0] - own[0]).toFloat(); val t = (tvLoc[1] - own[1]).toFloat()
+            cs.drawBitmap(f, null, RectF(l, t, l + tv.width, t + tv.height), paint)
+        }
+        private fun findTexture(v: View): android.view.TextureView? {
+            if (v is android.view.TextureView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findTexture(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        override fun onDetachedFromWindow() { super.onDetachedFromWindow(); small = null; frame = null }
+    }
+
+    /**
+     * أندرويد 11 وأقل: النافذة المنبثقة — لقطة ممَوّهة للشاشة تحتها (تطلع ورا النافذة وتختفي لما تتقفل).
+     */
+    private fun snapshotBehind(d: android.app.Dialog) {
+        var ctx = d.context
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) ctx = ctx.baseContext
+        val act = ctx as? android.app.Activity ?: return
+        val dv = act.window?.decorView as? ViewGroup ?: return
+        if (dv.width < 2) return
+        val shot = runCatching {
+            val w = maxOf(2, dv.width / 8); val h = maxOf(2, dv.height / 8)
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+                val c = Canvas(b); c.scale(w / dv.width.toFloat(), h / dv.height.toFloat()); dv.draw(c)
+                boxBlur(b, 3)
+            }
+        }.getOrNull() ?: return
+        val iv = android.widget.ImageView(act).apply {
+            setImageBitmap(shot); scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            alpha = 0f; animate().alpha(1f).setDuration(180).start()
+        }
+        dv.addView(iv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // النافذة تتقفل: الصورة تروح (بدون ما نلمس مستمع الإغلاق حق الصفحة)
+        d.window?.decorView?.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) { dv.removeView(iv) }
+        })
+    }
+
     @android.annotation.TargetApi(31)
-    class LiveBlur(ctx: android.content.Context, private val sources: () -> List<View>, radiusPx: Float, blurPx: Float) : View(ctx) {
+    class LiveBlur(ctx: android.content.Context, private val sources: () -> List<View>, radiusPx: Float, blurPx: Float) : View(ctx), Live {
         private val own = IntArray(2); private val src = IntArray(2)
         private var pulseUntil = 0L
         init {
@@ -669,7 +832,7 @@ object Glass {
             if (android.os.SystemClock.uptimeMillis() < pulseUntil) postInvalidateOnAnimation()
         }
         /** حدّث الضبابية لفترة (حركات/انتقالات) */
-        fun pulse(ms: Long = 700) { pulseUntil = maxOf(pulseUntil, android.os.SystemClock.uptimeMillis() + ms); postInvalidateOnAnimation() }
+        override fun pulse(ms: Long) { pulseUntil = maxOf(pulseUntil, android.os.SystemClock.uptimeMillis() + ms); postInvalidateOnAnimation() }
     }
 
     /**

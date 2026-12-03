@@ -55,8 +55,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private val catSideAdapter = CategoryAdapter(a, horizontal = false) { selectCategory(it.id) }
     private val catSide = RecyclerView(a)
     private val chList = RecyclerView(a)
-    /** ليكود جلاس (تلفزيون أندرويد 12+): TextureView عشان البث ينرسم ممَوّه ورا الألواح */
-    private val blurLive = Glass.on && a.tv && android.os.Build.VERSION.SDK_INT >= 31
+    /** ليكود جلاس (تلفزيون أندرويد 7+): TextureView عشان البث ينرسم ممَوّه ورا الألواح */
+    private val blurLive = Glass.on && a.tv && Glass.videoBlurSupported
     private val playerView: PlayerView = if (blurLive) a.layoutInflater.inflate(R.layout.mini_player, null) as PlayerView else PlayerView(a)
     private val title = a.text("", 15f, C.TEXT, bold = true)
     private val nowText = a.text("", 12.5f, C.TEXT2, lines = 2)
@@ -228,9 +228,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         else if (wide) {
             val row = LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL
-                // التلفزيون: هوامش آمنة (بعض الشاشات تقص الأطراف) — ٤٨ من حافة الشاشة و٢٧ فوق وتحت، وجهة القائمة الجانبية أقل
-                if (a.tv) setPaddingRelative(a.dp(12), a.dp(27), a.dp(48), a.dp(27))
-                else setPadding(a.dp(12), a.dp(6), a.dp(12), a.dp(8))
+                // (الهوامش الآمنة للتلفزيون موجودة أصلاً على كل الصفحات — MainActivity.content)
+                setPadding(a.dp(12), a.dp(if (a.tv) 14 else 6), a.dp(12), a.dp(8))
             }
             tvRow = if (a.tv) row else null
             if (a.tv) row.addView(catList, lp(a.dp(200), MATCH).apply { marginEnd = a.dp(10) })

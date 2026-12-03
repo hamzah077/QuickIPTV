@@ -53,7 +53,7 @@ class MainActivity : Activity() {
     private var bubbleView: View? = null
     private var bubbleBlur: Glass.GlassBlur? = null
     private var bubbleTarget: java.lang.ref.WeakReference<View>? = null
-    private var liveBlur: Glass.LiveBlur? = null
+    private var liveBlur: Glass.Live? = null
     var current: String = ""
         private set
 
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
             if (Glass.on) {
                 // ليكود جلاس: نسخة ممَوّهة من الصورة فوقها (تطلع بتلاشي) — Blur خفيف بدون ما يثقّل
                 val bl = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0f else 0.6f
+                    scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0f else 1f
                     // بلر: طبقة سوداء خفيفة (25%) فوق الصورة الممَوّهة — أفتح
                     setColorFilter(0x12000000, android.graphics.PorterDuff.Mode.SRC_ATOP)      // إضاءة 5
                 }
@@ -266,17 +266,18 @@ class MainActivity : Activity() {
                 nav.background = android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(nav, dpf(30f)), lens))
                 nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> moveRailLens() }
                 nav.setPaddingRelative(dp(8), dp(14), dp(8), dp(14))
-                // أندرويد 12+: ضبابية حيّة للي ورا القائمة (الصفحة نفسها، مو بس الصورة) — والقائمة شفافة فوقها
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                // ضبابية حيّة للي ورا القائمة (الصفحة نفسها، مو بس الصورة) — والقائمة شفافة فوقها.
+                // أندرويد 12+ بتغبيش النظام، والأقدم بلقطة صغيرة ممَوّهة (نفس الشكل)
+                run {
                     val behind = ArrayList<View>()
                     for (i in 0 until root.childCount) behind.add(root.getChildAt(i))
-                    val lb = Glass.LiveBlur(this, { behind }, dpf(30f), dpf(BACK_BLUR))
-                    liveBlur = lb
+                    val lb = Glass.liveBlur(this, { behind }, dpf(30f), dpf(BACK_BLUR))
+                    liveBlur = lb as Glass.Live
                     root.addView(lb, FrameLayout.LayoutParams(0, 0, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(14) })
                     nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                         val p = lb.layoutParams as FrameLayout.LayoutParams
                         if (p.width != v.width || p.height != v.height) { p.width = v.width; p.height = v.height; lb.layoutParams = p }
-                        lb.pulse()
+                        (lb as Glass.Live).pulse()
                     }
                     (nav.background as? android.graphics.drawable.LayerDrawable)?.let { ld ->
                         ld.setDrawable(0, Glass.Pane(nav, dpf(30f), backdrop = false))       // الضبابية الحيّة تحتها بدل الصورة الثابتة
@@ -608,7 +609,7 @@ class MainActivity : Activity() {
         blurLevel = level
         val bl = blurView ?: return
         // ليكود جلاس: أندرويد 12+ الصورة نفسها ممَوّهة (النسخة الصغيرة ما نحتاجها) — الأقدم: النسخة الممَوّهة فوقها بنص الشفافية
-        bl.animate().cancel(); bl.animate().alpha(if (android.os.Build.VERSION.SDK_INT >= 31) 0f else 0.6f).setDuration(260).start()
+        bl.animate().cancel(); bl.animate().alpha(if (android.os.Build.VERSION.SDK_INT >= 31) 0f else 1f).setDuration(260).start()
     }
     private var lastContentFocus: java.lang.ref.WeakReference<View>? = null
     private var bleed = false
