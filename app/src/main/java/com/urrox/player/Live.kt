@@ -45,10 +45,7 @@ object Live {
 @OptIn(UnstableApi::class)
 class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     override val view: View
-    /** شكل الصفحة بالتلفزيون: a = البث يملى الشاشة، c = أعمدة، z = مشغل كبير + قائمة */
-    private val style = if (a.tv) Store.liveStyle else ""
-    private val full get() = style == "a"
-    private val catAdapter = CategoryAdapter(a, horizontal = !a.tv || style == "a") { selectCategory(it.id) }
+    private val catAdapter = CategoryAdapter(a, horizontal = !a.tv) { selectCategory(it.id) }
     private val chAdapter = ChannelAdapter(a, { ch, i -> clicked(ch, i) }, { ch, _ -> channelMenu(ch) })
     private val catList = RecyclerView(a)
     // الجوال بالوضع الأفقي: التصنيفات قائمة جانبية ظاهرة دايما (بدل زر التصنيف)
@@ -69,7 +66,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         onLive = { goLive() }
         onFullscreen = { current?.let { openFull(it) } }
     }
-    private val searchBox = a.field("ابحث في هذا التصنيف…").apply {
+    private val searchBox = a.field(if (a.tv) "ابحث في كل القنوات…" else "ابحث في هذا التصنيف…").apply {
         layoutDirection = View.LAYOUT_DIRECTION_RTL; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) = applyFilter()
@@ -97,11 +94,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private val phoneBar = LinearLayout(a)
     private val epgScroll by lazy { ScrollView(a).apply { addView(epgBox); isFocusable = false } }
     private var arrangedWide: Boolean? = null
-    // شكل أ (لازم قبل init لأن arrange ينادى منه)
-    private var panel: View? = null
-    private var infoBox: View? = null
-    private var shadeV: View? = null
-    private var panelHidden = false
+    /** التلفزيون: لوحة التصنيفات (زجاج بثيم ليكود جلاس) — تنطوي كلها وأنت بالقنوات */
+    private val catPane = FrameLayout(a)
 
     // التلفزيون: التصنيفات المطوية (لازم قبل init لأن arrange ينادى منه)
     private var tvRow: LinearLayout? = null
@@ -145,11 +139,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         screen.addView(status, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER).apply { setMargins(a.dp(16), 0, a.dp(16), 0) })
 
         screenBox = screen
-        if (full) {
-            // البث يملى الشاشة ورا اللوحة: بدون حواف ولا أزرار (OK على القناة الشغالة = تخفي اللوحة)
-            screen.background = android.graphics.drawable.ColorDrawable(0xFF000000.toInt()); screen.clipToOutline = false
-            bar.visibility = View.GONE
-        } else if (a.tv) {
+        if (a.tv) {
             // التلفزيون: المشغل نفسه يتحدد (يسار من القنوات) — إطار رمادي فاتح ويكبر شوي، و OK = ملء الشاشة
             screen.isFocusable = true
             screen.isClickable = true
@@ -178,6 +168,21 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         phoneBar.addView(catBtn, lp(WRAP, WRAP).apply { marginEnd = a.dp(6) })
         phoneBar.addView(a.iconButton(R.drawable.ic_search, "بحث في القنوات", 48) { toggleSearch() })
         searchBox.visibility = View.GONE
+        if (a.tv) {
+            // التلفزيون: البحث ظاهر دايما فوق القنوات. التحديد عليه ما يفتح الكيبورد — OK يفتحه
+            searchBox.visibility = View.VISIBLE
+            searchBox.showSoftInputOnFocus = false
+            searchBox.setOnClickListener { v ->
+                (a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
+            }
+            searchBox.setOnEditorActionListener { _, _, _ ->
+                (a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .hideSoftInputFromWindow(searchBox.windowToken, 0)
+                chList.post { if (visible.isNotEmpty()) focusAt(chList, 0) }
+                true
+            }
+        }
         arrange()
         view = root
         load()
@@ -193,12 +198,12 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
     private fun foldCats(fold: Boolean) {
         val row = tvRow ?: return
-        if (full || fold == catsFolded || catList.parent !== row) return
+        if (fold == catsFolded || catPane.parent !== row) return
         catsFolded = fold
         android.transition.TransitionManager.beginDelayedTransition(row, android.transition.ChangeBounds().apply {
             duration = 260; interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         })
-        catList.visibility = if (fold) View.GONE else View.VISIBLE
+        catPane.visibility = if (fold) View.GONE else View.VISIBLE
         val name = catAdapter.items.firstOrNull { it.id == catId }?.name ?: ""
         catHint.text = "التصنيف: $name  ·  ${if (row.layoutDirection == View.LAYOUT_DIRECTION_RTL) "يمين" else "يسار"} للتصنيفات"
         catHint.visibility = if (fold) View.VISIBLE else View.GONE
@@ -219,48 +224,31 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val wide = a.tv || a.landscape
         if (arrangedWide == wide) return
         arrangedWide = wide
-        listOf<View>(catList, catSide, chList, screenBox, title, nowText, phoneBar, searchBox, epgScroll, numBadge).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf<View>(catList, catSide, chList, screenBox, title, nowText, phoneBar, searchBox, epgScroll, numBadge, catPane).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         root.removeAllViews()
-        tvRow = null; catsFolded = false; catList.visibility = View.VISIBLE; catHint.visibility = View.GONE
+        tvRow = null; catsFolded = false; catPane.visibility = View.VISIBLE; catHint.visibility = View.GONE
         (catHint.parent as? ViewGroup)?.removeView(catHint)
-        if (full) arrangeFull()
-        else if (style == "z") arrangeBig()
+        if (a.tv) arrangeTv()
         else if (wide) {
             val row = LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL
-                // (الهوامش الآمنة للتلفزيون موجودة أصلا على كل الصفحات — MainActivity.content)
-                setPadding(a.dp(12), a.dp(if (a.tv) 14 else 6), a.dp(12), a.dp(8))
+                setPadding(a.dp(12), a.dp(6), a.dp(12), a.dp(8))
             }
-            tvRow = if (a.tv) row else null
-            if (a.tv) row.addView(catList, lp(a.dp(200), MATCH).apply { marginEnd = a.dp(10) })
-            else row.addView(catSide, lp(0, MATCH, 0.62f).apply { marginEnd = a.dp(8) })      // التصنيفات جنب القنوات
+            row.addView(catSide, lp(0, MATCH, 0.62f).apply { marginEnd = a.dp(8) })      // التصنيفات جنب القنوات
             val mid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-            if (!a.tv) {
-                catBtn.visibility = View.GONE          // التصنيفات ظاهرة بالقائمة الجانبية
-                phoneBar.setPadding(a.dp(4), a.dp(2), a.dp(4), a.dp(4))
-                mid.addView(phoneBar)
-                mid.addView(searchBox, lp(MATCH, WRAP).apply { setMargins(a.dp(4), 0, a.dp(4), a.dp(6)) })
-            }
-            if (a.tv) mid.addView(catHint.apply { visibility = View.GONE }, lp(MATCH, WRAP).apply { bottomMargin = a.dp(8) })
+            catBtn.visibility = View.GONE          // التصنيفات ظاهرة بالقائمة الجانبية
+            phoneBar.setPadding(a.dp(4), a.dp(2), a.dp(4), a.dp(4))
+            mid.addView(phoneBar)
+            mid.addView(searchBox, lp(MATCH, WRAP).apply { setMargins(a.dp(4), 0, a.dp(4), a.dp(6)) })
             mid.addView(chList, lp(MATCH, 0, 1f))
-            row.addView(mid, lp(0, MATCH, if (a.tv) 1.1f else 1f).apply { marginEnd = a.dp(12) })
+            row.addView(mid, lp(0, MATCH, 1f).apply { marginEnd = a.dp(12) })
             val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             right.addView(screenBox, lp(MATCH, a.dp(120)))
             right.addView(title.apply { setPadding(a.dp(2), a.dp(10), 0, a.dp(2)); textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
             right.addView(nowText.apply { setPadding(a.dp(2), 0, 0, 0) })
-            if (a.tv) {
-                // برامج اليوم تحت المعاينة (التلفزيون). الجوال بالأفقي ما فيه مساحة تحت الشاشة — يكفي "الآن"
-                right.addView(a.text("برامج اليوم", 12.5f, C.MUTED, bold = true).apply { setPadding(a.dp(2), a.dp(10), 0, a.dp(6)) })
-                right.addView(epgScroll, lp(MATCH, 0, 1f))
-            }
-            row.addView(right, lp(0, MATCH, if (a.tv) 1.4f else 1.15f))
+            row.addView(right, lp(0, MATCH, 1.15f))
             root.addView(row)
-            // الشاشة 16:9 حسب عرض العمود
-            right.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
-                val h = (r - l) * 9 / 16
-                val p = screenBox.layoutParams as? LinearLayout.LayoutParams ?: return@addOnLayoutChangeListener
-                if (p.height != h) { p.height = h; v.post { screenBox.layoutParams = p } }
-            }
+            fit169(right, 0)
         } else {
             val colm = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             val w = minOf(a.resources.displayMetrics.widthPixels, a.resources.displayMetrics.heightPixels)
@@ -278,109 +266,69 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         root.addView(numBadge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = a.dp(24) })
     }
 
-    // ---------- أ: البث يملى الشاشة، ولوحة شفافة فيها التصنيفات والقنوات ----------
-
-    private fun arrangeFull() {
-        root.addView(screenBox, FrameLayout.LayoutParams(MATCH, MATCH))
-        val bg = C.BG and 0x00FFFFFF
-        val shade = View(a).apply {
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
-                intArrayOf(bg or 0xFA000000.toInt(), bg or 0xE6000000.toInt(), bg or 0x00000000))
-        }
-        val sw = a.resources.displayMetrics.widthPixels
-        root.addView(shade, FrameLayout.LayoutParams((sw * 0.62f).toInt(), MATCH, Gravity.START))
-        shadeV = shade
-        val p = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(14), a.dp(27), a.dp(10), a.dp(27)) }
-        if (Glass.on) {
-            // ليكود جلاس: لوحة القنوات زجاج كثيف عائم فوق البث (والتظليل أخف)
-            // (أندرويد 12+ البث مموه وراها: تثليج أخف عشان البلر يبان)
-            p.background = Glass.Pane(p, a.dpf(28f), tint = 0x14FFFFFF, backdrop = false, frost = if (blurLive) 0x9914161C.toInt() else 0xD914161C.toInt())
-            p.setPadding(a.dp(14), a.dp(18), a.dp(14), a.dp(18))
-            shade.alpha = 0.55f
-        }
-        // التصنيفات كبسولات بسطر واحد فوق القنوات
-        catList.layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL)
-        catList.clipToPadding = false
-        if (a.tv) {
-            // (كل الثيمات) ما يطلع شي من اللوحة: التصنيفات والقنوات تنقص على حدودها (مع هامش للتحديد)، واللوحة تقص على زواياها
-            for (l in listOf(catList, chList)) { l.setTag(R.id.keep_clip, true); l.clipToPadding = true }
-            catList.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6))
-            val rad = a.dpf(if (Glass.on) 28f else 0f)
-            p.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) }
-            }
-            p.clipToOutline = true
-        }
-        // ليكود جلاس: ارتفاع التصنيفات على قدها (كانت تنقص من تحت)
-        p.addView(catList, lp(MATCH, if (a.tv) WRAP else a.dp(44)).apply { bottomMargin = a.dp(if (a.tv) 4 else 8) })      // ارتفاع التصنيفات على قدها
-        p.addView(chList, lp(MATCH, 0, 1f))
-        val pw = (sw * 0.36f).toInt()
-        root.addView(p, FrameLayout.LayoutParams(pw, MATCH, Gravity.START).apply {
-            if (Glass.on) setMargins(a.dp(16), a.dp(20), a.dp(16), a.dp(20))
-        })
-        if (blurLive) Glass.videoBlur(root, p, a.dpf(28f), a.dpf(28f)) { listOf(playerView) }
-        panel = p
-        val info = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10))
-            background = rounded(bg or 0xCC000000.toInt(), a.dpf(12f))
-        }
-        if (Glass.on) {
-            // شريط البرنامج الحالي: زجاج داكن عائم
-            info.background = Glass.Pane(info, a.dpf(22f), dark = true)
-            info.setPadding(a.dp(20), a.dp(12), a.dp(20), a.dp(12))
-        }
-        info.addView(title.apply { setPadding(0, 0, 0, a.dp(2)); textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
-        info.addView(nowText.apply { setPadding(0, 0, 0, 0) })
-        // ما يدخل على لوحة القنوات: يبدأ بعدها (والنص الطويل ينقص بـ "…" بدل ما يمد الشريط فوقها)
-        root.addView(info, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(a.dp(48), 0, a.dp(48), a.dp(27))
-            if (Glass.on) marginStart = pw + a.dp(16 + 20) else if (a.tv) marginStart = pw + a.dp(20)
-        })
-        if (a.tv) for (t in listOf(title, nowText)) { t.maxLines = 1; t.ellipsize = android.text.TextUtils.TruncateAt.END }
-        if (blurLive) Glass.videoBlur(root, info, a.dpf(22f), a.dpf(28f)) { listOf(playerView) }
-        infoBox = info
-        // لما اللوحة مخفية: التركيز على الصفحة نفسها (عشان أي زر يرجع اللوحة)
-        root.isFocusable = true
-        root.setTag(R.id.own_focus_anim, true)
-    }
-
-    private fun showPanel(on: Boolean, focus: Boolean = true) {
-        if (!full) return
-        panelHidden = !on
-        val v = if (on) View.VISIBLE else View.GONE
-        panel?.visibility = v; infoBox?.visibility = v; shadeV?.visibility = v
-        a.setBleed(!on)          // اللوحة مخفية: البث يملى الشاشة كاملة (حتى مكان القائمة الجانبية والهوامش)
-        if (!focus) return
-        if (on) focusChannels() else root.requestFocus()
-    }
-
-    // ---------- ز: مشغل كبير + قائمة القنوات المضغوطة (زر التصنيف فوقها) ----------
-    private fun arrangeBig() {
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(a.dp(12), a.dp(14), a.dp(12), a.dp(8)) }
-        val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        (catBtn.parent as? ViewGroup)?.removeView(catBtn)
-        catBtn.apply {
-            visibility = View.VISIBLE
-            textSize = 14f
-            background = a.focusBg(normal = 0x14FFFFFF, radius = 18)
-            setPadding(a.dp(16), a.dp(9), a.dp(16), a.dp(9))
-        }
-        list.addView(catBtn, lp(MATCH, WRAP).apply { bottomMargin = a.dp(8) })
-        list.addView(chList, lp(MATCH, 0, 1f))
-        row.addView(list, lp(0, MATCH, 0.34f).apply { marginEnd = a.dp(14) })
-        val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        right.addView(screenBox, lp(MATCH, a.dp(200)))
-        right.addView(title.apply { textSize = 18f; setPadding(a.dp(2), a.dp(12), 0, a.dp(2)); textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
-        right.addView(nowText.apply { setPadding(a.dp(2), 0, 0, 0) })
-        row.addView(right, lp(0, MATCH, 0.66f))
-        root.addView(row)
-        // الشاشة 16:9 بأكبر حجم يتسع (ونخلي مكان للمعلومات تحتها)
-        right.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
-            val h = minOf((r - l) * 9 / 16, (b - t) - a.dp(90))
+    /** الشاشة 16:9 حسب عرض العمود (ونخلي [keep] بكسل تحتها للمعلومات) */
+    private fun fit169(col: View, keep: Int) {
+        col.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            var h = (r - l) * 9 / 16
+            if (keep > 0) h = minOf(h, (b - t) - keep)
             val p = screenBox.layoutParams as? LinearLayout.LayoutParams ?: return@addOnLayoutChangeListener
             if (h > 0 && p.height != h) { p.height = h; v.post { screenBox.layoutParams = p } }
         }
+    }
+
+    /** لوحة زجاج (ليكود جلاس) — بالثيم الكلاسيكي بدون خلفية. القائمة داخلها تنقص على حدودها مع هامش للتحديد */
+    private fun pane(v: ViewGroup, r: Float, pad: Int = 8) {
+        if (!Glass.on) return
+        v.background = Glass.Pane(v, a.dpf(r), dark = true)
+        v.setPadding(a.dp(pad), a.dp(pad), a.dp(pad), a.dp(pad))
+        val rad = a.dpf(r)
+        v.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(o: View, out: android.graphics.Outline) { out.setRoundRect(0, 0, o.width, o.height, rad) }
+        }
+        v.clipToOutline = true
+    }
+
+    /**
+     * التلفزيون: ثلاث لوحات — [التصنيفات] [البحث + القنوات] [المعاينة + الآن + برامج اليوم].
+     * التصنيفات تنطوي وأنت بالقنوات (المعاينة تكبر)، وترجع بالسهم باتجاهها.
+     */
+    private fun arrangeTv() {
+        val row = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            // (الهوامش الآمنة للتلفزيون موجودة أصلا على كل الصفحات — MainActivity.content)
+            setPadding(a.dp(12), a.dp(14), a.dp(12), a.dp(8))
+        }
+        tvRow = row
+        for (l in listOf(catList, chList)) { l.setTag(R.id.keep_clip, true); l.clipToPadding = true; l.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(4)) }
+        // التصنيفات
+        catPane.removeAllViews()
+        catPane.addView(catList, FrameLayout.LayoutParams(MATCH, MATCH))
+        pane(catPane, 24f, 6)
+        row.addView(catPane, lp(a.dp(200), MATCH).apply { marginEnd = a.dp(12) })
+        // البحث + القنوات
+        val mid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        pane(mid, 24f, 8)
+        mid.addView(catHint.apply { visibility = View.GONE }, lp(MATCH, WRAP).apply { setMargins(a.dp(4), a.dp(2), a.dp(4), a.dp(6)) })
+        mid.addView(searchBox.apply { visibility = View.VISIBLE }, lp(MATCH, WRAP).apply { setMargins(a.dp(4), a.dp(2), a.dp(4), a.dp(6)) })
+        mid.addView(chList, lp(MATCH, 0, 1f))
+        row.addView(mid, lp(0, MATCH, 1.1f).apply { marginEnd = a.dp(12) })
+        // المعاينة + المعلومات + الدليل
+        val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        right.addView(screenBox, lp(MATCH, a.dp(120)))
+        val info = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        pane(info, 22f, 12)
+        if (!Glass.on) info.setPadding(a.dp(2), 0, 0, 0)
+        info.addView(title.apply { setPadding(0, 0, 0, a.dp(2)); textDirection = View.TEXT_DIRECTION_FIRST_STRONG; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        info.addView(nowText.apply { setPadding(0, 0, 0, 0) })
+        right.addView(info, lp(MATCH, WRAP).apply { topMargin = a.dp(10) })
+        val guide = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        pane(guide, 22f, 12)
+        guide.addView(a.text("برامج اليوم", 12.5f, C.MUTED, bold = true).apply { setPadding(a.dp(2), 0, 0, a.dp(6)) })
+        guide.addView(epgScroll, lp(MATCH, 0, 1f))
+        right.addView(guide, lp(MATCH, 0, 1f).apply { topMargin = a.dp(10) })
+        row.addView(right, lp(0, MATCH, 1.4f))
+        root.addView(row)
+        fit169(right, a.dp(150))
     }
 
     override fun onConfig() {
@@ -389,8 +337,12 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     override fun onBack(): Boolean {
+        if (a.tv) {
+            // التلفزيون: فيه بحث مكتوب = رجوع يمسحه ويرجعك للقنوات
+            if (!searchBox.text.isNullOrEmpty()) { searchBox.setText(""); focusChannels(); return true }
+            return false
+        }
         if (searchBox.visibility == View.VISIBLE) { toggleSearch(); return true }
-        if (full && panelHidden) { showPanel(true); return true }       // اللوحة مخفية: رجوع = ترجع اللوحة
         return false
     }
 
@@ -405,11 +357,6 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 catSideAdapter.items = catAdapter.items
                 val last = Store.lastCategory("live")
                 selectCategory(if (last.isNotEmpty() && catAdapter.items.any { it.id == last }) last else cats.firstOrNull()?.id ?: Live.ALL)
-                // أ: البث يملى الشاشة — نشغل آخر قناة شفتها (أو أول قناة) عشان الخلفية ما تكون فاضية
-                if (full && current == null) {
-                    val lastId = Store.history().firstOrNull { it.type == "live" }?.key?.removePrefix("live:")
-                    (visible.firstOrNull { it.id == lastId } ?: visible.firstOrNull())?.let { preview(it) }
-                }
             } catch (e: Exception) {
                 showStatus(e.message ?: "تعذر تحميل القنوات")
             }
@@ -439,7 +386,9 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
     private fun applyFilter() {
         val t = SearchIndex.tokens(searchBox.text?.toString() ?: "")
-        visible = if (t.isEmpty()) inCat else inCat.filter { SearchIndex.matches(SearchIndex.norm(it.name), t) }
+        // التلفزيون: البحث بكل القنوات (مو بس التصنيف الحالي)
+        val pool = if (a.tv) all else inCat
+        visible = if (t.isEmpty()) inCat else pool.filter { SearchIndex.matches(SearchIndex.norm(it.name), t) }
         chAdapter.items = visible
     }
 
@@ -459,7 +408,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
     // ---------- التشغيل ----------
     private fun clicked(ch: Channel, index: Int) {
-        if (current?.id == ch.id && player != null) { if (full) showPanel(false) else openFull(ch) }     // أ: OK على الشغالة = تخفي اللوحة وتتفرج
+        if (current?.id == ch.id && player != null) openFull(ch)
         else preview(ch)
     }
 
@@ -735,42 +684,35 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         if (keyCode == KeyEvent.KEYCODE_MENU) { current?.let { channelMenu(it) }; return true }
         // التلفزيون: التحديد ضاع (بعد اختيار تصنيف طويل مثل "كل القنوات") = أي سهم يرجعه للقنوات بدل ما الريموت يوقف
-        if (a.tv && !(full && panelHidden) && keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+        if (a.tv && keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
             val f = a.currentFocus
             if (f == null || f === root || (f.parent == null && !f.isAttachedToWindow)) { focusChannels(); return true }
         }
-        // أ: اللوحة مخفية = أي سهم أو OK يرجعها
-        if (full && panelHidden && keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) { showPanel(true); return true }
-        if (full) when (keyCode) {
-            // القنوات ← لا شي يسارها (البث ورا اللوحة)، والتصنيفات فوقها
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (chList.hasFocus()) return true
-            // فوق داخل القنوات (كل الثيمات): القناة اللي فوقها مباشرة، ومن أول قناة = التصنيف المختار
-            // (القوائم الطويلة مثل "كل القنوات" كان فوق يعلق في الكلاسيكي)
-            KeyEvent.KEYCODE_DPAD_UP -> if (a.tv && chList.hasFocus()) {
-                val pos = chList.focusedChild?.let { chList.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
-                if (pos == 0) { focusCategories(); return true }
-                if (pos > 0) { focusAt(chList, pos - 1); return true }
-            }
-        }
-        // ز: القائمة (والتصنيف فوقها) ↔ المشغل الكبير
-        if (style == "z") when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if ((chList.hasFocus() || catBtn.isFocused) && current != null) { screenBox.requestFocus(); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (screenBox.isFocused) { focusChannels(); return true }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (screenBox.isFocused) return true
-        }
-        // التلفزيون (الأعمدة): التنقل بين الأعمدة (من اليمين: التصنيفات ← القنوات ← المشغل)
-        if (a.tv && style == "c") when (keyCode) {
+        // التلفزيون: التنقل بين اللوحات (من اليمين: التصنيفات ← البحث والقنوات ← المشغل)
+        if (a.tv) when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> when {
-                chList.hasFocus() -> { if (current != null) { screenBox.requestFocus(); return true } }
+                chList.hasFocus() || searchBox.isFocused -> { if (current != null) { screenBox.requestFocus(); return true } else if (searchBox.isFocused) return true }
                 catList.hasFocus() -> { focusChannels(); return true }
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> when {
                 screenBox.isFocused -> { focusChannels(); return true }
-                chList.hasFocus() -> { focusCategories(); return true }
+                chList.hasFocus() || searchBox.isFocused -> { foldCats(false); catList.post { focusCategories() }; return true }
             }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (screenBox.isFocused) return true      // يبقى على المشغل
+            KeyEvent.KEYCODE_DPAD_UP -> when {
+                screenBox.isFocused -> return true      // يبقى على المشغل
+                searchBox.isFocused -> return true
+                // فوق داخل القنوات: القناة اللي فوقها مباشرة، ومن أول قناة = البحث (القوائم الطويلة كانت تعلق)
+                chList.hasFocus() -> {
+                    val pos = chList.focusedChild?.let { chList.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
+                    if (pos == 0) { searchBox.requestFocus(); return true }
+                    if (pos > 0) { focusAt(chList, pos - 1); return true }
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> when {
+                screenBox.isFocused -> return true
+                searchBox.isFocused -> { if (visible.isNotEmpty()) focusAt(chList, 0); return true }
+            }
         }
         // أزرار الميديا بالريموت
         when (keyCode) {
@@ -782,7 +724,6 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     override fun onShow() {
-        if (panelHidden) showPanel(true, focus = false)       // رجعت للصفحة: اللوحة ظاهرة
         if (LivePlayer.keepForPreview && LivePlayer.player != null) {
             // رجعنا من ملء الشاشة: نكمل نفس البث بدون إعادة اتصال (والقناة ممكن تغيرت هناك)
             LivePlayer.keepForPreview = false
@@ -807,7 +748,6 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     override fun onHide() {
-        if (panelHidden) showPanel(true, focus = false)      // طلعت من المباشر: القائمة الجانبية والهوامش ترجع
         stopPlayer()
         epgJob?.cancel()
     }

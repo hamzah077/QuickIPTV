@@ -950,7 +950,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
             subtitle = "تلقائي: يتعرف تلقائيا على كون الجهاز تلفزيونا") { chooseUiMode() })
         if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
-        if (a.tv) add(a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
         syncRows().forEach { add(it) }
@@ -1017,9 +1016,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 )
             },
             // البث المباشر + دليل البرامج (كان قسم لحاله) بنفس المكان
-            Cat("البث المباشر", "شكل الصفحة والصيغة ودليل البرامج", R.drawable.ic_live) {
+            Cat("البث المباشر", "صيغة البث ودليل البرامج", R.drawable.ic_live) {
                 listOf<View>(
-                    a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() },
                     a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() },
                     sectionLabel("دليل البرامج"),
                 ) + epgRows()
@@ -1386,19 +1384,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             .setSingleChoiceItems(opts, keys.indexOf(Store.tvTheme).coerceAtLeast(0)) { d, w ->
                 d.dismiss()
                 if (keys[w] != Store.tvTheme) { Store.tvTheme = keys[w]; a.recreate() }
-            }.show()
-    }
-
-    private fun liveStyleName(k: String) = when (k) { "c" -> "أعمدة"; "z" -> "مشغل كبير + قائمة"; else -> "البث يملأ الشاشة" }
-
-    private fun chooseLiveStyle() {
-        val keys = arrayOf("a", "c", "z")
-        val opts = keys.map { liveStyleName(it) + if (it == "a") " (الافتراضي)" else "" }.toTypedArray()
-        AlertDialog.Builder(a, dialogTheme)
-            .setTitle("شكل صفحة المباشر")
-            .setSingleChoiceItems(opts, keys.indexOf(Store.liveStyle).coerceAtLeast(0)) { d, w ->
-                d.dismiss()
-                if (keys[w] != Store.liveStyle) { Store.liveStyle = keys[w]; a.dropScreen("live"); onShow(); first?.requestFocus() }
             }.show()
     }
 
