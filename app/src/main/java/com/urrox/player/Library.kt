@@ -33,10 +33,14 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
      * (الصفوف ما تتحرك إلا لما الصف اللي تروح له مو ظاهر كامل). أول صف فوق.
      */
     private val three = Glass.on && a.tv
-    /** خمس بوسترات بعرض الصف (مع أسمائها) */
-    private val shelfW: Int = if (!three) posterW else run {
-        val w = a.resources.displayMetrics.widthPixels - a.dp(92 + 48)       // القائمة الجانبية + الهامش الآمن
-        ((w - a.dp(20)) / 5 - a.dp(10)).coerceAtLeast(a.dp(90))
+    /** ثلاث صفوف بالضبط بالشاشة (الهوامش الآمنة 54 + مسافة القائمة 12) */
+    private val rowH: Int = (a.resources.displayMetrics.heightPixels - a.dp(54 + 12)) / 3
+    /** البوستر: أكبر حجم يخلي الثلاث صفوف تتسع (العنوان 20 + هوامش 16) */
+    private val shelfW: Int = if (!three) posterW else ((rowH - a.dp(36 + 2)) / 1.45f).toInt().coerceAtLeast(a.dp(56))
+    /** خمس بوسترات بعرض الصف: المسافة بينها تتوزع بالتساوي */
+    private val shelfGap: Int = if (!three) -1 else run {
+        val w = a.resources.displayMetrics.widthPixels - a.dp(92 + 48 + 20)       // القائمة الجانبية + الهامش الآمن + حواف الصف
+        ((w / 5 - shelfW - a.dp(6)) / 2).coerceAtLeast(a.dp(4))
     }
     private val rows = object : RecyclerView(a) {
         override fun getBottomFadingEdgeStrength(): Float = if (a.nf) 0f else super.getBottomFadingEdgeStrength()
@@ -334,12 +338,12 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val root = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-                setPadding(0, a.dp(if (three) 2 else 6), 0, a.dp(if (three) 2 else 6))
+                layoutParams = RecyclerView.LayoutParams(MATCH, if (three) rowH else WRAP)
+                setPadding(0, a.dp(if (three) 0 else 6), 0, a.dp(if (three) 0 else 6))
                 if (three) clipChildren = false          // البوستر المحدد يكبر شوي بدون ما ينقص
             }
             val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(if (three) 2 else 4), a.dp(10), a.dp(2)) }
-            if (three) head.minimumHeight = a.dp(22)
+            if (three) { head.minimumHeight = a.dp(20); head.setPadding(a.dp(16), 0, a.dp(10), 0) }
             val t = a.text("", if (three) 14f else 15.5f, C.TEXT, bold = true)
             head.addView(t, lp(0, WRAP, 1f))
             val more = a.text("الكل  ‹", 13f, C.ACCENT, lines = 0).apply {
@@ -351,7 +355,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             if (a.nf) more.visibility = View.GONE        // التلفزيون (نتفلكس): الصف فيه كل التصنيف — بدون زر بين الصفوف يلخبط التنقل
             head.addView(more)
             root.addView(head)
-            val posters = PosterAdapter(a, shelfW) { a.openDetails(it) }
+            val posters = PosterAdapter(a, shelfW, compact = three, marginH = shelfGap) { a.openDetails(it) }
             // صف أفقي بـ RecyclerView (يدعم الاتجاه من اليمين لليسار تلقائيا ويعيد استخدام الخانات)
             val strip = RecyclerView(a).apply {
                 layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = false }
@@ -362,7 +366,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
                 isNestedScrollingEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 clipToPadding = false
-                setPadding(a.dp(10), a.dp(if (three) 4 else 8), a.dp(10), a.dp(if (three) 4 else 8))
+                setPadding(a.dp(10), a.dp(if (three) 2 else 8), a.dp(10), a.dp(if (three) 2 else 8))
                 horizontalInVertical()
             }
             root.addView(strip, lp(MATCH, WRAP))

@@ -120,8 +120,11 @@ fun remaining(end: Long): String {
 class PosterAdapter(
     private val ctx: Context,
     private val posterW: Int,   // لا تسمه width: داخل apply{} يصير View.width (= صفر)
-    /** false = بدون اسم تحت البوستر (صفوف ليكود جلاس الثلاثة: البوستر لحاله) */
+    /** false = بدون اسم تحت البوستر */
     private val showTitles: Boolean = true,
+    /** صفوف ليكود جلاس (5 × 3): الاسم داخل البوستر من تحت، وهوامش أصغر — [marginH] المسافة يمين ويسار كل بوستر */
+    private val compact: Boolean = false,
+    private val marginH: Int = -1,
     private val onClick: (Vod) -> Unit,          // (آخر شي: يتمرر بين {} بكل مكان)
 ) : RecyclerView.Adapter<PosterAdapter.VH>() {
 
@@ -142,7 +145,9 @@ class PosterAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = with(ctx) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = RecyclerView.LayoutParams(posterW, WRAP).apply { setMargins(dp(5), dp(5), dp(5), dp(8)) }
+            layoutParams = RecyclerView.LayoutParams(posterW, WRAP).apply {
+                if (compact) { val m = if (marginH >= 0) marginH else dp(5); setMargins(m, dp(3), m, dp(3)) } else setMargins(dp(5), dp(5), dp(5), dp(8))
+            }
             setPadding(dp(3), dp(3), dp(3), dp(3))
             background = focusBg(radius = 12)
             isFocusable = true
@@ -166,7 +171,16 @@ class PosterAdapter(
         }
         box.addView(img); box.addView(badge)
         val title = text("", 12.5f, C.TEXT, lines = 2).apply { setPadding(dp(2), dp(6), dp(2), 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
-        root.addView(box); root.addView(title)
+        if (compact) {
+            // الاسم فوق البوستر من تحت بتظليل (يوفر مكان سطرين = ثلاث صفوف تتسع)
+            title.apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textSize = 11.5f; setTextColor(0xFFFFFFFF.toInt())
+                setPadding(dp(6), dp(14), dp(6), dp(5)); gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xD9000000.toInt(), 0))
+                layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)
+            }
+            box.addView(title); root.addView(box)
+        } else { root.addView(box); root.addView(title) }
         if (!showTitles) title.visibility = View.GONE
         if (Glass.on && isTv()) { box.background = rounded(C.SURFACE2, dpf(12f)); Glass.focusCard(root, box, dpf(12f)) }
         if (viewType < 0) {
