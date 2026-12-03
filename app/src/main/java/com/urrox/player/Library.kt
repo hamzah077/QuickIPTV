@@ -28,27 +28,10 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     private val title = if (series) "المسلسلات" else "الأفلام"
     override val view: View
     private val posterW = a.dp(if (a.tv) 124 else 100)
-    /**
-     * ليكود جلاس (التلفزيون): بدون إعلان — الصفوف ثابتة والمؤشر هو اللي يطلع وينزل بينها
-     * (الصفوف ما تتحرك إلا لما الصف اللي تروح له مو ظاهر كامل). أول صف فوق.
-     */
-    private val three = Glass.on && a.tv
-    /** ثلاث صفوف بالضبط بالشاشة (الهوامش الآمنة 54 + مسافة القائمة 12) */
-    private val rowH: Int = (a.resources.displayMetrics.heightPixels - a.dp(54 + 12)) / 3
-    /** البوستر: أكبر حجم يخلي الثلاث صفوف تتسع (العنوان 20 + هوامش 16) */
-    private val shelfW: Int = if (!three) posterW else ((rowH - a.dp(36 + 2)) / 1.45f).toInt().coerceAtLeast(a.dp(56))
-    /** خمس بوسترات بعرض الصف: المسافة بينها تتوزع بالتساوي */
-    private val shelfGap: Int = if (!three) -1 else run {
-        val w = a.resources.displayMetrics.widthPixels - a.dp(92 + 48 + 20)       // القائمة الجانبية + الهامش الآمن + حواف الصف
-        ((w / 5 - shelfW - a.dp(6)) / 2).coerceAtLeast(a.dp(4))
-    }
     private val rows = object : RecyclerView(a) {
         override fun getBottomFadingEdgeStrength(): Float = if (a.nf) 0f else super.getBottomFadingEdgeStrength()
     }.apply {
-        if (three) {
-            // مسافة صغيرة فوق: البوستر المحدد يكبر بدون ما ينقص
-            setPadding(0, a.dp(6), 0, a.dp(6)); clipToPadding = false
-        } else if (a.nf) {
+        if (a.nf) {
             // الصفوف تقص على حدودها (ما تطلع فوق الإعلان) والصف اللي فوق يذوب بنعومة
             clipToPadding = true; setTag(R.id.keep_clip, true)
             isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(a.dp(40))
@@ -69,7 +52,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     private var lastRowFocus = 0
     private val rowScroll = HashMap<String, Pair<Int, Int>>()     // وين وقفت في كل صف
     /** التلفزيون: إعلان نتفلكس فوق الصفوف. */
-    private val hero: TvHero? = if (a.nf && !three) TvHero(a, if (series) "series" else "movie") else null
+    private val hero: TvHero? = if (a.nf) TvHero(a, if (series) "series" else "movie") else null
     private var mainBox: LinearLayout? = null
 
     private fun onTvFocus(nv: View?) {
@@ -92,17 +75,6 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     }
 
     override fun onKey(keyCode: Int, event: android.view.KeyEvent): Boolean {
-        if (three && gridBox.visibility != View.VISIBLE) {
-            // فوق/تحت: الصف اللي فوق/تحت على آخر مكان كنت فيه (والصف الجديد يجي للنص)
-            val up = keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
-            if (!up && keyCode != android.view.KeyEvent.KEYCODE_DPAD_DOWN) return false
-            val f = a.currentFocus ?: return false
-            if (!TvHero.isIn(rows, f)) return false
-            val vh = rows.findContainingViewHolder(f) as? ShelfAdapter.VH ?: return false
-            val j = vh.bindingAdapterPosition + if (up) -1 else 1
-            if (j < 0 || j >= shelfAdapter.itemCount) return true
-            focusShelf(j); return true
-        }
         val h = hero ?: return false
         if (!h.hasFeatured || gridBox.visibility == View.VISIBLE) return false
         val f = a.currentFocus ?: return false
@@ -124,13 +96,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         val main = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
         mainBox = main
         val hb = hero
-        if (three) {
-            // بدون عنوان ولا إعلان: الصفوف تاخذ الصفحة (البحث بالقائمة الجانبية). نتذكر مكانك بكل صف
-            TvHero.watchFocus(main) { nv ->
-                if (nv != null && TvHero.isIn(rows, nv))
-                    (rows.findContainingViewHolder(nv) as? ShelfAdapter.VH)?.let { vh -> TvHero.indexIn(vh.strip, nv)?.let { shelfPos[vh.boundId] = it } }
-            }
-        } else if (hb != null) {
+        if (hb != null) {
             // التلفزيون (نتفلكس): الإعلان فوق بدل العنوان — والبحث في القائمة الجانبية
             main.addView(hb.view, lp(MATCH, WRAP))
             TvHero.watchFocus(main) { nv -> onTvFocus(nv) }
@@ -140,7 +106,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             head.addView(a.iconButton(R.drawable.ic_search, "بحث", 48) { a.openExtra("search") })
             main.addView(head)
         }
-        rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf && !three; minimal = three }     // التلفزيون: الصف المحدد فوق (ليكود جلاس: الصفوف ثابتة)
+        rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf }     // التلفزيون: الصف المحدد فوق
         rows.adapter = shelfAdapter
         rows.setHasFixedSize(true)
         rows.itemAnimator = null              // بدون حركات = سحب أنعم
@@ -338,13 +304,11 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val root = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = RecyclerView.LayoutParams(MATCH, if (three) rowH else WRAP)
-                setPadding(0, a.dp(if (three) 0 else 6), 0, a.dp(if (three) 0 else 6))
-                if (three) clipChildren = false          // البوستر المحدد يكبر شوي بدون ما ينقص
+                layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+                setPadding(0, a.dp(6), 0, a.dp(6))
             }
-            val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(if (three) 2 else 4), a.dp(10), a.dp(2)) }
-            if (three) { head.minimumHeight = a.dp(20); head.setPadding(a.dp(16), 0, a.dp(10), 0) }
-            val t = a.text("", if (three) 14f else 15.5f, C.TEXT, bold = true)
+            val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(4), a.dp(10), a.dp(2)) }
+            val t = a.text("", 15.5f, C.TEXT, bold = true)
             head.addView(t, lp(0, WRAP, 1f))
             val more = a.text("الكل  ‹", 13f, C.ACCENT, lines = 0).apply {
                 gravity = Gravity.CENTER
@@ -355,18 +319,18 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             if (a.nf) more.visibility = View.GONE        // التلفزيون (نتفلكس): الصف فيه كل التصنيف — بدون زر بين الصفوف يلخبط التنقل
             head.addView(more)
             root.addView(head)
-            val posters = PosterAdapter(a, shelfW, compact = three, marginH = shelfGap) { a.openDetails(it) }
+            val posters = PosterAdapter(a, posterW) { a.openDetails(it) }
             // صف أفقي بـ RecyclerView (يدعم الاتجاه من اليمين لليسار تلقائيا ويعيد استخدام الخانات)
             val strip = RecyclerView(a).apply {
                 layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL).apply { initialPrefetchItemCount = 5; alignStart = false }
-                setRecycledViewPool(posterPool(shelfW))      // خانات مشتركة بين كل الصفوف
+                setRecycledViewPool(posterPool(posterW))      // خانات مشتركة بين كل الصفوف
                 adapter = posters
                 setHasFixedSize(true)
                 itemAnimator = null
                 isNestedScrollingEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 clipToPadding = false
-                setPadding(a.dp(10), a.dp(if (three) 2 else 8), a.dp(10), a.dp(if (three) 2 else 8))
+                setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8))
                 horizontalInVertical()
             }
             root.addView(strip, lp(MATCH, WRAP))

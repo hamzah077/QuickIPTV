@@ -620,19 +620,8 @@ open class SmoothLM(ctx: Context, orientation: Int = VERTICAL, reverse: Boolean 
     var alignTop = false
     /** التلفزيون (نتفلكس): البوستر المحدد يبقى أول الصف (يمين بالعربي) والصف هو اللي يتحرك. */
     var alignStart = false
-    /** التلفزيون: ما تتحرك القائمة إلا لو المحدد مو ظاهر كامل (المؤشر يتحرك والقائمة ثابتة) */
-    var minimal = false
     override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focusedChildVisible: Boolean): Boolean {
         if (!tv) return super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
-        if (minimal && orientation == VERTICAL) {
-            // أقل حركة: لو الصف ظاهر كامل ما نحرك شي، وإلا نحركه بقدر ما يبان كامل
-            val top = child.top - parent.paddingTop
-            val bottom = child.bottom - (parent.height - parent.paddingBottom)
-            val d = if (top < 0) top else if (bottom > 0) minOf(bottom, top) else 0
-            if (d == 0) return false
-            if (immediate) parent.scrollBy(0, d) else parent.smoothScrollBy(0, d)
-            return true
-        }
         val d = when {
             alignTop && orientation == VERTICAL -> child.top - parent.paddingTop
             alignStart && orientation == HORIZONTAL ->
