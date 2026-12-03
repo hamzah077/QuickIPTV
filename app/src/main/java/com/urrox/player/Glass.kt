@@ -374,11 +374,12 @@ object Glass {
 
         override fun draw(c: Canvas) {
             if (!has) return
-            // نابض لكل طرف (إطار ~60/ث): السابق خفيف وسريع، اللاحق ثقيل — هذا اللي يمططها
+            // نابض لكل طرف (إطار ~60/ث) — حركة وحدة خفيفة جدا بكل مكان (القائمة، الإعدادات، البوسترات، الأزرار):
+            // الطرف السابق أسرع شوي من اللاحق = تمطط بسيط جدا، وتوقف بنعومة بدون ارتداد
             var moving = false
             for (i in 0..3) {
-                val k = when { bright -> if (lead[i]) 0.13f else 0.035f; calm -> if (lead[i]) 0.09f else 0.045f; quick -> if (lead[i]) 0.12f else 0.06f; lens -> if (lead[i]) 0.075f else 0.045f; else -> if (lead[i]) 0.042f else 0.012f }
-                val d = when { bright -> if (lead[i]) 0.74f else 0.80f; calm -> if (lead[i]) 0.76f else 0.78f; quick -> if (lead[i]) 0.74f else 0.76f; lens -> if (lead[i]) 0.78f else 0.79f; else -> if (lead[i]) 0.83f else 0.86f }
+                val k = if (lead[i]) 0.22f else 0.19f
+                val d = if (lead[i]) 0.66f else 0.67f
                 vel[i] = (vel[i] + (tgt[i] - pos[i]) * k) * d
                 pos[i] += vel[i]
                 if (kotlin.math.abs(tgt[i] - pos[i]) > 0.3f || kotlin.math.abs(vel[i]) > 0.3f) moving = true else { pos[i] = tgt[i]; vel[i] = 0f }
@@ -392,10 +393,8 @@ object Glass {
             val w = pos[2] - pos[0]; val h = pos[3] - pos[1]
             val sx = (kotlin.math.abs(w - tw) / tw).coerceAtMost(0.8f)
             val sy = (kotlin.math.abs(h - th) / th).coerceAtMost(0.8f)
-            val sq = if (lens) 0.12f else if (bright) 0.4f else 0.32f
-            // الإعدادات (calm): بدون انضغاط من الجوانب — تتمطط باتجاه الحركة بس (مثل القائمة الجانبية)
-            val shrinkY = if (calm) 0f else h * sx * sq / 2; val shrinkX = if (calm) 0f else w * sy * (if (lens) 0.1f else 0.25f) / 2
-            drawR.set(pos[0] + shrinkX, pos[1] + shrinkY, pos[2] - shrinkX, pos[3] - shrinkY)
+            // خفيف جدا: بدون انضغاط من الجوانب (تتمطط باتجاه الحركة بس وشوي)
+            drawR.set(pos[0], pos[1], pos[2], pos[3])
             if (drawR.width() < 2f || drawR.height() < 2f) { if (moving) invalidateSelf(); return }
             val rad = minOf(radiusPx, drawR.height() / 2, drawR.width() / 2)
             path.reset(); path.addRoundRect(drawR, rad, rad, Path.Direction.CW)
@@ -403,7 +402,7 @@ object Glass {
             val speed = maxOf(kotlin.math.abs(vel[0]), kotlin.math.abs(vel[1]), kotlin.math.abs(vel[2]), kotlin.math.abs(vel[3]))
             motion += ((speed / 6f).coerceIn(0f, 1f) - motion) * 0.25f
             if (motion > 0.02f) moving = true
-            val grow = if (calm) 1f else 1f + motion * 0.06f          // الإعدادات: ما تكبر من الجوانب — تمطط باتجاه الحركة بس
+            val grow = 1f + motion * 0.008f          // تكبر شي بسيط جدا وهي تتحرك
             val cx = drawR.centerX(); val cy = drawR.centerY()
             drawR.set(cx - drawR.width() * grow / 2, cy - drawR.height() * grow / 2, cx + drawR.width() * grow / 2, cy + drawR.height() * grow / 2)
             val rr = minOf(radiusPx * grow, drawR.height() / 2, drawR.width() / 2)
@@ -500,7 +499,6 @@ object Glass {
         return v.width in 1..(w * 0.4f).toInt()          // أزرار بس — مو الصفوف العريضة (القنوات/الإعدادات)
     }
 
-    private class StretchState { var sx = 1f; var sy = 1f; var vx = 0f; var vy = 0f; var t = 0f; var vt = 0f; var horiz = true; var running = false }
 
     /**
      * الزر اللي يتحدد يتمطط شوي باتجاه حركتك (يسار = يمتد يسار، فوق = يمتد فوق) وينضغط من الجنبين،
@@ -508,56 +506,20 @@ object Glass {
      */
     fun stretch(old: View?, new: View?) {
         if (new == null || !hasDroplet(new)) return
-        val a = IntArray(2); val b = IntArray(2)
-        var dx = 0f; var dy = 0f
-        if (old != null && old.isAttachedToWindow) {
-            old.getLocationOnScreen(a); new.getLocationOnScreen(b)
-            val ox = a[0] + old.width / 2f; val oy = a[1] + old.height / 2f
-            val nx = b[0] + new.width / 2f; val ny = b[1] + new.height / 2f
-            if (kotlin.math.abs(nx - ox) >= kotlin.math.abs(ny - oy)) dx = kotlin.math.sign(nx - ox) else dy = kotlin.math.sign(ny - oy)
-        }
-        // بعد مستمعات التحديد الثانية (اللي تكبر الزر بحركتها): نوقفها ونمسك الحركة
+        // خفيف جدا (موحد مع الفقاعة المنزلقة): الزر يكبر شي بسيط بنعومة — بدون تمطط ولا زحفة ولا ارتداد
         new.post {
             if (!new.isFocused) return@post
-            new.animate().cancel()
-            val s = (new.getTag(R.id.stretch_state) as? StretchState) ?: StretchState().also { new.setTag(R.id.stretch_state, it) }
-            s.sx = new.scaleX; s.sy = new.scaleY
-            val d = new.resources.displayMetrics.density
-            s.horiz = dx != 0f
-            // الدفعة: تمطط واضح باتجاه الحركة (والطرف الثاني ثابت) + انضغاط خفيف بالمحور الثاني + زحفة صغيرة لنفس الجهة
-            if (dx != 0f) { new.pivotX = if (dx < 0) new.width.toFloat() else 0f; new.pivotY = new.height / 2f; s.vx += 0.03f; s.vy -= 0.01f; s.vt += dx * d * 0.9f }
-            else if (dy != 0f) { new.pivotY = if (dy < 0) new.height.toFloat() else 0f; new.pivotX = new.width / 2f; s.vy += 0.04f; s.vx -= 0.012f; s.vt += dy * d * 0.9f }
-            else { new.pivotX = new.width / 2f; new.pivotY = new.height / 2f }
-            if (s.running) return@post
-            s.running = true
-            val base = 1.05f
-            fun step() {
-                if (!new.isFocused || !new.isAttachedToWindow) {
-                    s.running = false; s.vx = 0f; s.vy = 0f; s.vt = 0f; s.t = 0f
-                    new.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(140).start()
-                    return
+            new.pivotX = new.width / 2f; new.pivotY = new.height / 2f
+            new.animate().scaleX(1.03f).scaleY(1.03f).translationX(0f).translationY(0f).setDuration(160)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            new.viewTreeObserver.addOnGlobalFocusChangeListener(object : android.view.ViewTreeObserver.OnGlobalFocusChangeListener {
+                override fun onGlobalFocusChanged(o: View?, n: View?) {
+                    if (o === new) {
+                        new.viewTreeObserver.removeOnGlobalFocusChangeListener(this)
+                        if (!new.isFocused) new.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                    }
                 }
-                // خفيف واحترافي: نابض هادي ومخمد (تمطط بسيط يرجع بنعومة بدون ارتداد واضح)
-                s.vx = (s.vx + (base - s.sx) * 0.075f) * 0.80f; s.sx += s.vx
-                s.vy = (s.vy + (base - s.sy) * 0.075f) * 0.80f; s.sy += s.vy
-                s.vt = (s.vt + (0f - s.t) * 0.075f) * 0.80f; s.t += s.vt
-                new.scaleX = s.sx; new.scaleY = s.sy
-                if (s.horiz) new.translationX = s.t else new.translationY = s.t
-                if (kotlin.math.abs(base - s.sx) < 0.0008f && kotlin.math.abs(s.vx) < 0.0008f && kotlin.math.abs(base - s.sy) < 0.0008f && kotlin.math.abs(s.vy) < 0.0008f &&
-                    kotlin.math.abs(s.t) < 0.3f && kotlin.math.abs(s.vt) < 0.3f) {
-                    new.scaleX = base; new.scaleY = base; new.translationX = 0f; new.translationY = 0f
-                    s.running = false; s.vx = 0f; s.vy = 0f; s.vt = 0f; s.t = 0f
-                    // يرجع لحجمه لما يطلع منه التحديد (حتى الأزرار اللي ما لها حركة خاصة)
-                    new.viewTreeObserver.addOnGlobalFocusChangeListener(object : android.view.ViewTreeObserver.OnGlobalFocusChangeListener {
-                        override fun onGlobalFocusChanged(o: View?, n: View?) {
-                            if (o === new) { new.viewTreeObserver.removeOnGlobalFocusChangeListener(this); if (!new.isFocused) new.animate().scaleX(1f).scaleY(1f).setDuration(140).start() }
-                        }
-                    })
-                    return
-                }
-                new.postOnAnimation { step() }
-            }
-            step()
+            })
         }
     }
 
@@ -852,7 +814,10 @@ object Glass {
         private val bs = Slider(view, 21f * d, backdrop = false, quick = true, bright = true)
         private val hLoc = IntArray(2); private val vLoc = IntArray(2)
         private var spreadParent: WeakReference<ViewGroup>? = null
-        private val interp = android.view.animation.OvershootInterpolator(1.1f)
+        private val interp = android.view.animation.DecelerateInterpolator(1.6f)
+        /** قطرة الزر الثابتة اللي طفيناها (المنزلقة مكانها) */
+        private var mutedDrop: Droplet? = null
+        private var mutedView: WeakReference<View>? = null
 
         /** يلاحق هدف (ويمشي معه لو الصفحة تمررت) */
         private inner class Track(val s: Slider, val card: Boolean) {
@@ -902,16 +867,20 @@ object Glass {
             val card = inside && (cards || f!!.getTag(R.id.glide_card) == true) && f!!.getTag(R.id.own_focus_anim) == true && f.background == null
             if ((card || inside) && host.indexOfChild(view) != host.childCount - 1) view.bringToFront()      // فوق أي لوح انضاف بعدنا (قائمة الحلقات…)
             if (card) { cardT.set(f); spread(f) } else { cardT.set(null); spread(null) }
-            // الأزرار: ما تنزلق لها قطرة — الزر نفسه يتمطط باتجاه حركتك (Glass.stretch)
+            // الأزرار: نفس الفقاعة المنزلقة (بدل ما الزر نفسه يتمطط) — قطرته الثابتة تنطفي وهي فوقه
+            val drop = if (inside && !card && f != null) droplet(f) else null
+            if (mutedDrop != null && mutedDrop !== drop) { mutedDrop?.muted = false; mutedView?.get()?.invalidate() }
+            mutedDrop = drop; mutedView = f?.let { WeakReference(it) }
+            if (drop != null) { drop.muted = true; f!!.invalidate(); btnT.set(f) } else btnT.set(null)
         }
 
         private fun spread(f: View?) {
             val parent = f?.parent as? ViewGroup
             spreadParent?.get()?.let { old -> if (old !== parent) for (i in 0 until old.childCount) old.getChildAt(i).let { c ->
-                if (c.translationX != 0f) c.animate().translationX(0f).setDuration(520).setInterpolator(interp).start() } }
+                if (c.translationX != 0f) c.animate().translationX(0f).setDuration(260).setInterpolator(interp).start() } }
             spreadParent = parent?.let { WeakReference(it) }
             if (f == null || parent == null) return
-            val shift = maxOf(10f * d, f.width * 0.06f) + f.width * 0.03f + 2f * d
+            val shift = maxOf(6f * d, f.width * 0.035f)          // تباعد بسيط (كان أوضح وبارتداد)
             val fc = f.left + f.width / 2f
             for (i in 0 until parent.childCount) {
                 val c = parent.getChildAt(i)
@@ -921,7 +890,7 @@ object Glass {
                     c.left + c.width / 2f < fc -> -shift
                     else -> shift
                 }
-                if (c.translationX != tx) c.animate().translationX(tx).setDuration(520).setInterpolator(interp).start()
+                if (c.translationX != tx) c.animate().translationX(tx).setDuration(260).setInterpolator(interp).start()
             }
         }
     }
