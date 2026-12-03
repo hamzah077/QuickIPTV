@@ -31,13 +31,44 @@ extension View {
         #endif
     }
 
-    /// مجموعة عناصر زجاج (صف تصنيفات مثلاً): iOS 26 يرسمها مرة وحدة بدل كل وحدة لحالها = أخف بكثير
+    /// زجاج بس لما [on] — زر داخل شريط زجاج ما ياخذ زجاج ثاني (الزجاج ما يعكس زجاج = شكل متكسّر)
     @ViewBuilder
-    func glassGroup() -> some View {
+    func glass(_ radius: CGFloat = 999, interactive: Bool = false, when on: Bool) -> some View {
+        if on { self.glass(radius, interactive: interactive) } else { self }
+    }
+
+    /// مجموعة عناصر زجاج (أزرار متجاورة): iOS 26 يرسمها مرة وحدة وتندمج لما تقرب من بعض = متناسقة وأخف.
+    /// [spacing] لازم يساوي المسافة الفعلية بين العناصر.
+    @ViewBuilder
+    func glassGroup(spacing: CGFloat = 0) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) { GlassEffectContainer(spacing: 0) { self } } else { self }
+        if #available(iOS 26.0, *) { GlassEffectContainer(spacing: spacing) { self } } else { self }
         #else
         self
+        #endif
+    }
+
+    /// صورة الغلاف الكبيرة (الآيباد): iOS 26 = تمتد وتتغبّش تحت القائمة الجانبية العائمة بدل ما تنقص عندها
+    @ViewBuilder
+    func heroExtension() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { self.backgroundExtensionEffect() } else { self }
+        #else
+        self
+        #endif
+    }
+
+    /// زر التشغيل الأساسي: iOS 26 = زجاج بارز (glassProminent) بلون التطبيق، الأقدم = الزر الرمادي
+    @ViewBuilder
+    func primaryPlayStyle() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glassProminent).tint(Theme.red)
+        } else {
+            self.buttonStyle(PressGray()).foregroundStyle(.primary)
+        }
+        #else
+        self.buttonStyle(PressGray()).foregroundStyle(.primary)
         #endif
     }
 

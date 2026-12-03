@@ -255,6 +255,7 @@ struct PlayerOverlay: View {
                         roundButton("goforward.10", size: compact ? 44 : 56) { seekTen(1) }.opacity(pc.isLive && !pc.liveSeekable ? 0.4 : 1)
                     }
                 }
+                .glassGroup()              // iOS 26: أزرار التحكم تنرسم زجاج وحدة (بدون ما تندمج ببعض)
                 .environment(\.layoutDirection, .leftToRight)
                 Spacer()
 
@@ -276,7 +277,9 @@ struct PlayerOverlay: View {
                         Text(behind ? String(localized: "↻  مباشر") : String(localized: "●  مباشر")).font(.caption.weight(.bold))
                             .foregroundStyle(behind ? Color(white: 0.79) : Theme.red)
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                    }.glass()
+                    }
+                    .buttonStyle(.plain)
+                    .glass(interactive: true, when: compact)      // الكبير: داخل شريط الزجاج = بدون زجاج ثاني
                 } else {
                     PlaybackTime(scrub: scrub)
                 }
@@ -285,7 +288,9 @@ struct PlayerOverlay: View {
                     Button { showChannels = true; visible = false } label: {
                         Label("القنوات", systemImage: "list.bullet").font(.caption.weight(.bold))
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                    }.glass()
+                    }
+                    .buttonStyle(.plain)
+                    .glass(interactive: true, when: compact)
                 }
                 iconButton(compact ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") { onFullscreen() }
             }

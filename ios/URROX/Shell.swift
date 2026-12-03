@@ -213,21 +213,76 @@ struct IPadShell: View {
     }
 }
 
-/// آيباد (iOS 18 وأحدث) بأسلوب iPadOS: قائمة جانبية تنطوي لشريط تبويبات فوق بحركة النظام نفسها
-/// (زر الطي والإظهار من النظام). الأيقونات نفس اللي قبل.
+/// آيباد (iOS 18 وأحدث) بأسلوب iPadOS: قائمة جانبية من النظام (زجاج حقيقي على iPadOS 26+) تنطوي لشريط تبويبات فوق.
+/// مجموعتين (شاهد · مكتبتي)، اسم التطبيق فوق، والتشغيل الحالي تحت مع زر إيقاف وإغلاق.
 @available(iOS 18.0, *)
 private struct PadTabs: View {
     enum Item: Hashable { case section(AppSection), search }
     @State private var sel: Item = .section(.home)
+    private static let watch: [AppSection] = [.home, .live, .movies, .series]
+    private static let library: [AppSection] = [.history, .downloads]
 
     var body: some View {
         TabView(selection: $sel) {
-            ForEach(AppSection.allCases) { s in
-                Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen } }
+            TabSection("شاهد") {
+                ForEach(Self.watch) { s in
+                    Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen } }
+                }
+            }
+            TabSection("مكتبتي") {
+                ForEach(Self.library) { s in
+                    Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen } }
+                }
+            }
+            Tab(AppSection.settings.title, systemImage: AppSection.settings.icon, value: Item.section(.settings)) {
+                NavigationStack { AppSection.settings.screen }
             }
             Tab(value: Item.search, role: .search) { NavigationStack { SearchView() } }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .tabViewSidebarHeader {
+            Text(verbatim: "URROX").font(.title2.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .tabViewSidebarBottomBar { SidebarNowPlaying() }
+    }
+}
+
+/// أسفل القائمة الجانبية: اللي يشتغل الحين — إيقاف مؤقت، و✕ يقفله ويوقف التشغيل.
+/// (بدون زجاج: القائمة نفسها زجاج، والزجاج ما يعكس زجاج)
+private struct SidebarNowPlaying: View {
+    @Environment(PlayerController.self) private var pc
+
+    var body: some View {
+        Group {
+            if let r = pc.req {
+                HStack(spacing: 10) {
+                    Poster(url: r.image, radius: 8).frame(width: 54, height: 32)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("يُشغَّل الآن").font(.caption.weight(.semibold))
+                        Text(r.title).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Button { pc.togglePlay() } label: {
+                        Image(systemName: pc.isPlaying ? "pause.fill" : "play.fill").font(.footnote.weight(.bold))
+                            .frame(width: 34, height: 34).background(Theme.surface, in: Circle())
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(pc.isPlaying ? String(localized: "إيقاف مؤقت") : String(localized: "تشغيل"))
+                    Button { pc.closeMini() } label: {
+                        Image(systemName: "xmark").font(.caption.weight(.bold))
+                            .frame(width: 34, height: 34).background(Theme.surface, in: Circle())
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "إغلاق وإيقاف التشغيل"))
+                }
+                .padding(.vertical, 4).padding(.leading, 8)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .transition(.scale(scale: 0.85).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.4, bounce: 0.2), value: pc.req?.key)
     }
 }
 
@@ -445,7 +500,9 @@ struct HomeView: View {
     private var home: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text(model.greeting).font(.largeTitle.weight(.bold)).padding(.horizontal, 16).padding(.top, 8)
+                // فوق: آخر شي كنت تتابعه بغلاف كبير (يمتد تحت القائمة الجانبية) — ما فيه = الترحيب
+                if let h = model.continueWatching.first { ContinueHero(h: h) }
+                else { Text(model.greeting).font(.largeTitle.weight(.bold)).padding(.horizontal, 16).padding(.top, 8) }
                 if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity) }
                 if let e = model.error { Text(e).foregroundStyle(Theme.muted).padding(.horizontal, 16) }
 
@@ -502,6 +559,40 @@ struct HomeView: View {
                 }.padding(.horizontal, 16)
             }
         }
+    }
+}
+
+/// الآيباد: غلاف "تابع من حيث توقفت" فوق الرئيسية — الضغط يكمل التشغيل
+struct ContinueHero: View {
+    let h: HistoryItem
+
+    var body: some View {
+        DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
+            ZStack(alignment: .bottomLeading) {
+                Poster(url: h.image, radius: 0)
+                    .frame(maxWidth: .infinity).frame(height: 320)
+                    .clipped()
+                    .heroExtension()
+                LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
+                    .allowsHitTesting(false)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("تابع من حيث توقفت").font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.8))
+                    Text(h.title).font(.largeTitle.weight(.bold)).foregroundStyle(.white).lineLimit(2)
+                    Text(h.continueText).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.8))
+                    if h.dur > 0 { ProgressLine(value: h.pos / h.dur, height: 4).clipShape(Capsule()).frame(maxWidth: 320, maxHeight: 4) }
+                    Label("تابع المشاهدة", systemImage: "play.fill").font(.headline)
+                        .padding(.horizontal, 22).frame(height: 44)
+                        .background(.white, in: Capsule()).foregroundStyle(.black)
+                        .padding(.top, 6)
+                }
+                .padding(28)
+            }
+            .frame(height: 320)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("يُكمل من حيث توقفت")
     }
 }
 

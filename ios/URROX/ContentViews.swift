@@ -188,7 +188,10 @@ struct LiveView: View {
                 Button { play(ch) } label: {
                     HStack(spacing: 12) {
                         Poster(url: ch.icon, radius: 10, contentMode: .fit).frame(width: 46, height: 46).background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                        Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").lineLimit(1)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").lineLimit(1)
+                            ChannelNowLine(ch: ch)          // البرنامج الحالي وتقدّمه (من الدليل)
+                        }
                         Spacer()
                         if current?.id == ch.id { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.muted) }
                     }
@@ -398,6 +401,25 @@ struct LiveChannelPage: View {
 
 // MARK: - الأفلام / المسلسلات: تصنيفات + شبكة بوسترات
 
+/// تحت اسم القناة بالقائمة: البرنامج الحالي + خط التقدّم (لو القناة بالدليل)
+struct ChannelNowLine: View {
+    let ch: Channel
+
+    var body: some View {
+        if let now = Guide.shared.programs(for: ch)?.first(where: { $0.isNow }) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(now.title).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                ProgressLine(value: Self.progress(now), height: 3).clipShape(Capsule()).frame(maxWidth: 160, maxHeight: 3)
+            }
+        }
+    }
+
+    static func progress(_ p: EpgItem) -> Double {
+        let total = p.end.timeIntervalSince(p.start)
+        return total > 0 ? min(1, max(0, Date().timeIntervalSince(p.start) / total)) : 0
+    }
+}
+
 struct VodGridView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var hsize
@@ -421,7 +443,7 @@ struct VodGridView: View {
                     ForEach(series ? model.seriesCats : model.movieCats) { c in chip(c.name, c.id) }
                 }.padding(.horizontal, 16)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: isPad ? 150 : 104), spacing: 12)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isPad ? 130 : 104), spacing: 12)], spacing: 14) {
                 ForEach(items) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -604,9 +626,8 @@ struct DetailsView: View {
             } label: {
                 Label(primaryTitle, systemImage: "play.fill").font(.headline)
                     .frame(maxWidth: .infinity).frame(height: 50)
-                    .foregroundStyle(.primary)
             }
-            .buttonStyle(PressGray())
+            .primaryPlayStyle()
             .sensoryFeedback(.impact(weight: .light), trigger: playTaps)      // تحس إن الضغطة وصلت
             if !vod.isSeries {
                 DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)").glassCircle()
@@ -625,6 +646,7 @@ struct DetailsView: View {
             .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
             .sensoryFeedback(.selection, trigger: model.isFav(key))         // اهتزاز خفيف (إرشادات آبل)
         }
+        .glassGroup()          // iOS 26: الأزرار زجاج وحدة متناسقة (بدون ما تندمج ببعض)
     }
 
     // MARK: الحلقات
