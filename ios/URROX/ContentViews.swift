@@ -468,6 +468,30 @@ struct ChannelNowLine: View {
 }
 
 /// النص ثم السهم (للقوائم المنسدلة: "التصنيف: الكل ⌄")
+/// زر التشغيل الدائري فوق الصورة: أبيض والأيقونة سوداء (فوق صورة = دايماً واضح، بالليلي والفاتح).
+/// iOS 26 = زجاج أبيض يتجاوب مع اللمس — الأقدم = دائرة بيضاء تصغر شوي لما تضغطها
+struct HeroPlayStyle: ButtonStyle {
+    @ViewBuilder
+    func makeBody(configuration c: Configuration) -> some View {
+        let label = c.label.foregroundStyle(.black).contentShape(Circle())
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            label.glassEffect(.regular.tint(.white).interactive(), in: .circle)
+        } else {
+            label.background(.white.opacity(0.92), in: Circle())
+                .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+                .scaleEffect(c.isPressed ? 0.92 : 1)
+                .animation(.spring(duration: 0.25, bounce: 0.35), value: c.isPressed)
+        }
+        #else
+        label.background(.white.opacity(0.92), in: Circle())
+            .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+            .scaleEffect(c.isPressed ? 0.92 : 1)
+            .animation(.spring(duration: 0.25, bounce: 0.35), value: c.isPressed)
+        #endif
+    }
+}
+
 struct TrailingIcon: LabelStyle {
     func makeBody(configuration c: Configuration) -> some View {
         HStack(spacing: 6) { c.title; c.icon.font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
@@ -674,6 +698,7 @@ struct DetailsView: View {
                 Color.black.aspectRatio(16 / 9, contentMode: .fit)
                     .overlay { Poster(url: vod.icon, radius: 0).opacity(0.55) }
                     .clipped()
+                    .overlay { heroPlay(64) }         // زر التشغيل بنفس مكان المشغّل (يطلع الفيديو مكان الصورة)
             }
             ScrollView {
                 if isPad && !inPanel { padContent } else {
@@ -687,7 +712,7 @@ struct DetailsView: View {
                         Poster(url: vod.icon, radius: 0).frame(height: 230).clipped().opacity(0.55)
                     }
                     VStack(alignment: .leading, spacing: 12) {
-                        if !meta.isEmpty { Text(meta).font(.subheadline).foregroundStyle(Theme.muted) }
+                        if !metaLine.isEmpty { Text(metaLine).font(.subheadline).foregroundStyle(Theme.muted) }
                         Text(vod.name).font(.title.weight(.bold))
                         actions
                         if !plot.isEmpty { Text(plot).font(.body).foregroundStyle(.primary.opacity(0.85)).frame(maxWidth: 680, alignment: .leading) }   // الآيباد: عرض قراءة مريح
@@ -781,13 +806,14 @@ struct DetailsView: View {
                                startPoint: .top, endPoint: .bottom)
                     .allowsHitTesting(false)
             }
+            .overlay(alignment: .top) { heroPlay(76).padding(.top, 150) }       // مكان المشغّل لما يشتغل
         }
     }
 
     /// سطر المعلومات: فيلم/مسلسل · السنة · النوع · المدة — والتقييم بشارة صغيرة
     private var padMetaRow: some View {
         HStack(spacing: 10) {
-            if !meta.isEmpty { Text(meta).font(.subheadline.weight(.medium)).foregroundStyle(.secondary) }
+            if !metaLine.isEmpty { Text(metaLine).font(.subheadline.weight(.medium)).foregroundStyle(.secondary) }
             if let r = Double(vod.rating), r > 0 {
                 Label(String(format: "%.1f", r), systemImage: "star.fill")
                     .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -800,10 +826,11 @@ struct DetailsView: View {
     /// الجوال: زر التشغيل والأزرار بصف واحد — الآيباد: زر التشغيل وتحته الأزرار
     private var actions: some View {
         Group {
-            if isPad && !inPanel {
-                HStack(spacing: 12) {
-                    playButton.frame(maxWidth: 300)
+            if !inPanel {
+                // زر التشغيل صار فوق على الصورة — هنا الأزرار الثانية بس
+                HStack(spacing: isPad ? 12 : 10) {
                     sideButtons
+                    Spacer(minLength: 0)
                 }
             } else {
                 HStack(spacing: 10) {
@@ -815,12 +842,34 @@ struct DetailsView: View {
         .glassGroup(when: isPad)          // الآيباد (iOS 26): الأزرار زجاج وحدة متناسقة
     }
 
+    /// سطر المعلومات + وين وصلت (كانت مكتوبة على زر التشغيل)
+    private var metaLine: String {
+        let resume = primaryTitle == String(localized: "تشغيل") ? "" : primaryTitle
+        return [meta, resume].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func startPrimary() {
+        var t = Transaction(); t.disablesAnimations = true      // بدون حركة: الزر ما يطلع من تحت
+        withTransaction(t) { primary() }
+        playTaps += 1
+    }
+
+    /// زر التشغيل فوق الصورة: دائرة بأيقونة بس (بدون نص) — نفس مكان المشغّل لما يشتغل
+    private func heroPlay(_ size: CGFloat) -> some View {
+        Button { startPrimary() } label: {
+            Image(systemName: "play.fill")
+                .font(.system(size: size * 0.36, weight: .semibold))
+                .offset(x: size * 0.03)                  // التوسيط البصري للمثلث
+                .frame(width: size, height: size)
+        }
+        .buttonStyle(HeroPlayStyle())
+        .environment(\.layoutDirection, .leftToRight)       // المثلث يأشّر يمين دايماً (رمز التشغيل)
+        .accessibilityLabel(primaryTitle)
+        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
+    }
+
     private var playButton: some View {
-        Button {
-            var t = Transaction(); t.disablesAnimations = true      // بدون حركة: الزر ما يطلع من تحت
-            withTransaction(t) { primary() }
-            playTaps += 1
-        } label: {
+        Button { startPrimary() } label: {
             Label(primaryTitle, systemImage: "play.fill").font(.headline)
                 .frame(maxWidth: .infinity).frame(height: Btn.large)
         }
