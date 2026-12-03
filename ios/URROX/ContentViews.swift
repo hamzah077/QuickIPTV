@@ -755,10 +755,8 @@ struct DetailsView: View {
             ZStack(alignment: .bottomLeading) {
                 padHeroImage
                 HStack(alignment: .bottom, spacing: 24) {
-                    if backdropURL.isEmpty {
-                        // ما فيه صورة عريضة: البوستر نفسه جنب العنوان
-                        Poster(url: vod.icon, radius: 14).aspectRatio(2 / 3, contentMode: .fit).frame(width: 170).posterDepth(14)
-                    }
+                    // البوستر جنب العنوان دايماً (حتى لو فيه صورة عريضة فوق)
+                    Poster(url: vod.icon, radius: 14).aspectRatio(2 / 3, contentMode: .fit).frame(width: 170).posterDepth(14)
                     VStack(alignment: .leading, spacing: 14) {
                         Text(vod.name).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
                         padMetaRow

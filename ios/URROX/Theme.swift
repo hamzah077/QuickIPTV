@@ -10,8 +10,10 @@ enum Theme {
     static let current = Color.primary.opacity(0.12)
     /// الخيار المختار (التصنيف/الموسم/الترتيب): رمادي أوضح والكتابة بلونها — مو أبيض بالليلي (كان يطلع فاقع)
     static let selected = Color.primary.opacity(0.2)
-    /// تحديد القائمة الجانبية (الآيباد): رمادي غامق بالليلي، رمادي متوسط بالفاتح — والكتابة فوقه بيضاء وتبان
-    static let sidebarSelection = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.34, alpha: 1) : UIColor(white: 0.42, alpha: 1) })                        // تحديد الحالي (رمادي)
+    /// لون التحديد بالقائمة الجانبية والشريط اللي فوق (الآيباد): أزرق النظام — نفس تطبيقات أبل.
+    /// يشتغل بالمكانين: خلفية المختار بالقائمة (والكتابة بيضاء فوقه)، ولون المختار بالشريط، ولون الأيقونات
+    /// (الرمادي كان يطفّي الأيقونات، والأبيض يخفي كتابة المختار)
+    static let sidebarSelection = Color(uiColor: .systemBlue)                        // تحديد الحالي (رمادي)
 }
 
 // MARK: - الزجاج: Liquid Glass على iOS 26، وزجاج عادي على 17/18

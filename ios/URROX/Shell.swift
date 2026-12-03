@@ -232,7 +232,7 @@ private struct PadTabs: View {
             Tab(value: Item.search, role: .search) { NavigationStack { SearchView() }.tint(Color.primary) }
         }
         .tabViewStyle(.sidebarAdaptable)
-        // المختار بالقائمة: رمادي (كان أبيض بالليلي والكتابة تختفي) — الصفحات نفسها ترجع للونها
+        // المختار بالقائمة والشريط: أزرق النظام (واضح بالليلي والفاتح) — الصفحات نفسها ترجع للونها
         .tint(Theme.sidebarSelection)
         .tabViewSidebarHeader {
             Text(verbatim: "URROX").font(.title2.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading)
