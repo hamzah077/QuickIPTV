@@ -61,7 +61,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private val nowText = a.text("", 12.5f, C.TEXT2, lines = 2)
     private val epgBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val status = a.text("", 14f, C.MUTED, lines = 3).apply { gravity = Gravity.CENTER }
-    private val loading = ProgressBar(a).apply { indeterminateTintList = ColorStateList.valueOf(C.ACCENT) }
+    private val loading = ProgressBar(a).apply { indeterminateTintList = ColorStateList.valueOf(C.ACCENT); visibility = View.GONE }     // تطلع بس وهي تشغل
     private val catBtn = a.text("", 13f, C.TEXT2)
     // شريط الأزرار الموحد تحت الشاشة الصغيرة: تأخير/إيقاف/تقديم يسار، ومباشر + تكبير يمين (ظاهر دايما)
     private val bar = PlayerBar(a, live = true, autoHide = !a.tv).apply {
@@ -432,20 +432,18 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         // المعاينة + المعلومات + الدليل
         val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         right.addView(screenBox, lp(MATCH, a.dp(120)))
-        val info = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        pane(info, 22f, 12)
-        if (!Glass.on) info.setPadding(a.dp(2), 0, 0, 0)
-        info.addView(title.apply { setPadding(0, 0, 0, a.dp(2)); textDirection = View.TEXT_DIRECTION_FIRST_STRONG; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        info.addView(nowText.apply { setPadding(0, 0, 0, 0) })
-        right.addView(info, lp(MATCH, WRAP).apply { topMargin = a.dp(10) })
+        // (اسم القناة والبرنامج الحالي فوق المعاينة أصلا — تحتها برامج اليوم بس)
         val guide = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         pane(guide, 22f, 12)
         guide.addView(a.text("برامج اليوم", 12.5f, C.MUTED, bold = true).apply { setPadding(a.dp(2), 0, 0, a.dp(6)) })
+        // القائمة تنقص على حدودها (كانت البرامج تطلع فوق عنوان "برامج اليوم" وهي تتمرر)
+        epgScroll.setTag(R.id.keep_clip, true); epgScroll.clipToPadding = true; epgScroll.clipChildren = true
+        epgScroll.isVerticalScrollBarEnabled = false
         guide.addView(epgScroll, lp(MATCH, 0, 1f))
         right.addView(guide, lp(MATCH, 0, 1f).apply { topMargin = a.dp(10) })
         row.addView(right, lp(0, MATCH, 1.4f))
         root.addView(row)
-        fit169(right, a.dp(150))
+        fit169(right, a.dp(110))
     }
 
     override fun onConfig() {
