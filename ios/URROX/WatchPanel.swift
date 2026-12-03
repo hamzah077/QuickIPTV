@@ -51,9 +51,9 @@ struct WatchPanel: View {
     static func range(W: CGFloat, H: CGFloat, top: CGFloat, bottom: CGFloat) -> CGFloat {
         max(200, floorY(H: H, bottom: bottom) - (W * 0.5) * 9 / 16 - top - head)
     }
-    /// شريط فوق الفيديو بنفس ارتفاع شريط الصفحة: الفيديو يطلع بنفس مكان الصورة بالضبط (الصفحة ما "تتغير")
-    /// (كان فيه شريط فوق الفيديو بزر تصغير ثاني — انشال: زر التصغير موجود على الفيديو نفسه)
-    static let head: CGFloat = 0
+    /// مسافة فوق الفيديو بنفس ارتفاع شريط صفحة الفيلم: الفيديو يطلع بنفس مكان الصورة بالضبط (ما يقفز).
+    /// فاضية — زر التصغير على الفيديو نفسه (كان فيه زر ثاني هنا مكرر وانشال)
+    static let head: CGFloat = 44
 
     /// مكان الفيديو: من فوق الصفحة بعرضها، لمكان النافذة العائمة
     private var video: CGRect {
@@ -83,6 +83,11 @@ struct WatchPanel: View {
                     .offset(y: top + Self.head + W * 9 / 16 + t * 220)
                     .opacity(Double(max(0, 1 - t * 1.4)))
                     .allowsHitTesting(t < 0.05)
+                // فوق الفيديو: خلفية الصفحة بس (بدون أزرار)
+                Theme.bg
+                    .frame(width: W, height: top + Self.head)
+                    .opacity(Double(max(0, 1 - t * 3)))
+                    .allowsHitTesting(false)
             }
 
             // الفيديو: مقاسه ثابت (بعرض الشاشة) ونصغّره بالتكبير/التصغير على كرت الشاشة —
