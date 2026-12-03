@@ -16,6 +16,22 @@ final class Guide {
     var urls: [String] = UserDefaults.standard.stringArray(forKey: Guide.urlsKey) ?? [] {
         didSet { UserDefaults.standard.set(urls, forKey: Guide.urlsKey) }
     }
+    /// وقت آخر تعديل على الروابط (للمزامنة: الأحدث يفوز) — روابط قديمة بدون وقت = 1، ولا شي = 0
+    var urlsTs: Int64 {
+        let t = (UserDefaults.standard.object(forKey: "epgUrlsTs") as? NSNumber)?.int64Value ?? 0
+        return t > 0 ? t : (urls.isEmpty ? 0 : 1)
+    }
+    private func touchUrls() {
+        UserDefaults.standard.set(NSNumber(value: Int64(Date().timeIntervalSince1970 * 1000)), forKey: "epgUrlsTs")
+        SyncService.shared.kick()
+    }
+    /// المزامنة: روابط من جهاز ثاني (بوقتها) — والدليل ينعاد تحميله
+    func applySynced(_ list: [String], ts: Int64) {
+        guard list != urls else { UserDefaults.standard.set(NSNumber(value: ts), forKey: "epgUrlsTs"); return }
+        urls = list
+        UserDefaults.standard.set(NSNumber(value: ts), forKey: "epgUrlsTs")
+        Task { await load(force: true) }
+    }
     /// حالة الدليل للإعدادات
     private(set) var status = ""
     private(set) var busy = false
@@ -24,10 +40,12 @@ final class Guide {
         let t = u.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, URL(string: t)?.scheme?.hasPrefix("http") == true, !urls.contains(t) else { return }
         urls.append(t)
+        touchUrls()
         Task { await load(force: true) }
     }
     func remove(_ u: String) {
         urls.removeAll { $0 == u }
+        touchUrls()
         Task { await load(force: true) }
     }
     /// كم قناة تعرّفنا عليها من قنوات الحساب

@@ -82,7 +82,10 @@ object Sync {
         }
         ts.forEach { (k, t) -> if (!favs.has(k)) favs.put(k, JSONObject().put("on", false).put("ts", t)) }
         val removed = JSONObject(); Store.syncRemoved().forEach { (k, t) -> removed.put(k, t) }
-        return JSONObject().put("history", hist).put("favs", favs).put("removed", removed)
+        // روابط انضافت قبل المزامنة (بدون وقت) = 1: تفوز على جهاز ما فيه روابط
+        val eu = Store.epgUrls
+        val epg = JSONObject().put("urls", JSONArray(eu)).put("ts", Store.epgUrlsTs.takeIf { it > 0 } ?: if (eu.isEmpty()) 0L else 1L)
+        return JSONObject().put("history", hist).put("favs", favs).put("removed", removed).put("epg", epg)
     }
 
     /**
@@ -113,5 +116,19 @@ object Sync {
             times to on
         }
         Store.setSyncRemoved(removed)
+
+        // روابط الدليل: لو اللي بالخادم أحدث (تعدّلت بجهاز ثاني) تصير هي اللي عندنا والدليل ينعاد تحميله
+        o.optJSONObject("epg")?.let { e ->
+            val ts = e.optLong("ts")
+            val arr = e.optJSONArray("urls") ?: JSONArray()
+            val urls = (0 until arr.length()).map { arr.optString(it) }.filter { it.startsWith("http") }
+            if (ts > Store.epgUrlsTs && urls != Store.epgUrls) {
+                Store.setEpgUrlsSynced(urls, ts)
+                main.post { onEpgChanged?.invoke() }
+            }
+        }
     }
+
+    /** روابط الدليل تغيّرت من جهاز ثاني (على الواجهة): الدليل ينعاد تحميله */
+    var onEpgChanged: (() -> Unit)? = null
 }

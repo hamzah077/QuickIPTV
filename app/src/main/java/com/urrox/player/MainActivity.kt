@@ -81,6 +81,7 @@ class MainActivity : Activity() {
         installFocusMotion()
         val accSaved = Store.current
         intent?.getStringExtra("open")?.let { pendingOpen = it }
+        intent?.getStringExtra("resume")?.let { pendingResume = it }      // من صف "متابعة المشاهدة" بشاشة التلفزيون
         // إضافة حساب بالتشغيل (بدون كتابة بالريموت): am start ... -e server URL -e user U -e pass P
         val qs = intent?.getStringExtra("server"); val qu = intent?.getStringExtra("user"); val qp = intent?.getStringExtra("pass")
         val acc = if (!qs.isNullOrBlank() && !qu.isNullOrBlank() && !qp.isNullOrBlank()) {
@@ -95,6 +96,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         intent?.getStringExtra("open")?.let { pendingOpen = it }
+        intent?.getStringExtra("resume")?.let { pendingResume = it }
     }
 
     /** يغيّر شكل الواجهة (تلقائي/جوال/تلفزيون) ويعيد فتح الشاشة بالشكل الجديد. */
@@ -113,6 +115,8 @@ class MainActivity : Activity() {
 
         /** شاشة نفتحها أول ما نرجع (مثلاً التحميلات من صفحة الفيلم أو الإشعار). */
         var pendingOpen: String? = null
+        /** شاشة التلفزيون الرئيسية (Watch Next): مفتاح السجل اللي نكمله أول ما يفتح التطبيق */
+        var pendingResume: String? = null
     }
 
     fun showLogin(edit: Account? = null) {
@@ -1268,8 +1272,25 @@ class MainActivity : Activity() {
         if (MiniDock.live) LivePlayer.player?.playWhenReady = true     // رجعت للتطبيق: البث الصغير يكمل
         // المزامنة: نسحب آخر سجل ومفضلة من الأجهزة الثانية، والصفحة الحالية تتحدّث بعدها
         Sync.onSynced = { if (current == "home" || current == "history" || current == "favorites") screens[current]?.onShow() }
+        Sync.onEpgChanged = {
+            scope.launch {
+                withContext(Bg.io) {
+                    Epg.load(Store.epgUrls, cacheDir, force = true)
+                    runCatching { Session.api?.let { if (it.hasLive()) Epg.warm(it.liveStreams()) } }
+                }
+                screens.values.forEach { (it as? EpgAware)?.onEpgLoaded() }
+                if (current == "epg" || current == "settings") screens[current]?.onShow()
+            }
+        }
         Sync.kick(300)
         refreshDock()
+        if (tv) WatchNext.sync(this)          // صف "متابعة المشاهدة" بشاشة التلفزيون الرئيسية
+        pendingResume?.let { k ->
+            if (current != "") {
+                pendingResume = null
+                Store.history().firstOrNull { it.key == k }?.let { playHistory(it) }
+            }
+        }
         val p = pendingOpen
         if (p != null && current != "") { pendingOpen = null; if (p != current) { openExtra(p); return } }
         screens[current]?.onShow()

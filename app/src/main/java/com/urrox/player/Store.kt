@@ -388,7 +388,17 @@ object Store {
             val a = JSONArray(raw)
             return (0 until a.length()).map { a.getString(it) }
         }
-        set(v) = p.edit().putString(accKey("epgUrls3"), JSONArray(v).toString()).apply()
+        set(v) {
+            p.edit().putString(accKey("epgUrls3"), JSONArray(v).toString()).putLong(accKey("epgUrlsTs"), System.currentTimeMillis()).apply()
+            Sync.kick()          // روابط الدليل تتزامن مع باقي الأجهزة
+        }
+
+    /** وقت آخر تعديل على روابط الدليل (للمزامنة: الأحدث يفوز) — 0 = ما تعدّلت بهالجهاز */
+    val epgUrlsTs: Long get() = p.getLong(accKey("epgUrlsTs"), 0)
+
+    /** المزامنة: روابط الدليل من جهاز ثاني (بوقتها — ما ترجع تنرسل كأنها تعديل جديد) */
+    fun setEpgUrlsSynced(v: List<String>, ts: Long) =
+        p.edit().putString(accKey("epgUrls3"), JSONArray(v).toString()).putLong(accKey("epgUrlsTs"), ts).apply()
 
     /** كل الأدلة القديمة وربطها اليدوي انمسحت (الروابط صارت تنضاف يدوي) — مرة وحدة لكل حساب */
     private fun dropOldEpg() {

@@ -70,7 +70,9 @@ final class SyncService {
         let times = favTimes
         for k in m.favs { favs[k] = ["on": true, "ts": times[k] ?? 0] }
         for (k, t) in times where favs[k] == nil { favs[k] = ["on": false, "ts": t] }
-        let body: [String: Any] = ["history": hist, "favs": favs, "removed": [String: Int64]()]
+        let g = Guide.shared
+        let body: [String: Any] = ["history": hist, "favs": favs, "removed": [String: Int64](),
+                                   "epg": ["urls": g.urls, "ts": g.urlsTs]]          // روابط الدليل: الأحدث يفوز
         var req = URLRequest(url: u, timeoutInterval: 15)
         req.httpMethod = "PUT"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -105,6 +107,12 @@ final class SyncService {
             else if newFavs.contains(k) { mergedFavs.insert(k) }
         }
         m.applySync(history: items, favs: mergedFavs)
+        // روابط الدليل: لو اللي بالخادم أحدث (تعدّلت بجهاز ثاني) تصير هي اللي عندنا
+        if let e = o["epg"] as? [String: Any] {
+            let ts = Int64(num(e["ts"]))
+            let list = (e["urls"] as? [String] ?? []).filter { $0.hasPrefix("http") }
+            if ts > g.urlsTs { g.applySynced(list, ts: ts) }
+        }
         favTimes = newTimes
         lastSync = Date(); failed = false
         UserDefaults.standard.set(lastSync, forKey: "syncLast")

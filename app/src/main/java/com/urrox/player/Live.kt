@@ -103,7 +103,14 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private var shadeV: View? = null
     private var panelHidden = false
 
+    // التلفزيون: التصنيفات المطوية (لازم قبل init لأن arrange ينادى منه)
+    private var tvRow: LinearLayout? = null
+    private var catsFolded = false
+    /** فوق القنوات لما التصنيفات مطوية: التصنيف الحالي + كيف ترجع لها */
+    private val catHint = a.text("", 13f, C.MUTED).apply { setPadding(a.dp(4), 0, a.dp(4), 0) }
+
     init {
+        if (a.tv) root.viewTreeObserver.addOnGlobalFocusChangeListener { _, nv -> onTvFocus(nv) }
         Epg.onWarm["live"] = { if (chList.isAttachedToWindow) chAdapter.notifyItemRangeChanged(0, chAdapter.itemCount, "epg") }
         catList.layoutManager = SmoothLM(a, if (a.tv) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL)
         catList.adapter = catAdapter
@@ -182,16 +189,50 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
      * - عمودي (جوال): الشاشة فوق والقنوات تحت.
      * - أفقي (جوال) والتلفزيون: عمودين — القنوات بجنب، والشاشة والدليل بجنب (القنوات تبقى ظاهرة دايماً).
      */
+    // ---------- التلفزيون: التصنيفات تنطوي وأنت بالقنوات (عمودين بدل ثلاثة — المعاينة تكبر) ----------
+
+    private fun foldCats(fold: Boolean) {
+        val row = tvRow ?: return
+        if (full || fold == catsFolded || catList.parent !== row) return
+        catsFolded = fold
+        android.transition.TransitionManager.beginDelayedTransition(row, android.transition.ChangeBounds().apply {
+            duration = 260; interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        })
+        catList.visibility = if (fold) View.GONE else View.VISIBLE
+        val name = catAdapter.items.firstOrNull { it.id == catId }?.name ?: ""
+        catHint.text = "التصنيف: $name  ·  ${if (row.layoutDirection == View.LAYOUT_DIRECTION_RTL) "يمين" else "يسار"} للتصنيفات"
+        catHint.visibility = if (fold) View.VISIBLE else View.GONE
+    }
+
+    /** التحديد انتقل: للقنوات = تنطوي التصنيفات، للتصنيفات = ترجع */
+    private fun onTvFocus(nv: View?) {
+        if (nv == null || tvRow == null) return
+        if (isIn(chList, nv)) foldCats(true) else if (isIn(catList, nv)) foldCats(false)
+    }
+    private fun isIn(parent: View, v: View): Boolean {
+        var p: View? = v
+        while (p != null) { if (p === parent) return true; p = p.parent as? View }
+        return false
+    }
+
     private fun arrange() {
         val wide = a.tv || a.landscape
         if (arrangedWide == wide) return
         arrangedWide = wide
         listOf<View>(catList, catSide, chList, screenBox, title, nowText, phoneBar, searchBox, epgScroll, numBadge).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         root.removeAllViews()
+        tvRow = null; catsFolded = false; catList.visibility = View.VISIBLE; catHint.visibility = View.GONE
+        (catHint.parent as? ViewGroup)?.removeView(catHint)
         if (full) arrangeFull()
         else if (style == "z") arrangeBig()
         else if (wide) {
-            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(a.dp(12), a.dp(if (a.tv) 14 else 6), a.dp(12), a.dp(8)) }
+            val row = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL
+                // التلفزيون: هوامش آمنة (بعض الشاشات تقص الأطراف) — ٤٨ من حافة الشاشة و٢٧ فوق وتحت، وجهة القائمة الجانبية أقل
+                if (a.tv) setPaddingRelative(a.dp(12), a.dp(27), a.dp(48), a.dp(27))
+                else setPadding(a.dp(12), a.dp(6), a.dp(12), a.dp(8))
+            }
+            tvRow = if (a.tv) row else null
             if (a.tv) row.addView(catList, lp(a.dp(200), MATCH).apply { marginEnd = a.dp(10) })
             else row.addView(catSide, lp(0, MATCH, 0.62f).apply { marginEnd = a.dp(8) })      // التصنيفات جنب القنوات
             val mid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
@@ -201,6 +242,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 mid.addView(phoneBar)
                 mid.addView(searchBox, lp(MATCH, WRAP).apply { setMargins(a.dp(4), 0, a.dp(4), a.dp(6)) })
             }
+            if (a.tv) mid.addView(catHint.apply { visibility = View.GONE }, lp(MATCH, WRAP).apply { bottomMargin = a.dp(8) })
             mid.addView(chList, lp(MATCH, 0, 1f))
             row.addView(mid, lp(0, MATCH, if (a.tv) 1.1f else 1f).apply { marginEnd = a.dp(12) })
             val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
@@ -672,6 +714,11 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
     // ---------- الأرقام ----------
     override fun onKey(keyCode: Int, event: KeyEvent): Boolean {
+        // التصنيفات مطوية: السهم باتجاهها (من القنوات) يرجّعها ويحدد التصنيف الحالي — مو يروح للقائمة الجانبية
+        val towardCats = if (root.layoutDirection == View.LAYOUT_DIRECTION_RTL) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        if (a.tv && catsFolded && keyCode == towardCats && chList.hasFocus()) {
+            foldCats(false); catList.post { focusCategories() }; return true
+        }
         if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
             digits = (digits + (keyCode - KeyEvent.KEYCODE_0)).takeLast(4)
             numBadge.text = digits; numBadge.visibility = View.VISIBLE

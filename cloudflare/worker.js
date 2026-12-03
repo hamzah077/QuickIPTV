@@ -46,11 +46,18 @@ function merge(a, b) {
   const old = Date.now() - TOMB_DAYS * 86400000;
   for (const k of Object.keys(removed)) if (removed[k] < old) delete removed[k];
   for (const k of Object.keys(favs)) if (!favs[k].on && (favs[k].ts || 0) < old) delete favs[k];
-  return { history, favs, removed, updated: Date.now() };
+  // روابط الدليل (EPG): القائمة كاملة — الأحدث يفوز
+  const ea = a.epg && typeof a.epg.ts === "number" ? a.epg : null;
+  const eb = b.epg && typeof b.epg.ts === "number" && Array.isArray(b.epg.urls) ? b.epg : null;
+  let epg = ea;
+  if (eb && (!ea || eb.ts > ea.ts)) epg = { urls: eb.urls.filter(u => typeof u === "string" && /^https?:\/\//.test(u)).slice(0, 20), ts: eb.ts };
+  const out = { history, favs, removed, updated: Date.now() };
+  if (epg) out.epg = epg;
+  return out;
 }
 
 function same(a, b) {
-  const pick = o => JSON.stringify([o.history || [], sorted(o.favs), sorted(o.removed)]);
+  const pick = o => JSON.stringify([o.history || [], sorted(o.favs), sorted(o.removed), o.epg || null]);
   return pick(a) === pick(b);
 }
 
