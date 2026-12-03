@@ -13,6 +13,23 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /** صورة الحساب: أول حرف (الافتراضي) أو وحدة من الصور الجاهزة — لكل حساب صورته */
+/** حرف بنص المساحة بالضبط (أفقي وعمودي حسب شكله الفعلي) — عريض */
+private class LetterDrawable(private val letter: String, color: Int, sizePx: Float) : android.graphics.drawable.Drawable() {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color; textSize = sizePx; typeface = Fonts.bold
+    }
+    private val r = android.graphics.Rect()
+    override fun draw(c: android.graphics.Canvas) {
+        p.getTextBounds(letter, 0, letter.length, r)
+        val b = bounds
+        c.drawText(letter, b.exactCenterX() - r.exactCenterX(), b.exactCenterY() - r.exactCenterY(), p)
+    }
+    override fun setAlpha(alpha: Int) { p.alpha = alpha }
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) { p.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
+
 object Avatar {
     /** (لون الدائرة، الرمز) */
     val presets = listOf(
@@ -77,9 +94,13 @@ object Avatar {
             tv.text = p.second; tv.textSize = emojiSp
             tv.background = rounded(p.first, radiusPx, 0x8CFFFFFF.toInt(), (tv.resources.displayMetrics.density * 1.5f).toInt())
         } else {
-            tv.text = name.take(1).uppercase().ifEmpty { "؟" }; tv.textSize = letterSp
-            tv.setTextColor(INITIAL_FG)
-            tv.background = rounded(INITIAL_BG, radiusPx, 0x8CFFFFFF.toInt(), (tv.resources.displayMetrics.density * 1.5f).toInt())
+            // الحرف: عريض وبنص الدائرة بالضبط (نرسمه حسب حدوده الفعلية — نص عادي يطلع مزحوح لفوق/تحت)
+            val letter = name.trim().take(1).uppercase().ifEmpty { "؟" }
+            tv.text = ""; tv.contentDescription = name
+            val px = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, letterSp, tv.resources.displayMetrics)
+            tv.background = android.graphics.drawable.LayerDrawable(arrayOf(
+                rounded(INITIAL_BG, radiusPx, 0x8CFFFFFF.toInt(), (tv.resources.displayMetrics.density * 1.5f).toInt()),
+                LetterDrawable(letter, INITIAL_FG, px)))
         }
     }
 }

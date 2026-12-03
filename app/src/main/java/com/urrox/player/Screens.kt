@@ -981,9 +981,14 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(it * 1000))
         } ?: "—"
         return listOf(
-            Cat("الحساب", "اشتراكك ومعلومات الدخول", R.drawable.ic_user) { listOf(
+            Cat("الحساب", "اشتراكك ومعلومات الدخول وتحديث القوائم", R.drawable.ic_user) { listOf(
                 a.listRow(R.drawable.ic_user, acc?.name ?: "", subtitle = "ينتهي $exp · الاتصالات ${ui?.optString("active_cons") ?: "?"} من ${ui?.optString("max_connections") ?: "?"}") { AccountPage.show(a) },
                 a.listRow(R.drawable.ic_user, "تعديل الحساب / حساب آخر") { a.showLogin(acc) },
+                // تحديث القوائم (كان قسم لحاله): يجلب القنوات والأفلام من اشتراكك
+                a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
+                    a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
+                },
+                a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() },
                 a.listRow(R.drawable.ic_logout, "تسجيل خروج", chevron = false, danger = true) {
                     AlertDialog.Builder(a, dialogTheme)
                         .setMessage("حذف الحساب من الجهاز؟")
@@ -1001,29 +1006,33 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                     a.listRow(R.drawable.ic_history, "سجل المشاهدة") { a.openExtra("history") },
                 )
             },
-            Cat("البث المباشر", "شكل الصفحة والصيغة والدليل", R.drawable.ic_live) { listOf(
-                a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() },
-                a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() },
-            ) },
-            Cat("دليل البرامج", "روابط الدليل والتعرّف على القنوات", R.drawable.ic_guide) { epgRows() },
+            // البث المباشر + دليل البرامج (كان قسم لحاله) بنفس المكان
+            Cat("البث المباشر", "شكل الصفحة والصيغة ودليل البرامج", R.drawable.ic_live) {
+                listOf<View>(
+                    a.listRow(R.drawable.ic_live, "شكل صفحة المباشر", liveStyleName(Store.liveStyle)) { chooseLiveStyle() },
+                    a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() },
+                    sectionLabel("دليل البرامج"),
+                ) + epgRows()
+            },
             Cat("الواجهة", "الشكل والثيم", R.drawable.ic_settings) { listOf(
                 a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
                     subtitle = "تلقائي: يتعرّف تلقائياً على كون الجهاز تلفزيوناً") { chooseUiMode() },
                 a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() },
             ) },
-            Cat("القوائم", "تحديث القنوات والأفلام", R.drawable.ic_refresh) { listOf(
-                a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
-                    a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
-                },
-                a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() },
-            ) },
-            Cat("المزامنة", "سجل المشاهدة والمفضلة بين كل أجهزتك", R.drawable.ic_refresh) { syncRows() },
-            Cat("النسخة الاحتياطية", "كل الإعدادات والمفضلة وسجل المشاهدة في ملف", R.drawable.ic_download) { backupRows() },
+            // المزامنة والنسخة الاحتياطية بقسم واحد
+            Cat("المزامنة والنسخ الاحتياطي", "سجلك ومفضلتك بين أجهزتك، أو بملف", R.drawable.ic_refresh) {
+                listOf<View>(sectionLabel("المزامنة")) + syncRows() + listOf<View>(sectionLabel("النسخة الاحتياطية")) + backupRows()
+            },
             Cat("عن التطبيق", "URROX PLAYER", R.drawable.ic_info) { listOf(
                 a.listRow(R.drawable.ic_info, "URROX PLAYER", "1.0", chevron = false),
                 a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false),
             ) },
         )
+    }
+
+    /** عنوان صغير بين مجموعتين داخل قسم واحد (مثلاً "دليل البرامج" تحت البث المباشر) — ما يتحدد */
+    private fun sectionLabel(t: String): View = a.text(t, 13f, 0xFFA8ADB5.toInt(), bold = true).apply {
+        setPadding(a.dp(6), a.dp(14), a.dp(6), a.dp(4)); isFocusable = false
     }
 
     /** دليل البرامج داخل الإعدادات (التلفزيون): نفس صفوف الثيم، والعدّ بالخلفية (كان يعلّق الصفحة) */
@@ -1204,13 +1213,39 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         }
         val dsl = Glass.Slider(det, a.dpf(16f), backdrop = false, calm = true)
         detSl = dsl
-        det.background = if (Glass.on) android.graphics.drawable.LayerDrawable(arrayOf(Glass.Pane(det, a.dpf(28f), dark = true), dsl)) else themePane(28f)
+        // الأقسام ثابتة مكانها — بس التفاصيل تتمرّر مع الريموت (لوحها الزجاج ثابت، والصفوف تمشي داخله)
+        val detScroll = ScrollView(a).apply {
+            isVerticalScrollBarEnabled = false; isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER
+            val r = a.dpf(28f)
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
+            }
+            clipToOutline = true
+            addView(det, android.widget.FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        detScroll.background = if (Glass.on) Glass.Pane(detScroll, a.dpf(28f), dark = true) else themePane(28f)
+        det.background = if (Glass.on) dsl else null
         detail = det
-        row.addView(det, lp(0, MATCH, 1f))
+        row.addView(detScroll, lp(0, MATCH, 1f))
         col.addView(row, lp(MATCH, MATCH))
+        // الصفحة نفسها ما تتمرّر: ارتفاع الصف = ارتفاع الشاشة (التمرير داخل التفاصيل بس)
+        glassRow = row
+        fitGlassRow()
+        if (!fitHooked) { fitHooked = true; view.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) fitGlassRow() } }
         fillDetail()
         first = catViews.getOrNull(catIdx)
         catViews.getOrNull(catIdx)?.let { cv -> cv.post { moveSl(cslReal, cv); cslReal.strong = !(detail?.hasFocus() ?: false) } }
+    }
+
+    private var glassRow: View? = null
+    private var fitHooked = false
+    private fun fitGlassRow() {
+        val r = glassRow ?: return
+        if (r.parent !== col) return
+        val h = view.height - col.paddingTop - col.paddingBottom
+        if (h <= 0) { view.post { if (view.height > 0) fitGlassRow() }; return }
+        val lpR = r.layoutParams
+        if (lpR.height != h) { lpR.height = h; r.layoutParams = lpR }
     }
 
     private fun fillDetail() {
