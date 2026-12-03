@@ -274,8 +274,9 @@ struct PlayerOverlay: View {
                     // ● مباشر (أحمر) = على اللحظة الحالية، ↻ مباشر (رمادي) = متأخر — تضغطه يرجعك للحظة الحالية
                     let behind = pc.liveBehind
                     Button { pc.goLive() } label: {
-                        Text(behind ? String(localized: "↻  مباشر") : String(localized: "●  مباشر")).font(.caption.weight(.bold))
-                            .foregroundStyle(behind ? Color(white: 0.79) : Theme.red)
+                        (behind ? Text("↻  مباشر").foregroundColor(Color(white: 0.79))
+                         : Text(verbatim: "●  ").foregroundColor(Theme.red) + Text("مباشر").foregroundColor(.white))
+                            .font(.caption.weight(.bold))      // كلمة "مباشر" بالأبيض والنقطة بس حمراء
                             .padding(.horizontal, 10).padding(.vertical, 6)
                     }
                     .barPill(compact: compact)
@@ -308,8 +309,9 @@ struct PlayerOverlay: View {
             if pc.isLive {
                 let behind = pc.liveBehind
                 Button { pc.goLive() } label: {
-                    Text(behind ? String(localized: "↻  مباشر") : String(localized: "●  مباشر")).font(.caption.weight(.bold))
-                        .foregroundStyle(behind ? Color(white: 0.79) : Theme.red)
+                    (behind ? Text("↻  مباشر").foregroundColor(Color(white: 0.79))
+                         : Text(verbatim: "●  ").foregroundColor(Theme.red) + Text("مباشر").foregroundColor(.white))
+                        .font(.caption.weight(.bold))      // كلمة "مباشر" بالأبيض والنقطة بس حمراء
                         .padding(.horizontal, 6).frame(height: 44)
                 }
                 .buttonStyle(.plain)
