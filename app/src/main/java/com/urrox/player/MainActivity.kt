@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_AVATAR = 7731
         private const val REQ_BACKUP = 7732
+        private const val REQ_VOICE = 7733
         /** درجة البلر الموحدة (الخلفية + القائمة الجانبية + صفحة الفيلم) — «3» */
         const val BACK_BLUR = 15f
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
@@ -624,6 +625,38 @@ class MainActivity : Activity() {
     }
     private var lastContentFocus: java.lang.ref.WeakReference<View>? = null
     private var bleed = false
+
+    // ---------- البحث بالصوت ----------
+    private var voicePicked: ((String) -> Unit)? = null
+
+    /** يفتح التعرف على الكلام (عربي) ويرجع النص. لو الجهاز ما يدعمه: رسالة */
+    fun voiceSearch(prompt: String, done: (String) -> Unit) {
+        val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, prompt)
+            putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        voicePicked = done
+        runCatching { startActivityForResult(i, REQ_VOICE) }.onFailure { voicePicked = null; toast("البحث بالصوت غير متوفر على هذا الجهاز") }
+    }
+
+    // ---------- تذكير البرامج: نتأكد كل 20 ثانية وهو مفتوح ----------
+    private val reminderTick = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis() / 1000
+            val due = Store.reminders().filter { it.start - now <= 120 }
+            if (due.isNotEmpty()) {
+                Store.removeReminders { r -> due.any { it.chId == r.chId && it.start == r.start } }
+                due.filter { now - it.start < 600 }.forEach { r ->
+                    val mins = ((r.start - now + 59) / 60).coerceAtLeast(0)
+                    toast(if (mins > 0) "يبدأ بعد $mins د: ${r.title} على ${r.chName}" else "بدأ الآن: ${r.title} على ${r.chName}")
+                }
+            }
+            window.decorView.removeCallbacks(this)
+            window.decorView.postDelayed(this, 20_000)
+        }
+    }
 
     // ---------- الساعة (التلفزيون: الرئيسية والمباشر) ----------
     private var clock: TextView? = null
@@ -1243,6 +1276,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VOICE) {
+            val cb = voicePicked; voicePicked = null
+            val t = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (resultCode == RESULT_OK && !t.isNullOrBlank()) cb?.invoke(t)
+            return
+        }
         if (requestCode == REQ_BACKUP) {
             val cb = backupPicked; backupPicked = null
             val uri = data?.data ?: return
@@ -1307,6 +1346,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (clock?.visibility == View.VISIBLE) clockTick.run()       // رجع من النوم: الوقت يتحدث على طول
+        window.decorView.post(reminderTick)
         // ليكود جلاس: صفحة الفيلم غيرت الصورة المموهة — نرجع صورة هالشاشة
         if (Glass.on) {
             val d = if (backdropUrl != null) backdrop?.drawable else null
@@ -1356,6 +1396,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         // الصفحة انقفلت (مثلا تغيير الثيم): ما نخلي الزجاج ماسك فيها (تسريب ذاكرة/رسم على صفحة ميتة)
         if (Glass.onBlurred === blurCb) Glass.onBlurred = null
+        window.decorView.removeCallbacks(reminderTick)
         scope.cancel()
         super.onDestroy()
     }

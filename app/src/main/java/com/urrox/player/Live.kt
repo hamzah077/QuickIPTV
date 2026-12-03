@@ -15,6 +15,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.OptIn
+import coil.load
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -35,6 +36,7 @@ object Live {
     val nowCache = HashMap<String, Program>()
     const val FAV = "__fav"
     const val ALL = "__all"
+    const val RECENT = "__recent"
 }
 
 /**
@@ -96,6 +98,26 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private var arrangedWide: Boolean? = null
     /** التلفزيون: لوحة التصنيفات (زجاج بثيم ليكود جلاس) — تنطوي كلها وأنت بالقنوات */
     private val catPane = FrameLayout(a)
+    /** التلفزيون: سطر البحث (الحقل + زر المايك) */
+    private val searchRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val micBtn = a.iconButton(R.drawable.ic_mic, "بحث بالصوت", 44) { voice() }
+    // كبسولات فوق المعاينة (التلفزيون): شعار القناة واسمها، والوقت + مباشر
+    private val capLogo = android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+    private val capName = a.text("", 12f, 0xFFFFFFFF.toInt(), bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
+    private val capTime = a.text("", 12f, 0xFFFFFFFF.toInt())
+    private val capL = LinearLayout(a)
+    private val capR = LinearLayout(a)
+    /** معاينة تلقائية: القناة اللي واقف عليها تشتغل بعد لحظة */
+    private var autoRun: Runnable? = null
+    /** كل دقيقة: شريط البرنامج والوقت المتبقي بكل قناة + الوقت فوق المعاينة */
+    private val minuteTick = object : Runnable {
+        override fun run() {
+            if (chList.isAttachedToWindow) chAdapter.notifyItemRangeChanged(0, chAdapter.itemCount, "epg")
+            capTime.text = "${hhmm(System.currentTimeMillis() / 1000)}  ·  مباشر"
+            root.removeCallbacks(this)
+            root.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L + 300)
+        }
+    }
 
     // التلفزيون: التصنيفات المطوية (لازم قبل init لأن arrange ينادى منه)
     private var tvRow: LinearLayout? = null
@@ -154,6 +176,20 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 if (has) bar.poke()
             }
             screen.setOnClickListener { current?.let { openFull(it) } }
+            // كبسولات زجاج فوق المعاينة: الشعار والاسم (البداية)، والوقت + مباشر (النهاية)
+            fun capsule(l: LinearLayout) = l.apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = rounded(0x8C0F1116.toInt(), a.dpf(14f), 0x2EFFFFFF, a.dp(1))
+                setPadding(a.dp(8), a.dp(3), a.dp(10), a.dp(3)); visibility = View.GONE
+            }
+            capsule(capL).apply {
+                addView(capLogo, lp(a.dp(24), a.dp(16)).apply { marginEnd = a.dp(6) })
+                addView(capName, lp(WRAP, WRAP))
+            }
+            capsule(capR).addView(capTime)
+            screen.addView(capL, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(a.dp(10), a.dp(10), a.dp(10), 0) })
+            screen.addView(capR, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(a.dp(10), a.dp(10), a.dp(10), 0) })
+            capName.maxWidth = a.dp(150)
         }
         // سطر الجوال: "القنوات" + زر التصنيف (يفتح قائمة) + بحث داخل القسم
         phoneBar.apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(12), a.dp(8), a.dp(8), a.dp(4)) }
@@ -213,6 +249,13 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun onTvFocus(nv: View?) {
         if (nv == null || tvRow == null) return
         if (isIn(chList, nv)) foldCats(true) else if (isIn(catList, nv)) foldCats(false)
+        // معاينة تلقائية (من الإعدادات): وقفت على قناة لحظة = تشتغل بالمعاينة
+        autoRun?.let { root.removeCallbacks(it) }; autoRun = null
+        if (!Store.liveAutoPreview || nv.parent !== chList) return
+        val pos = chList.getChildAdapterPosition(nv)
+        val ch = visible.getOrNull(pos) ?: return
+        if (ch.id == current?.id) return
+        autoRun = Runnable { if (nv.isFocused && current?.id != ch.id) preview(ch) }.also { root.postDelayed(it, 900) }
     }
     private fun isIn(parent: View, v: View): Boolean {
         var p: View? = v
@@ -224,7 +267,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val wide = a.tv || a.landscape
         if (arrangedWide == wide) return
         arrangedWide = wide
-        listOf<View>(catList, catSide, chList, screenBox, title, nowText, phoneBar, searchBox, epgScroll, numBadge, catPane).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf<View>(catList, catSide, chList, screenBox, title, nowText, phoneBar, searchBox, epgScroll, numBadge, catPane, searchRow).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         root.removeAllViews()
         tvRow = null; catsFolded = false; catPane.visibility = View.VISIBLE; catHint.visibility = View.GONE
         (catHint.parent as? ViewGroup)?.removeView(catHint)
@@ -310,7 +353,10 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val mid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         pane(mid, 24f, 8)
         mid.addView(catHint.apply { visibility = View.GONE }, lp(MATCH, WRAP).apply { setMargins(a.dp(4), a.dp(2), a.dp(4), a.dp(6)) })
-        mid.addView(searchBox.apply { visibility = View.VISIBLE }, lp(MATCH, WRAP).apply { setMargins(a.dp(4), a.dp(2), a.dp(4), a.dp(6)) })
+        searchRow.removeAllViews()
+        searchRow.addView(searchBox.apply { visibility = View.VISIBLE }, lp(0, WRAP, 1f))
+        searchRow.addView(micBtn, lp(a.dp(44), a.dp(44)).apply { marginStart = a.dp(6) })
+        mid.addView(searchRow, lp(MATCH, WRAP).apply { setMargins(a.dp(4), a.dp(2), a.dp(4), a.dp(6)) })
         mid.addView(chList, lp(MATCH, 0, 1f))
         row.addView(mid, lp(0, MATCH, 1.1f).apply { marginEnd = a.dp(12) })
         // المعاينة + المعلومات + الدليل
@@ -354,7 +400,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             try {
                 val (cats, chans) = withContext(Bg.io) { api.liveCategories() to api.liveStreams() }
                 all = chans
-                catAdapter.items = listOf(Category(Live.FAV, "المفضلة"), Category(Live.ALL, "كل القنوات")) + cats
+                catAdapter.items = listOf(Category(Live.RECENT, "آخر المشاهدات"), Category(Live.FAV, "المفضلة"), Category(Live.ALL, "كل القنوات")) + cats
                 catSideAdapter.items = catAdapter.items
                 updateCounts()
                 val last = Store.lastCategory("live")
@@ -372,8 +418,16 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val ids = all.mapTo(HashSet()) { it.id }
         m[Live.FAV] = Store.favs("live").count { it in ids }
         m[Live.ALL] = all.size
+        m[Live.RECENT] = recent().size
         catAdapter.counts = m
         catSideAdapter.counts = m
+    }
+
+    /** آخر القنوات اللي شفتها (الأحدث أول) */
+    private fun recent(): List<Channel> {
+        val m = all.associateBy { it.id }
+        return Store.history().asSequence().filter { it.type == "live" }
+            .mapNotNull { m[it.key.removePrefix("live:")] }.distinctBy { it.id }.take(30).toList()
     }
 
     private fun selectCategory(id: String) {
@@ -385,6 +439,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         inCat = when (id) {
             Live.ALL -> all
             Live.FAV -> { val m = all.associateBy { it.id }; Store.favs("live").mapNotNull { m[it] } }
+            Live.RECENT -> recent()
             else -> all.filter { it.categoryId == id }
         }
         val name = catAdapter.items.firstOrNull { it.id == id }?.name ?: ""
@@ -437,6 +492,13 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         playUrl((Session.api ?: return).liveUrl(ch.id))
         showEpg(ch)
         Store.addHistory(HistoryItem("live:${ch.id}", "live", ch.name, "", ch.icon, ""))
+        if (catAdapter.items.isNotEmpty()) updateCounts()          // "آخر المشاهدات" زاد
+        if (a.tv) {
+            capName.text = ch.name
+            if (ch.icon.isNotEmpty()) capLogo.load(ch.icon) { size(96, 64); placeholder(null); error(R.drawable.ic_live) } else capLogo.setImageResource(R.drawable.ic_live)
+            capL.visibility = View.VISIBLE; capR.visibility = View.VISIBLE
+            minuteTick.run()
+        }
     }
 
     private val listener = object : Player.Listener {
@@ -637,6 +699,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             val now = progs.firstOrNull { it.isNow }
             now?.let { Live.nowCache[ch.id] = it; chAdapter.notifyItemChanged(visible.indexOfFirst { c -> c.id == ch.id }) }
             nowText.text = now?.let { "الآن: ${it.title}   ${hhmm(it.start)} – ${hhmm(it.end)}" } ?: "لا يتوفر دليل برامج"
+            // التحديد على برنامج؟ يرجع لنفس المكان بعد التحديث
+            val keep = (0 until epgBox.childCount).indexOfFirst { epgBox.getChildAt(it).hasFocus() }
             epgBox.removeAllViews()
             if (!a.tv) return@launch
             val upcoming = progs.filter { it.end > System.currentTimeMillis() / 1000 }.take(14)
@@ -651,8 +715,23 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 row.addView(a.text("${hhmm(p.start)}", 12f, if (p.isNow) C.ACCENT else C.MUTED).apply { layoutParams = lp(a.dp(52), WRAP) })
                 row.addView(a.text(p.title, 13f, C.TEXT).apply { layoutParams = lp(0, WRAP, 1f); textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
                 if (p.isNow) row.addView(a.text("● الآن", 11f, C.LIVE, bold = true))
+                else {
+                    // برنامج جاي: OK = تذكير قبله بدقيقتين
+                    val bell = a.text("", 11f, C.ACCENT, bold = true)
+                    fun mark() { bell.text = if (Store.hasReminder(ch.id, p.start)) "● تذكير" else "" }
+                    mark()
+                    row.addView(bell)
+                    row.background = a.focusBg(normal = C.SURFACE, radius = 8)
+                    row.isFocusable = true; row.isClickable = true
+                    row.setOnClickListener {
+                        val on = Store.toggleReminder(Store.Reminder(ch.id, ch.name, p.title, p.start))
+                        mark()
+                        a.toast(if (on) "بنذكّرك قبل «${p.title}» بدقيقتين" else "انلغى التذكير")
+                    }
+                }
                 epgBox.addView(row)
             }
+            if (keep >= 0 && epgBox.childCount > 0) epgBox.getChildAt(minOf(keep, epgBox.childCount - 1)).let { if (it.isFocusable) it.requestFocus() else focusEpg() }
             // تحديث كل دقيقة
             while (isActive) { delay(60_000); if (current?.id == ch.id) { showEpg(ch); break } }
         }
@@ -661,16 +740,32 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     // ---------- قائمة القناة (ضغط مطول) ----------
     private fun channelMenu(ch: Channel) {
         val fav = Store.isFav("live", ch.id)
-        val items = arrayOf("تشغيل ملء الشاشة", if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", "ربط دليل البرامج…")
-        AlertDialog.Builder(a, dialogTheme)
-            .setTitle(ch.name)
-            .setItems(items) { _, w ->
-                when (w) {
-                    0 -> openFull(ch)
-                    1 -> { Store.toggleFav("live", ch.id); updateCounts(); chList.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); chAdapter.notifyDataSetChanged(); if (catId == Live.FAV) selectCategory(Live.FAV) }
-                    2 -> remapDialog(a, ch) { chAdapter.notifyDataSetChanged(); if (current?.id == ch.id) showEpg(ch) }
-                }
-            }.show()
+        val i = visible.indexOfFirst { it.id == ch.id }
+        val anchor = chList.findViewHolderForAdapterPosition(i)?.itemView ?: chList
+        // قائمة زجاج تطلع من القناة نفسها (بدل النافذة البيضاء)
+        a.longPressMenu(anchor, listOf(
+            Triple(R.drawable.ic_fullscreen, "ملء الشاشة", false to { openFull(ch) }),
+            Triple(R.drawable.ic_heart, if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", false to {
+                Store.toggleFav("live", ch.id); updateCounts(); chList.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                chAdapter.notifyDataSetChanged(); if (catId == Live.FAV) selectCategory(Live.FAV)
+            }),
+            Triple(R.drawable.ic_link, "ربط دليل البرامج", false to { remapDialog(a, ch) { chAdapter.notifyDataSetChanged(); if (current?.id == ch.id) showEpg(ch) } }),
+        ))
+    }
+
+    // ---------- البحث بالصوت ----------
+    private fun voice() {
+        a.voiceSearch("قل اسم القناة") { t ->
+            searchBox.setText(t)
+            searchBox.setSelection(searchBox.text?.length ?: 0)
+            chList.post { if (visible.isNotEmpty()) focusAt(chList, 0) else searchBox.requestFocus() }
+        }
+    }
+
+    /** أول برنامج جاي بالدليل (يقبل التحديد) */
+    private fun focusEpg(): Boolean {
+        for (i in 0 until epgBox.childCount) { val v = epgBox.getChildAt(i); if (v.isFocusable) { v.requestFocus(); return true } }
+        return false
     }
 
     // ---------- الأرقام ----------
@@ -702,19 +797,31 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             val f = a.currentFocus
             if (f == null || f === root || (f.parent == null && !f.isAttachedToWindow)) { focusChannels(); return true }
         }
-        // التلفزيون: التنقل بين اللوحات (من اليمين: التصنيفات ← البحث والقنوات ← المشغل)
+        // زر البحث/المايك بالريموت = بحث بالصوت
+        if (a.tv && keyCode == KeyEvent.KEYCODE_SEARCH) { voice(); return true }
+        // التلفزيون: التنقل بين اللوحات (من اليمين: التصنيفات ← البحث والقنوات ← المشغل والدليل)
+        val inEpg = isIn(epgBox, a.currentFocus ?: root)
         if (a.tv) when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> when {
-                chList.hasFocus() || searchBox.isFocused -> { if (current != null) { screenBox.requestFocus(); return true } else if (searchBox.isFocused) return true }
+                searchBox.isFocused -> { micBtn.requestFocus(); return true }
+                chList.hasFocus() || micBtn.isFocused -> { if (current != null) screenBox.requestFocus(); return true }
                 catList.hasFocus() -> { focusChannels(); return true }
+                inEpg -> return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> when {
-                screenBox.isFocused -> { focusChannels(); return true }
+                screenBox.isFocused || inEpg -> { focusChannels(); return true }
+                micBtn.isFocused -> { searchBox.requestFocus(); return true }
                 chList.hasFocus() || searchBox.isFocused -> { foldCats(false); catList.post { focusCategories() }; return true }
             }
             KeyEvent.KEYCODE_DPAD_UP -> when {
                 screenBox.isFocused -> return true      // يبقى على المشغل
-                searchBox.isFocused -> return true
+                searchBox.isFocused || micBtn.isFocused -> return true
+                inEpg -> {
+                    val f = (0 until epgBox.childCount).firstOrNull { epgBox.getChildAt(it).hasFocus() } ?: 0
+                    val prev = (f - 1 downTo 0).firstOrNull { epgBox.getChildAt(it).isFocusable }
+                    if (prev != null) epgBox.getChildAt(prev).requestFocus() else screenBox.requestFocus()
+                    return true
+                }
                 // فوق داخل القنوات: القناة اللي فوقها مباشرة، ومن أول قناة = البحث (القوائم الطويلة كانت تعلق)
                 chList.hasFocus() -> {
                     val pos = chList.focusedChild?.let { chList.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
@@ -723,8 +830,16 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 }
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> when {
-                screenBox.isFocused -> return true
-                searchBox.isFocused -> { if (visible.isNotEmpty()) focusAt(chList, 0); return true }
+                screenBox.isFocused -> { focusEpg(); return true }        // تحت المشغل: برامج اليوم (للتذكير)
+                searchBox.isFocused || micBtn.isFocused -> { if (visible.isNotEmpty()) focusAt(chList, 0); return true }
+                inEpg -> {
+                    val f = (0 until epgBox.childCount).firstOrNull { epgBox.getChildAt(it).hasFocus() } ?: 0
+                    (f + 1 until epgBox.childCount).firstOrNull { epgBox.getChildAt(it).isFocusable }?.let {
+                        val v = epgBox.getChildAt(it); v.requestFocus()
+                        epgScroll.let { sc -> sc.post { sc.smoothScrollTo(0, (v.top - a.dp(20)).coerceAtLeast(0)) } }
+                    }
+                    return true
+                }
             }
         }
         // أزرار الميديا بالريموت
@@ -737,6 +852,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     override fun onShow() {
+        if (a.tv) minuteTick.run()
         if (LivePlayer.keepForPreview && LivePlayer.player != null) {
             // رجعنا من ملء الشاشة: نكمل نفس البث بدون إعادة اتصال (والقناة ممكن تغيرت هناك)
             LivePlayer.keepForPreview = false
@@ -761,6 +877,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     override fun onHide() {
+        root.removeCallbacks(minuteTick)
+        autoRun?.let { root.removeCallbacks(it) }; autoRun = null
         stopPlayer()
         epgJob?.cancel()
     }

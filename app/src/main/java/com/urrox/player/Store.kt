@@ -193,6 +193,43 @@ object Store {
         set(v) = p.edit().putInt("glassLevel", v).apply()
 
 
+    /** التلفزيون: القناة تشتغل بالمعاينة لما توقف عليها ثانية (بدون OK) — تاخذ اتصال من الاشتراك */
+    var liveAutoPreview: Boolean
+        get() = p.getBoolean("liveAutoPreview", false)
+        set(v) = p.edit().putBoolean("liveAutoPreview", v).apply()
+
+    // ---------- تذكير البرامج (لكل حساب) ----------
+    data class Reminder(val chId: String, val chName: String, val title: String, val start: Long)   // start بالثواني
+
+    fun reminders(): List<Reminder> {
+        val a = runCatching { JSONArray(p.getString(accKey("reminders"), "[]")) }.getOrElse { JSONArray() }
+        return (0 until a.length()).mapNotNull { i ->
+            a.optJSONObject(i)?.let { Reminder(it.optString("ch"), it.optString("name"), it.optString("title"), it.optLong("start")) }
+        }
+    }
+
+    private fun writeReminders(l: List<Reminder>) {
+        val a = JSONArray()
+        l.forEach { a.put(JSONObject().put("ch", it.chId).put("name", it.chName).put("title", it.title).put("start", it.start)) }
+        p.edit().putString(accKey("reminders"), a.toString()).apply()
+    }
+
+    fun hasReminder(chId: String, start: Long) = reminders().any { it.chId == chId && it.start == start }
+
+    /** يضيف التذكير أو يشيله. يرجع true لو انضاف */
+    fun toggleReminder(r: Reminder): Boolean {
+        val l = reminders().toMutableList()
+        val had = l.removeAll { it.chId == r.chId && it.start == r.start }
+        if (!had) l += r
+        writeReminders(l)
+        return !had
+    }
+
+    fun removeReminders(drop: (Reminder) -> Boolean) {
+        val l = reminders(); val k = l.filterNot(drop)
+        if (k.size != l.size) writeReminders(k)
+    }
+
     var liveFormat: String
         get() = p.getString("liveFormat", "m3u8") ?: "m3u8"
         set(v) = p.edit().putString("liveFormat", v).apply()

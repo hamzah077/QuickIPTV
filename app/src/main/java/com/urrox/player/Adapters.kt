@@ -89,7 +89,7 @@ class ChannelAdapter(
         if (ch.icon.isNotEmpty()) h.logo.imageTintList = null
         val now = Epg.nowFor(ch) ?: Live.nowCache[ch.id]?.takeIf { it.isNow }
         if (now != null) {
-            h.prog.text = "${now.title}   ${hhmm(now.start)} – ${hhmm(now.end)}"
+            h.prog.text = "${now.title}  ·  ${remaining(now.end)}"
             h.prog.visibility = View.VISIBLE
             h.bar.visibility = View.VISIBLE
             h.bar.progress = (now.progress * 1000).toInt()
@@ -102,6 +102,17 @@ class ChannelAdapter(
         h.root.isActivated = ch.id == playingId
         h.root.setOnClickListener { onClick(ch, h.bindingAdapterPosition) }
         h.root.setOnLongClickListener { onLong(ch, h.bindingAdapterPosition); true }
+    }
+}
+
+/** كم باقي على نهاية البرنامج: "باقي 34 د" / "باقي 1 س 20 د" (end بالثواني) */
+fun remaining(end: Long): String {
+    val m = ((end - System.currentTimeMillis() / 1000 + 59) / 60).coerceAtLeast(0)
+    return when {
+        m < 1 -> "ينتهي الآن"
+        m < 60 -> "باقي $m د"
+        m % 60 == 0L -> "باقي ${m / 60} س"
+        else -> "باقي ${m / 60} س ${m % 60} د"
     }
 }
 

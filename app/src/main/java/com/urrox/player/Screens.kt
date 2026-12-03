@@ -951,6 +951,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             subtitle = "تلقائي: يتعرف تلقائيا على كون الجهاز تلفزيونا") { chooseUiMode() })
         if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
+        if (a.tv) add(autoPreviewRow())
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
         syncRows().forEach { add(it) }
         add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
@@ -1019,6 +1020,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             Cat("البث المباشر", "صيغة البث ودليل البرامج", R.drawable.ic_live) {
                 listOf<View>(
                     a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() },
+                    autoPreviewRow(),
                     sectionLabel("دليل البرامج"),
                 ) + epgRows()
             },
@@ -1385,6 +1387,17 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 d.dismiss()
                 if (keys[w] != Store.tvTheme) { Store.tvTheme = keys[w]; a.recreate() }
             }.show()
+    }
+
+    /** المباشر (التلفزيون): القناة تشتغل بالمعاينة لما توقف عليها لحظة */
+    private fun autoPreviewRow(): View {
+        fun v() = if (Store.liveAutoPreview) "تشغيل" else "إيقاف"
+        lateinit var row: LinearLayout
+        row = a.listRow(R.drawable.ic_play, "معاينة تلقائية للقنوات", v(), subtitle = "تشتغل القناة لما توقف عليها — تاخذ اتصال من الاشتراك") {
+            Store.liveAutoPreview = !Store.liveAutoPreview
+            row.findViewWithTag<TextView>("value")?.text = v()
+        }
+        return row
     }
 
     private fun chooseFormat() {
