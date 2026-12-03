@@ -993,6 +993,28 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     }
     private val timeRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
+    // ---------- ملء الشاشة بالجوال (أسلوب Apple TV): لوح زجاج تحت — الاسم و«الحلقات/التالية» فوق، والتقدم تحته ----------
+    private val ytGlass = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(0xA6161619.toInt(), act.dpf(22f), 0x2EFFFFFF, act.dp(1))
+        setPadding(act.dp(14), act.dp(8), act.dp(8), act.dp(2))
+    }
+    private val ytHead = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val ytTail = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val ytTailSpacer = View(act)
+    private fun ytPill(res: Int, label: String, onClick: () -> Unit) = LinearLayout(act).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        background = rounded(0x2EFFFFFF, act.dpf(17f), 0x38FFFFFF, act.dp(1))
+        setPadding(act.dp(12), 0, act.dp(12), 0)
+        contentDescription = label
+        addView(act.icon(res, 0xFFFFFFFF.toInt(), 16))
+        addView(act.text(label, 12.5f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(act.dp(6), 0, 0, 0); maxLines = 1 })
+        setOnClickListener { onClick(); poke() }
+        this@PlayerBar.focusable(this)
+    }
+    private val pillEps = ytPill(R.drawable.ic_episodes, "الحلقات") { openEpisodes() }
+    private val pillNext = ytPill(R.drawable.ic_skip_next, "التالية") { nav?.next() }
+
     // الخط الأحمر الرفيع على حافة الفيديو لما الأزرار مخفية
     private val edgeFill = View(act).apply { setBackgroundColor(0xFFE5484D.toInt()); pivotX = 0f; scaleX = 0f }
     private val edge = FrameLayout(act).apply {
@@ -1055,8 +1077,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         compact = c
         val parts = listOf<View>(btnBack, btnPlay, btnFwd, btnPrev, btnNext, btnSettings, btnFull, btnLive, btnChannels, btnCC,
             ytChevron, ytTitle, ytSpacer, tPos, tDur, seekLine, progRow, ytTop, ytMid, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow, spacer)
-        for (v in parts) (v.parent as? android.view.ViewGroup)?.removeView(v)
-        for (g in listOf(ytTop, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow)) g.removeAllViews()
+        for (v in parts + listOf<View>(ytGlass, pillEps, pillNext, ytTailSpacer)) (v.parent as? android.view.ViewGroup)?.removeView(v)
+        for (g in listOf(ytTop, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow, ytGlass, ytHead, ytTail)) g.removeAllViews()
+        val tvApp = !c && !live          // ملء الشاشة (فيلم/حلقة): أسلوب Apple TV
         panel.removeAllViews()
         panel.background = android.graphics.drawable.ColorDrawable(0x5C000000)        // يغمق الفيديو شوي وقت الأزرار
         val h = act.dp(if (c) 6 else 16)
@@ -1065,7 +1088,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         val s = act.dp(40)
         // فوق: سهم التصغير (ملء الشاشة) + العنوان … الترجمة + الإعدادات
         if (fullscreenMode && onFullscreen != null) ytTop.addView(ytChevron, LinearLayout.LayoutParams(s, s))
-        ytTop.addView(ytTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (tvApp) ytTop.addView(ytSpacer, LinearLayout.LayoutParams(0, 1, 1f))       // الاسم ينزل للوح اللي تحت
+        else ytTop.addView(ytTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
         if (!live) {
             ytTop.addView(btnCC, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) })
             ytTop.addView(btnSettings, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) })
@@ -1078,6 +1102,27 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         ytCenter.addView(btnPlay, LinearLayout.LayoutParams(big, big).apply { marginEnd = gp })
         ytCenter.addView(r, LinearLayout.LayoutParams(side, side))
         ytMid.addView(ytCenter, LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        if (tvApp) {
+            // لوح الزجاج: [الاسم … الحلقات · التالية] / شريط التقدم / [الوقت … تصغير]
+            ytHead.addView(ytTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (nav != null && episodesProvider != null) ytHead.addView(pillEps, LinearLayout.LayoutParams(WRAP, act.dp(34)).apply { marginStart = act.dp(6) })
+            if (nav?.hasNext == true) ytHead.addView(pillNext, LinearLayout.LayoutParams(WRAP, act.dp(34)).apply { marginStart = act.dp(6) })
+            ytGlass.addView(ytHead, LinearLayout.LayoutParams(MATCH, WRAP))
+            ytGlass.addView(seekLine, LinearLayout.LayoutParams(MATCH, act.dp(22)))
+            timeRow.addView(tPos); timeRow.addView(tDur)
+            ytTail.addView(timeRow, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = act.dp(2) })
+            ytTail.addView(ytTailSpacer, LinearLayout.LayoutParams(0, 1, 1f))
+            if (onFullscreen != null) ytTail.addView(btnFull, LinearLayout.LayoutParams(s, s))
+            ytGlass.addView(ytTail, LinearLayout.LayoutParams(MATCH, WRAP))
+            panel.addView(ytTop, LinearLayout.LayoutParams(MATCH, WRAP))
+            panel.addView(ytMid, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            panel.addView(ytGlass, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(act.dp(24), 0, act.dp(24), act.dp(12)) })
+            // الحلقات داخل المشغل (نفس قائمة التلفزيون): لمسة برا الحلقات = تقفلها
+            if (epsView.parent == null) addView(epsView, LayoutParams(MATCH, MATCH))
+            epsView.setOnClickListener { closeEpisodes() }
+            placeNext()
+            return
+        }
         // تحت: الوقت (أو مباشر) … القنوات + تكبير/تصغير
         if (live) ytBottom.addView(btnLive, LinearLayout.LayoutParams(WRAP, s))
         else {
@@ -1364,6 +1409,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             addView(cardScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
             addView(act.text("◀ ▶ للتنقل بين الحلقات  ·  ▲ المواسم  ·  رجوع = إغلاق القائمة", 12.5f, 0xFF8A8F98.toInt()).apply {
                 gravity = Gravity.CENTER
+                if (!act.isTv()) visibility = View.GONE          // الجوال: لمس (بدون تعليمات الريموت)
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(6) })
         }
         addView(col, LayoutParams(MATCH, WRAP, Gravity.CENTER_VERTICAL))

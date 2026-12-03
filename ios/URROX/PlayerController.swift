@@ -499,6 +499,12 @@ final class PlayerController {
         play(n)
     }
 
+    /// الحلقات داخل المشغل: تشغيل حلقة معينة من قائمة المسلسل
+    func playEpisode(at i: Int) {
+        guard let q = queue, let n = q.request(i) else { return }
+        play(n)
+    }
+
     func prev() {
         if isLive { stepChannel(-1); return }
         guard let q = queue, let r = req, let i = q.index(of: r.key), i > 0, let n = q.request(i - 1) else { return }
