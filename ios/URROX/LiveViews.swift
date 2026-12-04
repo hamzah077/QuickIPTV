@@ -12,9 +12,11 @@ struct LiveNowNext {
     @MainActor init(_ ch: Channel) {
         let p = Guide.shared.programs(for: ch) ?? []
         let n = Date()
+        let cur = p.first { $0.isNow }
+        let after = cur?.end ?? n
         all = p
-        now = p.first { $0.isNow }
-        next = p.first { $0.start >= (now?.end ?? n) }
+        now = cur
+        next = p.first { $0.start >= after }
     }
 
     /// "باقي ٢٥ د" / "باقي ١ س ٢٠ د"
