@@ -1053,7 +1053,8 @@ struct PhoneHomeTV: View {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeScroll")).minY } action: { y in
                         if pull.rest == nil { pull.rest = y }
-                        let d = max(-900, (y - (pull.rest ?? 0)).rounded())
+                        // بس السحب لتحت (موجب): التمرير العادي ما يحدث شي = سلاسة
+                        let d = max(0, (y - (pull.rest ?? 0)).rounded())
                         if d != pull.y { pull.y = d }
                     }
                 hero
@@ -1156,12 +1157,8 @@ struct PhoneHomeTV: View {
 
     private func heroPage(_ x: Feature) -> some View {
         ZStack(alignment: .bottom) {
+            // الصورة وتظليلها (يختفون وأنت تسحب لتحت — اللي ورا هو اللي يتمدد، بدون خط بينهم)
             ParallaxPoster(pull: pull, url: x.image, h: isPad ? 580 : max(520, Self.screenH * 0.74))
-            // تذوب بلون الخلفية من تحت (أسود بالليلي، أبيض بالفاتح — بدون حد) — وظل خفيف فوق عشان الساعة تبان
-            LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
-                                   .init(color: .clear, location: 0.42), .init(color: Theme.bg.opacity(0.88), location: 0.76),
-                                   .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
-                .allowsHitTesting(false)
             VStack(spacing: 7) {
                 Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
                 Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
@@ -1359,11 +1356,7 @@ struct StretchHero<C: View>: View {
                     // (قبل: المقاس يتغير مع كل حركة = الصورة تنعاد تتحمل وتختفي)
                     Poster(url: url, radius: 0)
                         .frame(height: h)
-                        .overlay {
-                            LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
-                                                   .init(color: .clear, location: 0.45), .init(color: Theme.bg.opacity(0.88), location: 0.76),
-                                                   .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
-                        }
+                        .overlay { HeroShade() }
                         .scaleEffect(1 + s / max(h, 1), anchor: .bottom)
                         .opacity(s > 0 ? 1 : 0)
                         .allowsHitTesting(false)
@@ -1381,10 +1374,17 @@ struct ParallaxPoster: View {
     let h: CGFloat
 
     var body: some View {
-        let up = min(0, pull.y)
         Poster(url: url, radius: 0)
-            .offset(y: -up * 0.45)
-            .opacity(pull.y > 0 ? 0 : 1)          // وأنت تسحب لتحت: الصورة الممدودة ورا هي اللي تبان (بدون خط بينهم)
-            .overlay { Color.black.opacity(min(0.55, -up / max(h, 1) * 0.8)).allowsHitTesting(false) }
+            .overlay { HeroShade().allowsHitTesting(false) }
+            .opacity(pull.y > 0 ? 0 : 1)
+    }
+}
+
+/// تظليل الإعلان: ظل خفيف فوق (الساعة تبان) ويذوب بلون الخلفية من تحت — نفسه بالصفحة وبالطبقة الممدودة
+struct HeroShade: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
+                               .init(color: .clear, location: 0.42), .init(color: Theme.bg.opacity(0.88), location: 0.76),
+                               .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
     }
 }

@@ -1091,6 +1091,8 @@ struct FullscreenPlayer: View {
             angle = UIDevice.current.orientation == .landscapeLeft ? 90 : -90      // الافتراضي: يلف لليمين
             // الجوال: الواجهة كلها تلف أفقي (شريط الخروج تحت، وقوائم النظام بالعرض)
             // أسلوب Apple TV (من صفحة الفيلم): المشغل يمشي مع اتجاه الجوال — عمودي يبقى عمودي، وتلفه يصير أفقي
+            // المباشر كذلك (نفس تصميم المشغل): يمشي مع اتجاه الجوال، و✕ يقفله
+            if PlayerController.phone && pc.isLive { pc.appleFull = true }
             if PlayerController.phone && pc.appleFull { Orientation.unlock() }
             // ماسك الجوال عمودي؟ نقلبه أفقي ويبقى لين تلف الجوال بنفسك — بعدها يلف معك عادي
             else if PlayerController.phone && !pc.autoFullscreen {
@@ -1122,16 +1124,23 @@ struct FullscreenPlayer: View {
     }
 
     private func shrink() {
+        // أسلوب Apple TV: ✕ يقفل التشغيل ويرجعك للصفحة (الفيلم من صفحته، والمباشر كذلك) — بدون مشغل صغير
         let apple = pc.appleFull
-        withAnimation(.calm(.spring(duration: 0.4, bounce: 0.04))) { shown = false } completion: {
+        withAnimation(.calm(.spring(duration: 0.4, bounce: 0.04))) { shown = false }
+        // الإنهاء بعد مدة الحركة (مو على «انتهت الحركة»: لو انقطعت الحركة ما كان ينقفل = ✕ ما يسوي شي)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(380))
+            guard pc.fullscreen else { exiting = false; return }
             pc.fullscreen = false
             pc.autoFullscreen = false
             pc.appleFull = false
             exiting = false
-            // أسلوب Apple TV: ✕ يقفل التشغيل (يحفظ وين وصلت) ويرجعك لصفحة الفيلم — بدون مشغل صغير
-            if apple { pc.stop() }
-            // ما فيه صفحة تعرضه (مثل التشغيل من التحميلات)؟ يكمل في المشغل الصغير تحت
-            if PlayerController.phone, let r = pc.req, pc.watchVod == nil, pc.watchLive == nil, !pc.hostVisible(r), !pc.mini { pc.mini = true }
+            if apple {
+                pc.stop()
+            } else if PlayerController.phone, let r = pc.req, pc.watchVod == nil, pc.watchLive == nil, !pc.hostVisible(r), !pc.mini {
+                // ما فيه صفحة تعرضه (مثل التشغيل من التحميلات)؟ يكمل في المشغل الصغير تحت
+                pc.mini = true
+            }
             if PlayerController.phone {
                 // الواجهة صارت عمودي — ترجع تلف مع الجوال لما تمسكه عمودي
                 Orientation.set(.portrait); Orientation.unlockWhenPortrait()
