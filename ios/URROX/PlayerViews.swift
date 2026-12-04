@@ -315,7 +315,8 @@ struct PlayerOverlay: View {
                         .padding(.horizontal, 6).glass(23)
                 }
                 .glassGroup(spacing: 10)
-                .padding(.horizontal, 22).padding(.top, 14)
+                // عمودي: تحت الجزيرة/النوتش (المشغل يغطي الشاشة كلها بدون حواف آمنة)
+                .padding(.horizontal, 22).padding(.top, vsize == .regular ? Self.safe.top + 6 : 14)
                 .environment(\.layoutDirection, .leftToRight)
 
                 Spacer()
@@ -386,7 +387,7 @@ struct PlayerOverlay: View {
             .glassGroup(spacing: 8)
         }
         .padding(.horizontal, 26)
-        .padding(.bottom, 18)
+        .padding(.bottom, vsize == .regular ? max(18, Self.safe.bottom + 8) : 18)
     }
 
     /// المباشر بملء الشاشة (نفس تصميم الأفلام): البرنامج الحالي صغير واسم القناة كبير و«● مباشر»،
@@ -444,7 +445,12 @@ struct PlayerOverlay: View {
             .glassGroup(spacing: 8)
         }
         .padding(.horizontal, 26)
-        .padding(.bottom, 18)
+        .padding(.bottom, vsize == .regular ? max(18, Self.safe.bottom + 8) : 18)
+    }
+
+    /// الحواف الآمنة للشاشة (الجزيرة فوق وخط الرجوع تحت)
+    static var safe: UIEdgeInsets {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.safeAreaInsets ?? .zero
     }
 
     private func applePill(_ t: String, _ action: @escaping () -> Void) -> some View {
