@@ -258,13 +258,17 @@ struct PlayerOverlay: View {
                     if pc.queue != nil && !pc.isLive {
                         roundButton("backward.end.fill", size: compact ? 44 : 56) { pc.prev() }.opacity(pc.hasPrev ? 1 : 0.35)
                     } else {
-                        roundButton("gobackward.10", size: compact ? 44 : 56) { seekTen(-1) }.opacity(pc.isLive && !pc.liveSeekable ? 0.4 : 1)
+                        // المباشر بدون رجوع/تقديم: ما نعرض الزر (مكانه فاضي عشان التشغيل يبقى بالنص)
+                        roundButton("gobackward.10", size: compact ? 44 : 56) { seekTen(-1) }
+                            .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
                     }
                     roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: compact ? 62 : 78) { pc.togglePlay(); scheduleHide() }
                     if pc.queue != nil && !pc.isLive {
                         roundButton("forward.end.fill", size: compact ? 44 : 56) { pc.learnManualNext(); pc.next() }.opacity(pc.hasNext ? 1 : 0.35)
                     } else {
-                        roundButton("goforward.10", size: compact ? 44 : 56) { seekTen(1) }.opacity(pc.isLive && !pc.liveSeekable ? 0.4 : 1)
+                        // المباشر بدون رجوع/تقديم: ما نعرض الزر (مكانه فاضي عشان التشغيل يبقى بالنص)
+                        roundButton("goforward.10", size: compact ? 44 : 56) { seekTen(1) }
+                            .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
                     }
                 }
                 .glassGroup(when: isPad)   // الآيباد (iOS 26): أزرار التحكم تنرسم زجاج وحدة (بدون ما تندمج ببعض)

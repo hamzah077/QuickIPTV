@@ -527,6 +527,9 @@ struct VodGridView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var hsize
     let series: Bool
+    /// يفتح على تصنيف معين (من بطاقات البحث)
+    var startCat: String = ""
+    @State private var started = false
     @State private var cat = ""
     @State private var q = ""
     @State private var found: [Vod] = []
@@ -578,6 +581,10 @@ struct VodGridView: View {
     }
 
     var body: some View {
+        grid.onAppear { if !started { started = true; if !startCat.isEmpty { cat = startCat } } }
+    }
+
+    private var grid: some View {
         ScrollView {
             if isPad { padHeader }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -816,7 +823,23 @@ struct DetailsView: View {
                         Text(vod.name).font(.title.weight(.bold))
                         actions
                         }
-                        if !plot.isEmpty { Text(plot).font(.body).foregroundStyle(.primary.opacity(0.85)).frame(maxWidth: 680, alignment: .leading) }   // الآيباد: عرض قراءة مريح
+                        if !plot.isEmpty {
+                            if PlayerController.phone && !inPanel {
+                                // أسلوب Apple TV: القصة مختصرة بسطرين ونص، و«المزيد» يفتحها
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(plot).font(.subheadline).foregroundStyle(.primary.opacity(0.8))
+                                        .lineLimit(plotOpen ? nil : 3)
+                                    if plot.count > 140 {
+                                        Button(plotOpen ? String(localized: "أقل") : String(localized: "المزيد")) {
+                                            withAnimation(.snappy) { plotOpen.toggle() }
+                                        }
+                                        .font(.subheadline.weight(.semibold)).buttonStyle(.plain)
+                                    }
+                                }
+                            } else {
+                                Text(plot).font(.body).foregroundStyle(.primary.opacity(0.85)).frame(maxWidth: 680, alignment: .leading)   // الآيباد: عرض قراءة مريح
+                            }
+                        }
                         if vod.isSeries { episodes }
                     }
                     .padding(.horizontal, 16)
@@ -1014,15 +1037,17 @@ struct DetailsView: View {
     // MARK: الحلقات
 
     @ViewBuilder private var episodes: some View {
-        if isPad && !inPanel { padEpisodes } else { phoneEpisodes }
+        // الآيباد والآيفون (أسلوب Apple TV): الموسم فوق والحلقات بطاقات بالعرض — صفحة التشغيل: القائمة
+        if (isPad || PlayerController.phone) && !inPanel { padEpisodes } else { phoneEpisodes }
     }
 
     /// الآيباد: "الحلقات" وجنبها اختيار الموسم، والحلقات بطاقات بصف يتمرر بالعرض (أسلوب Apple TV)
     private var padEpisodes: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Text("الحلقات").font(.title2.weight(.bold))
-                Spacer()
+                if isPad { Text("الحلقات").font(.title2.weight(.bold)) }
+                if !isPad, seasons.count <= 1 { Text("الحلقات").font(.title3.weight(.bold)) }
+                if isPad || seasons.count <= 1 { Spacer() }
                 if seasons.count > 1 {
                     Menu {
                         Picker(String(localized: "الموسم"), selection: $season) {
@@ -1037,13 +1062,14 @@ struct DetailsView: View {
                 } else if let only = seasons.keys.first {
                     Text("الموسم \(only)").font(.subheadline).foregroundStyle(.secondary)
                 }
+                if !isPad && seasons.count > 1 { Spacer() }        // الآيفون: اختيار الموسم بالبداية
             }
             if !loaded { ProgressView().frame(maxWidth: .infinity) }
             let frontier = pc.req == nil ? model.seriesFrontier(vod.id)?.key : nil
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 16) {
-                        ForEach(seasons[season] ?? []) { e in episodeTile(e, frontier: frontier).frame(width: 300).id(e.id) }
+                        ForEach(seasons[season] ?? []) { e in episodeTile(e, frontier: frontier).frame(width: isPad ? 300 : 250).id(e.id) }
                     }
                     .scrollTargetLayout()
                 }
@@ -1251,12 +1277,97 @@ struct DetailsView: View {
 struct SearchView: View {
     @State private var q = ""
     @State private var fq = ""
+    /// آخر عمليات البحث (أسلوب Apple TV)
+    @AppStorage("recentSearches") private var recentRaw = ""
+
+    private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
 
     var body: some View {
-        SearchResults(q: fq)
-            .searchable(text: $q, prompt: "بحث")
-            .debounced(q, into: $fq)
-            .navigationTitle("بحث")
+        Group {
+            if SearchNorm.tokens(fq).isEmpty { SearchHome(recent: recent, pick: { q = $0; fq = $0 }, clear: { recentRaw = "" }) }
+            else { SearchResults(q: fq) }
+        }
+        .searchable(text: $q, prompt: "أفلام، مسلسلات، قنوات")
+        .onSubmit(of: .search) { remember(q) }
+        .debounced(q, into: $fq)
+        .navigationTitle("بحث")
+    }
+
+    private func remember(_ t: String) {
+        let t = t.trimmingCharacters(in: .whitespaces)
+        guard t.count >= 2 else { return }
+        recentRaw = ([t] + recent.filter { $0 != t }).prefix(8).joined(separator: "\n")
+    }
+}
+
+/// البحث قبل الكتابة: آخر عمليات البحث، وبطاقات ملونة لتصنيفات الأفلام والمسلسلات
+private struct SearchHome: View {
+    @Environment(AppModel.self) private var model
+    let recent: [String]
+    let pick: (String) -> Void
+    let clear: () -> Void
+
+    private static let tints: [[Color]] = [
+        [Color(red: 0.49, green: 0.18, blue: 0.23), Color(red: 0.23, green: 0.07, blue: 0.10)],
+        [Color(red: 0.17, green: 0.29, blue: 0.43), Color(red: 0.08, green: 0.14, blue: 0.23)],
+        [Color(red: 0.31, green: 0.42, blue: 0.23), Color(red: 0.13, green: 0.19, blue: 0.10)],
+        [Color(red: 0.42, green: 0.29, blue: 0.69), Color(red: 0.20, green: 0.13, blue: 0.37)],
+        [Color(red: 0.23, green: 0.56, blue: 0.54), Color(red: 0.09, green: 0.31, blue: 0.29)],
+        [Color(red: 0.80, green: 0.50, blue: 0.20), Color(red: 0.42, green: 0.21, blue: 0.09)],
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !recent.isEmpty {
+                    HStack {
+                        Text("عمليات البحث الأخيرة").font(.headline)
+                        Spacer()
+                        Button("مسح", action: clear).font(.subheadline).buttonStyle(.plain).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(recent, id: \.self) { t in
+                                Button { pick(t) } label: {
+                                    Label(t, systemImage: "clock.arrow.circlepath").font(.subheadline)
+                                        .padding(.horizontal, 12).frame(height: 34)
+                                        .background(Theme.surface, in: Capsule()).contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+                tiles(String(localized: "الأفلام"), model.movieCats, series: false)
+                tiles(String(localized: "المسلسلات"), model.seriesCats, series: true)
+            }
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    @ViewBuilder private func tiles(_ title: String, _ cats: [Category], series: Bool) -> some View {
+        if !cats.isEmpty {
+            Text(title).font(.headline).padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isPad ? 200 : 150), spacing: 10)], spacing: 10) {
+                ForEach(Array(cats.prefix(12).enumerated()), id: \.element.id) { i, c in
+                    NavigationLink { VodGridView(series: series, startCat: c.id) } label: {
+                        let t = Self.tints[(i + (series ? 3 : 0)) % Self.tints.count]
+                        Text(c.name).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            .lineLimit(2).multilineTextAlignment(.leading)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, minHeight: 84, alignment: .bottomLeading)
+                            .background(LinearGradient(colors: t, startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
     }
 }
 
@@ -1270,7 +1381,7 @@ struct SearchResults: View {
         let t = SearchNorm.tokens(q)
         List {
             if t.isEmpty {
-                Text("اكتب أي جزء من اسم الفيلم أو المسلسل أو القناة").foregroundStyle(Theme.muted)
+                EmptyView()
             } else if let h = hits {
                 // النتايج السابقة تبقى لين تجهز الجديدة (بدون ما تفضى وترمش)
                 if h.ch.isEmpty && h.mv.isEmpty && h.sr.isEmpty {
@@ -1288,8 +1399,9 @@ struct SearchResults: View {
                         }
                     }
                 }
-                if !h.mv.isEmpty { SwiftUI.Section("الأفلام") { ForEach(h.mv) { v in vodRow(v) } } }
-                if !h.sr.isEmpty { SwiftUI.Section("المسلسلات") { ForEach(h.sr) { v in vodRow(v) } } }
+                // أسلوب Apple TV: النتايج بوسترات بصف يتمرر بالعرض
+                if !h.mv.isEmpty { SwiftUI.Section("الأفلام") { posterRow(h.mv) } }
+                if !h.sr.isEmpty { SwiftUI.Section("المسلسلات") { posterRow(h.sr) } }
             } else {
                 ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
@@ -1307,15 +1419,25 @@ struct SearchResults: View {
         }
     }
 
-    private func vodRow(_ v: Vod) -> some View {
-        DetailsLink(vod: v) {
-            HStack(spacing: 10) {
-                Poster(url: v.icon, radius: 6).frame(width: 40, height: 58).accessibilityHidden(true)
-                Text(v.name).lineLimit(2)
-                Spacer(minLength: 0)
+    private func posterRow(_ vs: [Vod]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 10) {
+                ForEach(vs) { v in
+                    DetailsLink(vod: v) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Poster(url: v.icon, radius: 10).frame(width: 100, height: 150)
+                            Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
+                        }
+                        .frame(width: 100, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .contentShape(Rectangle())
+            .padding(.horizontal, 16).padding(.vertical, 4)
         }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
     }
 }
 
@@ -1553,17 +1675,20 @@ struct HistoryDestination: View {
 
 @Observable final class DetailsNav {
     static let shared = DetailsNav()
-    struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String? }
+    struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil }
     var item: Item?
     /// صفحة التفاصيل متمررة لفوق؟ (ما يعيد رسم شي — يقراه السحب بس)
     @ObservationIgnored var atTop = true
 
-    @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil) {
+    @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil) {
         shared.atTop = true
-        withAnimation(.calm(.timingCurve(0.2, 0, 0, 1, duration: 0.32))) { shared.item = Item(vod: vod, autoplayKey: autoplayKey) }
+        // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
+        let a: Animation = source != nil ? .spring(duration: 0.42, bounce: 0.08) : .timingCurve(0.2, 0, 0, 1, duration: 0.32)
+        withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source) }
     }
     @MainActor static func close(animated: Bool = true) {
-        if animated { withAnimation(.calm(.easeIn(duration: 0.2))) { shared.item = nil } }
+        let toPoster = shared.item?.source != nil
+        if animated { withAnimation(.calm(toPoster ? .spring(duration: 0.38, bounce: 0) : .easeIn(duration: 0.2))) { shared.item = nil } }
         else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { shared.item = nil } }
     }
 }
@@ -1579,11 +1704,48 @@ struct DetailsLink<L: View>: View {
         if isPad {
             NavigationLink { DetailsView(vod: vod, autoplayKey: autoplayKey) } label: { label() }
         } else {
-            Button { DetailsNav.open(vod, autoplayKey: autoplayKey) } label: { label() }
+            Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: frame) } label: { label() }
                 .buttonStyle(.plain)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
         }
     }
+    @State private var frame: CGRect? = nil
 }
+
+/// حركة البوستر ← الصفحة: الصفحة كاملة تتصغر وتنقص بمقاس البوستر ومكانه، وتكبر لين تعبي الشاشة
+/// (مقياس واحد + نقطة ارتكاز محسوبة = بدون إزاحة، فما تتأثر بالعربي/الإنجليزي)
+struct ZoomFrom: ViewModifier {
+    let rect: CGRect
+    let on: Bool        // true = بمقاس البوستر
+    @Environment(\.layoutDirection) private var dir
+
+    static func transition(_ r: CGRect) -> AnyTransition {
+        .modifier(active: ZoomFrom(rect: r, on: true), identity: ZoomFrom(rect: r, on: false))
+    }
+
+    func body(content: Content) -> some View {
+        GeometryReader { g in
+            let full = g.frame(in: .global)
+            let W = max(full.width, 1), H = max(full.height, 1)
+            let s = min(max(rect.width / W, 0.05), 0.95)
+            // النقطة اللي تبقى مكانها: A + s·(0 − A) = الهدف ⇒ A = الهدف / (1 − s)
+            let ax = (rect.minX - full.minX) / (1 - s)
+            let ay = (rect.minY - full.minY) / (1 - s)
+            content
+                .environment(\.layoutDirection, dir)          // الصفحة نفسها بلغتها (عربي/إنجليزي)
+                .mask(alignment: .top) {
+                    // مسكر = بمقاس البوستر وزواياه، مفتوح = أكبر من الشاشة (ما يقص شي، حتى خلف الساعة)
+                    RoundedRectangle(cornerRadius: on ? 12 / s : 0, style: .continuous)
+                        .frame(height: on ? min(rect.height / s, H) : H + 2000)
+                        .offset(y: on ? 0 : -1000)
+                }
+                .scaleEffect(on ? s : 1, anchor: UnitPoint(x: ax / W, y: ay / H))
+                .opacity(on ? 0.3 : 1)
+        }
+        .environment(\.layoutDirection, .leftToRight)     // الحساب بالإحداثيات الفعلية للشاشة
+    }
+}
+
 
 /// الصفحة نفسها فوق الأقسام (الجوال)
 struct DetailsOverlay: View {

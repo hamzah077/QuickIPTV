@@ -14,7 +14,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case home, live, movies, series, downloads, history, settings
+    case home, live, movies, series, downloads, history, settings, search
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -25,6 +25,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .downloads: return String(localized: "التحميلات")
         case .history: return String(localized: "السجل")
         case .settings: return String(localized: "الإعدادات")
+        case .search: return String(localized: "بحث")
         }
     }
     var icon: String {
@@ -36,6 +37,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .downloads: return "arrow.down.circle"
         case .history: return "clock.arrow.circlepath"
         case .settings: return "gearshape"
+        case .search: return "magnifyingglass"
         }
     }
     @ViewBuilder var screen: some View {
@@ -47,6 +49,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .downloads: DownloadsView()
         case .history: HistoryView()
         case .settings: SettingsView()
+        case .search: SearchView()
         }
     }
 }
@@ -68,9 +71,10 @@ struct PhoneShell: View {
             if let it = nav.item {
                 DetailsOverlay(item: it)
                     .id(it.id)
-                    .transition(reduceMotion ? .opacity : .asymmetric(
+                    // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
+                    .transition(reduceMotion ? .opacity : (it.source.map { ZoomFrom.transition($0) } ?? .asymmetric(
                         insertion: .opacity.combined(with: .scale(scale: 0.94)),
-                        removal: .opacity.combined(with: .scale(scale: 0.97))))
+                        removal: .opacity.combined(with: .scale(scale: 0.97)))))
                     .zIndex(2)
             }
             // (السحب كله داخل PanelHost: إصبعك يتحرك = هي بس اللي تنرسم، مو الأقسام كلها — بدون لاج)
@@ -113,11 +117,12 @@ struct PhoneShell: View {
                 Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() } }
                 Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { VodGridView(series: false) } }
                 Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { VodGridView(series: true) } }
-                Tab(AppSection.settings.title, systemImage: AppSection.settings.icon, value: AppSection.settings) { NavigationStack { SettingsView() } }
+                // أسلوب Apple TV: البحث بالشريط العائم (الإعدادات من الكبسولة اللي فوق)
+                Tab(value: AppSection.search, role: .search) { NavigationStack { SearchView() } }
             }
         } else {
             TabView(selection: $tab) {
-                ForEach([AppSection.home, .live, .movies, .series, .settings], id: \.self) { s in
+                ForEach([AppSection.home, .live, .movies, .series, .search], id: \.self) { s in
                     NavigationStack { s.screen }.tabItem { Label(s.title, systemImage: s.icon) }.tag(s)
                 }
             }
@@ -288,7 +293,7 @@ private struct PadSplit: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $cols) {
             List(selection: $sel) {
-                ForEach(AppSection.allCases) { s in Label(s.title, systemImage: s.icon).tag(s) }
+                ForEach(AppSection.allCases.filter { $0 != .search }) { s in Label(s.title, systemImage: s.icon).tag(s) }
                 NavigationLink { SearchView() } label: { Label("بحث", systemImage: "magnifyingglass") }
             }
             .navigationTitle("URROX")
@@ -892,6 +897,34 @@ private struct ContinueTile: View {
 }
 
 /// بوستر مضاف حديثا: متى انضاف + قلب المفضلة من مكانه
+/// بوستر مرقّم (أسلوب Apple TV): الرقم فوق بزاوية البوستر
+private struct RankedPoster: View {
+    let v: Vod
+    let rank: Int
+
+    var body: some View {
+        DetailsLink(vod: v) {
+            VStack(alignment: .leading, spacing: 5) {
+                Poster(url: v.icon, radius: 12)
+                    .frame(width: 104, height: 156)
+                    .overlay(alignment: .topLeading) {
+                        Text(verbatim: "\(rank)")
+                            .font(.system(size: 26, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.7), radius: 4, y: 1)
+                            .padding(.horizontal, 7).padding(.top, 3)
+                    }
+                Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
+            }
+            .frame(width: 104, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text("\(rank). \(v.name)"))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 private struct RecentPoster: View {
     @Environment(AppModel.self) private var model
     let v: Vod
@@ -954,6 +987,8 @@ struct PhoneHomeTV: View {
         let autoplayKey: String?
         let favKey: String?
         let progress: Double?
+        /// النوع · التصنيف (من بيانات السيرفر فقط)
+        var meta: String = ""
     }
 
     private var features: [Feature] {
@@ -965,10 +1000,12 @@ struct PhoneHomeTV: View {
         }
         let rec = (Array(model.movies.prefix(6)) + Array(model.seriesList.prefix(6))).sorted { $0.added > $1.added }.prefix(5)
         for v in rec {
+            let meta = [v.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), v.genre ?? ""]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
             out.append(Feature(id: "v:\(v.isSeries ? "s" : "m"):\(v.id)", title: v.name,
                                kicker: v.isSeries ? String(localized: "مسلسل جديد") : String(localized: "فيلم جديد"),
                                image: v.icon, vod: v, autoplayKey: v.isSeries ? nil : "movie:\(v.id)",
-                               favKey: v.isSeries ? "series:\(v.id)" : "movie:\(v.id)", progress: nil))
+                               favKey: v.isSeries ? "series:\(v.id)" : "movie:\(v.id)", progress: nil, meta: meta))
         }
         return out
     }
@@ -1002,21 +1039,48 @@ struct PhoneHomeTV: View {
                     heroPage(x).tag(i)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: f.count > 1 ? .always : .never))
-            .frame(height: isPad ? 560 : 480)
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: isPad ? 580 : 520)
             .environment(\.colorScheme, .dark)            // الكتابة والنقاط فوق الصورة دايما فاتحة
+            // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
+            .overlay(alignment: .bottom) {
+                if f.count > 1 {
+                    HStack(spacing: 5) {
+                        ForEach(0..<f.count, id: \.self) { i in
+                            Capsule().fill(.white.opacity(i == page ? 1 : 0.35))
+                                .frame(width: i == page ? 16 : 5, height: 5)
+                        }
+                    }
+                    .animation(.snappy(duration: 0.25), value: page)
+                    .padding(.bottom, 14)
+                    .accessibilityHidden(true)
+                }
+            }
+            // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
+            .task(id: page) {
+                guard f.count > 1 else { return }
+                try? await Task.sleep(for: .seconds(7))
+                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.5)) { page = (page + 1) % f.count } }
+            }
         }
     }
 
     private func heroPage(_ x: Feature) -> some View {
         ZStack(alignment: .bottom) {
             Poster(url: x.image, radius: 0)
-            LinearGradient(colors: [.black.opacity(0.45), .clear, .clear, .black.opacity(0.95)], startPoint: .top, endPoint: .bottom)
+            // تذوب بالأسود من تحت (بدون حد) — وظل خفيف فوق عشان الساعة تبان
+            LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
+                                   .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.85), location: 0.8),
+                                   .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
                 .allowsHitTesting(false)
-            VStack(spacing: 8) {
-                Text(x.kicker).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
-                Text(x.title).font(.title.weight(.bold)).foregroundStyle(.white)
-                    .multilineTextAlignment(.center).lineLimit(2)
+            VStack(spacing: 7) {
+                Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                Text(x.title).font(.system(size: 34, weight: .heavy)).foregroundStyle(.white)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+                    .shadow(color: .black.opacity(0.4), radius: 10, y: 2)
+                if !x.meta.isEmpty {
+                    Text(x.meta).font(.caption).foregroundStyle(.white.opacity(0.8))
+                }
                 if let p = x.progress {
                     ProgressLine(value: p, height: 4).clipShape(Capsule()).frame(width: 160, height: 4)
                 }
@@ -1034,7 +1098,7 @@ struct PhoneHomeTV: View {
                 }
                 .padding(.top, 4)
             }
-            .padding(.horizontal, 24).padding(.bottom, 40)
+            .padding(.horizontal, 24).padding(.bottom, 36)
         }
         .frame(maxWidth: .infinity)
         .clipped()
@@ -1077,12 +1141,40 @@ struct PhoneHomeTV: View {
             }
             .scrollTargetBehavior(.viewAligned)
         }
+        let top = topWatched
+        if top.count >= 3 {
+            header(String(localized: "الأكثر مشاهدة عندك"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(top.enumerated()), id: \.element.id) { i, v in RankedPoster(v: v, rank: i + 1) }
+                }
+                .scrollTargetLayout().padding(.horizontal, 16)
+            }
+            .scrollTargetBehavior(.viewAligned)
+        }
         posterShelf(String(localized: "أفلام جديدة"), Array(model.movies.prefix(15)))
         posterShelf(String(localized: "مسلسلات جديدة"), Array(model.seriesList.prefix(15)))
         posterShelf(String(localized: "مفضلتك"), model.favoriteVods)
         if !model.loading && model.error == nil && cont.isEmpty && model.movies.isEmpty && model.seriesList.isEmpty && model.channels.isEmpty {
             ContentUnavailableView("لا يوجد محتوى بعد", systemImage: "play.rectangle", description: Text("حدث القوائم من الإعدادات"))
                 .padding(.top, 40)
+        }
+    }
+
+    /// ترتيب حقيقي من سجلك أنت: أكثر الأفلام والمسلسلات وقت مشاهدة (السيرفر ما يعطي ترتيب عام)
+    private var topWatched: [Vod] {
+        var secs: [String: Double] = [:]
+        var sample: [String: HistoryItem] = [:]
+        for h in model.history where h.type != "live" && h.meaningful {
+            let k = h.type == "episode" ? "s:\(h.seriesId)" : "m:\(h.key)"
+            secs[k, default: 0] += h.finished ? max(h.dur, h.pos) : h.pos
+            if sample[k] == nil { sample[k] = h }
+        }
+        return secs.sorted { $0.value > $1.value }.prefix(10).compactMap { k, _ in
+            guard let h = sample[k] else { return nil }
+            let v = HistoryDestination.vod(h)
+            // البوستر والاسم الحقيقي من القائمة لو موجود
+            return (v.isSeries ? model.seriesList : model.movies).first { $0.id == v.id } ?? v
         }
     }
 
