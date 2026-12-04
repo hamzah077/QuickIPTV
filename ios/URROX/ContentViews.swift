@@ -95,6 +95,8 @@ struct LiveView: View {
     @State private var linking: Channel?
     /// عدد القنوات بكل تصنيف (يطلع جنب اسمه)
     @State private var counts: [String: Int] = [:]
+    /// كبسولة التصنيف المختار تنزلق بين التصنيفات
+    @Namespace private var chipNS
 
     private var visible: [Channel] {
         SearchNorm.tokens(q).isEmpty ? inCat : found
@@ -356,6 +358,7 @@ struct LiveView: View {
                     LiveGuideRow(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch) }
                         .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
                         .padding(.horizontal, 16)
+                        .transition(.opacity.combined(with: .offset(x: 14)))
                 }
                 } header: {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -374,6 +377,7 @@ struct LiveView: View {
             .padding(.bottom, 100)
         }
         .scrollDismissesKeyboard(.interactively)
+        .sensoryFeedback(.impact(weight: .light), trigger: current?.id)        // اهتزاز خفيف لما تفتح قناة
         .overlay {
             if visible.isEmpty {
                 if !q.isEmpty { ContentUnavailableView.search(text: q) }
@@ -388,14 +392,18 @@ struct LiveView: View {
     /// كبسولة تصنيف (أسلوب Apple TV): المختارة بلون الكتابة والكتابة عكسها
     private func phoneChip(_ t: String, _ id: String) -> some View {
         let on = cat == id
-        return Button { cat = id } label: {
+        // المختارة: الكبسولة البيضاء تنزلق لها من اللي قبلها (نابض ناعم) — والقنوات تتبدل بتلاشي
+        return Button { withAnimation(.spring(duration: 0.35, bounce: 0.18)) { cat = id } } label: {
             Text(t).font(.subheadline).fontWeight(on ? .semibold : .regular)
                 .padding(.horizontal, 16).frame(height: 38)
                 .foregroundStyle(on ? Theme.bg : Color.primary)
-                .background(on ? Color.primary : Theme.surface, in: Capsule())
+                .background {
+                    if on { Capsule().fill(Color.primary).matchedGeometryEffect(id: "liveChip", in: chipNS) }
+                    else { Capsule().fill(Theme.surface) }
+                }
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressCard(scale: 0.94))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

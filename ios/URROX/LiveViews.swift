@@ -107,7 +107,7 @@ struct LiveNowWatchingCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressCard())
         .accessibilityLabel(Text(ch.name))
         .accessibilityHint(playing ? String(localized: "يكمل القناة") : String(localized: "يشغل القناة"))
     }
@@ -134,7 +134,7 @@ struct LiveWideCard: View {
             .frame(width: 216, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressCard())
         .accessibilityLabel(ch.name)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -177,7 +177,7 @@ struct LiveGuideRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressCard())
             Button { model.toggleFav("live:\(ch.id)") } label: {
                 Image(systemName: fav ? "heart.fill" : "heart").font(.body)
                     .foregroundStyle(fav ? Color.pink : Theme.muted)
@@ -391,7 +391,7 @@ struct LiveChannelPage: View {
             .contentShape(Rectangle())
             .background(on ? Theme.current : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressCard())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

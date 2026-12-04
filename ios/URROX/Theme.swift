@@ -313,3 +313,14 @@ struct PressDim: ButtonStyle {
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
+
+/// بطاقة/سطر يتضغط: يصغر شوي ويخفت وهو مضغوط، ويرجع بنابض (يبين إن الضغطة وصلت)
+struct PressCard: ButtonStyle {
+    var scale: CGFloat = 0.97
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.spring(duration: 0.28, bounce: 0.3), value: configuration.isPressed)
+    }
+}

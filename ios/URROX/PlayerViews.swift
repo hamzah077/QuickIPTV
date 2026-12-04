@@ -441,21 +441,45 @@ struct PlayerOverlay: View {
                     .environment(\.layoutDirection, .leftToRight)
                 }
             }
-            HStack(spacing: 8) {
-                if !pc.channels.isEmpty {
-                    applePill(String(localized: "القنوات")) { showChannels = true; visible = false }
+            // كبسولة وحدة: «القنوات» وجنبها صور ثلاث قنوات (الحالية واللي حولها) — الصوت والترجمة من ⚙︎ فوق
+            if !pc.channels.isEmpty {
+                HStack(spacing: 8) {
+                    Button { showChannels = true; visible = false; scheduleHide() } label: {
+                        HStack(spacing: 8) {
+                            channelStack
+                            Text("القنوات").font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.leading, 8).padding(.trailing, 16).frame(height: 44)
+                    }
+                    .buttonStyle(GlassPress(radius: 22))
+                    .accessibilityLabel(String(localized: "القنوات"))
+                    Spacer(minLength: 0)
                 }
-                if pc.channels.count > 1 {
-                    applePill(String(localized: "السابقة")) { pc.prev() }
-                    applePill(String(localized: "التالية")) { pc.next() }
-                }
-                applePill(String(localized: "الصوت والترجمة")) { menu = .main }
-                Spacer(minLength: 0)
             }
-            .glassGroup(spacing: 8)
         }
         .padding(.horizontal, 26)
         .padding(.bottom, vsize == .regular ? max(18, Self.safe.bottom + 8) : 18)
+    }
+
+    /// صور ثلاث قنوات فوق بعض (زوايا منحنية شوي): الحالية بالنص واللي قبلها وبعدها
+    private var channelStack: some View {
+        let list = pc.channels
+        let i = list.firstIndex { "live:\($0.id)" == pc.req?.key } ?? 0
+        let picks: [Channel] = list.isEmpty ? [] : [list[(i + list.count - 1) % list.count], list[i], list[(i + 1) % list.count]]
+        let uniq = picks.reduce(into: [Channel]()) { r, c in if !r.contains(where: { $0.id == c.id }) { r.append(c) } }
+        return HStack(spacing: -10) {
+            ForEach(Array(uniq.enumerated()), id: \.element.id) { n, c in
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.white.opacity(0.92))
+                    .frame(width: 34, height: 26)
+                    .overlay { Poster(url: c.icon, radius: 0, contentMode: .fit).padding(3) }
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(.black.opacity(0.35), lineWidth: 1) }
+                    .zIndex(c.id == list[i].id ? 1 : 0)
+                    .scaleEffect(c.id == list[i].id ? 1 : 0.86)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityHidden(true)
     }
 
     /// الحواف الآمنة للشاشة (الجزيرة فوق وخط الرجوع تحت)
@@ -990,7 +1014,10 @@ struct PlayerOverlay: View {
                             let on = pc.req?.key == "live:\(ch.id)"
                             Button { pc.playChannel(ch) } label: {
                                 HStack(spacing: 10) {
-                                    Poster(url: ch.icon, radius: 8, contentMode: .fit).frame(width: 40, height: 40)
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.92))
+                                        .frame(width: 52, height: 36)
+                                        .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit).padding(4) }
+                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                                     Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").lineLimit(1)
                                     Spacer()
                                     if on { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.muted) }
