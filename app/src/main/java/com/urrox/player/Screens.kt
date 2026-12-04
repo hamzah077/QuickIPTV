@@ -1409,7 +1409,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     }
 
     /** صف بأسلوب iOS: الأيقونة بيضاء داخل مربع ملون مدور، وخط أكبر شوي (نفس ترتيب العناصر = الكود اللي يحدثها يشتغل) */
-    private fun ios(r: LinearLayout, color: Int): LinearLayout {
+    private fun ios(v: View, color: Int): View {
+        val r = v as? LinearLayout ?: return v
         r.minimumHeight = a.dp(48)
         r.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8))
         r.background = a.focusBg(radius = 0)

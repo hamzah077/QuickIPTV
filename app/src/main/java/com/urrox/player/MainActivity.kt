@@ -372,7 +372,8 @@ class MainActivity : Activity() {
             val h = window.decorView.height
             val kb = h > 0 && h - r.bottom > h * 0.18f
             val vis = if (kb) View.GONE else View.VISIBLE
-            if (nav.visibility != vis) nav.visibility = vis
+            val pv = pillBox ?: nav
+            if (pv.visibility != vis) pv.visibility = vis
         }
         // النافذة العائمة (زي يوتيوب) فوق كل شي
         val shell = FrameLayout(this)
@@ -903,15 +904,19 @@ class MainActivity : Activity() {
     private var phoneRoot: LinearLayout? = null
     /** بالطول: المحتوى ورا الكبسولة العائمة (يتمرر من تحتها) */
     private var phoneStage: FrameLayout? = null
+    /** الكبسولة = ضبابية خفيفة للي وراها (زجاج زي ليكود جلاس) + الأزرار فوقها */
+    private var pillBox: FrameLayout? = null
+    private var pillBlur: View? = null
     private var navInsetB = 0
 
     /** الكبسولة العائمة (أسلوب Apple TV): زجاج غامق شفاف بحافة خفيفة، فوق المحتوى */
     private fun placePill() {
         if (tv) return
         nav.setPadding(dp(6), dp(5), dp(6), dp(5))
-        (nav.layoutParams as? FrameLayout.LayoutParams)?.let { p ->
+        val box = pillBox ?: return
+        (box.layoutParams as? FrameLayout.LayoutParams)?.let { p ->
             val b = navInsetB + dp(if (landscape) 8 else 10)
-            if (p.bottomMargin != b) { p.bottomMargin = b; nav.layoutParams = p }
+            if (p.bottomMargin != b) { p.bottomMargin = b; box.layoutParams = p }
         }
     }
 
@@ -954,10 +959,43 @@ class MainActivity : Activity() {
         val stage = phoneStage ?: FrameLayout(this).also { phoneStage = it }
         stage.removeAllViews()
         stage.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
-        nav.background = rounded(0xE61C1C21.toInt(), dpf(30f), 0x24FFFFFF, dp(1))
-        nav.elevation = dpf(12f)
+        // زجاج: ضبابية خفيفة حية للصفحة اللي ورا الكبسولة + لون غامق شفاف + حافة ولمعة رفيعة فوق
+        val box = pillBox ?: FrameLayout(this).also { b ->
+            pillBox = b
+            val r = dpf(30f)
+            b.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
+            }
+            b.clipToOutline = true
+            b.elevation = dpf(10f)
+            val lb = Glass.liveBlur(this, { listOf(content) }, r, dpf(16f))
+            pillBlur = lb
+            b.addView(lb, FrameLayout.LayoutParams(MATCH, MATCH))
+            // تحديث الضبابية: مع اللمس والتمرير (ولين يوقف التمرير)، وكل ثانية خفيف (صور تتحمل، إعلان يتقلب)
+            val tick = object : Runnable {
+                override fun run() {
+                    if (!b.isAttachedToWindow) return
+                    if (b.visibility == View.VISIBLE) lb.invalidate()
+                    b.postDelayed(this, 1000)
+                }
+            }
+            b.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { v.removeCallbacks(tick); v.postDelayed(tick, 1000) }
+                override fun onViewDetachedFromWindow(v: View) { v.removeCallbacks(tick) }
+            })
+        }
+        box.removeAllViews()
+        pillBlur?.let { box.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        nav.background = android.graphics.drawable.LayerDrawable(arrayOf(
+            rounded(0x8C1C1C21.toInt(), dpf(30f), 0x33FFFFFF, dp(1)),
+            // لمعة رفيعة فوق (زي حافة الزجاج)
+            android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x1FFFFFFF, 0x00FFFFFF, 0x00FFFFFF)).apply { cornerRadius = dpf(30f) },
+        ))
+        nav.elevation = 0f
+        box.addView(nav, FrameLayout.LayoutParams(MATCH, WRAP))
         val w = if (landscape) minOf(resources.displayMetrics.widthPixels - dp(48), dp(520)) else MATCH
-        stage.addView(nav, FrameLayout.LayoutParams(w, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+        stage.addView(box, FrameLayout.LayoutParams(w, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(12), 0, dp(12), navInsetB + dp(if (landscape) 8 else 10))
         })
         root.addView(stage, lp(MATCH, 0, 1f))
@@ -1043,6 +1081,7 @@ class MainActivity : Activity() {
         s.view.fadeIn(dp(10))       // انتقال خفيف بين الأقسام
         if (tv) navButtons.forEach { (k, b) -> railTint(b, k) } else tintTabs()
         s.view.post { padForPill(s.view) }
+        (pillBlur as? Glass.Live)?.pulse(700)
         s.onShow()
         s.view.post { s.focusDefault() }
     }
@@ -1232,6 +1271,11 @@ class MainActivity : Activity() {
     var lastTouchX = -1f; var lastTouchY = -1f
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) { lastTouchX = ev.rawX; lastTouchY = ev.rawY }
+        // ضبابية الكبسولة تلحق التمرير (وتكمل شوي بعد ما ترفع إصبعك عشان السحبة الطويلة)
+        (pillBlur as? Glass.Live)?.pulse(when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> 2200L
+            else -> 400L
+        })
         return super.dispatchTouchEvent(ev)
     }
 
