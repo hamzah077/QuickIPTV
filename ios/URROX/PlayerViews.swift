@@ -155,7 +155,7 @@ struct PlayerOverlay: View {
             // قوس التقديم/التأخير
             if tapSide != 0 { seekArc }
 
-            if visible { controls.transition(.opacity) }
+            if visible { (compact ? AnyView(controls) : AnyView(fsControls)).transition(.opacity) }
 
             // تخطي المقدمة / الحلقة التالية (منفصلة عن الأزرار)
             VStack {
@@ -280,6 +280,113 @@ struct PlayerOverlay: View {
             }
             .foregroundStyle(.white)
         }
+    }
+
+    // MARK: ملء الشاشة — أسلوب Apple TV
+
+    /// فوق: ✕ دائري + كبسولة (صورة داخل صورة · AirPlay) — وبالجهة الثانية كبسولة (الترجمة · الإعدادات)
+    /// الوسط: −10 · تشغيل كبير · +10 — تحت: الاسم الصغير والكبير و«⋯»، شريط التقدم، وكبسولات (الحلقات · التالية · الصوت والترجمة)
+    private var fsControls: some View {
+        ZStack {
+            // تغميق خفيف فوق وتحت بس (الفيديو بالنص يبقى واضح)
+            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .black.opacity(0.1), location: 0.25),
+                                   .init(color: .black.opacity(0.1), location: 0.6), .init(color: .black.opacity(0.7), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Button { onFullscreen() } label: {
+                        Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).frame(width: 46, height: 46)
+                    }
+                    .buttonStyle(.plain).glassCircle()
+                    .accessibilityLabel(String(localized: "إغلاق"))
+                    HStack(spacing: 2) {
+                        if pc.engine == .av, PiP.shared.available { iconButton("pip.enter") { PiP.shared.start() } }
+                        AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
+                            .accessibilityLabel("AirPlay")
+                    }
+                    .padding(.horizontal, 6).glass(23)
+                    Spacer()
+                    if pc.isLive {
+                        Text(titleLine).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            .padding(.horizontal, 14).frame(height: 46).glass(23)
+                    } else {
+                        HStack(spacing: 2) {
+                            iconButton("captions.bubble") { openMenu(.subs) }
+                            iconButton("gearshape") { menu = .main }
+                        }
+                        .padding(.horizontal, 6).glass(23)
+                    }
+                }
+                .padding(.horizontal, 22).padding(.top, 14)
+                .environment(\.layoutDirection, .leftToRight)
+
+                Spacer()
+                HStack(spacing: 70) {
+                    roundButton("gobackward.10", size: 60) { seekTen(-1) }
+                        .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
+                    roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 84) { pc.togglePlay(); scheduleHide() }
+                    roundButton("goforward.10", size: 60) { seekTen(1) }
+                        .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
+                }
+                .environment(\.layoutDirection, .leftToRight)
+                Spacer()
+
+                if pc.isLive { bottomCapsule } else { appleBottom }
+            }
+            .foregroundStyle(.white)
+        }
+    }
+
+    private var appleBottom: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let r = pc.req, !r.sub.isEmpty {
+                        Text(r.sub).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                    }
+                    Text(pc.req?.title ?? "").font(.title2.weight(.bold)).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                // السرعة · الصوت · الترجمة (كبسولة زجاج)
+                HStack(spacing: 2) {
+                    iconButton("gauge.with.dots.needle.67percent") { openMenu(.speed) }
+                    iconButton("waveform") { openMenu(.audio) }
+                    iconButton("captions.bubble") { openMenu(.subs) }
+                }
+                .padding(.horizontal, 6).glass(23)
+                .environment(\.layoutDirection, .leftToRight)
+            }
+            if pc.duration > 0 {
+                let cur = scrub ?? pc.position
+                HStack(spacing: 12) {
+                    Text(fmtTime(cur)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.75)).fixedSize()
+                    scrubber
+                    Text("-" + fmtTime(max(0, pc.duration - cur))).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.75)).fixedSize()
+                }
+                .environment(\.layoutDirection, .leftToRight)          // الوقت يمشي من اليسار لليمين دايما
+            } else {
+                PlaybackTime(scrub: scrub)
+            }
+            HStack(spacing: 8) {
+                if pc.queue != nil {
+                    applePill(String(localized: "الحلقات")) { epSeason = pc.req?.season ?? 0; showEpisodes = true; visible = false }
+                    if pc.hasNext { applePill(String(localized: "الحلقة التالية")) { pc.learnManualNext(); pc.next() } }
+                }
+                applePill(String(localized: "الصوت والترجمة")) { menu = .main }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 26)
+        .padding(.bottom, 18)
+    }
+
+    private func applePill(_ t: String, _ action: @escaping () -> Void) -> some View {
+        Button { action(); scheduleHide() } label: {
+            Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
+        }
+        .buttonStyle(.plain)
+        .glass(20)
     }
 
     /// المشغل الصغير/العمودي: نفس الشكل القديم
@@ -489,6 +596,8 @@ struct PlayerOverlay: View {
         case "goforward.10": String(localized: "تقديم 10 ثواني")
         case "play.fill": String(localized: "تشغيل")
         case "pause.fill": String(localized: "إيقاف مؤقت")
+        case "gauge.with.dots.needle.67percent": String(localized: "سرعة التشغيل")
+        case "waveform": String(localized: "الصوت")
         default: sym
         }
     }

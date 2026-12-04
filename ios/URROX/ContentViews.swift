@@ -860,6 +860,24 @@ struct DetailsView: View {
         .environment(\.colorScheme, .dark)
     }
 
+    /// زر التشغيل: لو فيه «وين وصلت» = ▶ وخط التقدم والوقت الباقي (زي Apple TV)، غير كذا «تشغيل»
+    @ViewBuilder private var playPillLabel: some View {
+        let h: HistoryItem? = vod.isSeries ? resumeEpisode().flatMap { e in model.history.first { $0.key == "ep:\(e.0.id)" } }
+                                           : model.history.first { $0.key == "movie:\(vod.id)" }
+        if let h, h.dur > 0, h.pos > 30, !h.finished {
+            HStack(spacing: 8) {
+                Image(systemName: "play.fill")
+                Capsule().fill(.black.opacity(0.2)).frame(width: 44, height: 4)
+                    .overlay(alignment: .leading) { Capsule().fill(.black).frame(width: 44 * max(0.04, min(1, h.pos / h.dur)), height: 4) }
+                Text(fmtTime(max(0, h.dur - h.pos))).monospacedDigit()
+            }
+            .font(.headline)
+            .environment(\.layoutDirection, .leftToRight)
+        } else {
+            Label(primaryTitle, systemImage: "play.fill").font(.headline).lineLimit(1)
+        }
+    }
+
     private var phoneTopMeta: String {
         [vod.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), genres].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -891,7 +909,7 @@ struct DetailsView: View {
                     Text(phoneTopMeta).font(.subheadline).foregroundStyle(.white.opacity(0.85))
                     HStack(spacing: 12) {
                         Button { startPrimary() } label: {
-                            Label(primaryTitle, systemImage: "play.fill").font(.headline).lineLimit(1)
+                            playPillLabel
                                 .foregroundStyle(.black)
                                 .padding(.horizontal, 24)
                                 .frame(minWidth: 190).frame(height: 50)
@@ -1978,9 +1996,11 @@ struct DetailsOverlay: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة (قبل: يقص خلفية أسفل الشاشة = فراغ يبين اللي تحت)
-        .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 28 : 0, style: .continuous).inset(by: pull > 0 ? 0 : -200))
-        .scaleEffect(reduceMotion ? 1 : 1 - min(pull / max(size.height, 1), 1) * 0.08, anchor: .top)
-        .offset(y: pull)
+        // أسلوب Apple TV: وأنت تسحب الصفحة تصغر وتصير بطاقة بزوايا دائرية تتبع إصبعك، وتفلتها = ترجع للبوستر
+        .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 44 : 0, style: .continuous).inset(by: pull > 0 ? 0 : -200))
+        .scaleEffect(reduceMotion ? 1 : 1 - min(pull / max(size.height, 1), 1) * 0.5, anchor: .center)
+        .offset(y: reduceMotion ? pull : pull * 0.45)
+        .shadow(color: .black.opacity(pull > 0 ? 0.5 : 0), radius: 30)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .simultaneousGesture(
             DragGesture(minimumDistance: 14)
@@ -1997,7 +2017,7 @@ struct DetailsOverlay: View {
                 .onEnded { d in
                     if pulling {
                         pulling = false
-                        if pull > 120 || d.predictedEndTranslation.height > 380 {
+                        if pull > 90 || d.predictedEndTranslation.height > 300 {
                             DetailsNav.close()                                   // تتلاشى من مكانها
                         } else {
                             withAnimation(.spring(duration: 0.3, bounce: 0.2)) { pull = 0 }

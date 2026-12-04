@@ -479,10 +479,30 @@ struct HomeView: View {
     /// كم عمود يتسع بعرض الصفحة (بطاقة ما تصغر عن [min])
     private func padCols(min: CGFloat) -> Int { max(2, Int((max(homeW, 600) - 32 + 14) / (min + 14))) }
 
+    @State private var showSettings = false
+
     var body: some View {
+        if PlayerController.phone {
+            // الآيفون (زي تطبيق Apple TV بالضبط): «الرئيسية» كبيرة فوق الإعلان وصورة الحساب جنبها — البحث بالشريط تحت
+            PhoneHomeTV(onProfile: { showSettings = true })
+                .toolbar(.hidden, for: .navigationBar)
+                .sheet(isPresented: $showSettings) {
+                    NavigationStack {
+                        SettingsView(inSheet: true).toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("تم") { showSettings = false } }
+                        }
+                    }
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                }
+                .task { GenreCleanup.run() }
+        } else { padBody }
+    }
+
+    private var padBody: some View {
         Group {
             if !SearchNorm.tokens(q).isEmpty { SearchResults(q: q) }     // البحث في الرئيسية شامل
-            else { PhoneHomeTV() }                                       // الآيفون والآيباد: بأسلوب تطبيق Apple TV (إعلان كبير + رفوف)
+            else { PhoneHomeTV() }                                       // الآيباد: بأسلوب تطبيق Apple TV (إعلان كبير + رفوف)
         }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في كل شيء: قنوات، أفلام، مسلسلات"), home: true,
                          title: nil, largeTitle: false, shuffle: isPad ? nil : { surprise() },
@@ -862,36 +882,43 @@ struct HomeDashboard: View {
 private struct ContinueTile: View {
     let h: HistoryItem
 
+    /// أسلوب Apple TV: بطاقة عريضة كبيرة، الاسم فوق الصورة، وتحت داخلها: ▶ وخط التقدم والوقت الباقي و«⋯»
+    private var w: CGFloat { isPad ? 330 : 268 }
+
     var body: some View {
         DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
-            VStack(alignment: .leading, spacing: 2) {
-                Poster(url: h.image, radius: 14)
-                    .frame(width: 216, height: 122)
-                    .padding(.bottom, 4)
-                    .overlay(alignment: .topTrailing) {
-                        if h.type == "episode" && h.finished {
-                            Text("الحلقة التالية").font(.caption.weight(.semibold)).foregroundStyle(.white)
-                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(.black.opacity(0.6), in: Capsule()).padding(8)
+            Poster(url: h.image, radius: 14)
+                .frame(width: w, height: w * 9 / 16)
+                .overlay {
+                    LinearGradient(colors: [.clear, .clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .allowsHitTesting(false)
+                }
+                .overlay(alignment: .center) {
+                    Text(h.title).font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
+                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+                        .shadow(color: .black.opacity(0.6), radius: 6, y: 1)
+                        .padding(.horizontal, 18).offset(y: -6)
+                }
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "play.fill").font(.caption2)
+                        if h.dur > 0 && !h.finished {
+                            ProgressLine(value: h.pos / h.dur, height: 3).clipShape(Capsule()).frame(width: 34, height: 3)
                         }
+                        Text(h.type == "episode" && h.finished ? String(localized: "الحلقة التالية") : h.continueText)
+                            .font(.caption2.weight(.semibold).monospacedDigit()).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Image(systemName: "ellipsis").font(.caption.weight(.bold))
                     }
-                    .overlay {
-                        Image(systemName: "play.fill").font(.body).foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.black.opacity(0.4), in: Circle())
-                            .accessibilityHidden(true)
-                    }
-                    .overlay(alignment: .bottom) {
-                        if h.dur > 0 && !h.finished { ProgressLine(value: h.pos / h.dur, height: 3).clipShape(Capsule()).padding(.horizontal, 9).padding(.bottom, 8) }
-                    }
-                Text(h.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(h.continueText).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            .frame(width: 216, alignment: .leading)
-            .contentShape(Rectangle())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.bottom, 8)
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(h.title))
         .accessibilityHint("يكمل من حيث توقفت")
     }
 }
@@ -973,6 +1000,8 @@ private struct RecentPoster: View {
 // MARK: - الرئيسية (الآيفون) بأسلوب تطبيق Apple TV: إعلان كبير يملأ أعلى الشاشة (يتقلب) + رفوف
 
 struct PhoneHomeTV: View {
+    /// الآيفون: صورة الحساب فوق (تفتح الإعدادات)
+    var onProfile: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     @State private var page = 0
@@ -1017,6 +1046,7 @@ struct PhoneHomeTV: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 hero
+                    .overlay(alignment: .top) { if let onProfile { homeHeader(onProfile) } }
                 if let e = model.error, model.movies.isEmpty {
                     Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 12)
                 }
@@ -1029,6 +1059,35 @@ struct PhoneHomeTV: View {
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
         .refreshable { await model.loadAll(force: true) }
         .onChange(of: rankKey, initial: true) { top = topWatched }
+    }
+
+    static var screenH: CGFloat {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.height ?? 800
+    }
+    static var topInset: CGFloat {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.safeAreaInsets.top ?? 47
+    }
+
+    /// «الرئيسية» كبيرة يمين/يسار (حسب اللغة) وصورة الحساب بالجهة الثانية — تتمرر مع الإعلان
+    private func homeHeader(_ onProfile: @escaping () -> Void) -> some View {
+        HStack {
+            Text("الرئيسية").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: onProfile) {
+                Text(String(model.current?.name.first ?? "U").uppercased())
+                    .font(.headline.weight(.bold)).foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(LinearGradient(colors: [Color(red: 0.36, green: 0.4, blue: 0.95), Color(red: 0.62, green: 0.3, blue: 0.85)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "الحساب والإعدادات"))
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, Self.topInset + 4)
     }
 
     /// يتغير لما يتغير السجل أو تتحمل القوائم
@@ -1049,7 +1108,8 @@ struct PhoneHomeTV: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: isPad ? 580 : 520)
+            // الآيفون: الإعلان ياخذ تقريبا ثلاثة أرباع الشاشة (زي Apple TV)
+            .frame(height: isPad ? 580 : max(520, Self.screenH * 0.74))
             .environment(\.colorScheme, .dark)            // الكتابة والنقاط فوق الصورة دايما فاتحة
             // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
             .overlay(alignment: .bottom) {
@@ -1091,8 +1151,8 @@ struct PhoneHomeTV: View {
                 .allowsHitTesting(false)
             VStack(spacing: 7) {
                 Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-                Text(x.title).font(.system(size: 34, weight: .heavy)).foregroundStyle(.white)
-                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+                Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.white)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
                     .shadow(color: .black.opacity(0.4), radius: 10, y: 2)
                 if !x.meta.isEmpty {
                     Text(x.meta).font(.caption).foregroundStyle(.white.opacity(0.8))
