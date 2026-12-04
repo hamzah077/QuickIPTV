@@ -1051,7 +1051,7 @@ struct PlayerOverlay: View {
         // ويرجع للاتجاه اللي ماسكه فيه (عمودي يرجع أفقي) — الحين يبقى لين تلف الجوال بنفسك لنفس الاتجاه
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
-            if toLandscape { Orientation.unlockWhenLandscape() } else { Orientation.unlockWhenPortrait() }
+            Orientation.unlockOnTurn(toLandscape: toLandscape)
         }
     }
 
@@ -1152,7 +1152,9 @@ struct FullscreenPlayer: View {
                     if shown && pc.fsDrag == nil { PlayerOverlay(compact: false) { exit() }.transition(.opacity) }
                 }
                 .frame(width: cw, height: ch)
-                .clipped()
+                // أسلوب Apple TV: يطلع من صورة الفلم بزواياها ويذوب فيها لما يرجع (نفس حركة صفحة الفلم من البوستر)
+                .clipShape(RoundedRectangle(cornerRadius: pc.appleFull ? (1 - p) * 14 : 0, style: .continuous))
+                .opacity(pc.appleFull ? 0.25 + 0.75 * min(1, p * 1.6) : 1)
                 // اتجاه الصفحة (عربي يمين لليسار / إنجليزي يسار لليمين) يعكس اللفة — نثبتها يمين بالاثنين
                 .rotationEffect(.degrees(rot ? angle * p * (layoutDirection == .rightToLeft ? 1 : -1) : 0))
                 .position(x: f.midX + (W / 2 - f.midX) * p, y: f.midY + (H / 2 - f.midY) * p)
@@ -1198,10 +1200,15 @@ struct FullscreenPlayer: View {
         exiting = true
         // أسلوب Apple TV (من صفحة الفيلم/المسلسل أو المباشر): ✕ يقفل على طول — يوقف ويحفظ ويرجعك للصفحة
         if pc.appleFull {
-            // يتصغر ويتلاشى (نفس حركة الفتح بالعكس)، وبعد الحركة يوقف ويقفل — الإنهاء بوقت ثابت (مو على «انتهت الحركة»)
-            withAnimation(.calm(.spring(duration: 0.38, bounce: 0))) { shown = false }
+            // يتصغر لصورة الفلم ويذوب فيها (نفس حركة الفتح بالعكس)، وبعد الحركة يوقف ويقفل — الإنهاء بوقت ثابت
+            // وهو أفقي: يرجع عمودي أول (لفة النظام)، بعدين يصغر لمكان الصورة (مكانها محسوب على العمودي)
+            let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+            let wasLandscape = PlayerController.phone && scene?.interfaceOrientation.isLandscape == true
+            if wasLandscape { Orientation.set(.portrait) }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(360))
+                if wasLandscape { try? await Task.sleep(for: .milliseconds(420)) }
+                withAnimation(.calm(.spring(duration: 0.4, bounce: 0))) { shown = false }
+                try? await Task.sleep(for: .milliseconds(380))
                 pc.stop()
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { pc.fullscreen = false }

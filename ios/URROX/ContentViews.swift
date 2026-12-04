@@ -774,6 +774,8 @@ struct DetailsView: View {
     @State private var playTaps = 0
     /// الآيفون: مرّرت لتحت (يطلع الضباب فوق)
     @State private var phoneScrolled = false
+    /// مكان صورة الفلم فوق على الشاشة: المشغل يكبر منها ويرجع لها لما تسكره (نفس حركة فتح الصفحة)
+    @State private var heroBox = FrameBox()
     /// التريلر (يوتيوب) من بيانات السيرفر
     @State private var trailer = ""
     @State private var showTrailer = false
@@ -825,7 +827,9 @@ struct DetailsView: View {
         // أسلوب Apple TV: المشغل بملء الشاشة فوق الصفحة (والصفحة تبقى تحته)
         var t0 = Transaction(); t0.disablesAnimations = true
         withTransaction(t0) { pc.watchLive = nil; pc.watchVod = nil; pc.mini = false }
-        pc.inlineFrame = .zero
+        // يكبر من صورة الفلم فوق (لو ظاهرة) ويرجع لها — غير كذا من نص الشاشة
+        let hero = heroBox.rect ?? .zero
+        pc.inlineFrame = hero.maxY > 160 && hero.width > 0 ? hero : .zero
         pc.appleFull = true
         pc.autoFullscreen = true
         pc.fullscreen = true
@@ -930,6 +934,7 @@ struct DetailsView: View {
             .frame(maxWidth: .infinity)
             .overlay { GeometryReader { g in Poster(url: CachedImage.hiRes(vod.icon), radius: 0).parallaxScroll(height: g.size.height) } }
             .clipped()
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
             .overlay {
                 // ظل خفيف فوق (الساعة والأزرار تبان) — والصورة تذوب بالأسود من تحت (بدون حد)
                 LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.16),

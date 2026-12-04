@@ -78,11 +78,18 @@ enum Orientation {
     @MainActor
     static func unlockWhenLandscape() { unlockWhen { $0.isLandscape } }
 
+    /// زر قلب الشاشة: يفتح اللف بس لما تلف الجوال بنفسك فعلا (حركة جديدة) لنفس الاتجاه —
+    /// ما نصدق «اتجاه الجوال» وقت الضغط: بعد اللف الإجباري يطلع أحيانا بالاتجاه الجديد وهو مو صحيح = كان يرجع
     @MainActor
-    private static func unlockWhen(_ ok: @escaping (UIDeviceOrientation) -> Bool) {
+    static func unlockOnTurn(toLandscape: Bool) {
+        unlockWhen(checkNow: false) { toLandscape ? $0.isLandscape : $0 == .portrait }
+    }
+
+    @MainActor
+    private static func unlockWhen(checkNow: Bool = true, _ ok: @escaping (UIDeviceOrientation) -> Bool) {
         waiter.map(NotificationCenter.default.removeObserver)
         waiter = nil
-        if ok(UIDevice.current.orientation) { unlock(); return }
+        if checkNow && ok(UIDevice.current.orientation) { unlock(); return }
         waiter = NotificationCenter.default.addObserver(forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 guard ok(UIDevice.current.orientation) else { return }
