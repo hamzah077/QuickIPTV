@@ -665,6 +665,7 @@ struct VodGridView: View {
                 DetailsLink(vod: f) {
                     ZStack(alignment: .bottomLeading) {
                         Poster(url: f.icon, radius: 18)
+                            .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .allowsHitTesting(false)
@@ -857,7 +858,7 @@ struct DetailsView: View {
             }
         }
         .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
-        .environment(\.colorScheme, .dark)
+        // (كانت مجبورة ليلي — الحين تمشي مع الثيم: الصورة تذوب بلون الخلفية والكتابة بلون الثيم)
     }
 
     /// زر التشغيل: لو فيه «وين وصلت» = ▶ وخط التقدم والوقت الباقي (زي Apple TV)، غير كذا «تشغيل»
@@ -867,8 +868,8 @@ struct DetailsView: View {
         if let h, h.dur > 0, h.pos > 30, !h.finished {
             HStack(spacing: 8) {
                 Image(systemName: "play.fill")
-                Capsule().fill(.black.opacity(0.2)).frame(width: 44, height: 4)
-                    .overlay(alignment: .leading) { Capsule().fill(.black).frame(width: 44 * max(0.04, min(1, h.pos / h.dur)), height: 4) }
+                Capsule().fill(Theme.bg.opacity(0.3)).frame(width: 44, height: 4)
+                    .overlay(alignment: .leading) { Capsule().fill(Theme.bg).frame(width: 44 * max(0.04, min(1, h.pos / h.dur)), height: 4) }
                 Text(fmtTime(max(0, h.dur - h.pos))).monospacedDigit()
             }
             .font(.headline)
@@ -903,24 +904,24 @@ struct DetailsView: View {
                     }
                     Text(vod.name)
                         .font(.system(size: 36, weight: .heavy))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.55)
-                        .shadow(color: .black.opacity(0.45), radius: 10, y: 2)
-                    Text(phoneTopMeta).font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                        .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
+                    Text(phoneTopMeta).font(.subheadline).foregroundStyle(.primary.opacity(0.75))
                     HStack(spacing: 12) {
                         Button { startPrimary() } label: {
                             playPillLabel
-                                .foregroundStyle(.black)
+                                .foregroundStyle(Theme.bg)
                                 .padding(.horizontal, 24)
                                 .frame(minWidth: 190).frame(height: 50)
-                                .background(.white, in: Capsule())
+                                .background(Color.primary, in: Capsule())
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
                         .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
                         Button { model.toggleFav(key) } label: {
                             Image(systemName: model.isFav(key) ? "checkmark" : "plus")
-                                .font(.title3.weight(.semibold)).foregroundStyle(.white)
+                                .font(.title3.weight(.semibold)).foregroundStyle(.primary)
                                 .frame(width: 50, height: 50)
                                 .contentTransition(.symbolEffect(.replace))
                         }
@@ -939,17 +940,17 @@ struct DetailsView: View {
     @ViewBuilder private var phonePlot: some View {
         if !plot.isEmpty {
             if plotOpen || plot.count <= 110 {
-                Text(plot).font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                Text(plot).font(.subheadline).foregroundStyle(.primary.opacity(0.78))
                     .onTapGesture { withAnimation(.snappy) { plotOpen = false } }
             } else {
                 // سطرين، و«المزيد» كبسولة بآخر السطر الثاني (زي Apple TV)
-                Text(plot).font(.subheadline).foregroundStyle(.white.opacity(0.78)).lineLimit(2)
+                Text(plot).font(.subheadline).foregroundStyle(.primary.opacity(0.78)).lineLimit(2)
                     .padding(.trailing, 64)
                     .overlay(alignment: .bottomTrailing) {
                         Button { withAnimation(.snappy) { plotOpen = true } } label: {
-                            Text("المزيد").font(.caption.weight(.bold)).foregroundStyle(.white)
+                            Text("المزيد").font(.caption.weight(.bold)).foregroundStyle(.primary)
                                 .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(.white.opacity(0.18), in: Capsule())
+                                .background(Color.primary.opacity(0.12), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -1979,32 +1980,59 @@ struct ZoomFrom: ViewModifier {
 struct DetailsOverlay: View {
     let item: DetailsNav.Item
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var size: CGSize = .zero
+    @Environment(\.layoutDirection) private var dir
+    /// مكان الصفحة على الشاشة (للحساب لين البوستر)
+    @State private var frame: CGRect = .zero
     /// السحب لتحت: الصفحة تنزل مع إصبعك
     @State private var pull: CGFloat = 0
     @State private var pulling = false
+    /// الرجوع للبوستر: الصفحة تطير من مكانها (حتى لو مسحوبة) لين البوستر بالضبط، وتذوب فيه — بعدها تنشال بدون حركة
+    /// (قبل: الحركة تبدأ من مكان غلط بعد السحب، وتوقف شبه شفافة فوق البوستر لين يخلص النابض = شبح يبقى شوي ويختفي)
+    @State private var flying = false
+    @State private var faded = false
+
+    private var size: CGSize { frame.size }
 
     var body: some View {
+        let W = max(frame.width, 1), H = max(frame.height, 1)
+        let src = item.source ?? .zero
+        let fs = min(max(src.width / W, 0.05), 0.95)
+        let pullScale = reduceMotion ? 1 : 1 - min(pull / H, 1) * 0.5
+        let scale = flying ? fs : pullScale
+        // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
+        let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
+        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.45)
+        let card = flying || pull > 0
+
         NavigationStack {
             DetailsView(vod: item.vod, autoplayKey: item.autoplayKey)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { DetailsNav.close() } label: { Image(systemName: "chevron.backward").font(.body.weight(.semibold)) }
+                        Button { close() } label: { Image(systemName: "chevron.backward").font(.body.weight(.semibold)) }
                             .accessibilityLabel("رجوع")
                     }
                 }
         }
         .background(Theme.bg.ignoresSafeArea())
-        // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة (قبل: يقص خلفية أسفل الشاشة = فراغ يبين اللي تحت)
-        // أسلوب Apple TV: وأنت تسحب الصفحة تصغر وتصير بطاقة بزوايا دائرية تتبع إصبعك، وتفلتها = ترجع للبوستر
-        .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 44 : 0, style: .continuous).inset(by: pull > 0 ? 0 : -200))
-        .scaleEffect(reduceMotion ? 1 : 1 - min(pull / max(size.height, 1), 1) * 0.5, anchor: .center)
-        .offset(y: reduceMotion ? pull : pull * 0.45)
-        .shadow(color: .black.opacity(pull > 0 ? 0.5 : 0), radius: 30)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .environment(\.layoutDirection, dir)                  // الصفحة نفسها بلغتها (عربي/إنجليزي)
+        // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة
+        // أسلوب Apple TV: وأنت تسحب الصفحة تصغر وتصير بطاقة تتبع إصبعك، وتفلتها = ترجع للبوستر بمقاسه وزواياه
+        .mask(alignment: .top) {
+            RoundedRectangle(cornerRadius: flying ? 12 / fs : (pull > 0 ? 44 : 0), style: .continuous)
+                .frame(height: flying ? min(src.height / fs, H) : (card ? H : H + 2000))
+                .offset(y: card ? 0 : -1000)
+        }
+        .scaleEffect(scale, anchor: .center)
+        .offset(x: dx, y: dy)
+        .opacity(faded ? 0 : 1)
+        .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
+        .allowsHitTesting(!flying)
+        .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if !flying { frame = $0 } }
         .simultaneousGesture(
             DragGesture(minimumDistance: 14)
                 .onChanged { d in
+                    guard !flying else { return }
                     let dy = d.translation.height
                     if !pulling {
                         // تبدأ السحبة لتحت: من الصورة فوق، أو من أي مكان والصفحة متمررة لفوق
@@ -2015,10 +2043,11 @@ struct DetailsOverlay: View {
                     pull = max(0, dy)
                 }
                 .onEnded { d in
+                    guard !flying else { return }
                     if pulling {
                         pulling = false
                         if pull > 90 || d.predictedEndTranslation.height > 300 {
-                            DetailsNav.close()                                   // تتلاشى من مكانها
+                            close()
                         } else {
                             withAnimation(.spring(duration: 0.3, bounce: 0.2)) { pull = 0 }
                         }
@@ -2027,10 +2056,21 @@ struct DetailsOverlay: View {
                     // سحبة من طرف الشاشة لجوا = رجوع (نفس سحبة الرجوع المعتادة)
                     let w = size.width
                     let x0 = d.startLocation.x, dx = d.translation.width
-                    if (x0 < 28 && dx > 90) || (x0 > w - 28 && dx < -90), abs(d.translation.height) < 80 { DetailsNav.close() }
+                    if (x0 < 28 && dx > 90) || (x0 > w - 28 && dx < -90), abs(d.translation.height) < 80 { close() }
                 }
         )
         .sensoryFeedback(.impact(weight: .light), trigger: pull > 120)
+    }
+
+    /// الرجوع: من بوستر = تطير له وتذوب فيه بحركة محددة الوقت (تخلص بالضبط، بدون ذيل)، غير كذا الحركة العادية
+    private func close() {
+        guard item.source != nil, !reduceMotion, frame.width > 1 else { DetailsNav.close(); return }
+        guard !flying else { return }
+        withAnimation(.timingCurve(0.3, 0.1, 0.15, 1, duration: 0.36)) { flying = true }
+        // تذوب بآخر الطريق (فوق البوستر نفسه) — وأول ما تختفي تنشال
+        withAnimation(.easeIn(duration: 0.16).delay(0.2)) { faded = true } completion: {
+            DetailsNav.close(animated: false)
+        }
     }
 }
 

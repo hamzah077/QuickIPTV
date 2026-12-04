@@ -652,6 +652,7 @@ struct ContinueHero: View {
             ZStack(alignment: .bottomLeading) {
                 Poster(url: h.image, radius: 0)
                     .frame(maxWidth: .infinity).frame(height: 320)
+                    .background(Color(white: 0.17))
                     .clipped()
                     .heroExtension()
                 LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
@@ -889,6 +890,8 @@ private struct ContinueTile: View {
         DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
             Poster(url: h.image, radius: 14)
                 .frame(width: w, height: w * 9 / 16)
+                // أساس غامق تحت الصورة: الاسم الأبيض يبان حتى قبل ما تتحمل (بالفاتح كان رمادي فاتح والاسم ما يبان)
+                .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
                     LinearGradient(colors: [.clear, .clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1110,13 +1113,13 @@ struct PhoneHomeTV: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             // الآيفون: الإعلان ياخذ تقريبا ثلاثة أرباع الشاشة (زي Apple TV)
             .frame(height: isPad ? 580 : max(520, Self.screenH * 0.74))
-            .environment(\.colorScheme, .dark)            // الكتابة والنقاط فوق الصورة دايما فاتحة
+            // (كانت مجبورة ليلي = كتلة سودا تحت الصورة بالثيم الفاتح — الحين تذوب بلون الخلفية والكتابة بلون الثيم)
             // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
             .overlay(alignment: .bottom) {
                 if f.count > 1 {
                     HStack(spacing: 5) {
                         ForEach(0..<f.count, id: \.self) { i in
-                            Capsule().fill(.white.opacity(i == page ? 1 : 0.35))
+                            Capsule().fill(Color.primary.opacity(i == page ? 1 : 0.3))
                                 .frame(width: i == page ? 16 : 5, height: 5)
                         }
                     }
@@ -1144,18 +1147,18 @@ struct PhoneHomeTV: View {
     private func heroPage(_ x: Feature) -> some View {
         ZStack(alignment: .bottom) {
             Poster(url: x.image, radius: 0)
-            // تذوب بالأسود من تحت (بدون حد) — وظل خفيف فوق عشان الساعة تبان
+            // تذوب بلون الخلفية من تحت (أسود بالليلي، أبيض بالفاتح — بدون حد) — وظل خفيف فوق عشان الساعة تبان
             LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
-                                   .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.85), location: 0.8),
-                                   .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                                   .init(color: .clear, location: 0.42), .init(color: Theme.bg.opacity(0.88), location: 0.76),
+                                   .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
                 .allowsHitTesting(false)
             VStack(spacing: 7) {
-                Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-                Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.white)
+                Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
+                Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
-                    .shadow(color: .black.opacity(0.4), radius: 10, y: 2)
+                    .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
                 if !x.meta.isEmpty {
-                    Text(x.meta).font(.caption).foregroundStyle(.white.opacity(0.8))
+                    Text(x.meta).font(.caption).foregroundStyle(.primary.opacity(0.7))
                 }
                 if let p = x.progress {
                     ProgressLine(value: p, height: 4).clipShape(Capsule()).frame(width: 160, height: 4)
@@ -1164,9 +1167,9 @@ struct PhoneHomeTV: View {
                     DetailsLink(vod: x.vod, autoplayKey: x.autoplayKey) {
                         Label(x.autoplayKey == nil ? String(localized: "عرض") : (x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل")),
                               systemImage: x.autoplayKey == nil ? "info.circle.fill" : "play.fill")
-                            .font(.headline).foregroundStyle(.black)
+                            .font(.headline).foregroundStyle(Theme.bg)
                             .padding(.horizontal, 30).frame(height: Btn.large)
-                            .background(Color.white, in: Capsule())
+                            .background(Color.primary, in: Capsule())
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -1186,7 +1189,7 @@ struct PhoneHomeTV: View {
         let fav = model.isFav(k)
         return Button { model.toggleFav(k) } label: {
             Image(systemName: fav ? "checkmark" : "plus").font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .frame(width: Btn.large, height: Btn.large)
                 .contentShape(Circle())
         }
