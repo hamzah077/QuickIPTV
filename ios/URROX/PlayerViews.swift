@@ -314,6 +314,7 @@ struct PlayerOverlay: View {
                         }
                         .padding(.horizontal, 6).glass(23)
                 }
+                .glassGroup(spacing: 10)
                 .padding(.horizontal, 22).padding(.top, 14)
                 .environment(\.layoutDirection, .leftToRight)
 
@@ -325,6 +326,7 @@ struct PlayerOverlay: View {
                     roundButton("goforward.10", size: 60) { seekTen(1) }
                         .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
                 }
+                .glassGroup(spacing: 30)
                 .environment(\.layoutDirection, .leftToRight)
                 Spacer()
 
@@ -344,14 +346,23 @@ struct PlayerOverlay: View {
                     Text(pc.req?.title ?? "").font(.title2.weight(.bold)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                // السرعة · الصوت · الترجمة (كبسولة زجاج)
-                HStack(spacing: 2) {
-                    iconButton("gauge.with.dots.needle.67percent") { openMenu(.speed) }
-                    iconButton("waveform") { openMenu(.audio) }
-                    iconButton("captions.bubble") { openMenu(.subs) }
+                if vsize == .regular {
+                    // عمودي (زي Apple TV): «⋯» دائرة تفتح الإعدادات
+                    Button { menu = .main; scheduleHide() } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40)
+                    }
+                    .buttonStyle(.plain).glassCircle()
+                    .accessibilityLabel(String(localized: "الإعدادات"))
+                } else {
+                    // أفقي: السرعة · الصوت · الترجمة (كبسولة زجاج)
+                    HStack(spacing: 2) {
+                        iconButton("gauge.with.dots.needle.67percent") { openMenu(.speed) }
+                        iconButton("waveform") { openMenu(.audio) }
+                        iconButton("captions.bubble") { openMenu(.subs) }
+                    }
+                    .padding(.horizontal, 6).glass(23)
+                    .environment(\.layoutDirection, .leftToRight)
                 }
-                .padding(.horizontal, 6).glass(23)
-                .environment(\.layoutDirection, .leftToRight)
             }
             if pc.duration > 0 {
                 let cur = scrub ?? pc.position
@@ -372,6 +383,7 @@ struct PlayerOverlay: View {
                 applePill(String(localized: "الصوت والترجمة")) { menu = .main }
                 Spacer(minLength: 0)
             }
+            .glassGroup(spacing: 8)
         }
         .padding(.horizontal, 26)
         .padding(.bottom, 18)
@@ -429,6 +441,7 @@ struct PlayerOverlay: View {
                 applePill(String(localized: "الصوت والترجمة")) { menu = .main }
                 Spacer(minLength: 0)
             }
+            .glassGroup(spacing: 8)
         }
         .padding(.horizontal, 26)
         .padding(.bottom, 18)
@@ -439,7 +452,7 @@ struct PlayerOverlay: View {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
         }
         .buttonStyle(.plain)
-        .glass(20)
+        .glass(20, interactive: true)          // زجاج تفاعلي للأزرار (إرشادات Liquid Glass)
     }
 
     /// المشغل الصغير/العمودي: نفس الشكل القديم

@@ -1211,7 +1211,7 @@ struct PhoneHomeTV: View {
     @ViewBuilder private var shelves: some View {
         let cont = Array(model.continueWatching.prefix(15))
         if !cont.isEmpty {
-            header(String(localized: "متابعة المشاهدة"))
+            linkHeader(String(localized: "متابعة المشاهدة")) { HistoryView() }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) { ForEach(cont) { h in ContinueTile(h: h) } }
                     .scrollTargetLayout().padding(.horizontal, 16)
@@ -1237,8 +1237,8 @@ struct PhoneHomeTV: View {
             }
             .scrollTargetBehavior(.viewAligned)
         }
-        posterShelf(String(localized: "أفلام جديدة"), Array(model.movies.prefix(15)))
-        posterShelf(String(localized: "مسلسلات جديدة"), Array(model.seriesList.prefix(15)))
+        posterShelf(String(localized: "أفلام جديدة"), Array(model.movies.prefix(15))) { VodGridView(series: false) }
+        posterShelf(String(localized: "مسلسلات جديدة"), Array(model.seriesList.prefix(15))) { VodGridView(series: true) }
         posterShelf(String(localized: "مفضلتك"), model.favoriteVods)
         if !model.loading && model.error == nil && cont.isEmpty && model.movies.isEmpty && model.seriesList.isEmpty && model.channels.isEmpty {
             ContentUnavailableView("لا يوجد محتوى بعد", systemImage: "play.rectangle", description: Text("حدث القوائم من الإعدادات"))
@@ -1273,9 +1273,27 @@ struct PhoneHomeTV: View {
             .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
     }
 
+    /// عنوان صف بسهم صغير (زي Apple TV: «متابعة المشاهدة ›») — يفتح الصفحة الكاملة
+    private func linkHeader<D: View>(_ t: String, @ViewBuilder _ dest: @escaping () -> D) -> some View {
+        NavigationLink(destination: dest) {
+            HStack(spacing: 4) {
+                Text(t).font(.title3.weight(.bold))
+                Image(systemName: "chevron.forward").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
+    }
+
     @ViewBuilder private func posterShelf(_ title: String, _ items: [Vod]) -> some View {
+        posterShelf(title, items) { EmptyView() }
+    }
+
+    @ViewBuilder private func posterShelf<D: View>(_ title: String, _ items: [Vod], @ViewBuilder more: @escaping () -> D) -> some View {
         if !items.isEmpty {
-            header(title)
+            if D.self == EmptyView.self { header(title) } else { linkHeader(title, more) }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 10) { ForEach(items) { v in RecentPoster(v: v) } }
                     .scrollTargetLayout().padding(.horizontal, 16)

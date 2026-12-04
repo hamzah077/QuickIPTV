@@ -1289,11 +1289,20 @@ struct DetailsView: View {
                             ForEach(seasons.keys.sorted(), id: \.self) { n in Text("الموسم \(n)").tag(n) }
                         }
                     } label: {
-                        Label("الموسم \(season)", systemImage: "chevron.down").labelStyle(TrailingIcon())
-                            .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                            .padding(.horizontal, 16).frame(height: Btn.regular).contentShape(Capsule())
+                        if isPad {
+                            Label("الموسم \(season)", systemImage: "chevron.down").labelStyle(TrailingIcon())
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                                .padding(.horizontal, 16).frame(height: Btn.regular).contentShape(Capsule())
+                                .glass(Btn.regular / 2, interactive: true)
+                        } else {
+                            // الآيفون (زي Apple TV): «الموسم ١ ⇅» نص عريض بدون كبسولة
+                            HStack(spacing: 5) {
+                                Text("الموسم \(season)").font(.title3.weight(.bold))
+                                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                            }
+                            .foregroundStyle(.primary).frame(height: Btn.regular).contentShape(Rectangle())
+                        }
                     }
-                    .glass(Btn.regular / 2, interactive: true)
                 } else if let only = seasons.keys.first {
                     Text("الموسم \(only)").font(.subheadline).foregroundStyle(.secondary)
                 }
