@@ -495,9 +495,21 @@ struct LiveView: View {
         pc.queue = nil
         pc.channels = list ?? visible
         if PlayerController.phone {
-            // من شعار القناة: صفحة التشغيل تكبر منه (وترجع له لما تسكر)
-            pc.openSource = pc.watchLive == nil ? LiveOpen.source : nil
+            let src = LiveOpen.source
             LiveOpen.source = nil
+            if let src, pc.watchLive == nil || pc.mini {
+                // من شعار القناة: صفحة التشغيل تكبر منه (وترجع له لما تسكر).
+                // فيه نافذة عائمة؟ تنشال بدون حركة أول، عشان الصفحة تطلع من جديد من الشعار
+                var t0 = Transaction(); t0.disablesAnimations = true
+                withTransaction(t0) { pc.watchVod = nil; pc.watchLive = nil; pc.mini = false }
+                pc.openSource = src
+                pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
+                Task { @MainActor in
+                    withAnimation(.calm(.spring(duration: 0.46, bounce: 0))) { pc.watchLive = ch }
+                }
+                return
+            }
+            pc.openSource = nil
             // الجوال: صفحة القناة تطلع فوق كل شي (تنسحب لتحت وتصير مشغل صغير — نفس الفيلم)
             var t = Transaction(); t.disablesAnimations = pc.watchLive != nil       // صفحة قناة مفتوحة؟ نبدل بدون حركة
             withTransaction(t) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
@@ -774,7 +786,7 @@ struct DetailsView: View {
     @State private var playTaps = 0
     /// الآيفون: مرّرت لتحت (يطلع الضباب فوق)
     @State private var phoneScrolled = false
-    /// مكان صورة الفلم فوق على الشاشة: المشغل يكبر منها ويرجع لها لما تسكره (نفس حركة فتح الصفحة)
+    /// مكان زر التشغيل على الشاشة: المشغل يكبر منه ويرجع له لما تسكره
     @State private var heroBox = FrameBox()
     /// التريلر (يوتيوب) من بيانات السيرفر
     @State private var trailer = ""
@@ -827,9 +839,10 @@ struct DetailsView: View {
         // أسلوب Apple TV: المشغل بملء الشاشة فوق الصفحة (والصفحة تبقى تحته)
         var t0 = Transaction(); t0.disablesAnimations = true
         withTransaction(t0) { pc.watchLive = nil; pc.watchVod = nil; pc.mini = false }
-        // يكبر من صورة الفلم فوق (لو ظاهرة) ويرجع لها — غير كذا من نص الشاشة
-        let hero = heroBox.rect ?? .zero
-        pc.inlineFrame = hero.maxY > 160 && hero.width > 0 ? hero : .zero
+        // يكبر من زر التشغيل (لو ظاهر بالشاشة) ويرجع له — غير كذا من نص الشاشة
+        let b = heroBox.rect ?? .zero
+        let screenH = PhoneHomeTV.screenH
+        pc.inlineFrame = b.width > 0 && b.minY > 40 && b.maxY < screenH - 40 ? b : .zero
         pc.appleFull = true
         pc.autoFullscreen = true
         pc.fullscreen = true
@@ -934,7 +947,7 @@ struct DetailsView: View {
             .frame(maxWidth: .infinity)
             .overlay { GeometryReader { g in Poster(url: CachedImage.hiRes(vod.icon), radius: 0).parallaxScroll(height: g.size.height) } }
             .clipped()
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
+
             .overlay {
                 // ظل خفيف فوق (الساعة والأزرار تبان) — والصورة تذوب بالأسود من تحت (بدون حد)
                 LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.16),
@@ -963,6 +976,8 @@ struct DetailsView: View {
                                 .frame(minWidth: 190).frame(height: 50)
                                 .background(Color.primary, in: Capsule())
                                 .contentShape(Capsule())
+                                // مكان زر التشغيل: المشغل يكبر منه ويرجع له
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
                         }
                         .buttonStyle(.plain)
                         .sensoryFeedback(.impact(weight: .light), trigger: playTaps)

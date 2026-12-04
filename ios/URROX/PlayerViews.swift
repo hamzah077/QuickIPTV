@@ -1131,6 +1131,8 @@ struct FullscreenPlayer: View {
     @Environment(PlayerController.self) private var pc
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var shown = false
+    /// التكبير خلص: الأزرار تطلع
+    @State private var settled = false
     @State private var angle: Double = 90
     @State private var exiting = false
 
@@ -1149,12 +1151,13 @@ struct FullscreenPlayer: View {
                 ZStack {
                     Color.black
                     VideoSurface(active: true)
-                    if shown && pc.fsDrag == nil { PlayerOverlay(compact: false) { exit() }.transition(.opacity) }
+                    // الأزرار بعد ما يخلص التكبير (قبل: تنرتب من جديد مع كل فريم وهو يكبر = تقطيع)
+                    if shown && settled && pc.fsDrag == nil { PlayerOverlay(compact: false) { exit() }.transition(.opacity) }
                 }
                 .frame(width: cw, height: ch)
-                // أسلوب Apple TV: يطلع من صورة الفلم بزواياها ويذوب فيها لما يرجع (نفس حركة صفحة الفلم من البوستر)
-                .clipShape(RoundedRectangle(cornerRadius: pc.appleFull ? (1 - p) * 14 : 0, style: .continuous))
-                .opacity(pc.appleFull ? 0.25 + 0.75 * min(1, p * 1.6) : 1)
+                // أسلوب Apple TV: يطلع من زر التشغيل بزواياه (كبسولة) ويرجع له ويذوب فيه
+                .clipShape(RoundedRectangle(cornerRadius: pc.appleFull ? (1 - p) * min(f.height / 2, 26) : 0, style: .continuous))
+                .opacity(pc.appleFull ? 0.2 + 0.8 * min(1, p * 2) : 1)
                 // اتجاه الصفحة (عربي يمين لليسار / إنجليزي يسار لليمين) يعكس اللفة — نثبتها يمين بالاثنين
                 .rotationEffect(.degrees(rot ? angle * p * (layoutDirection == .rightToLeft ? 1 : -1) : 0))
                 .position(x: f.midX + (W / 2 - f.midX) * p, y: f.midY + (H / 2 - f.midY) * p)
@@ -1187,8 +1190,15 @@ struct FullscreenPlayer: View {
                 if !o.isLandscape { Orientation.set(.landscapeRight); Orientation.unlockWhenLandscape() }
             }
             // جاي من السحب لفوق: الحركة يقودها إصبعك (shown يصير جاهز بدون حركة)
-            if pc.fsDrag != nil { shown = true }
-            else { withAnimation(.calm(.spring(duration: 0.5, bounce: 0.06))) { shown = true } }
+            if pc.fsDrag != nil { shown = true; settled = true }
+            else {
+                // نابض هادي بدون ارتداد (أنعم): يبدأ سريع ويهدى بالتدريج
+                withAnimation(.calm(.spring(duration: 0.48, bounce: 0))) { shown = true }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(380))
+                    withAnimation(.easeOut(duration: 0.2)) { settled = true }
+                }
+            }
         }
     }
 
@@ -1198,6 +1208,7 @@ struct FullscreenPlayer: View {
     private func exit() {
         guard !exiting else { return }
         exiting = true
+        withAnimation(.easeOut(duration: 0.12)) { settled = false }          // الأزرار تختفي أول، بعدين يصغر
         // أسلوب Apple TV (من صفحة الفيلم/المسلسل أو المباشر): ✕ يقفل على طول — يوقف ويحفظ ويرجعك للصفحة
         if pc.appleFull {
             // يتصغر لصورة الفلم ويذوب فيها (نفس حركة الفتح بالعكس)، وبعد الحركة يوقف ويقفل — الإنهاء بوقت ثابت
@@ -1207,8 +1218,8 @@ struct FullscreenPlayer: View {
             if wasLandscape { Orientation.set(.portrait) }
             Task { @MainActor in
                 if wasLandscape { try? await Task.sleep(for: .milliseconds(420)) }
-                withAnimation(.calm(.spring(duration: 0.4, bounce: 0))) { shown = false }
-                try? await Task.sleep(for: .milliseconds(380))
+                withAnimation(.calm(.spring(duration: 0.42, bounce: 0))) { shown = false }
+                try? await Task.sleep(for: .milliseconds(400))
                 pc.stop()
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { pc.fullscreen = false }
