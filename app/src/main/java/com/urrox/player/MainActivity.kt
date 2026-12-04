@@ -367,6 +367,14 @@ class MainActivity : Activity() {
             navButtons[key] = b
             nav.addView(b)
         }
+        // الكيبورد مفتوح (بالطول): الكبسولة تختفي — ما تطلع فوق الكيبورد وتغطي النتائج (زي iOS)
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            val r = android.graphics.Rect(); window.decorView.getWindowVisibleDisplayFrame(r)
+            val h = window.decorView.height
+            val kb = h > 0 && h - r.bottom > h * 0.18f
+            val vis = if (kb && !landscape) View.GONE else View.VISIBLE
+            if (nav.visibility != vis) nav.visibility = vis
+        }
         // النافذة العائمة (زي يوتيوب) فوق كل شي
         val shell = FrameLayout(this)
         shell.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -913,6 +921,7 @@ class MainActivity : Activity() {
     private val basePad = java.util.WeakHashMap<View, Int>()
 
     fun padForPill(v: View) {
+        if (tv) return
         val extra = pillSpace()
         fun walk(x: View) {
             val vertical = when (x) {
@@ -923,7 +932,7 @@ class MainActivity : Activity() {
             if (vertical) {
                 val base = basePad.getOrPut(x) { x.paddingBottom }
                 if (x.paddingBottom != base + extra) x.setPadding(x.paddingLeft, x.paddingTop, x.paddingRight, base + extra)
-                (x as? android.view.ViewGroup)?.clipToPadding = false
+                if (extra > 0) (x as? android.view.ViewGroup)?.clipToPadding = false
                 return
             }
             if (x is androidx.recyclerview.widget.RecyclerView) return      // صف أفقي: ما فيه قوائم عمودية

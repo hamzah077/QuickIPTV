@@ -1073,7 +1073,7 @@ struct PhoneHomeTV: View {
                     try? await Task.sleep(for: .seconds(7))
                     if Task.isCancelled { return }
                     if DetailsNav.shared.item == nil && phase == .active {
-                        withAnimation(.easeInOut(duration: 0.5)) { page = (page + 1) % f.count }
+                        withAnimation(.easeInOut(duration: 0.5)) { page = (min(page, f.count - 1) + 1) % f.count }
                         return
                     }
                 }
