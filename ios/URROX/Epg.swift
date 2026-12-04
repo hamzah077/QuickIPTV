@@ -417,8 +417,6 @@ struct EpgSettingsView: View {
                 }
             } header: {
                 Text("روابط الدليل")
-            } footer: {
-                Text("أضف رابط دليل XMLTV ‏(.xml أو .xml.gz). يتعرف التطبيق على القنوات تلقائيا، ويحدث الدليل كل 12 ساعة.")
             }
             SwiftUI.Section {
                 Button { Task { await guide.load(force: true) } } label: {

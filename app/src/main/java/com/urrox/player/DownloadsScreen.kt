@@ -67,14 +67,10 @@ class DownloadsScreen(private val a: MainActivity) : Screen {
         val active = all.count { it.active }
         col.addView(a.listRow(R.drawable.ic_download, "المساحة المتاحة ${fmtBytes(Downloads.freeSpace())}",
             value = "${Downloads.maxParallel} في الوقت نفسه",
-            subtitle = "المحمل ${fmtBytes(Downloads.usedSpace())}" + (if (active > 0) " · $active قيد التحميل" else "") +
-                "\nالملفات داخل التطبيق: تحذف عند حذف التطبيق") { chooseParallel() })
+            subtitle = "المحمل ${fmtBytes(Downloads.usedSpace())}" + (if (active > 0) " · $active قيد التحميل" else "")) { chooseParallel() })
         col.addView(a.divider())
-        val limit = Session.userInfo?.optString("max_connections")?.toIntOrNull() ?: 0
         col.addView(a.listRow(R.drawable.ic_refresh, "مسرع التحميل",
-            value = if (Downloads.connections > 1) "${Downloads.connections} اتصالات" else "متوقف",
-            subtitle = "يقسم الملف ويحمله عبر عدة اتصالات في الوقت نفسه" +
-                (if (limit in 1..2) "\nيسمح اشتراكك بـ $limit اتصال — يقيد المسرع تلقائيا لتجنب الحظر" else "")) { chooseConnections() })
+            value = if (Downloads.connections > 1) "${Downloads.connections} اتصالات" else "متوقف") { chooseConnections() })
         col.addView(a.divider())
 
         // الفلاتر

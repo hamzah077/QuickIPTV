@@ -1071,19 +1071,17 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         val dls = Downloads.snapshot().filter { it.accId == Store.currentId }
         val act = dls.count { it.active }
         add(a.listRow(R.drawable.ic_download, "التحميلات",
-            value = if (act > 0) "$act قيد التحميل" else if (dls.isNotEmpty()) "${dls.count { it.status == "completed" }}" else "",
-            subtitle = "شاهد الأفلام والحلقات دون إنترنت") { a.openExtra("downloads") })
+            value = if (act > 0) "$act قيد التحميل" else if (dls.isNotEmpty()) "${dls.count { it.status == "completed" }}" else "") { a.openExtra("downloads") })
         add(a.listRow(R.drawable.ic_history, "سجل المشاهدة") { a.openExtra("history") })
 
         col.addView(a.sectionHeader("الإعدادات"))
-        add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
-            subtitle = "تلقائي: يتعرف تلقائيا على كون الجهاز تلفزيونا") { chooseUiMode() })
+        add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() })
         if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
         if (a.tv) add(autoPreviewRow())
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
         syncRows().forEach { add(it) }
-        add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
+        add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم") {
             // نافذة منبثقة بالعداد، ولما يخلص: الأقسام تنبني من جديد بالقوائم الجديدة
             a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
         })
@@ -1126,7 +1124,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 a.listRow(R.drawable.ic_user, acc?.name ?: "", subtitle = "ينتهي $exp · الاتصالات ${ui?.optString("active_cons") ?: "?"} من ${ui?.optString("max_connections") ?: "?"}") { AccountPage.show(a) },
                 a.listRow(R.drawable.ic_user, "تعديل الحساب / حساب آخر") { a.showLogin(acc) },
                 // تحديث القوائم (كان قسم لحاله): يجلب القنوات والأفلام من اشتراكك
-                a.listRow(R.drawable.ic_refresh, "تحديث القوائم", subtitle = "يجلب أحدث القنوات والأفلام من الخادم") {
+                a.listRow(R.drawable.ic_refresh, "تحديث القوائم") {
                     a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
                 },
                 a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() },
@@ -1142,8 +1140,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 val act = dls.count { it.active }
                 listOf(
                     a.listRow(R.drawable.ic_download, "التحميلات",
-                        value = if (act > 0) "$act قيد التحميل" else if (dls.isNotEmpty()) "${dls.count { it.status == "completed" }}" else "",
-                        subtitle = "شاهد الأفلام والحلقات دون إنترنت") { a.openExtra("downloads") },
+                        value = if (act > 0) "$act قيد التحميل" else if (dls.isNotEmpty()) "${dls.count { it.status == "completed" }}" else "") { a.openExtra("downloads") },
                     a.listRow(R.drawable.ic_history, "سجل المشاهدة") { a.openExtra("history") },
                 )
             },
@@ -1156,8 +1153,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 ) + epgRows()
             },
             Cat("الواجهة", "الشكل والثيم", R.drawable.ic_settings) { listOf(
-                a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" },
-                    subtitle = "تلقائي: يتعرف تلقائيا على كون الجهاز تلفزيونا") { chooseUiMode() },
+                a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() },
                 a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() },
             ) },
             // المزامنة والنسخة الاحتياطية بقسم واحد
@@ -1191,14 +1187,14 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         }
         val rows = mutableListOf<View>(stat)
         Store.epgUrls.forEach { u ->
-            rows += a.listRow(R.drawable.ic_link, u.removePrefix("https://").removePrefix("http://"), subtitle = "اضغط للحذف", chevron = false) {
+            rows += a.listRow(R.drawable.ic_link, u.removePrefix("https://").removePrefix("http://"), chevron = false) {
                 AlertDialog.Builder(a, dialogTheme)
                     .setMessage("حذف هذا الرابط؟\n$u")
                     .setPositiveButton("حذف") { _, _ -> Store.epgUrls = Store.epgUrls - u; reloadEpg() }
                     .setNegativeButton("إلغاء", null).show()
             }.apply { ((getChildAt(2) as? LinearLayout)?.getChildAt(0) as? TextView)?.apply { textSize = 13f; textDirection = View.TEXT_DIRECTION_LTR; maxLines = 2 } }
         }
-        rows += a.listRow(R.drawable.ic_plus, "إضافة رابط", subtitle = "رابط XMLTV (.xml أو .xml.gz)", chevron = false) {
+        rows += a.listRow(R.drawable.ic_plus, "إضافة رابط", chevron = false) {
             val input = a.field("https://…/epg.xml.gz")
             AlertDialog.Builder(a, dialogTheme)
                 .setTitle("إضافة رابط دليل").setView(input)
@@ -1239,8 +1235,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 if (ok) listOf("home", "history", "favorites").forEach { a.dropScreen(it) }
             }
         }
-        onRow = a.listRow(R.drawable.ic_refresh, "مزامنة السجل والمفضلة", if (Store.syncOn) "تشغيل" else "إيقاف",
-            subtitle = "الأجهزة التي فيها الاشتراك نفسه تتشارك سجل المشاهدة والمفضلة") {
+        onRow = a.listRow(R.drawable.ic_refresh, "مزامنة السجل والمفضلة", if (Store.syncOn) "تشغيل" else "إيقاف") {
             Store.syncOn = !Store.syncOn
             setVal(onRow, if (Store.syncOn) "تشغيل" else "إيقاف")
             if (Store.syncOn) syncNow()
@@ -1262,19 +1257,18 @@ class SettingsScreen(private val a: MainActivity) : Screen {
 
     /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
     private fun backupRows(): List<View> {
-        fun lastText() = "بالتحميلات ← URROX · آخر نسخة: " + (Store.lastBackup.takeIf { it > 0 }
+        fun lastText() = "آخر نسخة: " + (Store.lastBackup.takeIf { it > 0 }
             ?.let { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "لا يوجد")
         lateinit var saveRow: LinearLayout
         lateinit var accRow: LinearLayout
         saveRow = a.listRow(R.drawable.ic_download, "حفظ نسخة", subtitle = lastText()) {
             a.backupSave { (((saveRow.getChildAt(2) as? LinearLayout)?.getChildAt(1)) as? TextView)?.text = lastText() }
         }
-        accRow = a.listRow(R.drawable.ic_user, "مع بيانات الحساب", if (Store.backupWithAccount) "تشغيل" else "إيقاف",
-            subtitle = "اسم المستخدم وكلمة المرور والخادم — يمكنك استعادة الحساب من شاشة الدخول") {
+        accRow = a.listRow(R.drawable.ic_user, "مع بيانات الحساب", if (Store.backupWithAccount) "تشغيل" else "إيقاف") {
             Store.backupWithAccount = !Store.backupWithAccount
             accRow.findViewWithTag<TextView>("value")?.text = if (Store.backupWithAccount) "تشغيل" else "إيقاف"
         }
-        val restoreRow = a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة", subtitle = "تستعاد الإعدادات والمفضلة والسجل") {
+        val restoreRow = a.listRow(R.drawable.ic_refresh, "استرجاع من نسخة") {
             a.backupPick { o ->
                 AlertDialog.Builder(a, dialogTheme)
                     .setTitle("استرجاع النسخة؟")
@@ -1397,7 +1391,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         val c = cats.getOrNull(catIdx) ?: return
         det.removeAllViews()
         det.addView(a.text(c.title, 21f, C.TEXT, bold = true).apply { setPadding(a.dp(6), 0, a.dp(6), a.dp(2)) })
-        det.addView(a.text(c.sub, 13f, 0xFFA8ADB5.toInt()).apply { setPadding(a.dp(6), 0, a.dp(6), a.dp(14)) })
+        det.addView(View(a), LinearLayout.LayoutParams(1, a.dp(10)))     // بدون وصف تحت عنوان القسم
         val catId = catViews.getOrNull(catIdx)?.id ?: View.NO_ID
         var firstId = View.NO_ID
         var n = 0
@@ -1526,7 +1520,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     private fun autoPreviewRow(): View {
         fun v() = if (Store.liveAutoPreview) "تشغيل" else "إيقاف"
         lateinit var row: LinearLayout
-        row = a.listRow(R.drawable.ic_play, "معاينة تلقائية للقنوات", v(), subtitle = "تشتغل القناة لما توقف عليها — تاخذ اتصال من الاشتراك") {
+        row = a.listRow(R.drawable.ic_play, "معاينة تلقائية للقنوات", v()) {
             Store.liveAutoPreview = !Store.liveAutoPreview
             row.findViewWithTag<TextView>("value")?.text = v()
         }

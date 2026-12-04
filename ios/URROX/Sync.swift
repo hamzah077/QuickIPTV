@@ -144,8 +144,6 @@ struct SyncSettingsSection: View {
             .disabled(sync.busy || sync.url.isEmpty || !sync.on)
         } header: {
             Text("المزامنة")
-        } footer: {
-            Text("الأجهزة التي فيها الاشتراك نفسه (أندرويد وآيفون وآيباد) تتشارك سجل المشاهدة والمفضلة.")
         }
         .alert("رابط المزامنة", isPresented: $editing) {
             TextField(String(localized: "https://urrox-sync.xxx.workers.dev"), text: $text)

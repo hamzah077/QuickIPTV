@@ -337,7 +337,7 @@ fun MainActivity.appUpdateRow(): LinearLayout {
 fun MainActivity.appAutoCheckRow(): LinearLayout {
     fun v() = if (Store.appAutoCheck) "تشغيل" else "إيقاف"
     lateinit var row: LinearLayout
-    row = listRow(R.drawable.ic_refresh, "فحص تلقائي للتحديثات", v(), subtitle = "مع كل فتح للتطبيق — بصمت لو ما فيه جديد") {
+    row = listRow(R.drawable.ic_refresh, "فحص تلقائي للتحديثات", v()) {
         Store.appAutoCheck = !Store.appAutoCheck
         row.findViewWithTag<TextView>("value")?.text = v()
     }

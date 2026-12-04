@@ -20,8 +20,6 @@ struct BackupView: View {
                 LabeledContent("سجل المشاهدة", value: String(localized: "\(model.history.count) عنصر"))
                 LabeledContent("المفضلة", value: String(localized: "\(model.favs.count) عنصر"))
                 Toggle("مع بيانات الحساب", isOn: $withAccount)
-            } footer: {
-                Text("اسم المستخدم وكلمة المرور والخادم — يمكنك استعادة الحساب كاملا من شاشة الدخول. لا ترسل الملف لأحد.")
             }
             SwiftUI.Section {
                 if let u = exportURL {
@@ -34,8 +32,6 @@ struct BackupView: View {
                 Button { importing = true } label: {
                     Label("استيراد من ملف…", systemImage: "square.and.arrow.down")
                 }
-            } footer: {
-                Text("يفتح التصدير قائمة المشاركة: اختر Drive لحفظ النسخة في Google Drive. وعند الاستيراد اختر الملف من Drive داخل تطبيق الملفات، وسيدمج مع سجلك الحالي دون حذف أي شيء.")
             }
         }
         .navigationTitle("النسخة الاحتياطية")
