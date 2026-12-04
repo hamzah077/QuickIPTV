@@ -970,7 +970,6 @@ class MainActivity : Activity() {
             b.elevation = dpf(10f)
             val lb = Glass.liveBlur(this, { listOf(content) }, r, dpf(16f))
             pillBlur = lb
-            b.addView(lb, FrameLayout.LayoutParams(MATCH, MATCH))
             // تحديث الضبابية: مع اللمس والتمرير (ولين يوقف التمرير)، وكل ثانية خفيف (صور تتحمل، إعلان يتقلب)
             val tick = object : Runnable {
                 override fun run() {
@@ -985,7 +984,17 @@ class MainActivity : Activity() {
             })
         }
         box.removeAllViews()
-        pillBlur?.let { box.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        // الضبابية بمقاس الأزرار بالضبط (لو MATCH: الكبسولة تتمدد على الشاشة كلها وتطلع فوق — وكل الشاشة تتموه)
+        pillBlur?.let { lb ->
+            box.addView(lb, FrameLayout.LayoutParams(MATCH, maxOf(1, nav.height)))
+            if (lb.getTag(R.id.ios_row) != "sized") {
+                lb.setTag(R.id.ios_row, "sized")
+                nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    val p = lb.layoutParams ?: return@addOnLayoutChangeListener
+                    if (p.height != v.height && v.height > 0) { p.height = v.height; lb.layoutParams = p }
+                }
+            }
+        }
         nav.background = android.graphics.drawable.LayerDrawable(arrayOf(
             rounded(0x8C1C1C21.toInt(), dpf(30f), 0x33FFFFFF, dp(1)),
             // لمعة رفيعة فوق (زي حافة الزجاج)
@@ -993,7 +1002,7 @@ class MainActivity : Activity() {
                 intArrayOf(0x1FFFFFFF, 0x00FFFFFF, 0x00FFFFFF)).apply { cornerRadius = dpf(30f) },
         ))
         nav.elevation = 0f
-        box.addView(nav, FrameLayout.LayoutParams(MATCH, WRAP))
+        box.addView(nav, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         val w = if (landscape) minOf(resources.displayMetrics.widthPixels - dp(48), dp(520)) else MATCH
         stage.addView(box, FrameLayout.LayoutParams(w, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             setMargins(dp(12), 0, dp(12), navInsetB + dp(if (landscape) 8 else 10))
