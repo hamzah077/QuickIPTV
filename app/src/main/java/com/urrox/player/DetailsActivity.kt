@@ -414,8 +414,58 @@ class DetailsActivity : Activity() {
     override fun onBackPressed() {
         if (fs) { exitFs(); return }           // رجوع بملء الشاشة = تصغير (زي يوتيوب)
         if (!isTv() && !wide && mini != null) { if (morphAnim == null) collapseToDock(); return }     // رجوع وهو شغال (الجوال) = الصفحة تنزل وتصير المشغل الصغير
+        if (shrinkToPoster()) return
         @Suppress("DEPRECATION")
         super.onBackPressed()
+    }
+
+    /**
+     * الجوال (أسلوب Apple TV): الرجوع = الصفحة تتصغر وترجع لمكان البوستر اللي فتحتها منه، وتنقص بمقاسه وزواياه.
+     * (النافذة شفافة من ورا = الصفحة اللي تحت تبان وقت الحركة) — غير كذا الرجوع العادي.
+     */
+    private var shrinking = false
+    private fun shrinkToPoster(): Boolean {
+        val r = intent.getIntArrayExtra("src") ?: return false
+        if (shrinking) return true
+        if (isTv() || wide || !seeThrough || opaqueNow || r.size < 4 || r[2] <= 0) return false
+        val v = root
+        if (v.width <= 0 || v.height <= 0) return false
+        val loc = IntArray(2); v.getLocationOnScreen(loc)
+        val s = r[2].toFloat() / v.width
+        val dx = (r[0] - loc[0]).toFloat(); val dy = (r[1] - loc[1]).toFloat()
+        val clipH = (r[3] / s).toInt().coerceAtMost(v.height)
+        val rad = dpf(10f) / s
+        shrinking = true
+        v.pivotX = 0f; v.pivotY = 0f
+        val clip = android.graphics.Rect()
+        var curRad = 0f
+        v.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, o: android.graphics.Outline) { o.setRoundRect(clip, curRad) }
+        }
+        v.clipToOutline = true
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 340
+            interpolator = android.view.animation.PathInterpolator(0.3f, 0f, 0f, 1f)
+            addUpdateListener { a ->
+                val t = a.animatedValue as Float
+                val sc = 1f + (s - 1f) * t
+                v.scaleX = sc; v.scaleY = sc
+                v.translationX = dx * t; v.translationY = dy * t
+                clip.set(0, 0, v.width, (v.height + (clipH - v.height) * t).toInt())
+                curRad = rad * t
+                v.invalidateOutline()
+                v.alpha = if (t < 0.6f) 1f else 1f - (t - 0.6f) / 0.4f * 0.7f
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(an: android.animation.Animator) {
+                    v.visibility = View.INVISIBLE
+                    finish()
+                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+                }
+            })
+            start()
+        }
+        return true
     }
 
     // عمودي ووقت التشغيل: مكان ثابت فوق للمشغل. ما ينبني من جديد ولا ينتقل (= بدون ومضة سودا)،
@@ -510,6 +560,11 @@ class DetailsActivity : Activity() {
         } else {
             val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
             head.setPadding(0, 0, 0, inB + dp(24))
+            // أسلوب Apple TV: أفلام مشابهة (من نفس التصنيف) تحت الفيلم
+            if (!isTv()) head.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16) + inL, dp(18), inR, 0)
+                similarRow(this)
+            }, lp(MATCH, WRAP))
             sc.addView(head)
             root.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH).apply { if (fixed) topMargin = heroH })
         }
@@ -955,6 +1010,11 @@ class DetailsActivity : Activity() {
             }
             val sub = text("", 11.5f, C.MUTED, lines = 1).apply { setPadding(dp(2), dp(2), dp(2), 0) }
             card.addView(title, lp(MATCH, WRAP)); card.addView(sub, lp(MATCH, WRAP))
+            // الجوال: وصف الحلقة بسطرين تحت (أسلوب Apple TV)
+            if (!isTv()) card.addView(text("", 11.5f, 0xFF9A9AA2.toInt(), lines = 2).apply {
+                tag = "plot"; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(2), dp(3), dp(2), 0)
+            }, lp(MATCH, WRAP))
             // ليكود جلاس: التحديد إطار أبيض على الصورة (والبطاقة تكبر) — والاسم تحت على زجاج
             // الفقاعة الزجاجية تتبع الحلقة المحددة (الخلفية لازم تبقى فاضية عشان الفقاعة تشتغل عليها)
             if (Glass.on) Glass.focusCard(card, frame, dpf(8f), scale = 1.06f) { v, has ->
@@ -1011,6 +1071,9 @@ class DetailsActivity : Activity() {
             holder.dl.tag = "epdl:${e.id}"
             holder.dl.setOnClickListener { episodeDlClick(e) }
             bindDl(holder.dl, e)
+            holder.row.findViewWithTag<TextView>("plot")?.let { pv ->
+                pv.text = e.plot; pv.visibility = if (e.plot.isBlank()) View.GONE else View.VISIBLE
+            }
             if (cards) {
                 // التلفزيون والجوال (بطاقات): التحميل بضغطة طويلة على الحلقة، والأيقونة تطلع بس لو فيه تحميل
                 tvDlVis(holder.dl, e)

@@ -841,6 +841,7 @@ struct DetailsView: View {
                             }
                         }
                         if vod.isSeries { episodes }
+                        if !inPanel && !vod.isSeries { similarShelf.padding(.top, 8) }   // أسلوب Apple TV: أفلام مشابهة تحت
                     }
                     .padding(.horizontal, 16)
                 }
@@ -912,6 +913,7 @@ struct DetailsView: View {
             .frame(minHeight: showInline ? 0 : 520, alignment: .bottom)
 
             if vod.isSeries { episodes.padding(.horizontal, 40) }
+            if !vod.isSeries { similarShelf.padding(.horizontal, 40) }
         }
         .padding(.bottom, 40)
     }
@@ -1032,6 +1034,41 @@ struct DetailsView: View {
         }.glassCircle()
         .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
         .sensoryFeedback(.selection, trigger: model.isFav(key))         // اهتزاز خفيف (إرشادات آبل)
+    }
+
+    // MARK: أفلام مشابهة
+
+    /** أفلام من نفس التصنيف (من قائمتك — بدون بيانات مخترعة) */
+    private var similar: [Vod] {
+        guard !vod.isSeries else { return [] }
+        let cat = vod.categoryId.isEmpty ? (model.movies.first { $0.id == vod.id }?.categoryId ?? "") : vod.categoryId
+        guard !cat.isEmpty else { return [] }
+        return Array(model.movies.lazy.filter { $0.categoryId == cat && $0.id != vod.id }.prefix(20))
+    }
+
+    @ViewBuilder private var similarShelf: some View {
+        let sim = similar
+        if !sim.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("أفلام مشابهة").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(sim) { v in
+                            DetailsLink(vod: v) {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Poster(url: v.icon, radius: 10).frame(width: isPad ? 130 : 104, height: isPad ? 195 : 156)
+                                    Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
+                                }
+                                .frame(width: isPad ? 130 : 104, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .scrollClipDisabled()
+            }
+        }
     }
 
     // MARK: الحلقات

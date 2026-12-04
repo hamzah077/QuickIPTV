@@ -71,7 +71,16 @@ fun MainActivity.posterRow(items: List<Vod>, posterW: Int, onClick: (Vod) -> Uni
 fun MainActivity.openDetails(v: Vod) {
     startActivity(Intent(this, DetailsActivity::class.java)
         .putExtra("id", v.id).putExtra("series", v.isSeries).putExtra("name", v.name)
-        .putExtra("icon", v.icon).putExtra("ext", v.ext), zoomFromTouched())
+        .putExtra("icon", v.icon).putExtra("ext", v.ext).putExtra("src", touchedRect()), zoomFromTouched())
+}
+
+/** مكان البوستر اللي انضغط بالشاشة [x, y, عرض, طول] — الرجوع يتصغر له */
+fun MainActivity.touchedRect(): IntArray? {
+    if (tv || lastTouchX < 0) return null
+    val v = viewAt(window.decorView, lastTouchX.toInt(), lastTouchY.toInt()) ?: return null
+    if (v.width <= 0 || v.height <= 0) return null
+    val loc = IntArray(2); v.getLocationOnScreen(loc)
+    return intArrayOf(loc[0], loc[1], v.width, v.height)
 }
 
 /**
