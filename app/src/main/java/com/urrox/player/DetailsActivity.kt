@@ -839,7 +839,7 @@ class DetailsActivity : Activity() {
             }.apply {
                 tag = "primary"
                 // ضغطة طويلة: من البداية
-                if (resume > 0) setOnLongClickListener { Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", 0, "movie") }; true }
+                if (resume > 0) setOnLongClickListener { Session.api?.let { api -> play(api.vodUrl(this@DetailsActivity.id, ext), key, name, "", 0, "movie") }; true }
             }
         } else {
             val r = seriesResume()
