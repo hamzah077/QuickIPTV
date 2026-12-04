@@ -18,7 +18,10 @@ class ChannelAdapter(
     private val ctx: Context,
     private val onClick: (Channel, Int) -> Unit,
     private val onLong: (Channel, Int) -> Unit,
+    /** الجوال: القلب بكل سطر يضيف/يشيل من المفضلة (بعد التبديل) */
+    private val onFav: ((Channel) -> Unit)? = null,
 ) : RecyclerView.Adapter<ChannelAdapter.VH>() {
+    private val phone = !ctx.isTv()
 
     var items: List<Channel> = emptyList()
         set(v) { field = v; notifyDataSetChanged() }
@@ -32,7 +35,8 @@ class ChannelAdapter(
         }
 
     class VH(val root: LinearLayout, val num: TextView, val logo: ImageView, val name: TextView,
-             val prog: TextView, val bar: ProgressBar, val fav: ImageView, val link: ImageView) : RecyclerView.ViewHolder(root)
+             val prog: TextView, val bar: ProgressBar, val fav: ImageView, val link: ImageView,
+             val next: TextView, val barRow: LinearLayout) : RecyclerView.ViewHolder(root)
 
     override fun getItemCount() = items.size
 
@@ -40,7 +44,7 @@ class ChannelAdapter(
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = RecyclerView.LayoutParams(MATCH, dp(62)).apply { bottomMargin = dp(2) }
+            layoutParams = RecyclerView.LayoutParams(MATCH, if (phone) dp(76) else dp(62)).apply { bottomMargin = dp(2) }
             pressScale(0.98f)
             setPadding(dp(10), 0, dp(10), 0)
             // ليكود جلاس (التلفزيون): كل قناة صف زجاج خفيف (المحددة عدسة)
@@ -53,11 +57,12 @@ class ChannelAdapter(
         val num = text("", 12f, C.FAINT).apply { layoutParams = lp(dp(30), WRAP); gravity = Gravity.CENTER }
         val logoBox = FrameLayout(this).apply {
             // الجوال (أسلوب Apple TV): صورة عريضة 16:9 والشعار بنصها
-            layoutParams = (if (isTv()) lp(dp(58), dp(40)) else lp(dp(84), dp(47))).apply { marginStart = dp(4); marginEnd = dp(10) }
-            background = rounded(if (isTv() && Glass.on) 0x0FFFFFFF else C.SURFACE2, dpf(7f))
+            // (أسلوب Apple TV بالجوال: أعرض شوي وزوايا أنعم)
+            layoutParams = (if (isTv()) lp(dp(58), dp(40)) else lp(dp(92), dp(52))).apply { marginStart = if (phone) 0 else dp(4); marginEnd = dp(12) }
+            background = rounded(if (isTv() && Glass.on) 0x0FFFFFFF else C.SURFACE2, dpf(if (phone) 11f else 7f))
         }
         val logo = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+            layoutParams = FrameLayout.LayoutParams(MATCH, MATCH).apply { val m = if (phone) dp(8) else dp(4); setMargins(m, m, m, m) }
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
         logoBox.addView(logo)
@@ -65,41 +70,74 @@ class ChannelAdapter(
         val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val name = text("", 14f, C.TEXT, bold = true).apply { layoutParams = lp(0, WRAP, 1f); textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
         val link = icon(R.drawable.ic_link, C.ACCENT, 14).apply { visibility = View.GONE }
+        // الجوال: الرقم قبل الاسم بلون أخف (بدل عمود)
+        if (phone) { num.layoutParams = lp(WRAP, WRAP).apply { marginEnd = dp(6) }; num.setTextColor(C.MUTED); nameRow.addView(num) }
         nameRow.addView(name); nameRow.addView(link)
-        val prog = text("", 12f, C.MUTED).apply { setPadding(0, dp(3), 0, 0) }
+        val prog = text("", if (phone) 12.5f else 12f, if (phone) C.TEXT2 else C.MUTED).apply { setPadding(0, dp(3), 0, 0) }
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            layoutParams = lp(MATCH, dp(3)).apply { topMargin = dp(5) }
+            layoutParams = if (phone) lp(dp(54), dp(3)) else lp(MATCH, dp(3)).apply { topMargin = dp(5) }
             max = 1000
-            progressTintList = ColorStateList.valueOf(C.ACCENT)
+            progressTintList = ColorStateList.valueOf(if (phone) C.LIVE else C.ACCENT)
             progressBackgroundTintList = ColorStateList.valueOf(C.SURFACE3)
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        col.addView(nameRow); col.addView(prog); col.addView(bar)
+        // الجوال: تحت البرنامج الحالي — خط تقدم قصير والتالي بوقته
+        val next = text("", 11.5f, C.MUTED).apply { layoutParams = lp(0, WRAP, 1f).apply { marginStart = dp(8) }; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
+        val barRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = lp(MATCH, WRAP).apply { topMargin = dp(6) } }
+        col.addView(nameRow); col.addView(prog)
+        if (phone) { barRow.addView(bar); barRow.addView(next); col.addView(barRow) } else col.addView(bar)
         val fav = icon(R.drawable.ic_heart, C.HEART, 16).apply {
             layoutParams = lp(dp(16), dp(16)).apply { marginStart = dp(8) }
         }
-        root.addView(num); root.addView(logoBox); root.addView(col); root.addView(fav)
-        VH(root, num, logo, name, prog, bar, fav, link)
+        if (phone) {
+            // قلب يضغط (يضيف/يشيل من المفضلة) — منطقة لمس 44
+            fav.layoutParams = lp(dp(42), dp(44)).apply { marginStart = dp(4) }
+            fav.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            fav.setPadding(dp(10), dp(11), dp(10), dp(11))
+            fav.background = focusBg(radius = 22)
+            fav.isClickable = true
+        }
+        if (!phone) root.addView(num)
+        root.addView(logoBox); root.addView(col); root.addView(fav)
+        VH(root, num, logo, name, prog, bar, fav, link, next, barRow)
     }
 
     override fun onBindViewHolder(h: VH, pos: Int) {
         val ch = items[pos]
-        h.num.text = (pos + 1).toString()
+        h.num.text = if (phone) (if (ch.num > 0) ch.num.toString() else (pos + 1).toString()) else (pos + 1).toString()
         h.name.text = ch.name
         if (ch.icon.isNotEmpty()) h.logo.load(ch.icon) { size(160, 110); placeholder(null); error(R.drawable.ic_live) }
         else { h.logo.setImageResource(R.drawable.ic_live); h.logo.imageTintList = ColorStateList.valueOf(C.FAINT) }
         if (ch.icon.isNotEmpty()) h.logo.imageTintList = null
-        val now = Epg.nowFor(ch) ?: Live.nowCache[ch.id]?.takeIf { it.isNow }
+        val progs = Epg.programsFor(ch)
+        val now = progs?.firstOrNull { it.isNow } ?: Live.nowCache[ch.id]?.takeIf { it.isNow }
         if (now != null) {
-            h.prog.text = "${now.title}  ·  ${remaining(now.end)}"
+            h.prog.text = if (phone) now.title else "${now.title}  ·  ${remaining(now.end)}"
             h.prog.visibility = View.VISIBLE
             h.bar.visibility = View.VISIBLE
             h.bar.progress = (now.progress * 1000).toInt()
+            if (phone) {
+                val nx = progs?.firstOrNull { it.start >= now.end }
+                h.next.text = nx?.let { "التالي ${hhmm(it.start)} · ${it.title}" } ?: remaining(now.end)
+                h.barRow.visibility = View.VISIBLE
+            }
         } else {
             h.prog.visibility = View.GONE
             h.bar.visibility = View.GONE
+            h.barRow.visibility = View.GONE
         }
-        h.fav.visibility = if (Store.isFav("live", ch.id)) View.VISIBLE else View.GONE
+        val isFav = Store.isFav("live", ch.id)
+        if (phone) {
+            h.fav.setImageResource(if (isFav) R.drawable.ic_heart_fill else R.drawable.ic_heart)
+            h.fav.imageTintList = ColorStateList.valueOf(if (isFav) C.HEART else C.FAINT)
+            h.fav.contentDescription = if (isFav) "إزالة من المفضلة" else "أضف للمفضلة"
+            h.fav.setOnClickListener {
+                Store.toggleFav("live", ch.id)
+                it.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                h.bindingAdapterPosition.takeIf { p -> p >= 0 }?.let { p -> notifyItemChanged(p) }
+                onFav?.invoke(ch)
+            }
+        } else h.fav.visibility = if (isFav) View.VISIBLE else View.GONE
         h.link.visibility = if (Epg.mode(ch) == "manual") View.VISIBLE else View.GONE
         h.root.isActivated = ch.id == playingId
         h.root.setOnClickListener { onClick(ch, h.bindingAdapterPosition) }

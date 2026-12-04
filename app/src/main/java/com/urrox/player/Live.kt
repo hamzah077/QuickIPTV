@@ -48,7 +48,7 @@ object Live {
 class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     override val view: View
     private val catAdapter = CategoryAdapter(a, horizontal = !a.tv) { selectCategory(it.id) }
-    private val chAdapter = ChannelAdapter(a, { ch, i -> clicked(ch, i) }, { ch, _ -> channelMenu(ch) })
+    private val chAdapter = ChannelAdapter(a, { ch, i -> clicked(ch, i) }, { ch, _ -> channelMenu(ch) }, { favChanged() })
     private val catList = RecyclerView(a)
     // الجوال بالوضع الأفقي: التصنيفات قائمة جانبية ظاهرة دايما (بدل زر التصنيف)
     private val catSideAdapter = CategoryAdapter(a, horizontal = false) { selectCategory(it.id) }
@@ -148,6 +148,54 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private var catsFolded = false
     /** فوق القنوات لما التصنيفات مطوية: التصنيف الحالي + كيف ترجع لها */
     private val catHint = a.text("", 13f, C.MUTED).apply { setPadding(a.dp(4), 0, a.dp(4), 0) }
+
+    // ---------- الجوال عمودي (أسلوب Apple TV) ----------
+    // القائمة نفسها فيها رأس فوق القنوات: «تصفح» (تشاهد الآن + التصنيفات + مفضلتك) أو «صفحة القناة» (القناة + الآن + الدليل)
+    private val headHolder = FrameLayout(a)
+    private val headAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = 1
+        override fun getItemViewType(position: Int) = 0x11EAD
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            (headHolder.parent as? ViewGroup)?.removeView(headHolder)
+            headHolder.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+            return object : RecyclerView.ViewHolder(headHolder) {}
+        }
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {}
+    }
+    private val concat = androidx.recyclerview.widget.ConcatAdapter(headAdapter, chAdapter)
+    private var concatHasList = true
+    private val browseHead = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    private val chanHead = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    private val searchSlot = FrameLayout(a)
+    private val catSlot = FrameLayout(a)
+    private val nowCardBox = FrameLayout(a)
+    private val favHeader = LinearLayout(a)
+    private val favRv = RecyclerView(a)
+    private val favAdapter = LiveFavAdapter(a) { preview(it) }
+    private val listTitle = a.text("", 20f, C.TEXT, bold = true)
+    private val listCount = a.text("", 13f, C.MUTED)
+    // صفحة القناة
+    private val hLogo = android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+    private val hName = a.text("", 19f, C.TEXT, bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
+    private val hSub = a.text("", 13f, C.MUTED)
+    private val hFav = android.widget.ImageView(a)
+    private val hMore = android.widget.ImageView(a)
+    private val nowBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    private val nowTime = a.text("", 12f, C.MUTED)
+    private val nowTitle = a.text("", 16f, C.TEXT, bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
+    private val nowLeft = a.text("", 12f, C.MUTED)
+    private val nowBar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 1000; progressTintList = ColorStateList.valueOf(C.LIVE); progressBackgroundTintList = ColorStateList.valueOf(C.SURFACE3)
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+    }
+    private val nowRow = LinearLayout(a)
+    private val noGuide = LinearLayout(a)
+    private val seg = LinearLayout(a)
+    private val segGuide = a.text("دليل البرامج", 14f, C.TEXT, bold = true)
+    private val segChans = a.text("القنوات", 14f, C.MUTED)
+    private val guideBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    /** صفحة القناة: الدليل (true) أو قنوات التصنيف */
+    private var guideTab = true
 
     init {
         if (a.tv) root.viewTreeObserver.addOnGlobalFocusChangeListener { _, nv -> onTvFocus(nv) }
@@ -284,6 +332,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 true
             }
         }
+        if (!a.tv) buildPhoneHeads()
         arrange()
         view = root
         load()
@@ -338,6 +387,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         root.removeAllViews()
         tvRow = null; catsFolded = false; catPane.visibility = View.VISIBLE; catHint.visibility = View.GONE
         (catHint.parent as? ViewGroup)?.removeView(catHint)
+        if (a.tv || wide) { if (chList.adapter !== chAdapter) chList.adapter = chAdapter }
         if (a.tv) arrangeTv()
         else if (wide) {
             val row = LinearLayout(a).apply {
@@ -360,17 +410,17 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             root.addView(row)
             fit169(right, 0)
         } else {
+            // الجوال عمودي (أسلوب Apple TV): الشاشة فوق بس وقناة شغالة (صفحة القناة)، وتحتها قائمة وحدة برأسها
             val colm = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             val w = minOf(a.resources.displayMetrics.widthPixels, a.resources.displayMetrics.heightPixels)
             colm.addView(screenBox, lp(MATCH, w * 9 / 16))
-            colm.addView(title.apply { setPadding(a.dp(12), a.dp(8), a.dp(12), 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
-            colm.addView(nowText.apply { setPadding(a.dp(12), a.dp(2), a.dp(12), 0) })
-            catBtn.visibility = View.VISIBLE
-            phoneBar.setPadding(a.dp(12), a.dp(8), a.dp(8), a.dp(4))
-            colm.addView(phoneBar)
-            colm.addView(searchBox, lp(MATCH, WRAP).apply { setMargins(a.dp(12), a.dp(2), a.dp(12), a.dp(6)) })
+            screenBox.visibility = if (current != null && player != null && !MiniDock.live) View.VISIBLE else View.GONE
+            searchSlot.addView(searchBox, FrameLayout.LayoutParams(MATCH, WRAP).apply { setMargins(a.dp(16), a.dp(2), a.dp(16), a.dp(8)) })
+            catSlot.addView(catList, FrameLayout.LayoutParams(MATCH, a.dp(38)))
+            chList.adapter = concat
             colm.addView(chList, lp(MATCH, 0, 1f))
             root.addView(colm)
+            refreshHead()
         }
         root.addView(numBadge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = a.dp(24) })
     }
@@ -448,7 +498,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
 
     override fun onConfig() {
         arrange()
-        current?.let { ch -> chList.post { visible.indexOfFirst { it.id == ch.id }.takeIf { it >= 0 }?.let { chList.scrollToPosition(it) } } }
+        current?.let { ch -> chList.post { visible.indexOfFirst { it.id == ch.id }.takeIf { it >= 0 }?.let { chList.scrollToPosition(chPos(it)) } } }
     }
 
     override fun onBack(): Boolean {
@@ -459,7 +509,281 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             return false
         }
         if (searchBox.visibility == View.VISIBLE) { toggleSearch(); return true }
+        // صفحة القناة (الجوال): رجوع = القناة تكمل بالمشغل الصغير وترجع لصفحة المباشر
+        if (chanMode()) {
+            val p = player
+            if (p != null && p.playbackState != Player.STATE_IDLE) dockIfPlaying()
+            if (chanMode()) { stopPlayer(); current = null; chAdapter.playingId = ""; showPreview(false) }
+            return true
+        }
         return false
+    }
+
+    // ---------- الجوال عمودي (أسلوب Apple TV): رأس التصفح وصفحة القناة ----------
+
+    private fun portrait() = !a.tv && !a.landscape
+    /** صفحة القناة: الشاشة ظاهرة فوق وفيها قناة */
+    private fun chanMode() = portrait() && current != null && ::screenBox.isInitialized && screenBox.visibility == View.VISIBLE
+    /** مكان القناة بالقائمة (الجوال عمودي: فيه رأس قبل القنوات) */
+    private fun chPos(i: Int) = i + if (chList.adapter === concat && concatHasList) 1 else 0
+
+    private fun favChannels(): List<Channel> { val m = all.associateBy { it.id }; return Store.favs("live").mapNotNull { m[it] } }
+
+    /** القلب تغير (من سطر أو من القائمة): العدد والمفضلة فوق */
+    private fun favChanged() {
+        updateCounts()
+        if (catId == Live.FAV) selectCategory(Live.FAV)
+    }
+
+    private fun circleBtn(img: android.widget.ImageView, res: Int, desc: String, click: (View) -> Unit) = FrameLayout(a).apply {
+        background = a.focusBg(normal = C.SURFACE2, radius = 23)
+        isClickable = true; isFocusable = true; contentDescription = desc
+        img.setImageResource(res); img.imageTintList = ColorStateList.valueOf(C.TEXT)
+        (img.parent as? ViewGroup)?.removeView(img)
+        addView(img, FrameLayout.LayoutParams(a.dp(21), a.dp(21), Gravity.CENTER))
+        setOnClickListener { click(it) }
+        pressScale(0.9f)
+    }
+
+    private fun buildPhoneHeads() {
+        // ----- التصفح -----
+        val titleRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(10), a.dp(8), a.dp(6)) }
+        titleRow.addView(a.text("المباشر", 30f, C.TEXT, bold = true), lp(0, WRAP, 1f))
+        titleRow.addView(a.iconButton(R.drawable.ic_search, "بحث في القنوات", 48) { toggleSearch() })
+        browseHead.addView(titleRow)
+        browseHead.addView(searchSlot, lp(MATCH, WRAP))
+        browseHead.addView(nowCardBox, lp(MATCH, WRAP).apply { setMargins(a.dp(16), a.dp(4), a.dp(16), a.dp(18)) })
+        catList.setPadding(a.dp(16), 0, a.dp(16), 0); catList.clipToPadding = false
+        catList.horizontalInVertical()
+        browseHead.addView(catSlot, lp(MATCH, WRAP))
+        favHeader.apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(22), a.dp(16), a.dp(10)) }
+        favHeader.addView(a.text("مفضلتك", 20f, C.TEXT, bold = true), lp(0, WRAP, 1f))
+        favHeader.addView(a.text("الكل", 15f, C.MUTED).apply {
+            setPadding(a.dp(8), a.dp(6), a.dp(8), a.dp(6)); isClickable = true; background = a.focusBg(radius = 8)
+            setOnClickListener { selectCategory(Live.FAV) }
+        })
+        browseHead.addView(favHeader)
+        favRv.layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL)
+        favRv.adapter = favAdapter
+        favRv.setPadding(a.dp(16), 0, a.dp(16), 0); favRv.clipToPadding = false
+        favRv.horizontalInVertical()
+        browseHead.addView(favRv, lp(MATCH, WRAP))
+        val listHead = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; setPadding(a.dp(16), a.dp(24), a.dp(16), a.dp(6)) }
+        listHead.addView(listTitle, lp(0, WRAP, 1f))
+        listHead.addView(listCount)
+        browseHead.addView(listHead)
+
+        // ----- صفحة القناة -----
+        val pad = a.dp(16)
+        val top = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(pad, a.dp(16), pad, 0) }
+        val tile = FrameLayout(a).apply { background = rounded(C.SURFACE2, a.dpf(14f)) }
+        tile.addView(hLogo, FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(a.dp(9), a.dp(9), a.dp(9), a.dp(9)) })
+        top.addView(tile, lp(a.dp(64), a.dp(64)).apply { marginEnd = a.dp(12) })
+        val names = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        names.addView(hName); names.addView(hSub.apply { setPadding(0, a.dp(2), 0, 0) })
+        top.addView(names, lp(0, WRAP, 1f))
+        top.addView(circleBtn(hFav, R.drawable.ic_heart, "المفضلة") {
+            val ch = current ?: return@circleBtn
+            Store.toggleFav("live", ch.id); it.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+            chAdapter.notifyDataSetChanged(); favChanged()
+        }, lp(a.dp(46), a.dp(46)).apply { marginStart = a.dp(8) })
+        top.addView(circleBtn(hMore, R.drawable.ic_more, "المزيد") { v -> current?.let { channelMenu(it, v) } },
+            lp(a.dp(46), a.dp(46)).apply { marginStart = a.dp(8) })
+        chanHead.addView(top)
+
+        // الآن
+        nowBox.background = rounded(C.SURFACE, a.dpf(16f))
+        nowBox.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(14))
+        val nowTop = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        nowTop.addView(a.text("الآن", 12f, C.LIVE, bold = true), lp(0, WRAP, 1f))
+        nowTop.addView(nowTime)
+        nowBox.addView(nowTop)
+        nowBox.addView(nowTitle, lp(MATCH, WRAP).apply { topMargin = a.dp(4) })
+        nowRow.apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        nowRow.addView(nowBar, lp(0, a.dp(4), 1f).apply { marginEnd = a.dp(10) })
+        nowRow.addView(nowLeft)
+        nowBox.addView(nowRow, lp(MATCH, WRAP).apply { topMargin = a.dp(10) })
+        chanHead.addView(nowBox, lp(MATCH, WRAP).apply { setMargins(pad, a.dp(16), pad, 0) })
+        noGuide.apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(C.SURFACE, a.dpf(16f)); setPadding(a.dp(14), a.dp(6), a.dp(6), a.dp(6))
+            addView(a.text("لا يتوفر دليل برامج لهذه القناة", 14f, C.MUTED, lines = 2), lp(0, WRAP, 1f))
+            addView(a.text("ربط", 14f, C.TEXT, bold = true).apply {
+                setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(10)); isClickable = true; background = a.focusBg(radius = 10)
+                setOnClickListener { current?.let { ch -> remapDialog(a, ch) { chAdapter.notifyDataSetChanged(); showEpg(ch) } } }
+            })
+        }
+        chanHead.addView(noGuide, lp(MATCH, WRAP).apply { setMargins(pad, a.dp(16), pad, 0) })
+
+        // التبويب: الدليل / قنوات التصنيف
+        seg.apply { orientation = LinearLayout.HORIZONTAL; background = rounded(C.SURFACE, a.dpf(22f)); setPadding(a.dp(3), a.dp(3), a.dp(3), a.dp(3)) }
+        for ((t, g) in listOf(segGuide to true, segChans to false)) {
+            t.gravity = Gravity.CENTER; t.isClickable = true
+            t.setOnClickListener { if (guideTab != g) { guideTab = g; refreshHead(); if (!g) scrollToCurrent() } }
+            seg.addView(t, lp(0, a.dp(38), 1f))
+        }
+        chanHead.addView(seg, lp(MATCH, WRAP).apply { setMargins(pad, a.dp(18), pad, a.dp(6)) })
+        chanHead.addView(guideBox, lp(MATCH, WRAP).apply { setMargins(pad, 0, pad, a.dp(24)) })
+    }
+
+    /** الرأس حسب الحالة: صفحة القناة أو التصفح — والقنوات تحته (بالتصفح دايما، وبصفحة القناة بتبويب القنوات) */
+    private fun refreshHead() {
+        if (a.tv || !portrait() || chList.adapter !== concat) return
+        val chan = chanMode()
+        val want = if (chan) chanHead else browseHead
+        if (want.parent !== headHolder) {
+            headHolder.removeAllViews(); (want.parent as? ViewGroup)?.removeView(want)
+            headHolder.addView(want, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        if (chan) refreshChannelHead() else refreshBrowse()
+        val list = !chan || !guideTab
+        if (list != concatHasList) {
+            if (list) concat.addAdapter(chAdapter) else concat.removeAdapter(chAdapter)
+            concatHasList = list
+        }
+    }
+
+    private fun refreshBrowse() {
+        val searching = !searchBox.text.isNullOrEmpty()
+        val w = current?.takeIf { MiniDock.live || player != null } ?: recent().firstOrNull()
+        nowCardBox.removeAllViews()
+        nowCardBox.visibility = if (w != null && !searching) View.VISIBLE else View.GONE
+        if (w != null && !searching) nowCardBox.addView(nowCard(w, playing = MiniDock.live && current?.id == w.id))
+        val favs = favChannels()
+        favAdapter.items = favs
+        val showFav = favs.isNotEmpty() && !searching && catId != Live.FAV
+        favHeader.visibility = if (showFav) View.VISIBLE else View.GONE
+        favRv.visibility = favHeader.visibility
+        listTitle.text = if (searching) "نتائج البحث" else catAdapter.items.firstOrNull { it.id == catId }?.name ?: "على الهواء الآن"
+        listCount.text = "${visible.size} قناة"
+    }
+
+    /** «تشاهد الآن»: بطاقة كبيرة غامقة — القناة اللي بالمشغل الصغير أو آخر قناة شفتها */
+    private fun nowCard(ch: Channel, playing: Boolean): View = FrameLayout(a).apply {
+        background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF22324A.toInt(), 0xFF0B0E13.toInt())).apply { cornerRadius = a.dpf(18f) }
+        clipToOutline = true
+        val big = android.widget.ImageView(a).apply { alpha = 0.16f; scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
+        logoInto(big, ch)
+        addView(big, FrameLayout.LayoutParams(MATCH, MATCH))
+        addView(View(a).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xD9000000.toInt()))
+        }, FrameLayout.LayoutParams(MATCH, a.dp(140), Gravity.BOTTOM))
+        val tile = FrameLayout(a).apply { background = rounded(0xF0FFFFFF.toInt(), a.dpf(9f)) }
+        val logo = android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+        logoInto(logo, ch)
+        tile.addView(logo, FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(a.dp(6), a.dp(5), a.dp(6), a.dp(5)) })
+        addView(tile, FrameLayout.LayoutParams(a.dp(72), a.dp(42), Gravity.TOP or Gravity.END).apply { setMargins(a.dp(12), a.dp(12), a.dp(12), 0) })
+        addView(liveBadge(), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(a.dp(12), a.dp(12), a.dp(12), 0) })
+        val now = Epg.nowFor(ch) ?: Live.nowCache[ch.id]?.takeIf { it.isNow }
+        val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), 0, a.dp(16), a.dp(14)) }
+        col.addView(a.text((if (playing) "تشاهد الآن · " else "آخر قناة شاهدتها · ") + ch.name, 12f, 0xCCFFFFFF.toInt(), bold = true))
+        col.addView(a.text(now?.title ?: ch.name, 19f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+            setPadding(0, a.dp(3), 0, 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        })
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, a.dp(10), 0, 0) }
+        val btn = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            background = rounded(0xFFFFFFFF.toInt(), a.dpf(19f)); setPadding(a.dp(16), 0, a.dp(16), 0)
+            addView(a.icon(R.drawable.ic_play, 0xFF000000.toInt(), 13).apply { layoutParams = lp(a.dp(13), a.dp(13)).apply { marginEnd = a.dp(6) } })
+            addView(a.text(if (playing) "متابعة" else "تشغيل", 14.5f, 0xFF000000.toInt(), bold = true))
+        }
+        row.addView(btn, lp(WRAP, a.dp(38)))
+        if (now != null) {
+            row.addView(ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000; progress = (now.progress * 1000).toInt(); layoutDirection = View.LAYOUT_DIRECTION_LTR
+                progressTintList = ColorStateList.valueOf(C.LIVE); progressBackgroundTintList = ColorStateList.valueOf(0x4DFFFFFF)
+            }, lp(0, a.dp(4), 1f).apply { setMargins(a.dp(12), 0, a.dp(10), 0) })
+            row.addView(a.text(remaining(now.end), 12f, 0xD9FFFFFF.toInt()))
+        }
+        col.addView(row)
+        addView(col, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        layoutParams = FrameLayout.LayoutParams(MATCH, a.dp(206))
+        isClickable = true; isFocusable = true
+        contentDescription = ch.name
+        pressScale(0.98f)
+        setOnClickListener { preview(ch) }
+    }
+
+    private fun liveBadge() = a.text("مباشر", 11f, 0xFFFFFFFF.toInt(), bold = true).apply {
+        background = rounded(C.LIVE, a.dpf(5f)); setPadding(a.dp(6), a.dp(2), a.dp(6), a.dp(2))
+    }
+
+    private fun refreshChannelHead() {
+        val ch = current ?: return
+        logoInto(hLogo, ch)
+        hName.text = ch.name
+        val cat = all.firstOrNull { it.id == ch.id }?.categoryId?.let { id -> catAdapter.items.firstOrNull { it.id == id }?.name }
+        hSub.text = listOfNotNull(cat, ch.num.takeIf { it > 0 }?.let { "القناة $it" }).joinToString(" · ")
+        hSub.visibility = if (hSub.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        val fav = Store.isFav("live", ch.id)
+        hFav.setImageResource(if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart)
+        hFav.imageTintList = ColorStateList.valueOf(if (fav) C.HEART else C.TEXT)
+        (hFav.parent as? View)?.contentDescription = if (fav) "إزالة من المفضلة" else "أضف للمفضلة"
+        val progs = Epg.programsFor(ch) ?: emptyList()
+        val now = progs.firstOrNull { it.isNow } ?: Live.nowCache[ch.id]?.takeIf { it.isNow }
+        nowBox.visibility = if (now != null) View.VISIBLE else View.GONE
+        noGuide.visibility = if (now == null) View.VISIBLE else View.GONE
+        if (now != null) {
+            nowTime.text = "${hhmm(now.start)} – ${hhmm(now.end)}"
+            nowTitle.text = now.title
+            nowBar.progress = (now.progress * 1000).toInt()
+            nowLeft.text = remaining(now.end)
+        }
+        // التبويب
+        segChans.text = cat?.let { "قنوات $it" } ?: "القنوات"
+        for ((t, g) in listOf(segGuide to true, segChans to false)) {
+            val on = guideTab == g
+            t.background = if (on) rounded(0x24FFFFFF, a.dpf(19f)) else null
+            t.setTextColor(if (on) C.TEXT else C.MUTED)
+            t.typeface = if (on) Fonts.bold else Fonts.regular
+            t.isSelected = on
+        }
+        guideBox.visibility = if (guideTab) View.VISIBLE else View.GONE
+        if (!guideTab) return
+        // الدليل: البرامج الجاية بأوقاتها — الجرس = تذكير قبله بدقيقتين
+        guideBox.removeAllViews()
+        val nowSec = System.currentTimeMillis() / 1000
+        val up = progs.filter { it.start > nowSec }.take(14)
+        if (up.isEmpty()) {
+            guideBox.addView(a.text(if (progs.isEmpty()) "لا توجد برامج لهذه القناة في الدليل" else "لا توجد برامج جاية في الدليل", 14f, C.MUTED, lines = 2).apply { setPadding(0, a.dp(10), 0, 0) })
+            return
+        }
+        up.forEach { p ->
+            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, a.dp(8), 0, a.dp(8)) }
+            row.addView(a.text(hhmm(p.start), 13f, C.MUTED, bold = true), lp(a.dp(66), WRAP))
+            val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+            c.addView(a.text(p.title, 14.5f, C.TEXT, bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+            val mins = (p.end - p.start) / 60
+            if (mins > 0) c.addView(a.text("$mins د", 12f, C.MUTED).apply { setPadding(0, a.dp(2), 0, 0) })
+            row.addView(c, lp(0, WRAP, 1f))
+            val bell = android.widget.ImageView(a).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                setPadding(a.dp(10), a.dp(10), a.dp(10), a.dp(10))
+                background = a.focusBg(radius = 20); isClickable = true; isFocusable = true
+            }
+            fun mark() {
+                val on = Store.hasReminder(ch.id, p.start)
+                bell.setImageResource(if (on) R.drawable.ic_bell_fill else R.drawable.ic_bell)
+                bell.imageTintList = ColorStateList.valueOf(if (on) C.TEXT else C.MUTED)
+                bell.contentDescription = if (on) "إلغاء التذكير" else "ذكّرني"
+            }
+            mark()
+            bell.setOnClickListener {
+                val on = Store.toggleReminder(Store.Reminder(ch.id, ch.name, p.title, p.start))
+                mark(); it.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                a.toast(if (on) "بنذكّرك قبل «${p.title}» بدقيقتين" else "انلغى التذكير")
+            }
+            row.addView(bell, lp(a.dp(42), a.dp(42)))
+            guideBox.addView(row)
+            guideBox.addView(View(a).apply { setBackgroundColor(0x1AFFFFFF) }, lp(MATCH, maxOf(1, a.dp(1) / 2)))
+        }
+    }
+
+    /** تبويب القنوات: القائمة تنزل للقناة الشغالة */
+    private fun scrollToCurrent() {
+        val i = visible.indexOfFirst { it.id == current?.id }
+        if (i >= 0) chList.post { (chList.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(chPos(i), a.dp(120)) }
     }
 
     // ---------- البيانات ----------
@@ -492,6 +816,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         m[Live.RECENT] = recent().size
         catAdapter.counts = m
         catSideAdapter.counts = m
+        refreshHead()
     }
 
     /** آخر القنوات اللي شفتها (الأحدث أول) */
@@ -529,6 +854,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val pool = if (a.tv) all else inCat
         visible = if (t.isEmpty()) inCat else pool.filter { SearchIndex.matches(SearchIndex.norm(it.name), t) }
         chAdapter.items = visible
+        refreshHead()
     }
 
     private fun toggleSearch() {
@@ -564,7 +890,10 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         playUrl((Session.api ?: return).liveUrl(ch.id))
         showEpg(ch)
         Store.addHistory(HistoryItem("live:${ch.id}", "live", ch.name, "", ch.icon, ""))
+        // صفحة القناة (الجوال): الدليل لو موجود، وإلا قنوات التصنيف
+        guideTab = Epg.programsFor(ch)?.isNotEmpty() == true
         if (catAdapter.items.isNotEmpty()) updateCounts()          // "آخر المشاهدات" زاد
+        refreshHead()
         if (a.tv) {
             capName.text = ch.name
             if (ch.icon.isNotEmpty()) capLogo.load(ch.icon) { size(96, 64); placeholder(null); error(R.drawable.ic_live) } else capLogo.setImageResource(R.drawable.ic_live)
@@ -755,6 +1084,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 duration = 280; interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
             })
         screenBox.visibility = v; title.visibility = v; nowText.visibility = v
+        refreshHead()
+        chList.scrollToPosition(0)          // رأس الصفحة (القناة أو التصفح) يبان
     }
 
     private fun stopPlayer() {
@@ -777,7 +1108,12 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             // التحديد على برنامج؟ يرجع لنفس المكان بعد التحديث
             val keep = (0 until epgBox.childCount).indexOfFirst { epgBox.getChildAt(it).hasFocus() }
             epgBox.removeAllViews()
-            if (!a.tv) return@launch
+            if (!a.tv) {
+                // الجوال: صفحة القناة (الآن + الدليل) تتحدث، وكل دقيقة من جديد
+                refreshHead()
+                while (isActive) { delay(60_000); if (current?.id == ch.id) { showEpg(ch); break } }
+                return@launch
+            }
             val upcoming = progs.filter { it.end > System.currentTimeMillis() / 1000 }.take(14)
             if (upcoming.isEmpty()) epgBox.addView(a.text("لا توجد برامج لهذه القناة في الدليل", 13f, C.MUTED).apply { setPadding(a.dp(4), a.dp(6), 0, 0) })
             upcoming.forEach { p ->
@@ -814,16 +1150,16 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     // ---------- قائمة القناة (ضغط مطول) ----------
-    private fun channelMenu(ch: Channel) {
+    private fun channelMenu(ch: Channel, from: View? = null) {
         val fav = Store.isFav("live", ch.id)
         val i = visible.indexOfFirst { it.id == ch.id }
-        val anchor = chList.findViewHolderForAdapterPosition(i)?.itemView ?: chList
+        val anchor = from ?: chList.findViewHolderForAdapterPosition(chPos(i))?.itemView ?: chList
         // قائمة زجاج تطلع من القناة نفسها (بدل النافذة البيضاء)
         a.longPressMenu(anchor, listOf(
             Triple(R.drawable.ic_fullscreen, "ملء الشاشة", false to { openFull(ch) }),
             Triple(R.drawable.ic_heart, if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", false to {
-                Store.toggleFav("live", ch.id); updateCounts(); chList.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
-                chAdapter.notifyDataSetChanged(); if (catId == Live.FAV) selectCategory(Live.FAV)
+                Store.toggleFav("live", ch.id); chList.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                chAdapter.notifyDataSetChanged(); favChanged()
             }),
             Triple(R.drawable.ic_link, "ربط دليل البرامج", false to { remapDialog(a, ch) { chAdapter.notifyDataSetChanged(); if (current?.id == ch.id) showEpg(ch) } }),
         ))
@@ -909,7 +1245,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                 val n = digits.toIntOrNull(); digits = ""; numBadge.visibility = View.GONE
                 if (n != null && n in 1..visible.size) {
                     val ch = visible[n - 1]
-                    chList.scrollToPosition(n - 1)
+                    chList.scrollToPosition(chPos(n - 1))
                     preview(ch)
                 } else a.toast("لا توجد قناة برقم $n")
             }
@@ -1091,4 +1427,54 @@ fun remapDialog(a: MainActivity, ch: Channel, done: () -> Unit) {
         override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
     })
     dlg.show()
+}
+
+
+/** الجوال (أسلوب Apple TV): بطاقات المفضلة العريضة — الشعار بالنص، وتحتها الاسم والبرنامج الحالي وتقدمه */
+class LiveFavAdapter(private val a: MainActivity, private val onClick: (Channel) -> Unit) : RecyclerView.Adapter<LiveFavAdapter.VH>() {
+    var items: List<Channel> = emptyList()
+        set(v) { if (v != field) { field = v; notifyDataSetChanged() } }
+
+    class VH(val root: LinearLayout, val logo: android.widget.ImageView, val name: TextView, val now: TextView, val bar: ProgressBar) : RecyclerView.ViewHolder(root)
+
+    override fun getItemCount() = items.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val root = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = RecyclerView.LayoutParams(a.dp(216), WRAP).apply { marginEnd = a.dp(12) }
+            isClickable = true; isFocusable = true
+            pressScale(0.97f)
+        }
+        val box = FrameLayout(a).apply { background = rounded(C.SURFACE2, a.dpf(14f)) }
+        val logo = android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+        box.addView(logo, FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(a.dp(40), a.dp(26), a.dp(40), a.dp(26)) })
+        box.addView(a.text("مباشر", 11f, 0xFFFFFFFF.toInt(), bold = true).apply {
+            background = rounded(C.LIVE, a.dpf(5f)); setPadding(a.dp(6), a.dp(1), a.dp(6), a.dp(1))
+        }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(a.dp(8), a.dp(8), a.dp(8), 0) })
+        root.addView(box, lp(MATCH, a.dp(122)))
+        val name = a.text("", 15f, C.TEXT, bold = true).apply { setPadding(0, a.dp(7), 0, 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
+        val now = a.text("", 13f, C.MUTED).apply { setPadding(0, a.dp(2), 0, 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
+        val bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; layoutDirection = View.LAYOUT_DIRECTION_LTR
+            progressTintList = ColorStateList.valueOf(C.LIVE); progressBackgroundTintList = ColorStateList.valueOf(C.SURFACE3)
+        }
+        root.addView(name); root.addView(now)
+        root.addView(bar, lp(MATCH, a.dp(3)).apply { topMargin = a.dp(6) })
+        return VH(root, logo, name, now, bar)
+    }
+
+    override fun onBindViewHolder(h: VH, pos: Int) {
+        val ch = items[pos]
+        if (ch.icon.isNotEmpty()) { h.logo.imageTintList = null; h.logo.load(ch.icon) { size(200, 120); placeholder(null); error(R.drawable.ic_live) } }
+        else { h.logo.setImageResource(R.drawable.ic_live); h.logo.imageTintList = ColorStateList.valueOf(C.FAINT) }
+        h.name.text = ch.name
+        val now = Epg.nowFor(ch) ?: Live.nowCache[ch.id]?.takeIf { it.isNow }
+        h.now.text = now?.title ?: ""
+        h.now.visibility = if (now != null) View.VISIBLE else View.INVISIBLE
+        h.bar.visibility = if (now != null) View.VISIBLE else View.INVISIBLE
+        h.bar.progress = ((now?.progress ?: 0f) * 1000).toInt()
+        h.root.contentDescription = ch.name
+        h.root.setOnClickListener { onClick(ch) }
+    }
 }

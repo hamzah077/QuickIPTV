@@ -99,7 +99,16 @@ struct LiveView: View {
     private var visible: [Channel] {
         SearchNorm.tokens(q).isEmpty ? inCat : found
     }
-    private var inCat: [Channel] { cat.isEmpty ? model.channels : model.channels.filter { $0.categoryId == cat } }
+    private var inCat: [Channel] {
+        if cat == Self.favCat { return favChannels }
+        return cat.isEmpty ? model.channels : model.channels.filter { $0.categoryId == cat }
+    }
+    /// كبسولة «المفضلة» (الآيفون)
+    static let favCat = "__fav"
+    private var favChannels: [Channel] {
+        let ids = Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil })
+        return ids.isEmpty ? [] : model.channels.filter { ids.contains($0.id) }
+    }
 
     var body: some View {
         Group {
@@ -112,8 +121,9 @@ struct LiveView: View {
                 // آيفون بالعرض: التصنيفات بقائمة جنب + القنوات عمودين
                 landscape
             } else {
-                // آيفون: القنوات بس (بدون مكان للمشغل) — القناة تنفتح بصفحتها الخاصة مثل الفيلم
-                list
+                // آيفون (أسلوب Apple TV): «تشاهد الآن» + التصنيفات + المفضلة + دليل «على الهواء الآن»
+                // — القناة تنفتح بصفحتها الخاصة مثل الفيلم
+                phoneLive
             }
         }
         .navigationTitle("المباشر")
@@ -291,6 +301,106 @@ struct LiveView: View {
         .accessibilityAddTraits(cat == id ? .isSelected : [])
     }
 
+    // MARK: الآيفون عمودي (أسلوب Apple TV)
+
+    /// القناة اللي تشاهدها (أو آخر قناة شفتها) — بطاقة «تشاهد الآن» فوق
+    private var watching: Channel? {
+        let key = pc.isLive ? pc.req?.key : model.history.first { $0.type == "live" }?.key
+        guard let id = key?.hasPrefix("live:") == true ? String(key!.dropFirst(5)) : nil else { return nil }
+        return model.channels.first { $0.id == id }
+    }
+
+    private var listTitle: String {
+        if !SearchNorm.tokens(q).isEmpty { return String(localized: "نتائج البحث") }
+        if cat == Self.favCat { return String(localized: "المفضلة") }
+        if let c = model.liveCats.first(where: { $0.id == cat }) { return c.name }
+        return String(localized: "على الهواء الآن")
+    }
+
+    private var phoneLive: some View {
+        let browsing = cat.isEmpty && SearchNorm.tokens(q).isEmpty
+        let favs = favChannels
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if browsing, let w = watching {
+                    LiveNowWatchingCard(ch: w, playing: pc.isLive && pc.req?.key == "live:\(w.id)") { open(w) }
+                        .padding(.horizontal, 16).padding(.top, 6)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        phoneChip(String(localized: "الكل"), "")
+                        if !favs.isEmpty { phoneChip(String(localized: "المفضلة"), Self.favCat) }
+                        ForEach(model.liveCats) { c in phoneChip(c.name, c.id) }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .padding(.top, browsing && watching != nil ? 20 : 6)
+                if browsing && !favs.isEmpty {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("مفضلتك").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button { cat = Self.favCat } label: { Text("الكل").font(.callout.weight(.medium)).foregroundStyle(Theme.muted) }
+                            .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 12) {
+                            ForEach(favs.prefix(20)) { ch in
+                                LiveWideCard(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch, list: favs) }
+                            }
+                        }
+                        .scrollTargetLayout().padding(.horizontal, 16)
+                    }
+                    .scrollTargetBehavior(.viewAligned)
+                }
+                HStack(alignment: .firstTextBaseline) {
+                    Text(listTitle).font(.title3.weight(.bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Text("\(visible.count) قناة").font(.footnote).foregroundStyle(Theme.muted)
+                }
+                .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 2)
+                ForEach(visible) { ch in
+                    LiveGuideRow(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch) }
+                        .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
+                        .padding(.horizontal, 16)
+                }
+            }
+            .padding(.bottom, 100)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .overlay {
+            if visible.isEmpty {
+                if !q.isEmpty { ContentUnavailableView.search(text: q) }
+                else if !model.loading {
+                    ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
+                                           description: Text(cat.isEmpty ? String(localized: "حدث القوائم من الإعدادات") : String(localized: "هذا التصنيف فارغ")))
+                }
+            }
+        }
+    }
+
+    /// كبسولة تصنيف (أسلوب Apple TV): المختارة بلون الكتابة والكتابة عكسها
+    private func phoneChip(_ t: String, _ id: String) -> some View {
+        let on = cat == id
+        return Button { cat = id } label: {
+            Text(t).font(.subheadline).fontWeight(on ? .semibold : .regular)
+                .padding(.horizontal, 16).frame(height: 38)
+                .foregroundStyle(on ? Theme.bg : Color.primary)
+                .background(on ? Color.primary : Theme.surface, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// «متابعة»: القناة شغالة (مصغرة) = تكبر صفحتها بدون ما تعيد الاتصال، غير كذا تشتغل
+    private func open(_ ch: Channel) {
+        if pc.isLive, pc.req?.key == "live:\(ch.id)" {
+            current = ch
+            withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
+        } else { play(ch, list: model.channels.filter { $0.categoryId == ch.categoryId }) }
+    }
+
     // MARK: آيفون بالعرض (شكل ب)
 
     private var landscape: some View {
@@ -364,11 +474,11 @@ struct LiveView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func play(_ ch: Channel) {
+    private func play(_ ch: Channel, list: [Channel]? = nil) {
         guard let api = model.api, let u = api.liveURL(ch.id) else { return }
         current = ch
         pc.queue = nil
-        pc.channels = visible
+        pc.channels = list ?? visible
         if PlayerController.phone {
             // الجوال: صفحة القناة تطلع فوق كل شي (تنسحب لتحت وتصير مشغل صغير — نفس الفيلم)
             var t = Transaction(); t.disablesAnimations = pc.watchLive != nil       // صفحة قناة مفتوحة؟ نبدل بدون حركة
@@ -378,96 +488,6 @@ struct LiveView: View {
             pc.watchVod = nil
         }
         pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
-    }
-}
-
-// MARK: - صفحة القناة (الجوال): تحت الفيديو — اسم القناة والبرنامج الحالي والقنوات للتنقل
-
-struct LiveChannelPage: View {
-    @Environment(AppModel.self) private var model
-    @Environment(PlayerController.self) private var pc
-    let opened: Channel
-    /// البرامج من الدليل (دليل beIN) — بدون طلبات على السيرفر
-    private var epg: [EpgItem] { Guide.shared.programs(for: ch) ?? [] }
-    @State private var linking: Channel?
-
-    /// القناة الحالية فعلا (لو قلبت بالسحب على الفيديو تتغير)
-    private var ch: Channel { pc.channels.first { "live:\($0.id)" == pc.req?.key } ?? opened }
-
-    var body: some View {
-        // فوق ثابت: القناة والآن/التالي وكلمة «القنوات» — السحب (التمرير) للقنوات بس تحتها
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 12) {
-                    Poster(url: ch.icon, radius: 10, contentMode: .fit).frame(width: 52, height: 52)
-                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ch.name).font(.title3.weight(.bold)).lineLimit(2)
-                        if let now = epg.first(where: { $0.isNow }) {
-                            Text("الآن: \(now.title)").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                            if let nx = epg.first(where: { $0.start >= now.end }) {
-                                Text("التالي: \(nx.title) \(nx.start.formatted(date: .omitted, time: .shortened))")
-                                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
-                            }
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Button { model.toggleFav("live:\(ch.id)") } label: {
-                        Image(systemName: model.isFav("live:\(ch.id)") ? "heart.fill" : "heart").font(.title3)
-                            .frame(width: 46, height: 46).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).glassCircle()
-                    .accessibilityLabel(model.isFav("live:\(ch.id)") ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
-                    .sensoryFeedback(.selection, trigger: model.isFav("live:\(ch.id)"))
-                }
-                if !pc.channels.isEmpty {
-                    Text("القنوات").font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
-                }
-            }
-            .padding(.horizontal, 16).padding(.top, 12)
-            if !pc.channels.isEmpty {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 2) {
-                            ForEach(pc.channels) { c in
-                                row(c).id(c.id)
-                                    .contextMenu { Button { linking = c } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
-                            }
-                        }
-                        .padding(.horizontal, 16).padding(.bottom, 40)
-                    }
-                    .onAppear { proxy.scrollTo(ch.id, anchor: .center) }
-                }
-            } else {
-                Spacer(minLength: 0)
-            }
-        }
-        .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
-    }
-
-    private func row(_ c: Channel) -> some View {
-        let on = c.id == ch.id
-        return Button { zap(c) } label: {
-            HStack(spacing: 12) {
-                Poster(url: c.icon, radius: 8, contentMode: .fit).frame(width: 40, height: 40)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-                Text("\(c.num > 0 ? "\(c.num). " : "")\(c.name)").lineLimit(1)
-                Spacer(minLength: 0)
-                if on { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.muted) }
-            }
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .background(on ? Theme.current : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func zap(_ c: Channel) {
-        guard c.id != ch.id, let api = model.api, let u = api.liveURL(c.id) else { return }
-        pc.watchLive = c
-        pc.play(PlayRequest(url: u, key: "live:\(c.id)", title: c.name, sub: "", type: "live", image: c.icon))
     }
 }
 
