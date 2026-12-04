@@ -198,6 +198,14 @@ object Store {
         get() = p.getBoolean("liveAutoPreview", false)
         set(v) = p.edit().putBoolean("liveAutoPreview", v).apply()
 
+    /** تحديث التطبيق: فحص يومي تلقائي (افتراضي شغال) ووقت آخر فحص */
+    var appAutoCheck: Boolean
+        get() = p.getBoolean("appAutoCheck", true)
+        set(v) = p.edit().putBoolean("appAutoCheck", v).apply()
+    var appLastCheck: Long
+        get() = p.getLong("appLastCheck", 0L)
+        set(v) = p.edit().putLong("appLastCheck", v).apply()
+
     // ---------- تذكير البرامج (لكل حساب) ----------
     data class Reminder(val chId: String, val chName: String, val title: String, val start: Long)   // start بالثواني
 

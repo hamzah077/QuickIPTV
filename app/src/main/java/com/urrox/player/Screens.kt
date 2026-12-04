@@ -1094,7 +1094,9 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         backupRows().forEach { add(it) }
 
         col.addView(a.sectionHeader("عن التطبيق"))
-        add(a.listRow(R.drawable.ic_info, "URROX PLAYER", "1.0", chevron = false))
+        add(a.listRow(R.drawable.ic_info, "URROX PLAYER", AppUpdate.versionName(a), chevron = false))
+        add(a.appUpdateRow())
+        add(a.appAutoCheckRow())
         add(a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false))
         add(a.listRow(R.drawable.ic_logout, "تسجيل خروج", chevron = false, danger = true) {
             AlertDialog.Builder(a, dialogTheme)
@@ -1162,8 +1164,10 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             Cat("المزامنة والنسخ الاحتياطي", "سجلك ومفضلتك بين أجهزتك، أو بملف", R.drawable.ic_refresh) {
                 listOf<View>(sectionLabel("المزامنة")) + syncRows() + listOf<View>(sectionLabel("النسخة الاحتياطية")) + backupRows()
             },
-            Cat("عن التطبيق", "URROX PLAYER", R.drawable.ic_info) { listOf(
-                a.listRow(R.drawable.ic_info, "URROX PLAYER", "1.0", chevron = false),
+            Cat("عن التطبيق", "الإصدار وتحديث التطبيق", R.drawable.ic_info) { listOf(
+                a.listRow(R.drawable.ic_info, "URROX PLAYER", AppUpdate.versionName(a), chevron = false),
+                a.appUpdateRow(),
+                a.appAutoCheckRow(),
                 a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false),
             ) },
         )

@@ -260,7 +260,7 @@ fun Context.listRow(
     }
     val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     col.addView(text(title, 15f, fg))
-    if (subtitle.isNotEmpty()) col.addView(text(subtitle, 12f, C.MUTED, lines = 2).apply { setPadding(0, dp(3), 0, 0) })
+    if (subtitle.isNotEmpty()) col.addView(text(subtitle, 12f, C.MUTED, lines = 2).apply { setPadding(0, dp(3), 0, 0); tag = "subtitle" })
     addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     if (value.isNotEmpty()) addView(text(value, 13f, C.MUTED).apply { setPadding(dp(8), 0, dp(4), 0); tag = "value" })
     if (chevron) addView(icon(R.drawable.ic_chev_left, C.FAINT, 18))
