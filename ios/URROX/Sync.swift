@@ -131,15 +131,10 @@ struct SyncSettingsSection: View {
         SwiftUI.Section {
             Toggle(isOn: $sync.on) { Label("مزامنة السجل والمفضلة", systemImage: "arrow.triangle.2.circlepath") }
                 .onChange(of: sync.on) { _, v in if v { Task { await sync.run() } } }
-            Button { text = sync.url; editing = true } label: {
-                LabeledContent {
-                    Text(sync.url.isEmpty ? String(localized: "غير مضبوط") : sync.url.replacingOccurrences(of: "https://", with: ""))
-                        .lineLimit(1).truncationMode(.middle)
-                } label: { Label("رابط المزامنة", systemImage: "link") }
-            }
+            // رابط المزامنة مخفي (يبقى المحفوظ يشتغل)
             Button { Task { await sync.run() } } label: {
                 HStack {
-                    Label("زامن الآن", systemImage: "arrow.clockwise")
+                    Label("المزامنة الآن", systemImage: "arrow.clockwise")
                     Spacer()
                     if sync.busy { ProgressView() }
                     else if sync.failed { Text("تعذرت المزامنة").font(.footnote).foregroundStyle(.red) }
@@ -150,7 +145,7 @@ struct SyncSettingsSection: View {
         } header: {
             Text("المزامنة")
         } footer: {
-            Text("الأجهزة التي فيها الاشتراك نفسه (أندرويد وآيفون وآيباد) تتشارك سجل المشاهدة والمفضلة عبر رابط المزامنة.")
+            Text("الأجهزة التي فيها الاشتراك نفسه (أندرويد وآيفون وآيباد) تتشارك سجل المشاهدة والمفضلة.")
         }
         .alert("رابط المزامنة", isPresented: $editing) {
             TextField(String(localized: "https://urrox-sync.xxx.workers.dev"), text: $text)

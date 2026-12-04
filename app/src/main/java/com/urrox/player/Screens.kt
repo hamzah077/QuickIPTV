@@ -1256,8 +1256,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 }
                 .setNegativeButton("إلغاء", null).show()
         }
-        nowRow = a.listRow(R.drawable.ic_refresh, "زامن الآن", subtitle = last(), chevron = false) { syncNow() }
-        return listOf(onRow, urlRow, nowRow)
+        nowRow = a.listRow(R.drawable.ic_refresh, "المزامنة الآن", subtitle = last(), chevron = false) { syncNow() }
+        return listOf(onRow, nowRow)       // رابط المزامنة مخفي (يبقى المحفوظ يشتغل)
     }
 
     /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */

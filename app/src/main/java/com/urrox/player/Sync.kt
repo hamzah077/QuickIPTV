@@ -53,7 +53,7 @@ object Sync {
         val acc = Store.current ?: return false
         val base = Store.syncUrl.trim().trimEnd('/')
         if (!Store.syncOn || base.isEmpty()) return false
-        if (!running.compareAndSet(false, true)) return false      // مزامنة وحدة بنفس الوقت (التلقائية + "زامن الآن")
+        if (!running.compareAndSet(false, true)) return false      // مزامنة وحدة بنفس الوقت (التلقائية + "المزامنة الآن")
         return try {
             val body = local().toString().toByteArray()
             val c = URL("$base/v1/sync/${syncId(acc)}").openConnection() as HttpURLConnection
