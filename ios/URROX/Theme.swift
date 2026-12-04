@@ -280,3 +280,28 @@ struct CachedImage: View {
         }
     }
 }
+
+
+/// زر زجاج للمشغل: الزجاج داخل الزر نفسه (مو تفاعلي) + منطقة لمس بشكله كامل + ضغطة تصغّره شوي.
+/// قبل: الزجاج التفاعلي (glassEffect .interactive) كان ياخذ اللمسة قبل الزر = أحيانا ما ينفذ.
+struct GlassPress: ButtonStyle {
+    var radius: CGFloat = 999
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .glass(radius)
+            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .brightness(configuration.isPressed ? 0.12 : 0)
+            .animation(.spring(duration: 0.25, bounce: 0.35), value: configuration.isPressed)
+    }
+}
+
+/// زر أيقونة داخل كبسولة زجاج: يخفت وهو مضغوط (يبين إن اللمسة وصلت)
+struct PressDim: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.45 : 1)
+            .scaleEffect(configuration.isPressed ? 0.88 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}

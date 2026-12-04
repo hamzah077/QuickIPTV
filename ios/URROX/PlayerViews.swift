@@ -296,16 +296,13 @@ struct PlayerOverlay: View {
                 .allowsHitTesting(false)
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    // ✕: لمسة مباشرة (بدون زجاج تفاعلي — كان ياكل اللمسة فما يقفل)
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
-                        .frame(width: 46, height: 46)
-                        .glass(23)
-                        .contentShape(Circle())
-                        .highPriorityGesture(TapGesture().onEnded { onFullscreen() })
-                        .accessibilityElement()
-                        .accessibilityLabel(String(localized: "إغلاق"))
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { onFullscreen() }
+                    // ✕: زر عادي بزجاج غير تفاعلي (الزجاج التفاعلي كان ياكل اللمسة)
+                    Button { onFullscreen() } label: {
+                        Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
+                            .frame(width: 46, height: 46)
+                    }
+                    .buttonStyle(GlassPress(radius: 23))
+                    .accessibilityLabel(String(localized: "إغلاق"))
                     HStack(spacing: 2) {
                         if pc.engine == .av, PiP.shared.available { iconButton("pip.enter") { PiP.shared.start() } }
                         AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
@@ -356,7 +353,7 @@ struct PlayerOverlay: View {
                     Button { menu = .main; scheduleHide() } label: {
                         Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40)
                     }
-                    .buttonStyle(.plain).glassCircle()
+                    .buttonStyle(GlassPress())
                     .accessibilityLabel(String(localized: "الإعدادات"))
                 } else {
                     // أفقي: السرعة · الصوت · الترجمة (كبسولة زجاج)
@@ -370,13 +367,9 @@ struct PlayerOverlay: View {
                 }
             }
             if pc.duration > 0 {
-                let cur = scrub ?? pc.position
-                HStack(spacing: 12) {
-                    Text(fmtTime(cur)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.75)).fixedSize()
-                    scrubber
-                    Text("-" + fmtTime(max(0, pc.duration - cur))).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.75)).fixedSize()
-                }
-                .environment(\.layoutDirection, .leftToRight)          // الوقت يمشي من اليسار لليمين دايما
+                // الوقت بعرض منفصل: يتحدث كل نص ثانية بدون ما ينعاد رسم الأزرار (كان يقطع الضغطات)
+                PlaybackTimes(scrub: $scrub, apple: true, onBegin: { hideTask?.cancel() }, onEnd: { scheduleHide() })
+                    .environment(\.layoutDirection, .leftToRight)          // الوقت يمشي من اليسار لليمين دايما
             } else {
                 PlaybackTime(scrub: scrub)
             }
@@ -416,8 +409,7 @@ struct PlayerOverlay: View {
                     }
                     .padding(.horizontal, 14).frame(height: 40)
                 }
-                .buttonStyle(.plain)
-                .glass(20)
+                .buttonStyle(GlassPress(radius: 20))
             }
             if let now {
                 TimelineView(.periodic(from: .now, by: 30)) { t in
@@ -461,8 +453,7 @@ struct PlayerOverlay: View {
         Button { action(); scheduleHide() } label: {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
         }
-        .buttonStyle(.plain)
-        .glass(20, interactive: true)          // زجاج تفاعلي للأزرار (إرشادات Liquid Glass)
+        .buttonStyle(GlassPress(radius: 20))
     }
 
     /// المشغل الصغير/العمودي: نفس الشكل القديم
@@ -549,10 +540,7 @@ struct PlayerOverlay: View {
                     .buttonStyle(.plain)
                 }
             } else if pc.duration > 0 {
-                let cur = scrub ?? pc.position
-                Text(fmtTime(cur)).font(.caption.monospacedDigit()).fixedSize()
-                scrubber
-                Text("-" + fmtTime(max(0, pc.duration - cur))).font(.caption.monospacedDigit()).fixedSize()
+                PlaybackTimes(scrub: $scrub, apple: !compact, onBegin: { hideTask?.cancel() }, onEnd: { scheduleHide() })
             } else {
                 PlaybackTime(scrub: scrub)
                 Spacer()
@@ -640,8 +628,7 @@ struct PlayerOverlay: View {
         Button { action(); scheduleHide() } label: {
             Image(systemName: sym).font(.system(size: size * 0.42, weight: .semibold)).frame(width: size, height: size)
         }
-        .buttonStyle(.plain)
-        .glassCircle()
+        .buttonStyle(GlassPress())
         .accessibilityIdentifier(sym)
         .accessibilityLabel(Self.label(sym))
     }
@@ -652,7 +639,7 @@ struct PlayerOverlay: View {
             Image(systemName: sym).font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 36)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
         .accessibilityIdentifier(sym)
         .accessibilityLabel(Self.label(sym))
     }
@@ -706,11 +693,13 @@ struct PlayerOverlay: View {
                     Text("الحلقات").font(.title3.weight(.bold)).foregroundStyle(.white)
                 }
                 Spacer()
-                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 36, height: 36).glass(18)
-                    .contentShape(Circle())
-                    .highPriorityGesture(TapGesture().onEnded { showEpisodes = false })
-                    .accessibilityElement().accessibilityLabel(String(localized: "إغلاق")).accessibilityAddTraits(.isButton)
+                Button { showEpisodes = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(GlassPress(radius: 18))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+                .accessibilityLabel(String(localized: "إغلاق"))
             }
             .padding(.horizontal, 22)
             ScrollViewReader { proxy in
@@ -1014,7 +1003,7 @@ struct PlayerOverlay: View {
     private func scheduleHide() {
         hideTask?.cancel()
         hideTask = Task {
-            try? await Task.sleep(for: .seconds(3.5))
+            try? await Task.sleep(for: .seconds(4.5))
             if !Task.isCancelled && pc.isPlaying && scrub == nil { visible = false }
         }
     }
@@ -1118,7 +1107,8 @@ struct FullscreenPlayer: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         // الواجهة صارت أفقي فعلا: شريط الخروج تحت — سحبة أولى تطلعه والثانية تطلعك من التطبيق
-        .defersSystemGestures(on: .bottom)
+        // (أسلوب Apple TV ما نأجلها: تأجيلها يأخر اللمس قرب الحافة = الكبسولات تحت ما تستجيب أحيانا)
+        .defersSystemGestures(on: pc.appleFull ? Edge.Set() : .bottom)
         // لفيت الجوال للجهة الثانية وهو بملء الشاشة: الفيديو يلف معك (التطبيق نفسه يبقى عمودي)
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             let o = UIDevice.current.orientation
@@ -1318,5 +1308,25 @@ extension View {
     @ViewBuilder
     fileprivate func barPill(compact: Bool) -> some View {
         if isPad { self.buttonStyle(.plain).glass(interactive: true, when: compact) } else { self.glass() }
+    }
+}
+
+
+/// الوقت الحالي · شريط التقديم · الوقت الباقي — عرض لحاله يقرا وقت التشغيل
+/// (عشان تحديث الوقت ما يعيد رسم أزرار المشغل كلها وهي تنضغط)
+struct PlaybackTimes: View {
+    @Environment(PlayerController.self) private var pc
+    @Binding var scrub: Double?
+    var apple: Bool
+    var onBegin: () -> Void
+    var onEnd: () -> Void
+
+    var body: some View {
+        let cur = scrub ?? pc.position
+        HStack(spacing: 12) {
+            Text(fmtTime(cur)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(apple ? 0.75 : 1)).fixedSize()
+            PlaybackScrubber(scrub: $scrub, apple: apple, onBegin: onBegin, onEnd: onEnd)
+            Text("-" + fmtTime(max(0, pc.duration - cur))).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(apple ? 0.75 : 1)).fixedSize()
+        }
     }
 }
