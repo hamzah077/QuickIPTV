@@ -5,15 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      ramon:
-        description: "نسخة رامون (نفس التطبيق ويتثبّت فوق القديم، الفرق: شعار التلفزيون فيه for RaMoN)"
-        type: boolean
-        default: false
 
 permissions:
   contents: write      # عشان ينشر الـ APK في صفحة Releases (رابط تنزيل مباشر)
 
+# كل بناء يطلع نسختين بنفس رقم الإصدار: العادية ورامون (v1.0.N و v1.0.N-ramon)
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,42 +24,28 @@ jobs:
       # Android SDK موجود مسبقاً على أجهزة GitHub (ANDROID_HOME)، وGradle ينزّل الناقص تلقائياً
       - uses: gradle/actions/setup-gradle@v4
 
-      # نسخة رامون: نبدّل شعار التلفزيون بس (نفس الحزمة والتوقيع = تتثبّت فوق النسخة القديمة)
-      - name: RaMoN branding
-        if: ${{ inputs.ramon }}
-        run: cp -r branding/ramon/res/. app/src/main/res/
-
-      - name: Build release APKs
+      - name: Build normal APKs
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleRelease
+          mkdir -p dist/normal
+          mv app/build/outputs/apk/release/*.apk dist/normal/
 
-      - name: RaMoN universal only
-        if: ${{ inputs.ramon }}
+      # نسخة رامون: نبدّل شعار التلفزيون بس (نفس الحزمة والتوقيع = تتثبّت فوق النسخة القديمة)
+      - name: Build RaMoN APK
         run: |
-          cd app/build/outputs/apk/release
-          mv URROX-universal-release.apk URROX-RaMoN-universal-release.apk
-          find . -name '*.apk' ! -name 'URROX-RaMoN-universal-release.apk' -delete
+          cp -r branding/ramon/res/. app/src/main/res/
+          ./gradlew --no-daemon :app:assembleRelease
+          mkdir -p dist/ramon
+          mv app/build/outputs/apk/release/URROX-universal-release.apk dist/ramon/URROX-RaMoN-universal-release.apk
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
           name: URROX-apk
-          path: app/build/outputs/apk/release/*.apk
-
-      # رابط تنزيل مباشر: github.com/<user>/URROX-Player/releases/latest
-      - name: Publish RaMoN release
-        if: ${{ inputs.ramon }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}-ramon
-          name: URROX Player for RaMoN 1.0.${{ github.run_number }}
-          make_latest: false
-          body: "- URROX-RaMoN-universal-release.apk: نسخة رامون — يشتغل على كل الأجهزة، ويتثبّت فوق النسخة القديمة"
-          files: app/build/outputs/apk/release/*.apk
+          path: dist/**/*.apk
 
       - name: Publish release
-        if: ${{ !inputs.ramon }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
@@ -73,4 +55,13 @@ jobs:
             - URROX-universal-release.apk: يشتغل على كل الأجهزة (إذا مو متأكد نزّل هذا)
             - URROX-armeabi-v7a-release.apk: أصغر — أغلب أجهزة TV Box والجوالات القديمة
             - URROX-arm64-v8a-release.apk: أصغر — الجوالات والأجهزة الحديثة
-          files: app/build/outputs/apk/release/*.apk
+          files: dist/normal/*.apk
+
+      - name: Publish RaMoN release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}-ramon
+          name: URROX Player for RaMoN 1.0.${{ github.run_number }}
+          make_latest: false
+          body: "- URROX-RaMoN-universal-release.apk: نسخة رامون — يشتغل على كل الأجهزة، ويتثبّت فوق النسخة القديمة"
+          files: dist/ramon/*.apk
