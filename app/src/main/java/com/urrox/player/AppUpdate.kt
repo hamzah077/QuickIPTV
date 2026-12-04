@@ -192,11 +192,13 @@ fun MainActivity.checkAppUpdate(manual: Boolean, onChecked: () -> Unit = {}) {
     }
 }
 
-/** فحص يومي صامت عند فتح التطبيق */
+private var checkedThisLaunch = false
+
+/** كل ما ينفتح التطبيق: فحص صامت، ولو فيه تحديث تطلع النافذة */
 fun MainActivity.autoCheckAppUpdate() {
-    if (!Store.appAutoCheck) return
-    if (System.currentTimeMillis() - Store.appLastCheck < 24L * 3600_000) return
-    scope.launch { delay(6000); checkAppUpdate(manual = false) }
+    if (!Store.appAutoCheck || checkedThisLaunch) return
+    checkedThisLaunch = true
+    scope.launch { delay(3000); checkAppUpdate(manual = false) }
 }
 
 private fun MainActivity.showUpdateOffer(r: AppUpdate.Release) {
@@ -321,7 +323,7 @@ fun MainActivity.appUpdateRow(): LinearLayout {
 fun MainActivity.appAutoCheckRow(): LinearLayout {
     fun v() = if (Store.appAutoCheck) "تشغيل" else "إيقاف"
     lateinit var row: LinearLayout
-    row = listRow(R.drawable.ic_refresh, "فحص تلقائي للتحديثات", v(), subtitle = "مرة باليوم — بصمت لو ما فيه جديد") {
+    row = listRow(R.drawable.ic_refresh, "فحص تلقائي للتحديثات", v(), subtitle = "مع كل فتح للتطبيق — بصمت لو ما فيه جديد") {
         Store.appAutoCheck = !Store.appAutoCheck
         row.findViewWithTag<TextView>("value")?.text = v()
     }

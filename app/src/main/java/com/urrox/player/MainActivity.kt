@@ -152,7 +152,7 @@ class MainActivity : Activity() {
                 runCatching { api.seriesCategories(); api.vods(true) }
             }
         }
-        autoCheckAppUpdate()      // تحديث التطبيق: فحص يومي صامت
+        autoCheckAppUpdate()      // تحديث التطبيق: فحص مع كل فتح للتطبيق
         if (checkLogin) scope.launch {
             try {
                 Session.userInfo = withContext(Dispatchers.IO) { (Session.api ?: error("لا يوجد حساب")).login() }.optJSONObject("user_info")
