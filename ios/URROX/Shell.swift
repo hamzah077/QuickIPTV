@@ -1277,8 +1277,11 @@ struct ParallaxPoster: View {
 
     var body: some View {
         Poster(url: url, radius: 0)
-            .parallaxScroll(height: h, hideOnPull: true)        // وقت السحب لتحت تختفي (الممدودة ورا هي اللي تبان)
+            .parallaxScroll(height: h)
             .overlay { HeroShade().allowsHitTesting(false) }
+            // وقت السحب لتحت: الصورة وتظليلها يختفون مع بعض (الممدودة ورا هي اللي تبان)
+            // (قبل: الصورة بس تختفي والتظليل يبقى = خط أسود وتغميق بنص البوستر)
+            .visualEffect { c, p in c.opacity(p.frame(in: .global).minY > 0.5 ? 0 : 1) }
     }
 }
 
