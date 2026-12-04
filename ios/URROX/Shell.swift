@@ -956,12 +956,19 @@ struct PhoneHomeTV: View {
         } else {
             // سحبت لتحت وأنت فوق: الصورة تكبر من تحت لفوق وتعبي الفراغ (الكتابة والأزرار بنفس مقاسها) — زي Apple TV
             StretchHero(h: isPad ? 580 : max(520, Self.screenH * 0.74), url: f[min(page, f.count - 1)].image) {
-            TabView(selection: $page) {
-                ForEach(Array(f.enumerated()), id: \.element.id) { i, x in
-                    heroPage(x).tag(i)
+            // صفحات بتمرير أفقي (مو TabView): TabView يحط كل صفحة بطبقة لحالها فما تعرف مكانها بالشاشة —
+            // كانت صورة الصفحة ما تختفي وقت السحب لتحت = خط وتغميق بنص البوستر
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(0..<f.count, id: \.self) { i in
+                        heroPage(f[i]).containerRelativeFrame(.horizontal)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            .scrollTargetBehavior(.paging)
+            .scrollIndicators(.hidden)
+            .scrollPosition(id: Binding(get: { Optional(min(page, f.count - 1)) }, set: { if let v = $0 { page = v } }))
             // (كانت مجبورة ليلي = كتلة سودا تحت الصورة بالثيم الفاتح — الحين تذوب بلون الخلفية والكتابة بلون الثيم)
             // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
             .overlay(alignment: .bottom) {
