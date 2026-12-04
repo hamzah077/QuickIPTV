@@ -350,16 +350,15 @@ class MainActivity : Activity() {
         arrangePhone()
         // مكان الشريط السفلي: النافذة العائمة تكون فوقه (بالعرض الشريط على الجنب = النافذة لين تحت)
         nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (landscape) MiniDock.navTop = resources.displayMetrics.heightPixels
-            else { val loc = IntArray(2); v.getLocationOnScreen(loc); MiniDock.navTop = loc[1] }
+            val loc = IntArray(2); v.getLocationOnScreen(loc); MiniDock.navTop = loc[1]
             placeDock(false)
-            if (!landscape) screens[current]?.view?.let { padForPill(it) }
+            screens[current]?.view?.let { padForPill(it) }
         }
         // القوائم اللي تنبني بعدين (شبكة تصنيف، نتايج البحث) تاخذ مسافة الكبسولة بعد
-        content.viewTreeObserver.addOnGlobalLayoutListener { if (!landscape) screens[current]?.view?.let { padForPill(it) } }
+        content.viewTreeObserver.addOnGlobalLayoutListener { screens[current]?.view?.let { padForPill(it) } }
         // الشريط السفلي يمتد خلف أزرار الجوال (بنفس لونه) والأزرار نفسها فوقها
         // بالطول: كبسولة عائمة فوق أزرار الجوال (مسافتها تحت = ارتفاع الأزرار) — بالعرض: شريط جانبي
-        nav.onSystemInsets { _, _, _, b -> navInsetB = b; if (landscape) nav.setPadding(0, 0, 0, 0) else placePill() }
+        nav.onSystemInsets { _, _, _, b -> navInsetB = b; placePill() }
         // المحتوى ما يدخل تحت الساعة ولا تحت نتوء الكاميرا
         root.padForSystemBars(bottom = false)
         for ((key, label, ic) in sections) {
@@ -372,7 +371,7 @@ class MainActivity : Activity() {
             val r = android.graphics.Rect(); window.decorView.getWindowVisibleDisplayFrame(r)
             val h = window.decorView.height
             val kb = h > 0 && h - r.bottom > h * 0.18f
-            val vis = if (kb && !landscape) View.GONE else View.VISIBLE
+            val vis = if (kb) View.GONE else View.VISIBLE
             if (nav.visibility != vis) nav.visibility = vis
         }
         // النافذة العائمة (زي يوتيوب) فوق كل شي
@@ -908,16 +907,16 @@ class MainActivity : Activity() {
 
     /** الكبسولة العائمة (أسلوب Apple TV): زجاج غامق شفاف بحافة خفيفة، فوق المحتوى */
     private fun placePill() {
-        if (tv || landscape) return
+        if (tv) return
         nav.setPadding(dp(6), dp(5), dp(6), dp(5))
         (nav.layoutParams as? FrameLayout.LayoutParams)?.let { p ->
-            val b = navInsetB + dp(10)
+            val b = navInsetB + dp(if (landscape) 8 else 10)
             if (p.bottomMargin != b) { p.bottomMargin = b; nav.layoutParams = p }
         }
     }
 
     /** مسافة الكبسولة: آخر شي بالقوائم ما يتغطى وراها (والمحتوى يكمل يتمرر من تحتها) */
-    private fun pillSpace(): Int = if (tv || landscape) 0 else nav.height + navInsetB + dp(18)
+    private fun pillSpace(): Int = if (tv) 0 else nav.height + navInsetB + dp(18)
     private val basePad = java.util.WeakHashMap<View, Int>()
 
     fun padForPill(v: View) {
@@ -944,44 +943,42 @@ class MainActivity : Activity() {
     /** بالعرض: الشريط عمودي على الجنب (يمين) والمحتوى جنبه. بالطول: الشريط تحت */
     private fun arrangePhone() {
         val root = phoneRoot ?: return
-        val side = landscape
         root.removeAllViews()
         (content.parent as? android.view.ViewGroup)?.removeView(content)
         (nav.parent as? android.view.ViewGroup)?.removeView(nav)
-        root.orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        nav.orientation = if (side) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        root.orientation = LinearLayout.VERTICAL
+        nav.orientation = LinearLayout.HORIZONTAL
         nav.gravity = Gravity.CENTER
-        if (side) {
-            nav.background = android.graphics.drawable.ColorDrawable(C.RAIL); nav.elevation = 0f
-            nav.setPadding(0, 0, 0, 0)
-            root.addView(nav, lp(dp(84), MATCH))          // RTL: أول شي = يمين
-            root.addView(content, lp(0, MATCH, 1f))
-        } else {
-            // أسلوب Apple TV: كبسولة زجاج عائمة تحت، والمحتوى يتمرر من تحتها
-            val stage = phoneStage ?: FrameLayout(this).also { phoneStage = it }
-            stage.removeAllViews()
-            stage.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
-            nav.background = rounded(0xE61C1C21.toInt(), dpf(30f), 0x24FFFFFF, dp(1))
-            nav.elevation = dpf(12f)
-            stage.addView(nav, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
-                setMargins(dp(12), 0, dp(12), navInsetB + dp(10))
-            })
-            root.addView(stage, lp(MATCH, 0, 1f))
-            placePill()
+        // أسلوب Apple TV (بالطول والعرض): كبسولة زجاج عائمة تحت، والمحتوى يتمرر من تحتها.
+        // بالعرض: الكبسولة بعرض محدود بالنص (ما تمتد على الشاشة كلها)
+        val stage = phoneStage ?: FrameLayout(this).also { phoneStage = it }
+        stage.removeAllViews()
+        stage.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+        nav.background = rounded(0xE61C1C21.toInt(), dpf(30f), 0x24FFFFFF, dp(1))
+        nav.elevation = dpf(12f)
+        val w = if (landscape) minOf(resources.displayMetrics.widthPixels - dp(48), dp(520)) else MATCH
+        stage.addView(nav, FrameLayout.LayoutParams(w, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(12), 0, dp(12), navInsetB + dp(if (landscape) 8 else 10))
+        })
+        root.addView(stage, lp(MATCH, 0, 1f))
+        placePill()
+        navButtons.values.forEach { b ->
+            b.layoutParams = tabLp()
+            // بالعرض: الأيقونة وجنبها الاسم (زي iOS) — بالطول: الاسم تحت
+            (b as? LinearLayout)?.orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
+                t.layoutParams = if (landscape) lp(WRAP, WRAP).apply { marginStart = dp(6) } else lp(MATCH, WRAP)
+                t.setPadding(0, if (landscape) 0 else dp(2), 0, 0)
+                t.textSize = if (landscape) 11f else 9.5f
+            }
         }
-        navButtons.values.forEach { it.layoutParams = tabLp() }
         tintTabs()
         nav.requestApplyInsets()
         nav.post { screens[current]?.view?.let { padForPill(it) } }
     }
 
-    private fun tabLp() = if (landscape) lp(MATCH, railTabH()).apply { bottomMargin = dp(4) } else lp(0, dp(50), 1f).apply { setMargins(dp(1), 0, dp(1), 0) }
+    private fun tabLp() = lp(0, dp(if (landscape) 44 else 50), 1f).apply { setMargins(dp(1), 0, dp(1), 0) }
 
-    /** بالعرض: ارتفاع الزر بحيث كل الأقسام تدخل بالشاشة (٦ أقسام على جوال قصير) */
-    private fun railTabH(): Int {
-        val h = resources.displayMetrics.heightPixels - dp(16)
-        return minOf(dp(64), h / sections.size.coerceAtLeast(1) - dp(4)).coerceAtLeast(dp(44))
-    }
 
     /** المختار: بالكبسولة = خلفية فاتحة شفافة بشكل كبسولة ولون مميز، بالجنب = اللون بس */
     private fun tintTabs() {
@@ -989,10 +986,10 @@ class MainActivity : Activity() {
         navButtons.forEach { (k, b) ->
             val on = k == current
             b.isSelected = on
-            val col = if (on) C.ACCENT else (if (landscape) C.MUTED else 0xFFC9CCD2.toInt())
+            val col = if (on) C.ACCENT else 0xFFC9CCD2.toInt()
             b.findViewWithTag<android.widget.ImageView>("ic")?.imageTintList = android.content.res.ColorStateList.valueOf(col)
             b.findViewWithTag<android.widget.TextView>("tx")?.setTextColor(col)
-            b.background = if (!landscape && on) rounded(0x26FFFFFF, dpf(24f)) else focusBg(radius = if (landscape) 0 else 24, selected = 0)
+            b.background = if (on) rounded(0x26FFFFFF, dpf(24f)) else focusBg(radius = 24, selected = 0)
         }
     }
 

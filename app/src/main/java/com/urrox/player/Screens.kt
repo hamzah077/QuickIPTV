@@ -331,6 +331,13 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         android.widget.ProgressBar(a).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(C.ACCENT) }
     }
 
+    /** الجوال: لفّيت الجهاز = الإعلان ينبني من جديد بطول يناسب الوضع (بالعرض ما يطلع أطول من الشاشة) */
+    override fun onConfig() {
+        if (a.tv || !shell) return
+        sigs.remove("hero")
+        refresh()
+    }
+
     override fun onShow() {
         heroBox?.restore()        // رجعت للرئيسية: صورة الخلفية ترجع
         refresh()
@@ -449,7 +456,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             items += HeroItem(x.name, if (x.isSeries) "مسلسل جديد" else "فيلم جديد", x.icon, null, "عرض", R.drawable.ic_info,
                 { a.openDetails(x) }, if (x.isSeries) "series" else "movie", x.id)
         }
-        val h = a.dp(if (a.landscape) 300 else 460)
+        // بالعرض: تقريبا طول الشاشة (أسلوب Apple TV) — وتبان بداية الصف اللي تحته
+        val h = if (a.landscape) (a.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtMost(a.dp(420)) else a.dp(460)
         val box = FrameLayout(a)
         if (items.isEmpty()) {
             // ما فيه شي بعد: مسافة بسيطة والأزرار فوق
@@ -1253,6 +1261,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
 
     override fun onShow() {
         if (a.tv) { buildGlass(); return }          // التلفزيون (كل الثيمات): عمودين — الأقسام وتفاصيلها (بشكل كل ثيم)
+        buildPhone(); return                        // الجوال: أسلوب إعدادات iOS
         col.removeAllViews(); first = null
         if (a.tv && Glass.on && col.background == null) {
             // ليكود جلاس: الإعدادات لوح زجاج واحد مثل القائمة الجانبية (خطوط بين الصفوف، والمحدد قطرة تنزلق)
@@ -1314,6 +1323,107 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 .setPositiveButton("حذف") { _, _ -> acc?.let { Store.removeAccount(it.id) }; Store.current?.let { a.enter(it, true) } ?: a.showLogin() }
                 .setNegativeButton("إلغاء", null).show()
         })
+    }
+
+    // ---------- الجوال (أسلوب إعدادات iOS): عنوان كبير، مجموعات بكروت مدورة، أيقونات بمربعات ملونة ----------
+    private val iosCard = 0xFF1C1C1E.toInt()
+
+    private fun buildPhone() {
+        col.removeAllViews(); first = null
+        col.setPadding(0, a.dp(8), 0, a.dp(24))
+        col.addView(a.text("الإعدادات", 30f, C.TEXT, bold = true).apply { setPadding(a.dp(20), a.dp(12), a.dp(20), a.dp(14)) })
+
+        // الحساب: كرت لحاله (الصورة والاسم والاشتراك)
+        val acc = Store.current
+        val ui = Session.userInfo
+        val exp = ui?.optString("exp_date")?.toLongOrNull()?.let {
+            java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(it * 1000))
+        } ?: "—"
+        val accRow = a.listRow(0, acc?.name ?: "", subtitle = "ينتهي $exp · الاتصالات ${ui?.optString("active_cons") ?: "?"} من ${ui?.optString("max_connections") ?: "?"}") { a.showLogin(acc) }
+        accRow.minimumHeight = a.dp(76)
+        (((accRow.getChildAt(0) as? LinearLayout)?.getChildAt(0)) as? TextView)?.apply { textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD) }
+        val avatar = android.widget.TextView(a).also { Avatar.apply(it, acc?.id.orEmpty(), acc?.name ?: "?", a.dpf(28f), 20f, 28f) }
+        accRow.addView(avatar, 0, lp(a.dp(56), a.dp(56)).apply { marginEnd = a.dp(14) })
+        group(null, listOf(accRow))
+
+        val dls = Downloads.snapshot().filter { it.accId == Store.currentId }
+        val act = dls.count { it.active }
+        group("مكتبتي", listOf(
+            ios(a.listRow(R.drawable.ic_heart, "المفضلة") { a.openExtra("favorites") }, 0xFFFF375F.toInt()),
+            ios(a.listRow(R.drawable.ic_download, "التحميلات",
+                value = if (act > 0) "$act قيد التحميل" else if (dls.isNotEmpty()) "${dls.count { it.status == "completed" }}" else "") { a.openExtra("downloads") }, 0xFF0A84FF.toInt()),
+            ios(a.listRow(R.drawable.ic_history, "سجل المشاهدة") { a.openExtra("history") }, 0xFFFF9F0A.toInt()),
+        ))
+        group("المشاهدة", listOf(
+            ios(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() }, 0xFFFF453A.toInt()),
+            ios(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") }, 0xFF30D158.toInt()),
+            ios(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() }, 0xFF8E8E93.toInt()),
+        ))
+        group("القوائم", listOf(
+            ios(a.listRow(R.drawable.ic_refresh, "تحديث القوائم") {
+                a.showUpdatePopup { listOf("home", "live", "movie", "series").forEach { a.dropScreen(it) } }
+            }, 0xFF5E5CE6.toInt()),
+            ios(a.listRow(R.drawable.ic_refresh, "التحديث التلقائي للقوائم", autoName(Store.autoUpdateDays)) { chooseAutoUpdate() }, 0xFF5E5CE6.toInt()),
+        ))
+        group("المزامنة", syncRows().map { ios(it, 0xFF64D2FF.toInt()) })
+        group("النسخة الاحتياطية", backupRows().map { ios(it, 0xFF34C759.toInt()) })
+        group("عن التطبيق", listOf(
+            ios(a.listRow(R.drawable.ic_info, "URROX PLAYER", AppUpdate.versionName(a), chevron = false), 0xFF8E8E93.toInt()),
+            ios(a.appUpdateRow(), 0xFF0A84FF.toInt()),
+            ios(a.appAutoCheckRow(), 0xFF0A84FF.toInt()),
+            ios(a.listRow(R.drawable.ic_user, "المطور", "Hamzah Aldini", chevron = false), 0xFF8E8E93.toInt()),
+        ))
+        group(null, listOf(ios(a.listRow(R.drawable.ic_user, "تعديل الحساب / حساب آخر") { a.showLogin(acc) }, 0xFF8E8E93.toInt())))
+        // تسجيل الخروج: سطر أحمر بالنص بكرت لحاله (زي iOS)
+        val out = LinearLayout(a).apply {
+            gravity = Gravity.CENTER; minimumHeight = a.dp(48); isClickable = true; isFocusable = true
+            background = a.focusBg(radius = 0)
+            addView(a.text("تسجيل خروج", 16f, 0xFFFF453A.toInt()))
+            setOnClickListener {
+                AlertDialog.Builder(a, dialogTheme)
+                    .setMessage("حذف الحساب من الجهاز؟")
+                    .setPositiveButton("حذف") { _, _ -> acc?.let { Store.removeAccount(it.id) }; Store.current?.let { a.enter(it, true) } ?: a.showLogin() }
+                    .setNegativeButton("إلغاء", null).show()
+            }
+        }
+        group(null, listOf(out))
+    }
+
+    /** مجموعة: عنوان صغير فوق + كرت مدور فيه الصفوف وبينها خطوط تبدأ بعد الأيقونة */
+    private fun group(header: String?, rows: List<View>) {
+        if (rows.isEmpty()) return
+        if (header != null) col.addView(a.text(header, 13f, 0xFF8E8E93.toInt()).apply { setPadding(a.dp(32), a.dp(22), a.dp(32), a.dp(7)) })
+        else col.addView(View(a), lp(MATCH, a.dp(18)))
+        val card = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(iosCard, a.dpf(12f)); clipToOutline = true
+        }
+        rows.forEachIndexed { i, r ->
+            if (i > 0) card.addView(View(a).apply { setBackgroundColor(0x2EFFFFFF) },
+                lp(MATCH, maxOf(1, a.dp(1) / 2)).apply { marginStart = if (r.getTag(R.id.ios_row) == true) a.dp(58) else a.dp(16) })
+            (r.parent as? android.view.ViewGroup)?.removeView(r)
+            card.addView(r, lp(MATCH, WRAP))
+            if (first == null && r.isFocusable) first = r
+        }
+        col.addView(card, lp(MATCH, WRAP).apply { setMargins(a.dp(16), 0, a.dp(16), 0) })
+    }
+
+    /** صف بأسلوب iOS: الأيقونة بيضاء داخل مربع ملون مدور، وخط أكبر شوي (نفس ترتيب العناصر = الكود اللي يحدثها يشتغل) */
+    private fun ios(r: LinearLayout, color: Int): LinearLayout {
+        r.minimumHeight = a.dp(48)
+        r.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8))
+        r.background = a.focusBg(radius = 0)
+        val ic = r.getChildAt(0) as? android.widget.ImageView
+        if (ic != null) {
+            r.removeViewAt(0)
+            ic.imageTintList = android.content.res.ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            val sq = FrameLayout(a).apply { background = rounded(color, a.dpf(7f)) }
+            sq.addView(ic, FrameLayout.LayoutParams(a.dp(18), a.dp(18), Gravity.CENTER))
+            r.addView(sq, 0, lp(a.dp(30), a.dp(30)))
+            r.setTag(R.id.ios_row, true)
+        }
+        ((r.getChildAt(2) as? LinearLayout)?.getChildAt(0) as? TextView)?.textSize = 16f
+        return r
     }
 
     // ---------- ليكود جلاس (التلفزيون): أقسام يمين، وتفاصيل القسم يسار بلوح زجاج داكن ----------
