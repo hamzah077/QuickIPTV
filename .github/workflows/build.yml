@@ -65,3 +65,38 @@ jobs:
           make_latest: false
           body: "- URROX-RaMoN-universal-release.apk: نسخة رامون — يشتغل على كل الأجهزة، ويتثبّت فوق النسخة القديمة"
           files: dist/ramon/*.apk
+
+  # نسخة الآيفون/الآيباد: ملف IPA بدون توقيع (تثبته على الجوال بـ Sideloadly أو AltStore بحساب Apple ID)
+  ipa:
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode (26 if available for Liquid Glass)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+      - name: Generate project
+        run: brew install xcodegen && cd ios && xcodegen
+      - name: Build for iPhone (unsigned)
+        run: |
+          cd ios
+          xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphoneos \
+            -destination 'generic/platform=iOS' -configuration Release \
+            -derivedDataPath build \
+            MARKETING_VERSION=1.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -60
+          exit ${PIPESTATUS[0]}
+      - name: Package IPA
+        run: |
+          cd ios
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry URROX.ipa Payload
+          ls -lh URROX.ipa
+      - name: Add IPA to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          files: ios/URROX.ipa
