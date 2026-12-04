@@ -735,6 +735,8 @@ struct DetailsView: View {
     @State private var loaded: Bool
     @State private var didLoad = false
     @State private var playTaps = 0
+    /// الآيفون: مرّرت لتحت (يطلع الضباب فوق)
+    @State private var phoneScrolled = false
     /// التريلر (يوتيوب) من بيانات السيرفر
     @State private var trailer = ""
     @State private var showTrailer = false
@@ -827,6 +829,9 @@ struct DetailsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < -30 } action: { v in
+                        withAnimation(.easeOut(duration: 0.2)) { phoneScrolled = v }
+                    }
                 phoneHero
                 VStack(alignment: .leading, spacing: 12) {
                     phonePlot
@@ -843,6 +848,7 @@ struct DetailsView: View {
         .sharedScroll(key, restore: false)
         .background(Theme.bg)
         .ignoresSafeArea(.container, edges: .top)
+        .overlay(alignment: .top) { TopFade().opacity(phoneScrolled ? 1 : 0) }        // مرّرت: ضباب يتلاشى فوق
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -885,7 +891,8 @@ struct DetailsView: View {
         Color.clear
             .aspectRatio(1 / 1.42, contentMode: .fit)
             .frame(maxWidth: .infinity)
-            .overlay { Poster(url: vod.icon, radius: 0) }
+            .overlay { GeometryReader { g in Poster(url: vod.icon, radius: 0).parallaxScroll(height: g.size.height) } }
+            .clipped()
             .overlay {
                 // ظل خفيف فوق (الساعة والأزرار تبان) — والصورة تذوب بالأسود من تحت (بدون حد)
                 LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.16),

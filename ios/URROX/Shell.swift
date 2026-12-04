@@ -118,8 +118,8 @@ struct PhoneShell: View {
                 // الأفلام والمسلسلات بنفس تصميم الرئيسية (إعلان كبير + صفوف)
                 Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { KindHome(kind: .movies) } }
                 Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { KindHome(kind: .series) } }
-                // أسلوب Apple TV: البحث بالشريط العائم (الإعدادات من الكبسولة اللي فوق)
-                Tab(value: AppSection.search, role: .search) { NavigationStack { SearchView() } }
+                // البحث داخل نفس الكبسولة (مو دائرة مفصولة)
+                Tab(AppSection.search.title, systemImage: AppSection.search.icon, value: AppSection.search) { NavigationStack { SearchView() } }
             }
         } else {
             TabView(selection: $tab) {
@@ -832,8 +832,8 @@ struct PhoneHomeTV: View {
     @Environment(\.scenePhase) private var phase
     /// «الأكثر مشاهدة عندك» محسوبة مرة وحدة (مو مع كل تقليبة للإعلان)
     @State private var top: [Vod] = []
-    /// مكان التمرير (للإعلان بس: يتمدد لما تسحب لتحت، ويمشي أبطأ ويغمق لما تطلع) — كلاس منفصل عشان باقي الرئيسية ما تنرسم مع كل حركة
-    @State private var pull = HomePull()
+    /// مرّرت لتحت (يطلع الضباب فوق) — يتغير مرة وحدة عند الحد، مو مع كل حركة
+    @State private var scrolled = false
 
     /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
     fileprivate struct Feature: Identifiable {
@@ -891,13 +891,8 @@ struct PhoneHomeTV: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeScroll")).minY } action: { y in
-                        // iOS 17 بس (18+ يقيسها من التمرير نفسه تحت): مكان أول الصفحة وهي واقفة = المرجع،
-                        // موجب عنه = سحبت لتحت وأنت فوق (التمرير العادي ما يحسب شي = سلاسة)
-                        if #available(iOS 18.0, *) { return }
-                        if pull.rest == nil { pull.rest = y }
-                        let d = max(0, (y - (pull.rest ?? 0)).rounded())
-                        if d != pull.y { pull.y = d }
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < -30 } action: { v in
+                        withAnimation(.easeOut(duration: 0.2)) { scrolled = v }
                     }
                 hero
                     .overlay(alignment: .top) { if let onProfile { homeHeader(onProfile) } }
@@ -909,10 +904,10 @@ struct PhoneHomeTV: View {
             }
             .padding(.bottom, 24)
         }
-        .coordinateSpace(name: "homeScroll")
-        .trackPull(pull)
         .scrollBounceBehavior(.always)
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
+        // مرّرت: ضباب يتلاشى فوق (ورا الساعة والجزيرة)
+        .overlay(alignment: .top) { TopFade().opacity(scrolled ? 1 : 0) }
         // (بدون «اسحب للتحديث»: كان يتعارض مع تمدد الإعلان ويعيد تحميل الصفحة وأنت تسحب — التحديث من الإعدادات)
         .task(id: "\(kind)|\(model.movies.count)|\(model.seriesList.count)|\(model.movieCats.count)|\(model.seriesCats.count)") { buildCatRows() }
         .onChange(of: rankKey, initial: true) { top = topWatched }
@@ -960,7 +955,7 @@ struct PhoneHomeTV: View {
             Color.clear.frame(height: 120)
         } else {
             // سحبت لتحت وأنت فوق: الصورة تكبر من تحت لفوق وتعبي الفراغ (الكتابة والأزرار بنفس مقاسها) — زي Apple TV
-            StretchHero(pull: pull, h: isPad ? 580 : max(520, Self.screenH * 0.74), url: f[min(page, f.count - 1)].image) {
+            StretchHero(h: isPad ? 580 : max(520, Self.screenH * 0.74), url: f[min(page, f.count - 1)].image) {
             TabView(selection: $page) {
                 ForEach(Array(f.enumerated()), id: \.element.id) { i, x in
                     heroPage(x).tag(i)
@@ -1002,7 +997,7 @@ struct PhoneHomeTV: View {
     private func heroPage(_ x: Feature) -> some View {
         ZStack(alignment: .bottom) {
             // الصورة وتظليلها (يختفون وأنت تسحب لتحت — اللي ورا هو اللي يتمدد، بدون خط بينهم)
-            ParallaxPoster(pull: pull, url: x.image, h: isPad ? 580 : max(520, Self.screenH * 0.74))
+            ParallaxPoster(url: x.image, h: isPad ? 580 : max(520, Self.screenH * 0.74))
             VStack(spacing: 7) {
                 Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
                 Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
@@ -1238,47 +1233,28 @@ struct PhoneHomeTV: View {
 
 // MARK: - تمدد الإعلان وحركته مع التمرير (أسلوب Apple TV)
 
-@Observable final class HomePull {
-    /// كم تحرك أول الصفحة عن مكانه: موجب = سحبت لتحت (وأنت فوق)، سالب = طلعت لتحت الصفحة
-    var y: CGFloat = 0
-    /// iOS 17: مكان أول الصفحة وهي واقفة (المرجع للسحب)
-    @ObservationIgnored var rest: CGFloat? = nil
-}
-
-extension View {
-    /// iOS 18+: مقدار السحب لتحت من التمرير نفسه (دقيق: ما يتأثر بالحواف الآمنة ولا بمكان الصفحة)
-    @ViewBuilder fileprivate func trackPull(_ pull: HomePull) -> some View {
-        if #available(iOS 18.0, *) {
-            self.onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)).rounded() }) { _, d in
-                if d != pull.y { pull.y = d }
-            }
-        } else {
-            self
-        }
-    }
-}
-
-/// مكان الإعلان ثابت بالصفحة وبطوله: الصفحات (TabView) ما يتغير مقاسها (تغيير مقاسها مع السحب كان يخلي الإعلان يختفي).
-/// السحب لتحت: صورة الإعلان الحالي ورا يطول لفوق ويعبي الفراغ، والكتابة والأزرار بمكانها ونفس مقاسها
+/// مكان الإعلان ثابت بالصفحة وبطوله. السحب لتحت: صورة الإعلان الحالي ورا تكبر من تحت لفوق وتعبي الفراغ،
+/// والكتابة والأزرار بمكانها ونفس مقاسها.
+/// الحركة كلها بـ visualEffect (تنحسب وقت الرسم من مكان الإعلان على الشاشة) = بدون أي تحديث حالة مع التمرير = بدون تقطيع
 struct StretchHero<C: View>: View {
-    let pull: HomePull
     let h: CGFloat
     let url: String
     @ViewBuilder let content: () -> C
 
     var body: some View {
+        let hh = max(h, 1)
         Color.clear
             .frame(height: h)
             .overlay(alignment: .bottom) {
-                let s = max(0, pull.y)
                 ZStack(alignment: .bottom) {
                     // بنفس مقاس الإعلان (الصورة محفوظة بهالمقاس = تطلع على طول) وتكبر بالتكبير من تحت لفوق
-                    // (قبل: المقاس يتغير مع كل حركة = الصورة تنعاد تتحمل وتختفي)
                     Poster(url: url, radius: 0)
                         .frame(height: h)
                         .overlay { HeroShade() }
-                        .scaleEffect(1 + s / max(h, 1), anchor: .bottom)
-                        .opacity(s > 0 ? 1 : 0)
+                        .visualEffect { c, p in
+                            let y = p.frame(in: .global).minY          // موجب = سحبت لتحت وأنت فوق
+                            return c.scaleEffect(y > 0 ? 1 + y / hh : 1, anchor: .bottom).opacity(y > 0.5 ? 1 : 0)
+                        }
                         .allowsHitTesting(false)
                     content().frame(height: h)
                 }
@@ -1287,16 +1263,45 @@ struct StretchHero<C: View>: View {
     }
 }
 
-/// صورة الإعلان: وأنت تمرر لتحت تمشي أبطأ من الصفحة وتغمق شوي
+/// صورة الإعلان: وأنت تمرر لتحت تمشي بنص سرعة الصفحة وتغمق شوي — والتظليل ثابت فوقها (بدون حد)
 struct ParallaxPoster: View {
-    let pull: HomePull
     let url: String
     let h: CGFloat
 
     var body: some View {
         Poster(url: url, radius: 0)
+            .parallaxScroll(height: h, hideOnPull: true)        // وقت السحب لتحت تختفي (الممدودة ورا هي اللي تبان)
             .overlay { HeroShade().allowsHitTesting(false) }
-            .opacity(pull.y > 0 ? 0 : 1)
+    }
+}
+
+extension View {
+    /// تمرير لتحت: الصورة تنزل بنص المسافة (تمشي أبطأ) وتغمق لين ٣٥٪ — من مكانها على الشاشة وقت الرسم (بدون حالة)
+    func parallaxScroll(height: CGFloat, hideOnPull: Bool = false) -> some View {
+        let hh = max(height, 1)
+        return visualEffect { c, p in
+            let y = p.frame(in: .global).minY
+            let up = min(0, y)
+            return c.offset(y: -up * 0.5)
+                .brightness(max(-0.35, up / hh * 0.35))
+                .opacity(hideOnPull && y > 0.5 ? 0 : 1)
+        }
+    }
+}
+
+/// ضباب يتلاشى أعلى الشاشة (ورا الساعة والجزيرة) لما تمرر — المحتوى ما يكون حاد تحتها
+struct TopFade: View {
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            LinearGradient(colors: [Theme.bg.opacity(0.7), Theme.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
+        }
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
+                                     .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        .frame(height: PhoneHomeTV.topInset + 30)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

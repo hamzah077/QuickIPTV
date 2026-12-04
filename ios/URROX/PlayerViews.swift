@@ -26,7 +26,7 @@ struct HostedSurface: UIViewRepresentable {
     let view: UIView
     let active: Bool
     func makeUIView(context: Context) -> UIView {
-        let c = UIView(); c.backgroundColor = .black; c.clipsToBounds = true
+        let c = StillLayoutView(); c.backgroundColor = .black; c.clipsToBounds = true
         return c
     }
     func updateUIView(_ c: UIView, context: Context) {
@@ -36,6 +36,17 @@ struct HostedSurface: UIViewRepresentable {
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             c.addSubview(view)
         }
+    }
+}
+
+/// حاوية الفيديو: وقت التكبير/التصغير SwiftUI يغير مقاسها كل فريم — طبقة الفيديو كانت تتحرك بحركتها الخاصة
+/// (ربع ثانية متأخرة ورا الإطار = لقلقة). هنا مقاسها يتطبق فورا مع الإطار نفسه
+final class StillLayoutView: UIView {
+    override func layoutSubviews() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        super.layoutSubviews()
+        CATransaction.commit()
     }
 }
 
