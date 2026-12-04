@@ -443,37 +443,63 @@ class DetailsActivity : Activity() {
      * (النافذة شفافة من ورا = الصفحة اللي تحت تبان وقت الحركة) — غير كذا الرجوع العادي.
      */
     private var shrinking = false
-    private fun shrinkToPoster(): Boolean {
-        val r = intent.getIntArrayExtra("src") ?: return false
-        if (shrinking) return true
-        if (isTv() || wide || !seeThrough || opaqueNow || r.size < 4 || r[2] <= 0) return false
-        val v = root
-        if (v.width <= 0 || v.height <= 0) return false
-        val loc = IntArray(2); v.getLocationOnScreen(loc)
-        val s = r[2].toFloat() / v.width
-        val dx = (r[0] - loc[0]).toFloat(); val dy = (r[1] - loc[1]).toFloat()
-        val clipH = (r[3] / s).toInt().coerceAtMost(v.height)
-        val rad = dpf(10f) / s
-        shrinking = true
-        v.pivotX = 0f; v.pivotY = 0f
-        val clip = android.graphics.Rect()
-        var curRad = 0f
+    private var pullRad = 0f
+    private val pullClip = android.graphics.Rect()
+
+    /** الصفحة كبطاقة: نقصها بزوايا دائرية (تتغير مع السحب والرجوع) */
+    private fun cardOutline(v: View) {
+        if (v.getTag(R.id.ios_row) == "card") return
+        v.setTag(R.id.ios_row, "card")
         v.outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(view: View, o: android.graphics.Outline) { o.setRoundRect(clip, curRad) }
+            override fun getOutline(view: View, o: android.graphics.Outline) {
+                if (pullClip.isEmpty) o.setRoundRect(0, 0, view.width, view.height, pullRad) else o.setRoundRect(pullClip, pullRad)
+            }
         }
         v.clipToOutline = true
+    }
+
+    private fun shrinkToPoster(): Boolean {
+        val r = intent.getIntArrayExtra("src")
+        if (shrinking) return true
+        if (isTv() || wide || !seeThrough || opaqueNow) return false
+        val v = root
+        if (v.width <= 0 || v.height <= 0) return false
+        val hasSrc = r != null && r.size >= 4 && r[2] > 0
+        if (!hasSrc && v.scaleX == 1f) return false             // ما انفتحت من بوستر وما سحبتها: الرجوع العادي
+        // مكان الصفحة بدون الحركة (مكان الأب + مكانها فيه)
+        val pl = IntArray(2); (v.parent as View).getLocationOnScreen(pl)
+        val lx = pl[0] + v.left; val ly = pl[1] + v.top
+        // الحالة الحالية (لو كانت تنسحب كبطاقة) بنقطة ارتكاز (0،0) — بدون أي قفزة
+        val s0 = v.scaleX
+        val tx0 = v.pivotX * (1 - s0) + v.translationX
+        val ty0 = v.pivotY * (1 - s0) + v.translationY
+        v.pivotX = 0f; v.pivotY = 0f; v.translationX = tx0; v.translationY = ty0
+        val s1: Float; val tx1: Float; val ty1: Float; val clipH1: Int; val rad1: Float
+        if (hasSrc) {
+            s1 = r!![2].toFloat() / v.width
+            tx1 = (r[0] - lx).toFloat(); ty1 = (r[1] - ly).toFloat()
+            clipH1 = (r[3] / s1).toInt().coerceAtMost(v.height)
+            rad1 = dpf(10f) / s1
+        } else {
+            // بدون بوستر: تصغر بالنص وتختفي
+            s1 = 0.6f; tx1 = v.width * 0.2f; ty1 = v.height * 0.2f; clipH1 = v.height; rad1 = dpf(40f) / s1
+        }
+        val rad0 = pullRad
+        shrinking = true
+        cardOutline(v)
+        val a0 = v.alpha
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 340
+            duration = 360
             interpolator = android.view.animation.PathInterpolator(0.3f, 0f, 0f, 1f)
-            addUpdateListener { a ->
-                val t = a.animatedValue as Float
-                val sc = 1f + (s - 1f) * t
+            addUpdateListener { an ->
+                val t = an.animatedValue as Float
+                val sc = s0 + (s1 - s0) * t
                 v.scaleX = sc; v.scaleY = sc
-                v.translationX = dx * t; v.translationY = dy * t
-                clip.set(0, 0, v.width, (v.height + (clipH - v.height) * t).toInt())
-                curRad = rad * t
+                v.translationX = tx0 + (tx1 - tx0) * t; v.translationY = ty0 + (ty1 - ty0) * t
+                pullClip.set(0, 0, v.width, (v.height + (clipH1 - v.height) * t).toInt())
+                pullRad = rad0 + (rad1 - rad0) * t
                 v.invalidateOutline()
-                v.alpha = if (t < 0.6f) 1f else 1f - (t - 0.6f) / 0.4f * 0.7f
+                v.alpha = if (hasSrc) (if (t < 0.6f) a0 else a0 * (1f - (t - 0.6f) / 0.4f * 0.7f)) else a0 * (1f - t)
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(an: android.animation.Animator) {
@@ -485,6 +511,72 @@ class DetailsActivity : Activity() {
             start()
         }
         return true
+    }
+
+    // ---------- سحب الصفحة لتحت (أسلوب Apple TV): تصغر وتصير بطاقة تتبع إصبعك، وتفلتها = ترجع للبوستر ----------
+    private var pullDownY = 0f; private var pullDownX = 0f
+    private var pulling = false; private var pullCandidate = false
+    private var pullAmt = 0f
+    private var pullVel: android.view.VelocityTracker? = null
+
+    private fun pullAllowed() = !isTv() && !wide && mini == null && !shrinking && seeThrough && !opaqueNow && morphAnim == null
+
+    private fun applyPull(p: Float) {
+        val v = root
+        pullAmt = p
+        val frac = (p / v.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val sc = 1f - frac * 0.5f
+        v.pivotX = v.width / 2f; v.pivotY = v.height / 2f
+        v.scaleX = sc; v.scaleY = sc
+        v.translationX = 0f; v.translationY = p * 0.45f
+        cardOutline(v)
+        pullClip.setEmpty()
+        pullRad = (dpf(44f) * minOf(1f, p / dp(40))) / sc
+        v.invalidateOutline()
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (!pullAllowed()) return super.dispatchTouchEvent(ev)
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                pullDownY = ev.rawY; pullDownX = ev.rawX; pulling = false
+                pullCandidate = (phoneScroll?.scrollY ?: 0) <= 0
+                pullVel?.recycle(); pullVel = android.view.VelocityTracker.obtain()
+            }
+        }
+        pullVel?.addMovement(ev)
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val dy = ev.rawY - pullDownY; val dx = ev.rawX - pullDownX
+                if (!pulling && pullCandidate && dy > dp(14) && dy > kotlin.math.abs(dx) * 1.3f) {
+                    pulling = true; pullDownY = ev.rawY - dp(14)
+                    val c = android.view.MotionEvent.obtain(ev).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(c); c.recycle()
+                }
+                if (pulling) { applyPull(maxOf(0f, ev.rawY - pullDownY)); return true }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> if (pulling) {
+                pulling = false
+                pullVel?.computeCurrentVelocity(1000)
+                val vy = pullVel?.yVelocity ?: 0f
+                if (pullAmt > dp(110) || vy > dp(1200)) { if (!shrinkToPoster()) finish() }
+                else {
+                    val from = pullAmt
+                    android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+                        duration = 260; interpolator = android.view.animation.DecelerateInterpolator()
+                        addUpdateListener { applyPull(from * (it.animatedValue as Float)) }
+                        addListener(object : android.animation.AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(a: android.animation.Animator) {
+                                root.scaleX = 1f; root.scaleY = 1f; root.translationY = 0f; pullRad = 0f; root.invalidateOutline()
+                            }
+                        })
+                        start()
+                    }
+                }
+                return true
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     // عمودي ووقت التشغيل: مكان ثابت فوق للمشغل. ما ينبني من جديد ولا ينتقل (= بدون ومضة سودا)،
@@ -582,6 +674,7 @@ class DetailsActivity : Activity() {
                 FrameLayout.LayoutParams(MATCH, MATCH).apply { if (fixed) topMargin = heroH })
         } else {
             val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+            phoneScroll = sc
             head.setPadding(0, 0, 0, inB + dp(24))
             // أسلوب Apple TV: أفلام مشابهة (من نفس التصنيف) تحت الفيلم
             if (!isTv()) head.addView(LinearLayout(this).apply {
@@ -754,6 +847,19 @@ class DetailsActivity : Activity() {
                 .apply { tag = "primary" }
         }
         play.minimumHeight = dp(50); play.setPadding(dp(26), dp(12), dp(26), dp(12))
+        // وين وصلت (زي Apple TV): ▶ وخط تقدم صغير والوقت الباقي داخل الزر
+        run {
+            val hk = if (series) seriesResume()?.first?.let { "ep:${it.id}" } else "movie:$id"
+            val h = hk?.let { k -> Store.history().firstOrNull { it.key == k } }
+            if (h != null && h.dur > 0 && h.pos > 30 && h.pos < h.dur - 60) {
+                play.layoutDirection = View.LAYOUT_DIRECTION_LTR
+                (play.getChildAt(play.childCount - 1) as? android.widget.TextView)?.text = fmtTime(h.dur - h.pos)
+                val bar = FrameLayout(this).apply { background = rounded(0x33000000, dpf(2f)) }
+                bar.addView(View(this).apply { background = rounded(C.PRIMARY_TEXT, dpf(2f)) },
+                    FrameLayout.LayoutParams((dp(40) * (h.pos.toFloat() / h.dur)).toInt().coerceAtLeast(dp(3)), MATCH))
+                play.addView(bar, play.childCount - 1, lp(dp(40), dp(4)).apply { marginEnd = dp(8) })
+            }
+        }
         row.addView(play, lp(WRAP, WRAP).apply { marginEnd = dp(12) })
         play.minimumWidth = dp(190)
         val kind = if (series) "series" else "movie"

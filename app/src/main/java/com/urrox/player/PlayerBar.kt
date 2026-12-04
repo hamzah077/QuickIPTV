@@ -636,6 +636,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             titleProvider?.invoke()?.let { (t, s) ->
                 val v = listOf(t, s.lineSequence().firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
                 if (ytTitle.text.toString() != v) ytTitle.text = v
+                if (ytBig.text.toString() != t) ytBig.text = t
+                val sub = s.lineSequence().firstOrNull().orEmpty()
+                if (ytSub.text.toString() != sub) { ytSub.text = sub; ytSub.visibility = if (sub.isBlank()) View.GONE else View.VISIBLE }
             }
             edge.visibility = if (!live && !barVisible && duration() > 0) View.VISIBLE else View.GONE
         }
@@ -664,7 +667,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                     tPos.text = fmtTime(p.currentPosition / 1000)
                 }
                 seekLine.secondary = (p.bufferedPosition * 1000 / d).toInt()
-                tDur.text = if (yt) " / " + fmtTime(d / 1000) else fmtTime(d / 1000)
+                tDur.text = if (apple) "-" + fmtTime(maxOf(0L, d - p.currentPosition) / 1000)
+                    else if (yt) " / " + fmtTime(d / 1000) else fmtTime(d / 1000)
                 edgeFill.scaleX = (p.currentPosition.toFloat() / d).coerceIn(0f, 1f)
             } else { tPos.text = "--:--"; tDur.text = "--:--" }
             nav?.let { btnPrev.alpha = if (it.hasPrev) 1f else 0.35f; btnNext.alpha = if (it.hasNext) 1f else 0.35f }
@@ -1093,6 +1097,24 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         setOnClickListener { onClick(); poke() }
         this@PlayerBar.focusable(this)
     }
+    // ---------- ملء الشاشة (أسلوب Apple TV) ----------
+    /** وضع Apple TV: ✕ + كبسولات زجاج فوق، ±10 بالنص، والاسم (صغير + كبير) والتقدم والكبسولات تحت */
+    private var apple = false
+    private val xBtn = roundBtn(R.drawable.ic_close, "إغلاق", iconDp = 20) { onFullscreen?.invoke() }.first
+    private val topCaps = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val ytSub = act.text("", 13f, 0xD9FFFFFF.toInt(), bold = true).apply {
+        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+    }
+    private val ytBig = act.text("", 24f, 0xFFFFFFFF.toInt(), bold = true).apply {
+        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+    }
+    private val appleBottom = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+    private val appleTitleBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+    private val appleTime = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+    private val applePills = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private fun capsuleBg() = rounded(0x8C202024.toInt(), act.dpf(23f), 0x29FFFFFF, act.dp(1))
+    private val pillAV = ytPill(R.drawable.ic_settings, "الصوت والترجمة") { btnSettings.performClick() }
+
     private val pillEps = ytPill(R.drawable.ic_episodes, "الحلقات") { openEpisodes() }
     private val pillNext = ytPill(R.drawable.ic_skip_next, "التالية") { nav?.next() }
 
@@ -1158,9 +1180,13 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         compact = c
         val parts = listOf<View>(btnBack, btnPlay, btnFwd, btnPrev, btnNext, btnSettings, btnFull, btnLive, btnChannels, btnCC,
             ytChevron, ytTitle, ytSpacer, tPos, tDur, seekLine, progRow, ytTop, ytMid, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow, spacer)
-        for (v in parts + listOf<View>(ytGlass, pillEps, pillNext, ytTailSpacer)) (v.parent as? android.view.ViewGroup)?.removeView(v)
-        for (g in listOf(ytTop, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow, ytGlass, ytHead, ytTail)) g.removeAllViews()
+        for (v in parts + listOf<View>(ytGlass, pillEps, pillNext, ytTailSpacer, xBtn, topCaps, ytSub, ytBig, appleBottom, appleTitleBox, appleTime, applePills, pillAV))
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+        for (g in listOf(ytTop, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow, ytGlass, ytHead, ytTail, topCaps, appleBottom, appleTitleBox, appleTime, applePills)) g.removeAllViews()
         val tvApp = !c && !live          // ملء الشاشة (فيلم/حلقة): أسلوب Apple TV
+        apple = tvApp
+        ytCenter.layoutDirection = View.LAYOUT_DIRECTION_INHERIT
+        if (tvApp) { arrangeApple(); return }
         panel.removeAllViews()
         panel.background = android.graphics.drawable.ColorDrawable(0x5C000000)        // يغمق الفيديو شوي وقت الأزرار
         val h = act.dp(if (c) 6 else 16)
@@ -1226,6 +1252,59 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             bottomMargin = if (c) -act.dp(9) else act.dp(8)
             if (c) { marginStart = -h - act.dp(8); marginEnd = -h - act.dp(8) }
         })
+        placeNext()
+    }
+
+    /**
+     * ملء الشاشة (فيلم/حلقة) — مثل مشغل Apple TV:
+     * فوق: ✕ دائري، وبالجهة الثانية كبسولة (الترجمة · الإعدادات)
+     * الوسط: −10 · تشغيل كبير · +10
+     * تحت: اسم الحلقة صغير والاسم كبير، الوقت وشريط التقدم والباقي، وكبسولات (الحلقات · التالية · الصوت والترجمة)
+     */
+    private fun arrangeApple() {
+        panel.removeAllViews()
+        // تغميق فوق وتحت بس (الفيديو بالنص واضح)
+        panel.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x8C000000.toInt(), 0x1A000000, 0x1A000000, 0xB3000000.toInt()))
+        panel.setPadding(act.dp(24), act.dp(12), act.dp(24), 0)
+        (panel.layoutParams as? LayoutParams)?.let { it.height = MATCH; it.gravity = Gravity.FILL; panel.layoutParams = it }
+        val s = act.dp(44)
+        // فوق
+        xBtn.background = ytCircle()
+        if (onFullscreen != null) ytTop.addView(xBtn, LinearLayout.LayoutParams(act.dp(46), act.dp(46)))
+        ytTop.addView(ytSpacer, LinearLayout.LayoutParams(0, 1, 1f))
+        topCaps.background = capsuleBg(); topCaps.setPadding(act.dp(4), 0, act.dp(4), 0)
+        btnCC.background = grayFocus(22f); btnSettings.background = grayFocus(22f)
+        topCaps.addView(btnCC, LinearLayout.LayoutParams(s, s))
+        topCaps.addView(btnSettings, LinearLayout.LayoutParams(s, s))
+        ytTop.addView(topCaps, LinearLayout.LayoutParams(WRAP, act.dp(46)))
+        // الوسط: ±10 دايما (الحلقة التالية من الكبسولة تحت)
+        val side = act.dp(58); val big = act.dp(80); val gp = act.dp(56)
+        for (b in listOf(btnBack, btnPlay, btnFwd)) { b.background = ytCircle(); b.visibility = View.VISIBLE; b.alpha = 1f }
+        ytCenter.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        ytCenter.addView(btnBack, LinearLayout.LayoutParams(side, side).apply { marginEnd = gp })
+        ytCenter.addView(btnPlay, LinearLayout.LayoutParams(big, big).apply { marginEnd = gp })
+        ytCenter.addView(btnFwd, LinearLayout.LayoutParams(side, side))
+        ytMid.addView(ytCenter, LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        // تحت
+        appleTitleBox.addView(ytSub, LinearLayout.LayoutParams(MATCH, WRAP))
+        appleTitleBox.addView(ytBig, LinearLayout.LayoutParams(MATCH, WRAP))
+        appleBottom.addView(appleTitleBox, LinearLayout.LayoutParams(MATCH, WRAP))
+        appleTime.addView(tPos, LinearLayout.LayoutParams(WRAP, WRAP))
+        appleTime.addView(seekLine, LinearLayout.LayoutParams(0, act.dp(22), 1f).apply { marginStart = act.dp(10); marginEnd = act.dp(10) })
+        appleTime.addView(tDur, LinearLayout.LayoutParams(WRAP, WRAP))
+        appleBottom.addView(appleTime, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(6) })
+        for (pl in listOf(pillEps, pillNext, pillAV)) pl.background = capsuleBg()
+        if (nav != null && episodesProvider != null) applePills.addView(pillEps, LinearLayout.LayoutParams(WRAP, act.dp(40)).apply { marginEnd = act.dp(8) })
+        if (nav?.hasNext == true) applePills.addView(pillNext, LinearLayout.LayoutParams(WRAP, act.dp(40)).apply { marginEnd = act.dp(8) })
+        applePills.addView(pillAV, LinearLayout.LayoutParams(WRAP, act.dp(40)))
+        appleBottom.addView(applePills, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
+        panel.addView(ytTop, LinearLayout.LayoutParams(MATCH, WRAP))
+        panel.addView(ytMid, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        panel.addView(appleBottom, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = act.dp(14) })
+        if (epsView.parent == null) addView(epsView, LayoutParams(MATCH, MATCH))
+        epsView.setOnClickListener { closeEpisodes() }
+        refresh()
         placeNext()
     }
 

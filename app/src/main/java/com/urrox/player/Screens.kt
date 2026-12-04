@@ -457,7 +457,9 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 { a.openDetails(x) }, if (x.isSeries) "series" else "movie", x.id)
         }
         // بالعرض: تقريبا طول الشاشة (أسلوب Apple TV) — وتبان بداية الصف اللي تحته
-        val h = if (a.landscape) (a.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtMost(a.dp(420)) else a.dp(460)
+        // بالطول: تقريبا ثلاثة أرباع الشاشة (زي تطبيق Apple TV)
+        val h = if (a.landscape) (a.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtMost(a.dp(420))
+            else maxOf(a.dp(460), (a.resources.displayMetrics.heightPixels * 0.74f).toInt())
         val box = FrameLayout(a)
         if (items.isEmpty()) {
             // ما فيه شي بعد: مسافة بسيطة والأزرار فوق
@@ -510,9 +512,11 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 box.addView(dots, FrameLayout.LayoutParams(MATCH, a.dp(6), Gravity.TOP).apply { topMargin = h - a.dp(16) })
             }
         }
-        // فوق: التحميلات (أيقونة فاتحة فوق الصورة) — البحث بالشريط تحت
-        val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(8), a.dp(6), a.dp(8), 0) }
-        bar.addView(View(a), lp(0, 1, 1f))
+        // فوق (زي Apple TV): «الرئيسية» كبيرة، وبالجهة الثانية التحميلات وصورة الحساب (تفتح الإعدادات) — البحث بالشريط تحت
+        val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(20), a.dp(6), a.dp(16), 0) }
+        bar.addView(a.text("الرئيسية", 32f, 0xFFFFFFFF.toInt(), bold = true).apply {
+            setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x59000000)
+        }, lp(0, WRAP, 1f))
         for ((ic, label, go) in listOf(Triple(R.drawable.ic_download, "التحميلات", "downloads"))) {
             bar.addView(FrameLayout(a).apply {
                 background = rounded(0x59000000, a.dpf(20f), 0x33FFFFFF, a.dp(1))
@@ -520,6 +524,13 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 setOnClickListener { a.openExtra(go) }
                 addView(a.icon(ic, 0xFFFFFFFF.toInt(), 20), FrameLayout.LayoutParams(a.dp(20), a.dp(20), Gravity.CENTER))
             }, lp(a.dp(40), a.dp(40)).apply { marginStart = a.dp(8) })
+        }
+        Store.current?.let { acc ->
+            bar.addView(android.widget.TextView(a).apply {
+                Avatar.apply(this, acc.id, acc.name, a.dpf(21f), 15f, 21f)
+                isClickable = true; contentDescription = "الحساب والإعدادات"
+                setOnClickListener { a.show("settings") }
+            }, lp(a.dp(42), a.dp(42)).apply { marginStart = a.dp(10) })
         }
         box.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         v.addView(box, lp(MATCH, WRAP))
@@ -702,6 +713,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun continueCard(h: HistoryItem): View {
+        if (!a.tv) return bigContinueCard(h)
         val w = a.dp(if (a.tv) 170 else 172)          // التلفزيون: أصغر (كان 230)
         val ih = w * 9 / 16
         val card = LinearLayout(a).apply {
@@ -743,6 +755,55 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             if (h.dur > 0 && h.pos < h.dur - 60) "متبقي ${fmtTime(h.dur - h.pos)}" else if (h.type == "episode" && h.finished) "الحلقة التالية" else null,
         ).joinToString(" · ")
         if (sub.isNotEmpty()) card.addView(a.text(sub, if (a.tv) 10f else 11.5f, C.MUTED).apply { setPadding(a.dp(2), a.dp(2), a.dp(2), 0); maxLines = 1 })
+        return card
+    }
+
+    /** الجوال (زي Apple TV): بطاقة عريضة كبيرة، الاسم فوق الصورة، وتحت داخلها ▶ وخط التقدم والوقت الباقي و«⋯» */
+    private fun bigContinueCard(h: HistoryItem): View {
+        val w = minOf(a.dp(300), (a.resources.displayMetrics.widthPixels * 0.68f).toInt())
+        val ih = w * 9 / 16
+        val card = FrameLayout(a).apply {
+            layoutParams = lp(w, ih).apply { marginStart = a.dp(5); marginEnd = a.dp(5) }
+            background = rounded(C.SURFACE2, a.dpf(14f)); clipToOutline = true
+            isFocusable = true; isClickable = true; pressScale(0.97f)
+            setOnClickListener { if (moving == null) a.playHistory(h) }
+            setTag(R.id.hero_item, h)
+            contentDescription = h.title
+            setOnLongClickListener { v ->
+                a.longPressMenu(v, listOf(
+                    Triple(R.drawable.ic_move_lr, "نقل", false to { startMove(h) }),
+                    Triple(R.drawable.ic_trash, "حذف من السجل", true to { Store.removeHistory(h); refresh(); firstItem()?.requestFocus() }),
+                    Triple(R.drawable.ic_close, "إلغاء", false to {}),
+                ))
+                true
+            }
+        }
+        if (first == null) first = card
+        card.addView(ImageView(a).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(h.image.ifEmpty { null }) { size(w, ih) } },
+            FrameLayout.LayoutParams(MATCH, MATCH))
+        card.addView(View(a).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0, 0, 0xBF000000.toInt()))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        card.addView(a.text(h.title, 20f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+            gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            setShadowLayer(a.dpf(6f), 0f, a.dpf(1f), 0x99000000.toInt())
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(a.dp(16), 0, a.dp(16), a.dp(14))
+        }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
+        val row = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR; setPadding(a.dp(10), 0, a.dp(10), a.dp(8))
+        }
+        row.addView(a.icon(R.drawable.ic_play, 0xFFFFFFFF.toInt(), 11))
+        if (h.dur > 0 && !h.finished) row.addView(progressLine((h.pos.toFloat() / h.dur).coerceIn(0f, 1f), 0xFFFFFFFF.toInt()),
+            lp(a.dp(30), a.dp(3)).apply { marginStart = a.dp(6) })
+        val t = if (h.type == "episode" && h.finished) "الحلقة التالية"
+            else listOfNotNull(h.sub.replace("الموسم ", "م").replace(" · الحلقة ", " ح").takeIf { it.isNotEmpty() },
+                if (h.dur > 0 && h.pos < h.dur - 60) fmtTime(h.dur - h.pos) else null).joinToString(" · ")
+        row.addView(a.text(t, 11f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(a.dp(6), 0, 0, 0); maxLines = 1 }, lp(0, WRAP, 1f))
+        row.addView(a.text("•••", 11f, 0xFFFFFFFF.toInt(), bold = true))
+        card.addView(row, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         return card
     }
 
