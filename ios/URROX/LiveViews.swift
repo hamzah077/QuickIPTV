@@ -9,7 +9,7 @@ struct LiveNowNext {
     let next: EpgItem?
     let all: [EpgItem]
 
-    init(_ ch: Channel) {
+    @MainActor init(_ ch: Channel) {
         let p = Guide.shared.programs(for: ch) ?? []
         let n = Date()
         all = p
