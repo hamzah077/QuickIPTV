@@ -1142,7 +1142,10 @@ struct FullscreenPlayer: View {
             // الواجهة نفسها تلف أفقي (لفة النظام) — ما نلف الفيديو بأنفسنا
             let rot = false
             let fw = rot ? H : W, fh = rot ? W : H
-            let f = pc.inlineFrame.width > 0 ? pc.inlineFrame : CGRect(x: 0, y: (H - W * 9 / 16) / 2, width: W, height: W * 9 / 16)
+            // ما فيه مكان ضغطة (مثلا حلقة من القائمة): أسلوب Apple TV يكبر من نص الشاشة
+            let f = pc.inlineFrame.width > 0 ? pc.inlineFrame
+                : (pc.appleFull ? CGRect(x: W / 2, y: H / 2, width: 0, height: 0).pressPoint()
+                                : CGRect(x: 0, y: (H - W * 9 / 16) / 2, width: W, height: W * 9 / 16))
             // 0 = مكانه بالصفحة، 1 = يملى الشاشة — وأنت تسحب لفوق يتبع إصبعك
             let p = pc.fsDrag ?? (shown ? 1 : 0)
             let cw = f.width + (fw - f.width) * p, ch = f.height + (fh - f.height) * p

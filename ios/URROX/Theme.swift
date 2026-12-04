@@ -324,3 +324,10 @@ struct PressCard: ButtonStyle {
             .animation(.spring(duration: 0.28, bounce: 0.3), value: configuration.isPressed)
     }
 }
+
+extension CGRect {
+    /// مربع صغير (16:9) بنص المكان اللي ضغطته — المشغل يكبر من هالنقطة ويرجع يصغر لها
+    func pressPoint(width w: CGFloat = 72) -> CGRect {
+        CGRect(x: midX - w / 2, y: midY - w * 9 / 32, width: w, height: w * 9 / 16)
+    }
+}

@@ -410,7 +410,7 @@ struct LiveView: View {
     /// «متابعة»: القناة شغالة (مصغرة) = تكبر صفحتها بدون ما تعيد الاتصال، غير كذا تشتغل
     private func open(_ ch: Channel) {
         if pc.isLive, pc.req?.key == "live:\(ch.id)" {
-            pc.openSource = LiveOpen.source; LiveOpen.source = nil
+            pc.openSource = LiveOpen.source?.pressPoint(width: 90); LiveOpen.source = nil
             current = ch
             withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
         } else { play(ch, list: model.channels.filter { $0.categoryId == ch.categoryId }) }
@@ -502,7 +502,7 @@ struct LiveView: View {
                 // فيه نافذة عائمة؟ تنشال بدون حركة أول، عشان الصفحة تطلع من جديد من الشعار
                 var t0 = Transaction(); t0.disablesAnimations = true
                 withTransaction(t0) { pc.watchVod = nil; pc.watchLive = nil; pc.mini = false }
-                pc.openSource = src
+                pc.openSource = src.pressPoint(width: 90)          // من نص الشعار اللي ضغطته
                 pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
                 Task { @MainActor in
                     withAnimation(.calm(.spring(duration: 0.46, bounce: 0))) { pc.watchLive = ch }
@@ -842,7 +842,7 @@ struct DetailsView: View {
         // يكبر من زر التشغيل (لو ظاهر بالشاشة) ويرجع له — غير كذا من نص الشاشة
         let b = heroBox.rect ?? .zero
         let screenH = PhoneHomeTV.screenH
-        pc.inlineFrame = b.width > 0 && b.minY > 40 && b.maxY < screenH - 40 ? b : .zero
+        pc.inlineFrame = b.width > 0 && b.minY > 40 && b.maxY < screenH - 40 ? b.pressPoint() : .zero
         pc.appleFull = true
         pc.autoFullscreen = true
         pc.fullscreen = true
