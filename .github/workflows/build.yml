@@ -86,7 +86,20 @@ jobs:
           if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
           xcodebuild -version
       - name: Generate project
-        run: brew install xcodegen && cd ios && xcodegen
+        run: |
+          brew install xcodegen && cd ios && xcodegen
+          # أيقونة Icon Composer: نوع الملف لازم يكون folder.iconcomposer.icon عشان Xcode يبنيها (XcodeGen ما يعرفه دايما)
+          python3 - <<'PY'
+          import re
+          p = 'URROX.xcodeproj/project.pbxproj'
+          s = open(p).read()
+          def fix(m):
+              line = re.sub(r'(lastKnownFileType|explicitFileType) = [^;]+; ', '', m.group(0))
+              return line.replace('isa = PBXFileReference; ', 'isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; ')
+          s2 = re.sub(r'[^\n]*isa = PBXFileReference;[^\n]*path = AppIcon\.icon;[^\n]*', fix, s)
+          open(p, 'w').write(s2)
+          print([l.strip() for l in s2.splitlines() if 'AppIcon.icon' in l])
+          PY
       - name: Build for iPhone (unsigned)
         run: |
           cd ios

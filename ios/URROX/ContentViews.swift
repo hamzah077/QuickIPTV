@@ -839,8 +839,9 @@ struct DetailsView: View {
         // أسلوب Apple TV: المشغل بملء الشاشة فوق الصفحة (والصفحة تبقى تحته)
         var t0 = Transaction(); t0.disablesAnimations = true
         withTransaction(t0) { pc.watchLive = nil; pc.watchVod = nil; pc.mini = false }
-        // يكبر من زر التشغيل (لو ظاهر بالشاشة) ويرجع له — غير كذا من نص الشاشة
-        let b = heroBox.rect ?? .zero
+        // يكبر من نص اللي ضغطته (الحلقة، أو زر التشغيل لو ظاهر) ويرجع له — غير كذا من نص الشاشة
+        let b = TapOrigin.rect ?? heroBox.rect ?? .zero
+        TapOrigin.rect = nil
         let screenH = PhoneHomeTV.screenH
         pc.inlineFrame = b.width > 0 && b.minY > 40 && b.maxY < screenH - 40 ? b.pressPoint() : .zero
         pc.appleFull = true
@@ -1370,10 +1371,11 @@ struct DetailsView: View {
         let playing = pc.req?.key == k
         let current = playing || frontier == k
         let watched = h?.finished ?? false
-        return Button { playEpisode(e) } label: {
+        return Button { TapOrigin.rect = TapOrigin.episodes[e.id]; playEpisode(e) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Color.clear.aspectRatio(16 / 9, contentMode: .fit)
                     .overlay { Poster(url: e.image.isEmpty ? vod.icon : e.image, radius: 12) }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TapOrigin.episodes[e.id] = $0 }
                     .overlay(alignment: .topLeading) {
                         Text(verbatim: "\(e.num)").font(.caption.weight(.bold)).foregroundStyle(.white)
                             .padding(.horizontal, 7).padding(.vertical, 2)
@@ -1407,10 +1409,11 @@ struct DetailsView: View {
         let playing = pc.req?.key == k
         let current = playing || frontier == k
         let watched = h?.finished ?? false
-        return Button { playEpisode(e) } label: {
+        return Button { TapOrigin.rect = TapOrigin.episodes[e.id]; playEpisode(e) } label: {
             HStack(spacing: 12) {
                 ZStack(alignment: .bottom) {
                     Poster(url: e.image.isEmpty ? vod.icon : e.image, radius: 10).frame(width: 124, height: 70)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TapOrigin.episodes[e.id] = $0 }
                     if let h, h.dur > 0, h.pos > 30, !watched { ProgressLine(value: h.pos / h.dur, height: 3).padding(.horizontal, 4).padding(.bottom, 4) }
                 }
                 .frame(width: 124, height: 70)      // خط التقدم ما يوسع الصورة (كان يزحزحها ويطلع براها)
@@ -1747,6 +1750,8 @@ struct TopBar: ViewModifier {
     @State private var text = ""
     @State private var open = false
     @State private var showSettings = false
+    /// مرّرت المحتوى تحت الشريط؟ (يطلع الضباب) — يتغير عند الحد بس
+    @State private var scrolled = false
     @FocusState private var focused: Bool
 
     static let barH: CGFloat = 54
@@ -1773,6 +1778,7 @@ struct TopBar: ViewModifier {
             content
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .top, spacing: 0) { header }
+                .modifier(TrackScrolled(scrolled: $scrolled))
                 .task(id: text) { await push() }
                 .sheet(isPresented: $showSettings) {
                     NavigationStack {
@@ -1821,6 +1827,20 @@ struct TopBar: ViewModifier {
         .padding(.top, 2)
         .padding(.bottom, 6)
         .background((clear ? Color.clear : Theme.bg).ignoresSafeArea(edges: .top))      // نفس خلفية الصفحات بالضبط (ليلي وفاتح)
+        // تحت الشريط: المحتوى يذوب فيه وأنت تمرر (بدل ما ينقص بحد) — نفس الضباب اللي فوق الرئيسية
+        .overlay(alignment: .bottom) {
+            if !clear && scrolled {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    LinearGradient(colors: [Theme.bg.opacity(0.85), Theme.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
+                }
+                .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+                .frame(height: 22)
+                .offset(y: 22)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
         .environment(\.colorScheme, clear ? .dark : scheme)      // فوق الإعلان: أيقونات فاتحة دايما
     }
 
@@ -2006,6 +2026,13 @@ struct DetailsLink<L: View>: View {
 
 /// مكان البوستر على الشاشة — كلاس عادي (مو مراقب): تغيّره مع التمرير ما يرسم شي من جديد
 final class FrameBox { var rect: CGRect? = nil }
+
+/// مكان الشي اللي انضغط (مثلا صورة الحلقة): المشغل يكبر من نصه — يتقرا مرة وحدة وينمسح
+@MainActor enum TapOrigin {
+    static var rect: CGRect?
+    /// أماكن صور الحلقات على الشاشة (تتحدث مع التمرير بدون ما تعيد رسم شي)
+    static var episodes: [String: CGRect] = [:]
+}
 
 /// حركة البوستر ← الصفحة: الصفحة كاملة تتصغر وتنقص بمقاس البوستر ومكانه، وتكبر لين تعبي الشاشة
 /// (مقياس واحد + نقطة ارتكاز محسوبة = بدون إزاحة، فما تتأثر بالعربي/الإنجليزي)
@@ -2278,5 +2305,20 @@ private struct SharedScroll: ViewModifier {
                 withTransaction(t) { pos.scrollTo(y: y) }
                 Task { @MainActor in withTransaction(t) { pos.scrollTo(y: y) } }     // بعد ما ينرسم المحتوى
             }
+    }
+}
+
+
+/// iOS 18+: هل الصفحة متمررة تحت الشريط (يتغير مرة وحدة عند الحد، مو مع كل حركة)
+private struct TrackScrolled: ViewModifier {
+    @Binding var scrolled: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 6 }) { _, v in
+                withAnimation(.easeOut(duration: 0.2)) { scrolled = v }
+            }
+        } else {
+            content
+        }
     }
 }

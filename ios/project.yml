@@ -3,6 +3,11 @@
 name: URROX
 options:
   bundleIdPrefix: com.urrox
+  # أيقونة التطبيق الجديدة (Icon Composer — زجاج iOS 26): مجلد .icon يعامل كملف واحد بالموارد
+  fileTypes:
+    icon:
+      file: true
+      buildPhase: resources
   deploymentTarget:
     iOS: "17.0"
   developmentLanguage: ar
