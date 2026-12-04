@@ -71,7 +71,27 @@ fun MainActivity.posterRow(items: List<Vod>, posterW: Int, onClick: (Vod) -> Uni
 fun MainActivity.openDetails(v: Vod) {
     startActivity(Intent(this, DetailsActivity::class.java)
         .putExtra("id", v.id).putExtra("series", v.isSeries).putExtra("name", v.name)
-        .putExtra("icon", v.icon).putExtra("ext", v.ext))
+        .putExtra("icon", v.icon).putExtra("ext", v.ext), zoomFromTouched())
+}
+
+/**
+ * الجوال (أسلوب Apple TV): الصفحة الجديدة تكبر من البوستر/البطاقة اللي ضغطتها (بدل ما تطلع من الجنب).
+ * نلقى العنصر اللي تحت آخر لمسة ونكبر منه. التلفزيون/بدون لمسة = الحركة العادية.
+ */
+fun MainActivity.zoomFromTouched(): android.os.Bundle? {
+    if (tv || lastTouchX < 0) return null
+    val v = viewAt(window.decorView, lastTouchX.toInt(), lastTouchY.toInt()) ?: return null
+    if (v.width <= 0 || v.height <= 0) return null
+    return android.app.ActivityOptions.makeScaleUpAnimation(v, 0, 0, v.width, v.height).toBundle()
+}
+
+/** أعمق عنصر قابل للضغط تحت النقطة (إحداثيات الشاشة) */
+private fun viewAt(v: View, x: Int, y: Int): View? {
+    if (v.visibility != View.VISIBLE) return null
+    val loc = IntArray(2); v.getLocationOnScreen(loc)
+    if (x < loc[0] || y < loc[1] || x >= loc[0] + v.width || y >= loc[1] + v.height) return null
+    if (v is android.view.ViewGroup) for (i in v.childCount - 1 downTo 0) viewAt(v.getChildAt(i), x, y)?.let { return it }
+    return if (v.isClickable) v else null
 }
 
 fun MainActivity.playHistory(h: HistoryItem) {
@@ -79,7 +99,7 @@ fun MainActivity.playHistory(h: HistoryItem) {
     if (h.type == "episode" && h.finished && h.seriesId.isNotEmpty()) {
         startActivity(Intent(this, DetailsActivity::class.java)
             .putExtra("id", h.seriesId).putExtra("series", true)
-            .putExtra("name", h.title).putExtra("icon", h.image).putExtra("autoResume", true))
+            .putExtra("name", h.title).putExtra("icon", h.image).putExtra("autoResume", true), zoomFromTouched())
         return
     }
     // الجوال عمودي: يكمل في المشغل الصغير عمودي (صفحة الفيلم/المسلسل). أفقي أو تلفزيون: ملء الشاشة أفقي.
@@ -90,7 +110,7 @@ fun MainActivity.playHistory(h: HistoryItem) {
             .putExtra("id", detailsId).putExtra("series", h.type == "episode")
             .putExtra("name", h.title).putExtra("icon", h.image)
             .putExtra("ext", h.url.substringAfterLast('.', "mp4").substringBefore('?'))
-            .putExtra("autoUrl", h.url).putExtra("autoKey", h.key).putExtra("autoSub", h.sub).putExtra("autoType", h.type))
+            .putExtra("autoUrl", h.url).putExtra("autoKey", h.key).putExtra("autoSub", h.sub).putExtra("autoType", h.type), zoomFromTouched())
         return
     }
     startActivity(Intent(this, PlayerActivity::class.java)
@@ -294,6 +314,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private val movSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val serSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val favSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    /** الجوال: «الأكثر مشاهدة عندك» — ترتيب حقيقي من سجلك (السيرفر ما يعطي ترتيب عام) */
+    private val rankSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     /** الجوال: الإعلان الكبير فوق (بأسلوب تطبيق Apple TV) */
     private val heroSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val spinner by lazy {
@@ -325,6 +347,17 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         slot("live", hist.filter { it.type == "live" }.take(16).joinToString { it.key } + "|" + Store.favs("live").joinToString() +
             "|" + (live?.size ?: -1) + "|" + (quickLive?.size ?: -1), liveSlot!!) { fillLive(it) }
+        if (!a.tv) {
+            val top = topWatched(hist)
+            slot("rank", top.joinToString { it.id } + "|" + movieMap.size + "," + seriesMap.size, rankSlot) { v ->
+                if (top.size >= 3) {
+                    v.addView(header("الأكثر مشاهدة عندك", more = ""))
+                    val (sc, row) = hRow()
+                    top.forEachIndexed { i, x -> row.addView(rankedCard(x, i + 1)) }
+                    v.addView(sc)
+                }
+            }
+        }
         val w = a.dp(if (a.tv) 96 else 100)      // التلفزيون: أصغر (يطلع محتوى أكثر بالشاشة)
         slot("mov", newMovies?.joinToString { it.id } ?: "", movSlot) { v ->
             newMovies?.takeIf { it.isNotEmpty() }?.let { l ->
@@ -374,7 +407,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             col.addView(heroSlot, lp(MATCH, WRAP))
             val ls = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             liveSlot = ls
-            for (v in listOf(contSlot, ls, movSlot, serSlot, favSlot)) col.addView(v, lp(MATCH, WRAP))
+            for (v in listOf(contSlot, ls, rankSlot, movSlot, serSlot, favSlot)) col.addView(v, lp(MATCH, WRAP))
             col.addView(spinner, lp(a.dp(32), a.dp(32)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = a.dp(40) })
             return
         }
@@ -439,8 +472,21 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 }
                 items.indices.forEach { _ -> dots.addView(View(a), lp(a.dp(6), a.dp(6)).apply { marginStart = a.dp(3); marginEnd = a.dp(3) }) }
                 paint(0)
+                // يتقلب لحاله كل ٧ ثواني (تقليب بيدك = العداد يبدأ من جديد)
+                val tick = object : Runnable {
+                    override fun run() {
+                        if (!pager.isAttachedToWindow) return
+                        if (pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home") {
+                            val cur = (pager.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition()
+                            if (cur >= 0) pager.smoothScrollToPosition((cur + 1) % items.size)
+                        }
+                        pager.postDelayed(this, 7000)
+                    }
+                }
+                pager.postDelayed(tick, 7000)
                 pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                     override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
+                        if (st == RecyclerView.SCROLL_STATE_DRAGGING) { rv.removeCallbacks(tick); rv.postDelayed(tick, 7000) }
                         if (st != RecyclerView.SCROLL_STATE_IDLE) return
                         (rv.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }?.let { paint(it) }
                     }
@@ -553,6 +599,43 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             isFocusable = true; isClickable = true; setOnClickListener { onMore() }
         })
         return h
+    }
+
+    /** أكثر الأفلام والمسلسلات وقت مشاهدة من سجلك (أول 10) */
+    private fun topWatched(hist: List<HistoryItem>): List<Vod> {
+        val secs = LinkedHashMap<String, Long>()
+        val sample = HashMap<String, HistoryItem>()
+        for (h in hist) {
+            if (h.type == "live" || (h.pos < 120 && !(h.dur > 0 && h.pos >= h.dur - 60))) continue
+            val k = if (h.type == "episode") "s:${h.seriesId}" else "m:${h.key}"
+            secs[k] = (secs[k] ?: 0L) + maxOf(h.pos, if (h.dur > 0 && h.pos >= h.dur - 60) h.dur else 0L)
+            sample.getOrPut(k) { h }
+        }
+        return secs.entries.sortedByDescending { it.value }.take(10).mapNotNull { (k, _) ->
+            val h = sample[k] ?: return@mapNotNull null
+            if (h.type == "episode") seriesMap[h.seriesId] ?: Vod(h.seriesId, h.title, h.image, "", "", "", 0, true)
+            else { val id = h.key.removePrefix("movie:"); movieMap[id] ?: Vod(id, h.title, h.image, "", h.url.substringAfterLast('.', "mp4").substringBefore('?'), "", 0, false) }
+        }.filter { it.id.isNotEmpty() }
+    }
+
+    /** بوستر مرقّم (أسلوب Apple TV): الرقم فوق بزاوية البوستر */
+    private fun rankedCard(v: Vod, n: Int): View {
+        val w = a.dp(100)
+        val card = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(a.dp(4), a.dp(2), a.dp(4), a.dp(2))
+            isClickable = true; background = a.focusBg(radius = 12); pressScale(0.97f)
+            setOnClickListener { a.openDetails(v) }
+            contentDescription = "$n. ${v.name}"
+        }
+        val box = FrameLayout(a).apply { background = rounded(C.SURFACE2, a.dpf(10f)); clipToOutline = true }
+        box.addView(ImageView(a).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(v.icon.ifEmpty { null }) { size(300, 450) } },
+            FrameLayout.LayoutParams(MATCH, MATCH))
+        box.addView(a.text("$n", 24f, 0xFFFFFFFF.toInt(), bold = true).apply {
+            setShadowLayer(a.dpf(5f), 0f, a.dpf(1f), 0xB3000000.toInt()); setPadding(a.dp(7), 0, a.dp(7), 0)
+        }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        card.addView(box, lp(w, w * 3 / 2))
+        card.addView(a.text(v.name, 12.5f, C.TEXT).apply { setPadding(a.dp(2), a.dp(5), 0, 0); ellipsize = android.text.TextUtils.TruncateAt.END }, lp(w, WRAP))
+        return card
     }
 
     private fun hRow(): Pair<HorizontalScrollView, LinearLayout> {
@@ -829,9 +912,11 @@ class SearchScreen(private val a: MainActivity) : Screen {
         layoutDirection = View.LAYOUT_DIRECTION_RTL; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         inputType = InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
     }
-    private val chAdapter = ChannelAdapter(a, { ch, i -> PlayerActivity.playLive(a, chResults, i, "البحث") }, { _, _ -> })
+    private val chAdapter = ChannelAdapter(a, { ch, i -> rememberTyped(); PlayerActivity.playLive(a, chResults, i, "البحث") }, { _, _ -> })
     private var chResults: List<Channel> = emptyList()
-    private val vodAdapter = PosterAdapter(a, a.dp(if (a.tv) 130 else 104)) { a.openDetails(it) }
+    private val vodAdapter = PosterAdapter(a, a.dp(if (a.tv) 130 else 104)) { rememberTyped(); a.openDetails(it) }
+    /** فتحت نتيجة: اللي كتبته ينحفظ بآخر عمليات البحث (الجوال) */
+    private fun rememberTyped() { if (!a.tv) remember(input.text.toString()) }
     private val status = a.text("", 13f, C.MUTED)
     private var job: Job? = null
     override val view: View
@@ -841,9 +926,15 @@ class SearchScreen(private val a: MainActivity) : Screen {
     private val sections = ArrayList<View>()
     private var empty: View? = null
     private var glassRoot: View? = null
+    // الجوال (قبل init لأنها تنبني داخله)
+    private var home: View? = null
+    private var recentRow: LinearLayout? = null
+    private var recentBox: View? = null
+    private val phoneSecs = ArrayList<View>()
+    private val tints = intArrayOf(0xFF7C2D3A.toInt(), 0xFF2C4B6E.toInt(), 0xFF4E6B3A.toInt(), 0xFF6C4BB0.toInt(), 0xFF3B8F8A.toInt(), 0xFFC9772A.toInt())
 
     init {
-        if (glass) { initGlass(); view = glassRoot!! } else {
+        if (glass) { initGlass(); view = glassRoot!! } else if (a.tv) {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(16), a.dp(16), 0) }
         col.addView(input, lp(MATCH, WRAP))
         col.addView(status.apply { setPadding(a.dp(4), a.dp(10), 0, a.dp(6)) })
@@ -856,7 +947,8 @@ class SearchScreen(private val a: MainActivity) : Screen {
         col.addView(a.text("القنوات", 15f, C.TEXT, bold = true).apply { setPadding(a.dp(4), a.dp(10), 0, a.dp(4)) })
         col.addView(chList, lp(MATCH, 0, 1f))
         view = col
-        }
+        } else view = phoneLayout()
+
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) = search(s?.toString() ?: "")
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
@@ -880,7 +972,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
         val api = Session.api ?: return
         job = a.scope.launch {
             val nq = SearchIndex.tokens(q).joinToString("")
-            if (nq.length < 2) { chResults = emptyList(); chAdapter.items = emptyList(); vodAdapter.items = emptyList(); status.text = ""; showSections(false, false); return@launch }
+            if (nq.length < 2) { chResults = emptyList(); chAdapter.items = emptyList(); vodAdapter.items = emptyList(); status.text = ""; showSections(false, false); phoneResults(false, false); return@launch }
             delay(if (SearchIndex.readyFor(api)) 120 else 250)
             if (!SearchIndex.readyFor(api)) status.text = "جار تجهيز البحث…"
             val idx = withContext(Bg.io) { SearchIndex.build(api) }
@@ -890,10 +982,123 @@ class SearchScreen(private val a: MainActivity) : Screen {
             vodAdapter.items = vods
             status.text = if (ch.isEmpty() && vods.isEmpty()) "لا توجد نتائج لـ \"$q\"" else "${ch.size} قناة · ${vods.size} فيلم ومسلسل"
             showSections(vods.isNotEmpty(), ch.isNotEmpty())
+            phoneResults(vods.isNotEmpty(), ch.isNotEmpty())
         }
     }
 
-    override fun focusDefault() { input.requestFocus() }
+    override fun focusDefault() { if (a.tv) input.requestFocus() }
+
+    // ---------- الجوال (أسلوب Apple TV): عنوان كبير، حقل كبسولة، آخر عمليات البحث وبطاقات التصنيفات ----------
+
+    private fun phoneLayout(): View {
+        val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(14), a.dp(16), 0) }
+        col.addView(a.text("بحث", 28f, C.TEXT, bold = true).apply { setPadding(a.dp(2), 0, 0, a.dp(10)) })
+        input.apply {
+            background = rounded(0xFF1C1C1F.toInt(), a.dpf(12f))
+            setPaddingRelative(a.dp(12), a.dp(10), a.dp(12), a.dp(10))
+            hint = "أفلام، مسلسلات، قنوات"
+            val ic = a.getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(C.MUTED); setBounds(0, 0, a.dp(18), a.dp(18)) }
+            setCompoundDrawablesRelative(ic, null, null, null); compoundDrawablePadding = a.dp(8)
+            setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEARCH) { remember(text.toString()); true } else false }
+        }
+        col.addView(input, lp(MATCH, WRAP))
+        col.addView(status.apply { setPadding(a.dp(4), a.dp(8), 0, a.dp(2)); visibility = View.GONE })
+        // قبل الكتابة
+        val sc = android.widget.ScrollView(a).apply { isVerticalScrollBarEnabled = false; isFillViewport = true }
+        val hc = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(6), 0, a.dp(20)) }
+        val rTitle = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        rTitle.addView(a.text("عمليات البحث الأخيرة", 16f, C.TEXT, bold = true), lp(0, WRAP, 1f))
+        rTitle.addView(a.text("مسح", 13.5f, C.MUTED).apply {
+            setPadding(a.dp(8), a.dp(6), a.dp(8), a.dp(6)); isClickable = true; background = a.focusBg(radius = 10)
+            setOnClickListener { Store.recentSearches = emptyList(); fillRecent() }
+        })
+        val rr = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        recentRow = rr
+        val rBox = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(rTitle, lp(MATCH, WRAP).apply { topMargin = a.dp(10) })
+            addView(android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; addView(rr) }, lp(MATCH, WRAP).apply { topMargin = a.dp(6) })
+        }
+        recentBox = rBox
+        hc.addView(rBox)
+        val tiles = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        hc.addView(tiles)
+        sc.addView(hc)
+        home = sc
+        col.addView(sc, lp(MATCH, 0, 1f))
+        // النتائج: البوسترات بصف، والقنوات تحت
+        val vodT = a.text("الأفلام والمسلسلات", 16f, C.TEXT, bold = true).apply { setPadding(a.dp(2), a.dp(12), 0, a.dp(4)) }
+        val grid = RecyclerView(a).apply { layoutManager = SmoothLM(a, LinearLayoutManager.HORIZONTAL); adapter = vodAdapter; clipToPadding = false }
+        val chT = a.text("القنوات", 16f, C.TEXT, bold = true).apply { setPadding(a.dp(2), a.dp(10), 0, a.dp(4)) }
+        val chList = RecyclerView(a).apply { layoutManager = SmoothLM(a); adapter = chAdapter }
+        col.addView(vodT); col.addView(grid, lp(MATCH, WRAP)); col.addView(chT); col.addView(chList, lp(MATCH, 0, 1f))
+        phoneSecs += listOf(vodT, grid, chT, chList)
+        phoneResults(false, false)
+        fillRecent()
+        // بطاقات التصنيفات (من قوائمك)
+        a.scope.launch {
+            val api = Session.api ?: return@launch
+            val (mc, sc2) = withContext(Bg.io) { runCatching { api.vodCategories() }.getOrDefault(emptyList()) to runCatching { api.seriesCategories() }.getOrDefault(emptyList()) }
+            addTiles(tiles, "الأفلام", mc, false)
+            addTiles(tiles, "المسلسلات", sc2, true)
+        }
+        return col
+    }
+
+    private fun remember(q: String) {
+        val t = q.trim(); if (t.length < 2) return
+        Store.recentSearches = listOf(t) + Store.recentSearches.filter { it != t }
+        fillRecent()
+    }
+
+    private fun fillRecent() {
+        val rr = recentRow ?: return
+        rr.removeAllViews()
+        val list = Store.recentSearches
+        recentBox?.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        list.forEach { t ->
+            rr.addView(a.text("🕘 $t", 13.5f, C.TEXT).apply {
+                setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7)); isClickable = true
+                background = a.focusBg(normal = 0xFF1C1C1F.toInt(), radius = 17)
+                setOnClickListener { input.setText(t); input.setSelection(t.length) }
+            }, lp(WRAP, WRAP).apply { marginEnd = a.dp(8) })
+        }
+    }
+
+
+    private fun addTiles(box: LinearLayout, title: String, cats: List<Category>, series: Boolean) {
+        if (cats.isEmpty()) return
+        box.addView(a.text(title, 16f, C.TEXT, bold = true).apply { setPadding(a.dp(2), a.dp(18), 0, a.dp(8)) })
+        val list = cats.take(12)
+        var row: LinearLayout? = null
+        list.forEachIndexed { i, c ->
+            if (i % 2 == 0) { row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }; box.addView(row, lp(MATCH, WRAP).apply { bottomMargin = a.dp(10) }) }
+            val col = tints[(i + if (series) 3 else 0) % tints.size]
+            val tile = a.text(c.name, 14f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+                gravity = Gravity.BOTTOM or Gravity.START
+                setPadding(a.dp(10), a.dp(10), a.dp(10), a.dp(10)); minHeight = a.dp(84)
+                val dark = android.graphics.Color.rgb(android.graphics.Color.red(col) * 2 / 5, android.graphics.Color.green(col) * 2 / 5, android.graphics.Color.blue(col) * 2 / 5)
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(col, dark))
+                    .apply { cornerRadius = a.dpf(12f) }
+                isClickable = true; pressScale(0.97f)
+                setOnClickListener { a.openCategory(series, c.id) }
+            }
+            row!!.addView(tile, lp(0, WRAP, 1f).apply { if (i % 2 == 0) marginEnd = a.dp(10) })
+        }
+        if (list.size % 2 == 1) row?.addView(View(a), lp(0, 1, 1f))
+    }
+
+    /** الجوال: قبل الكتابة = آخر البحث والتصنيفات، بعدها = النتائج */
+    private fun phoneResults(vods: Boolean, chans: Boolean) {
+        if (a.tv || phoneSecs.size < 4) return
+        val any = vods || chans || !input.text.isNullOrBlank()
+        home?.visibility = if (any) View.GONE else View.VISIBLE
+        status.visibility = if (any && !status.text.isNullOrEmpty()) View.VISIBLE else View.GONE
+        phoneSecs[0].visibility = if (vods) View.VISIBLE else View.GONE
+        phoneSecs[1].visibility = if (vods) View.VISIBLE else View.GONE
+        phoneSecs[2].visibility = if (chans) View.VISIBLE else View.GONE
+        phoneSecs[3].visibility = if (chans) View.VISIBLE else View.GONE
+    }
 
     private fun initGlass() {
         val d = a.resources.displayMetrics.density

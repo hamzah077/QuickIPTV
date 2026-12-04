@@ -483,7 +483,19 @@ class DetailsActivity : Activity() {
         info(body, big = true, center = !isTv())        // الجوال عمودي: بالنص (أسلوب Apple TV)
         head.addView(body)
 
-        if (series) {
+        if (series && phoneCards) {
+            // الجوال (أسلوب Apple TV): «الموسم N ⌄» وتحته الحلقات بطاقات بصف يتمرر بالعرض
+            val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+            head.setPadding(0, 0, 0, inB + dp(24))
+            head.addView(seasonPicker(), lp(WRAP, WRAP).apply { setMargins(dp(16) + inL, dp(14), dp(16) + inR, dp(6)) })
+            if (!loaded) head.addView(loadingView())
+            episodes.header = null
+            head.addView(episodeList().apply {
+                setPadding(dp(10) + inL, 0, dp(10) + inR, 0); isNestedScrollingEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+            }, lp(MATCH, WRAP))
+            sc.addView(head)
+            root.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH).apply { if (fixed) topMargin = heroH })
+        } else if (series) {
             // المسلسل: الرأس + المواسم + الحلقات كلها في قائمة وحدة (ينرسم الظاهر بس)
             val chips = seasonChips()
             if (chips != null) head.addView(chips, lp(MATCH, WRAP).apply { setMargins(dp(16), dp(10), dp(16), dp(4)) })
@@ -621,6 +633,21 @@ class DetailsActivity : Activity() {
         return box
     }
 
+    /** الجوال: «الموسم N ⌄» — ضغطة تفتح قائمة المواسم (موسم واحد = «الحلقات») */
+    private fun seasonPicker(): View = text(if (seasons.size > 1) "الموسم $season  ⌄" else "الحلقات", 17f, C.TEXT, bold = true).apply {
+        setPadding(dp(4), dp(6), dp(4), dp(6))
+        if (seasons.size > 1) {
+            isClickable = true; isFocusable = true; tag = "seasonPicker"
+            background = focusBg(radius = 10)
+            setOnClickListener { v ->
+                val pm = android.widget.PopupMenu(this@DetailsActivity, v)
+                seasons.keys.forEach { n -> pm.menu.add(0, n, 0, "الموسم $n") }
+                pm.setOnMenuItemClickListener { if (season != it.itemId) { season = it.itemId; render() }; true }
+                pm.show()
+            }
+        }
+    }
+
     private fun seasonChips(): View? {
         if (seasons.size <= 1) return null
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
@@ -641,7 +668,7 @@ class DetailsActivity : Activity() {
     }
 
     private fun episodeList(): RecyclerView = RecyclerView(this).apply {
-        layoutManager = SmoothLM(this@DetailsActivity, if (tvCards) LinearLayoutManager.HORIZONTAL else LinearLayoutManager.VERTICAL)
+        layoutManager = SmoothLM(this@DetailsActivity, if (cards) LinearLayoutManager.HORIZONTAL else LinearLayoutManager.VERTICAL)
         itemAnimator = null
         setHasFixedSize(true)
         clipToPadding = false
@@ -652,13 +679,16 @@ class DetailsActivity : Activity() {
         epList = this
         // نوصل لأول حلقة ما خلصتها
         val i = episodes.items.indexOfFirst { e -> hist["ep:${e.id}"].let { h -> h == null || h.dur == 0L || h.pos < h.dur - 60 } }
-        if (tvCards) { if (i > 0) scrollToPosition(i) }
+        if (cards) { if (i > 0) scrollToPosition(i) }
         else if (i > 2) scrollToPosition(i + (if (episodes.header != null) 1 else 0) - 1)
     }
 
     // =====================================================================
     // التلفزيون (المسلسل): خلفية المسلسل تملى الشاشة، العنوان والأزرار فوق، وتحت المواسم وصف حلقات أفقي
     private val tvCards get() = series && isTv()
+    /** الجوال عمودي (أسلوب Apple TV): الحلقات بطاقات بصف يتمرر بالعرض */
+    private val phoneCards get() = series && !isTv() && !wide
+    private val cards get() = tvCards || phoneCards
     private var epFocusedOnce = false
     private var heroEpT: TextView? = null
     private var heroPlotT: TextView? = null
@@ -865,7 +895,7 @@ class DetailsActivity : Activity() {
                 return HeadVH(h)
             }
             val c = this@DetailsActivity
-            if (tvCards) return tvCard()
+            if (cards) return tvCard()
             val row = LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -895,7 +925,7 @@ class DetailsActivity : Activity() {
         /** بطاقة حلقة (التلفزيون): صورة ١٦:٩ عريضة، تحتها العنوان والمدة، والتقدم خط أحمر على الصورة */
         private fun tvCard(): VH {
             val c = this@DetailsActivity
-            val tw = dp(190)
+            val tw = dp(if (isTv()) 190 else 250)
             val card = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(6), dp(6), dp(6), dp(8))
@@ -928,7 +958,7 @@ class DetailsActivity : Activity() {
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
-            if (holder is VH && payloads.isNotEmpty()) epAt(position)?.let { bindDl(holder.dl, it); if (tvCards) tvDlVis(holder.dl, it) } ?: Unit
+            if (holder is VH && payloads.isNotEmpty()) epAt(position)?.let { bindDl(holder.dl, it); if (cards) tvDlVis(holder.dl, it) } ?: Unit
             else onBindViewHolder(holder, position)
         }
 
@@ -947,7 +977,10 @@ class DetailsActivity : Activity() {
             // ليكود جلاس: بدون خلفية (الفقاعة هي التحديد)، والحلقة الحالية حد خفيف على صورتها
             if (isTv() && Glass.on && tvCards) (holder.thumb.parent as? FrameLayout)?.foreground =
                 if (current) rounded(0, dpf(8f), 0x8CFFFFFF.toInt(), dp(2)) else null
+            if (phoneCards) (holder.thumb.parent as? FrameLayout)?.foreground =
+                if (current) rounded(0, dpf(8f), 0xB3FFFFFF.toInt(), dp(2)) else null
             holder.row.background = if (isTv() && Glass.on && tvCards) null
+            else if (phoneCards) focusBg(radius = 12, normal = 0)
             else if (isTv()) focusBg(radius = 12, normal = if (current) 0x1FFFFFFF else 0)      // التلفزيون: نفس تحديد القائمة الجانبية
             else if (current) android.graphics.drawable.LayerDrawable(arrayOf(
                 focusBg(radius = 10, normal = 0x1FFFFFFF),
@@ -972,11 +1005,11 @@ class DetailsActivity : Activity() {
             holder.dl.tag = "epdl:${e.id}"
             holder.dl.setOnClickListener { episodeDlClick(e) }
             bindDl(holder.dl, e)
-            if (tvCards) {
-                // التلفزيون: التحميل بضغطة طويلة على الحلقة، والأيقونة تطلع بس لو فيه تحميل
+            if (cards) {
+                // التلفزيون والجوال (بطاقات): التحميل بضغطة طويلة على الحلقة، والأيقونة تطلع بس لو فيه تحميل
                 tvDlVis(holder.dl, e)
                 holder.row.setOnLongClickListener { episodeDlClick(e); true }
-                if (!Glass.on) holder.row.setOnFocusChangeListener { _, has -> if (has) showHeroEp(e) }      // ليكود جلاس: نفس الشي من مستمع البطاقة (عشان ما يمسح التكبير)
+                if (tvCards && !Glass.on) holder.row.setOnFocusChangeListener { _, has -> if (has) showHeroEp(e) }      // ليكود جلاس: نفس الشي من مستمع البطاقة (عشان ما يمسح التكبير)
                 holder.title.text = "${e.num}. ${e.title.ifEmpty { "الحلقة ${e.num}" }}"
             }
         }

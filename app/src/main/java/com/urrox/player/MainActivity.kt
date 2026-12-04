@@ -71,6 +71,7 @@ class MainActivity : Activity() {
         Triple("live", "مباشر", R.drawable.ic_live),
         Triple("movie", "أفلام", R.drawable.ic_movie),
         Triple("series", "مسلسلات", R.drawable.ic_series),
+        Triple("search", "بحث", R.drawable.ic_search),
         Triple("settings", "المزيد", R.drawable.ic_menu),
     )
 
@@ -354,7 +355,8 @@ class MainActivity : Activity() {
             placeDock(false)
         }
         // الشريط السفلي يمتد خلف أزرار الجوال (بنفس لونه) والأزرار نفسها فوقها
-        nav.onSystemInsets { _, _, _, b -> nav.setPadding(0, 0, 0, if (landscape) 0 else b) }
+        // بالطول: كبسولة عائمة فوق أزرار الجوال (مسافتها تحت = ارتفاع الأزرار) — بالعرض: شريط جانبي
+        nav.onSystemInsets { _, _, _, b -> navInsetB = b; if (landscape) nav.setPadding(0, 0, 0, 0) else placePill() }
         // المحتوى ما يدخل تحت الساعة ولا تحت نتوء الكاميرا
         root.padForSystemBars(bottom = false)
         for ((key, label, ic) in sections) {
@@ -889,27 +891,91 @@ class MainActivity : Activity() {
 
     // ---------- الجوال: الشريط تحت (طولي) أو على الجنب (بالعرض) ----------
     private var phoneRoot: LinearLayout? = null
+    /** بالطول: المحتوى ورا الكبسولة العائمة (يتمرر من تحتها) */
+    private var phoneStage: FrameLayout? = null
+    private var navInsetB = 0
+
+    /** الكبسولة العائمة (أسلوب Apple TV): زجاج غامق شفاف بحافة خفيفة، فوق المحتوى */
+    private fun placePill() {
+        if (tv || landscape) return
+        nav.setPadding(dp(6), dp(5), dp(6), dp(5))
+        (nav.layoutParams as? FrameLayout.LayoutParams)?.let { p ->
+            val b = navInsetB + dp(10)
+            if (p.bottomMargin != b) { p.bottomMargin = b; nav.layoutParams = p }
+        }
+    }
+
+    /** مسافة الكبسولة: آخر شي بالقوائم ما يتغطى وراها (والمحتوى يكمل يتمرر من تحتها) */
+    private fun pillSpace(): Int = if (tv || landscape) 0 else nav.height + navInsetB + dp(18)
+    private val basePad = java.util.WeakHashMap<View, Int>()
+
+    fun padForPill(v: View) {
+        val extra = pillSpace()
+        fun walk(x: View) {
+            val vertical = when (x) {
+                is androidx.recyclerview.widget.RecyclerView -> x.layoutManager?.canScrollVertically() == true
+                is android.widget.ScrollView, is androidx.core.widget.NestedScrollView -> true
+                else -> false
+            }
+            if (vertical && x.visibility == View.VISIBLE) {
+                val base = basePad.getOrPut(x) { x.paddingBottom }
+                if (x.paddingBottom != base + extra) x.setPadding(x.paddingLeft, x.paddingTop, x.paddingRight, base + extra)
+                (x as? android.view.ViewGroup)?.clipToPadding = false
+                return
+            }
+            if (x is android.view.ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i))
+        }
+        walk(v)
+    }
 
     /** بالعرض: الشريط عمودي على الجنب (يمين) والمحتوى جنبه. بالطول: الشريط تحت */
     private fun arrangePhone() {
         val root = phoneRoot ?: return
         val side = landscape
         root.removeAllViews()
+        (content.parent as? android.view.ViewGroup)?.removeView(content)
+        (nav.parent as? android.view.ViewGroup)?.removeView(nav)
         root.orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         nav.orientation = if (side) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         nav.gravity = Gravity.CENTER
         if (side) {
+            nav.background = android.graphics.drawable.ColorDrawable(C.RAIL); nav.elevation = 0f
+            nav.setPadding(0, 0, 0, 0)
             root.addView(nav, lp(dp(84), MATCH))          // RTL: أول شي = يمين
             root.addView(content, lp(0, MATCH, 1f))
         } else {
-            root.addView(content, lp(MATCH, 0, 1f))
-            root.addView(nav, lp(MATCH, WRAP))
+            // أسلوب Apple TV: كبسولة زجاج عائمة تحت، والمحتوى يتمرر من تحتها
+            val stage = phoneStage ?: FrameLayout(this).also { phoneStage = it }
+            stage.removeAllViews()
+            stage.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+            nav.background = rounded(0xE61C1C21.toInt(), dpf(30f), 0x24FFFFFF, dp(1))
+            nav.elevation = dpf(12f)
+            stage.addView(nav, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
+                setMargins(dp(12), 0, dp(12), navInsetB + dp(10))
+            })
+            root.addView(stage, lp(MATCH, 0, 1f))
+            placePill()
         }
         navButtons.values.forEach { it.layoutParams = tabLp() }
+        tintTabs()
         nav.requestApplyInsets()
+        nav.post { screens[current]?.view?.let { padForPill(it) } }
     }
 
-    private fun tabLp() = if (landscape) lp(MATCH, dp(64)).apply { bottomMargin = dp(4) } else lp(0, dp(58), 1f)
+    private fun tabLp() = if (landscape) lp(MATCH, dp(64)).apply { bottomMargin = dp(4) } else lp(0, dp(50), 1f).apply { setMargins(dp(1), 0, dp(1), 0) }
+
+    /** المختار: بالكبسولة = خلفية فاتحة شفافة بشكل كبسولة ولون مميز، بالجنب = اللون بس */
+    private fun tintTabs() {
+        if (tv) return
+        navButtons.forEach { (k, b) ->
+            val on = k == current
+            b.isSelected = on
+            val col = if (on) C.ACCENT else (if (landscape) C.MUTED else 0xFFC9CCD2.toInt())
+            b.findViewWithTag<android.widget.ImageView>("ic")?.imageTintList = android.content.res.ColorStateList.valueOf(col)
+            b.findViewWithTag<android.widget.TextView>("tx")?.setTextColor(col)
+            b.background = if (!landscape && on) rounded(0x26FFFFFF, dpf(24f)) else focusBg(radius = if (landscape) 0 else 24, selected = 0)
+        }
+    }
 
     private fun tabButton(key: String, label: String, ic: Int): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -919,8 +985,8 @@ class MainActivity : Activity() {
         background = focusBg(radius = 0, selected = 0)
         addView(icon(ic, C.MUTED, 22).apply { tag = "ic" })
         // اسم القسم: بعرض الخانة كامل وفي النص (بدون قص على الأطراف)
-        addView(text(label, 10f, C.MUTED, lines = 0).apply {
-            tag = "tx"; maxLines = 1; gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0)
+        addView(text(label, 9.5f, C.MUTED, lines = 0).apply {
+            tag = "tx"; maxLines = 1; gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0)
         }, lp(MATCH, WRAP))
         setOnClickListener { show(key) }
     }
@@ -959,14 +1025,8 @@ class MainActivity : Activity() {
         (s.view.parent as? FrameLayout)?.removeView(s.view)
         content.addView(s.view, FrameLayout.LayoutParams(MATCH, MATCH))
         s.view.fadeIn(dp(10))       // انتقال خفيف بين الأقسام
-        navButtons.forEach { (k, b) ->
-            val on = k == key
-            if (tv) { railTint(b, k); return@forEach }
-            b.isSelected = on
-            val col = if (on) C.ACCENT else C.MUTED
-            b.findViewWithTag<android.widget.ImageView>("ic")?.imageTintList = android.content.res.ColorStateList.valueOf(col)
-            b.findViewWithTag<android.widget.TextView>("tx")?.setTextColor(col)
-        }
+        if (tv) navButtons.forEach { (k, b) -> railTint(b, k) } else tintTabs()
+        s.view.post { padForPill(s.view) }
         s.onShow()
         s.view.post { s.focusDefault() }
     }
@@ -975,6 +1035,13 @@ class MainActivity : Activity() {
     fun dropScreen(key: String) {
         if (key == current) return
         screens.remove(key)?.onHide()
+    }
+
+    /** من بطاقات البحث: يفتح الأفلام/المسلسلات على تصنيف معين */
+    fun openCategory(series: Boolean, id: String) {
+        val k = if (series) "series" else "movie"
+        show(k)
+        (screens[k] as? LibraryScreen)?.openCategory(id)
     }
 
     /** يرجع شاشة (مثل البحث أو المفضلة) من شاشة "المزيد" على الجوال. */
@@ -991,6 +1058,7 @@ class MainActivity : Activity() {
         (s.view.parent as? FrameLayout)?.removeView(s.view)
         content.addView(s.view, FrameLayout.LayoutParams(MATCH, MATCH))
         s.view.fadeIn(dp(10))       // انتقال خفيف بين الأقسام
+        s.view.post { padForPill(s.view) }
         s.onShow()
     }
 
@@ -1141,6 +1209,13 @@ class MainActivity : Activity() {
         if (!p.glass) { paintRows(p.rows, p.idx, p.nfx); return }
         val r = p.rows[p.idx]; val d = dpf(2f)
         p.slider.moveTo(r.left + d, r.top + d, r.right - d, r.bottom - d)
+    }
+
+    /** آخر لمسة (الجوال): منها نعرف البوستر اللي انضغط عشان صفحة التفاصيل تكبر منه */
+    var lastTouchX = -1f; var lastTouchY = -1f
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) { lastTouchX = ev.rawX; lastTouchY = ev.rawY }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

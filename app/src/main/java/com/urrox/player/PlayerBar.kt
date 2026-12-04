@@ -645,7 +645,11 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         btnPlay.contentDescription = if (playing) "إيقاف مؤقت" else "تشغيل"
         if (live) {
             val canSeek = p?.isCurrentMediaItemSeekable == true
-            btnBack.alpha = if (canSeek) 1f else 0.4f; btnFwd.alpha = btnBack.alpha
+            if (yt && !act.isTv()) {
+                // الجوال (أسلوب Apple TV): بث ما يرجع ولا يتقدم = بدون أزرار ±10 (التشغيل يبقى بالنص)
+                val vis = if (canSeek) View.VISIBLE else View.INVISIBLE
+                if (btnBack.visibility != vis) { btnBack.visibility = vis; btnFwd.visibility = vis }
+            } else { btnBack.alpha = if (canSeek) 1f else 0.4f; btnFwd.alpha = btnBack.alpha }
             val behind = p != null && (!p.isPlaying || (p.isCurrentMediaItemLive && p.currentLiveOffset.let { it != MC.TIME_UNSET && it > 20_000 }))
             // كلمة "مباشر" بالأبيض — النقطة بس حمراء (ورمادي كله لو متأخر)
             liveText.text = if (behind) "↻  مباشر" else android.text.SpannableString("●  مباشر").apply {

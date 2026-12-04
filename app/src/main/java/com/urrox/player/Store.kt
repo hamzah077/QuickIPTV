@@ -198,6 +198,11 @@ object Store {
         get() = p.getBoolean("liveAutoPreview", false)
         set(v) = p.edit().putBoolean("liveAutoPreview", v).apply()
 
+    /** البحث (الجوال): آخر عمليات البحث */
+    var recentSearches: List<String>
+        get() = p.getString("recentSearches", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(v) = p.edit().putString("recentSearches", v.take(8).joinToString("\n")).apply()
+
     /** تحديث التطبيق: فحص يومي تلقائي (افتراضي شغال) ووقت آخر فحص */
     var appAutoCheck: Boolean
         get() = p.getBoolean("appAutoCheck", true)

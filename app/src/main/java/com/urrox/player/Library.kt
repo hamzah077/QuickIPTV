@@ -199,6 +199,14 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         }
     }
 
+    /** يفتح تصنيف (من بطاقات البحث) — لو القوائم لسه تتحمل يفتحه بعدها */
+    private var pendingCat: String? = null
+    fun openCategory(id: String) {
+        if (all.isEmpty()) { pendingCat = id; return }
+        val c = cats.firstOrNull { it.id == id } ?: return
+        openGrid(Shelf(c.id, c.name, emptyList()))
+    }
+
     private fun buildShelves() {
         val byCat = all.groupBy { it.categoryId }
         val list = ArrayList<Shelf>()
@@ -215,6 +223,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         if (!a.tv) featAdapter.v = all.maxByOrNull { it.added }
         empty.text = "لا يوجد $title"
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+        pendingCat?.let { pendingCat = null; openCategory(it) }
     }
 
     // ---------- شبكة "الكل" ----------
