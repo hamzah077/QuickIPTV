@@ -71,6 +71,7 @@ struct AirPlayButton: UIViewRepresentable {
 // MARK: - الأزرار (نمط يوتيوب بزجاج Liquid Glass)
 
 struct PlayerOverlay: View {
+    @Environment(\.verticalSizeClass) private var vsize
     @Environment(PlayerController.self) private var pc
     var compact: Bool                       // المشغل الصغير فوق الصفحة
     /// سحب المشغل لتحت (الجوال): المسافة، وهل خلص السحب
@@ -322,7 +323,7 @@ struct PlayerOverlay: View {
                 .environment(\.layoutDirection, .leftToRight)
 
                 Spacer()
-                HStack(spacing: 70) {
+                HStack(spacing: vsize == .regular ? 36 : 70) {
                     roundButton("gobackward.10", size: 60) { seekTen(-1) }
                         .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
                     roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 84) { pc.togglePlay(); scheduleHide() }
@@ -1037,8 +1038,10 @@ struct FullscreenPlayer: View {
             // اتجاه اللفة حسب مسكة الجوال
             angle = UIDevice.current.orientation == .landscapeLeft ? 90 : -90      // الافتراضي: يلف لليمين
             // الجوال: الواجهة كلها تلف أفقي (شريط الخروج تحت، وقوائم النظام بالعرض)
+            // أسلوب Apple TV (من صفحة الفيلم): المشغل يمشي مع اتجاه الجوال — عمودي يبقى عمودي، وتلفه يصير أفقي
+            if PlayerController.phone && pc.appleFull { Orientation.unlock() }
             // ماسك الجوال عمودي؟ نقلبه أفقي ويبقى لين تلف الجوال بنفسك — بعدها يلف معك عادي
-            if PlayerController.phone && !pc.autoFullscreen {
+            else if PlayerController.phone && !pc.autoFullscreen {
                 let o = UIDevice.current.orientation
                 if !o.isLandscape { Orientation.set(.landscapeRight); Orientation.unlockWhenLandscape() }
             }
@@ -1067,10 +1070,14 @@ struct FullscreenPlayer: View {
     }
 
     private func shrink() {
+        let apple = pc.appleFull
         withAnimation(.calm(.spring(duration: 0.4, bounce: 0.04))) { shown = false } completion: {
             pc.fullscreen = false
             pc.autoFullscreen = false
+            pc.appleFull = false
             exiting = false
+            // أسلوب Apple TV: ✕ يقفل التشغيل (يحفظ وين وصلت) ويرجعك لصفحة الفيلم — بدون مشغل صغير
+            if apple { pc.stop() }
             // ما فيه صفحة تعرضه (مثل التشغيل من التحميلات)؟ يكمل في المشغل الصغير تحت
             if PlayerController.phone, let r = pc.req, pc.watchVod == nil, pc.watchLive == nil, !pc.hostVisible(r), !pc.mini { pc.mini = true }
             if PlayerController.phone {

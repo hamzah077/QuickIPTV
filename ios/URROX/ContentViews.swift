@@ -807,6 +807,14 @@ struct DetailsView: View {
     /// الجوال: التشغيل يفتح صفحة التشغيل فوق كل شي (تنسحب لتحت وتصير مشغل صغير)، وهالصفحة تسكر تحتها
     private func openWatch() {
         guard PlayerController.phone, !inPanel else { return }
+        // أسلوب Apple TV: المشغل بملء الشاشة فوق الصفحة (والصفحة تبقى تحته)
+        var t0 = Transaction(); t0.disablesAnimations = true
+        withTransaction(t0) { pc.watchLive = nil; pc.watchVod = nil; pc.mini = false }
+        pc.inlineFrame = .zero
+        pc.appleFull = true
+        pc.autoFullscreen = true
+        pc.fullscreen = true
+        return
         // صفحة التشغيل تطلع مكانها على طول (بدون حركة من تحت، وبنفس التفاصيل) — وتقدر تسحبها كاملة لتحت
         saveCache()
         var t = Transaction(); t.disablesAnimations = true

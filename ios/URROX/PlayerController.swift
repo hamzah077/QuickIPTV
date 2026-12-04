@@ -45,6 +45,9 @@ final class PlayerController {
     @ObservationIgnored private var hosts: [String: Int] = [:]
     /// دخل ملء الشاشة لأنك لفيت الجوال (يطلع لما ترجعه عمودي)
     var autoFullscreen = false
+    /// الآيفون (أسلوب Apple TV): التشغيل من صفحة الفيلم/المسلسل يفتح المشغل بملء الشاشة على طول،
+    /// يمشي مع اتجاه الجوال (عمودي/أفقي)، و✕ يقفله ويرجعك للصفحة (بدون صفحة التشغيل ولا المشغل الصغير)
+    var appleFull = false
     /// مكان المشغل الصغير بالشاشة (تبدأ منه حركة التكبير وترجع له)
     @ObservationIgnored var inlineFrame: CGRect = .zero
 

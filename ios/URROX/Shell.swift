@@ -92,7 +92,7 @@ struct PhoneShell: View {
         // لفيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجعته عمودي = يطلع من ملء الشاشة
         .onChange(of: vsize) { _, v in
             if v == .compact { landscapeFullscreen() }
-            else if pc.fullscreen { pc.autoFullscreen = false; pc.fullscreen = false }
+            else if pc.fullscreen && !pc.appleFull { pc.autoFullscreen = false; pc.fullscreen = false }
         }
         // وأنت بالعرض: تشغل فيلم/حلقة/قناة (أو تكبر المشغل الصغير) = يفتح بملء الشاشة على طول
         .onChange(of: pc.req?.key) { _, _ in landscapeFullscreen() }
@@ -1115,7 +1115,7 @@ struct PhoneHomeTV: View {
             Color.clear.frame(height: 120)
         } else {
             // سحبت لتحت وأنت فوق: الصورة تكبر من تحت لفوق وتعبي الفراغ (الكتابة والأزرار بنفس مقاسها) — زي Apple TV
-            StretchHero(pull: pull, h: isPad ? 580 : max(520, Self.screenH * 0.74)) {
+            StretchHero(pull: pull, h: isPad ? 580 : max(520, Self.screenH * 0.74), url: f[min(page, f.count - 1)].image) {
             TabView(selection: $page) {
                 ForEach(Array(f.enumerated()), id: \.element.id) { i, x in
                     heroPage(x).tag(i)
@@ -1341,17 +1341,33 @@ struct PhoneHomeTV: View {
     @ObservationIgnored var rest: CGFloat? = nil
 }
 
-/// مكان الإعلان ثابت بالصفحة، بس الإعلان نفسه يطول لفوق بقدر السحبة (ما يدف اللي تحته)
+/// مكان الإعلان ثابت بالصفحة وبطوله: الصفحات (TabView) ما يتغير مقاسها (تغيير مقاسها مع السحب كان يخلي الإعلان يختفي).
+/// السحب لتحت: صورة الإعلان الحالي ورا يطول لفوق ويعبي الفراغ، والكتابة والأزرار بمكانها ونفس مقاسها
 struct StretchHero<C: View>: View {
     let pull: HomePull
     let h: CGFloat
+    let url: String
     @ViewBuilder let content: () -> C
 
     var body: some View {
         Color.clear
             .frame(height: h)
             .overlay(alignment: .bottom) {
-                content().frame(height: h + max(0, pull.y))
+                let s = max(0, pull.y)
+                ZStack(alignment: .bottom) {
+                    if s > 0 {
+                        Poster(url: url, radius: 0)
+                            .frame(height: h + s)
+                            .overlay {
+                                LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
+                                                       .init(color: .clear, location: 0.5), .init(color: Theme.bg.opacity(0.88), location: 0.82),
+                                                       .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+                            }
+                            .allowsHitTesting(false)
+                    }
+                    content().frame(height: h)
+                }
+                .frame(height: h + s, alignment: .bottom)
             }
     }
 }
@@ -1366,6 +1382,7 @@ struct ParallaxPoster: View {
         let up = min(0, pull.y)
         Poster(url: url, radius: 0)
             .offset(y: -up * 0.45)
+            .opacity(pull.y > 0 ? 0 : 1)          // وأنت تسحب لتحت: الصورة الممدودة ورا هي اللي تبان (بدون خط بينهم)
             .overlay { Color.black.opacity(min(0.55, -up / max(h, 1) * 0.8)).allowsHitTesting(false) }
     }
 }
