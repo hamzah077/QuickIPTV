@@ -1704,13 +1704,17 @@ struct DetailsLink<L: View>: View {
         if isPad {
             NavigationLink { DetailsView(vod: vod, autoplayKey: autoplayKey) } label: { label() }
         } else {
-            Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: frame) } label: { label() }
+            Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect) } label: { label() }
                 .buttonStyle(.plain)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+                // مكان البوستر ينحفظ بدون ما يعيد رسم الرابط (التمرير ما يصير فيه لاق)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
         }
     }
-    @State private var frame: CGRect? = nil
+    @State private var box = FrameBox()
 }
+
+/// مكان البوستر على الشاشة — كلاس عادي (مو مراقب): تغيّره مع التمرير ما يرسم شي من جديد
+final class FrameBox { var rect: CGRect? = nil }
 
 /// حركة البوستر ← الصفحة: الصفحة كاملة تتصغر وتنقص بمقاس البوستر ومكانه، وتكبر لين تعبي الشاشة
 /// (مقياس واحد + نقطة ارتكاز محسوبة = بدون إزاحة، فما تتأثر بالعربي/الإنجليزي)

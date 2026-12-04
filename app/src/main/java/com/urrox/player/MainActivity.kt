@@ -353,7 +353,10 @@ class MainActivity : Activity() {
             if (landscape) MiniDock.navTop = resources.displayMetrics.heightPixels
             else { val loc = IntArray(2); v.getLocationOnScreen(loc); MiniDock.navTop = loc[1] }
             placeDock(false)
+            if (!landscape) screens[current]?.view?.let { padForPill(it) }
         }
+        // القوائم اللي تنبني بعدين (شبكة تصنيف، نتايج البحث) تاخذ مسافة الكبسولة بعد
+        content.viewTreeObserver.addOnGlobalLayoutListener { if (!landscape) screens[current]?.view?.let { padForPill(it) } }
         // الشريط السفلي يمتد خلف أزرار الجوال (بنفس لونه) والأزرار نفسها فوقها
         // بالطول: كبسولة عائمة فوق أزرار الجوال (مسافتها تحت = ارتفاع الأزرار) — بالعرض: شريط جانبي
         nav.onSystemInsets { _, _, _, b -> navInsetB = b; if (landscape) nav.setPadding(0, 0, 0, 0) else placePill() }
@@ -917,12 +920,13 @@ class MainActivity : Activity() {
                 is android.widget.ScrollView, is androidx.core.widget.NestedScrollView -> true
                 else -> false
             }
-            if (vertical && x.visibility == View.VISIBLE) {
+            if (vertical) {
                 val base = basePad.getOrPut(x) { x.paddingBottom }
                 if (x.paddingBottom != base + extra) x.setPadding(x.paddingLeft, x.paddingTop, x.paddingRight, base + extra)
                 (x as? android.view.ViewGroup)?.clipToPadding = false
                 return
             }
+            if (x is androidx.recyclerview.widget.RecyclerView) return      // صف أفقي: ما فيه قوائم عمودية
             if (x is android.view.ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i))
         }
         walk(v)
@@ -962,7 +966,13 @@ class MainActivity : Activity() {
         nav.post { screens[current]?.view?.let { padForPill(it) } }
     }
 
-    private fun tabLp() = if (landscape) lp(MATCH, dp(64)).apply { bottomMargin = dp(4) } else lp(0, dp(50), 1f).apply { setMargins(dp(1), 0, dp(1), 0) }
+    private fun tabLp() = if (landscape) lp(MATCH, railTabH()).apply { bottomMargin = dp(4) } else lp(0, dp(50), 1f).apply { setMargins(dp(1), 0, dp(1), 0) }
+
+    /** بالعرض: ارتفاع الزر بحيث كل الأقسام تدخل بالشاشة (٦ أقسام على جوال قصير) */
+    private fun railTabH(): Int {
+        val h = resources.displayMetrics.heightPixels - dp(16)
+        return minOf(dp(64), h / sections.size.coerceAtLeast(1) - dp(4)).coerceAtLeast(dp(44))
+    }
 
     /** المختار: بالكبسولة = خلفية فاتحة شفافة بشكل كبسولة ولون مميز، بالجنب = اللون بس */
     private fun tintTabs() {
@@ -1046,6 +1056,7 @@ class MainActivity : Activity() {
 
     /** يرجع شاشة (مثل البحث أو المفضلة) من شاشة "المزيد" على الجوال. */
     fun openExtra(key: String) {
+        if (!tv && key in navButtons) { show(key); return }      // البحث صار قسم بالشريط
         leaving(current, key)
         screens[current]?.onHide()
         current = key
@@ -1435,7 +1446,7 @@ class MainActivity : Activity() {
             current == "" -> super.onBackPressed()
             // التلفزيون: رجوع وأنت على القائمة الجانبية = "هل تريد الخروج؟"
             tv && ::nav.isInitialized && nav.hasFocus() -> confirmExit()
-            current == "epg" || current == "history" || current == "downloads" || (!tv && (current == "search" || current == "favorites")) -> show("settings")
+            current == "epg" || current == "history" || current == "downloads" || (!tv && current == "favorites") -> show("settings")
             screens[current]?.onBack() == true -> {}
             // التلفزيون: رجوع من الصفحة = يوقف المشغل والتحديد ينتقل للقائمة الجانبية (الصفحة تبقى)
             tv -> backToRail()

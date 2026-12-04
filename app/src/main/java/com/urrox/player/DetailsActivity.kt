@@ -485,7 +485,11 @@ class DetailsActivity : Activity() {
 
         if (series && phoneCards) {
             // الجوال (أسلوب Apple TV): «الموسم N ⌄» وتحته الحلقات بطاقات بصف يتمرر بالعرض
+            // تغيير الموسم يعيد البناء: الصفحة تبقى بنفس مكانها (ما ترجع لفوق)
+            val keepY = phoneScroll?.scrollY ?: 0
             val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+            phoneScroll = sc
+            if (keepY > 0) sc.post { sc.scrollTo(0, keepY) }
             head.setPadding(0, 0, 0, inB + dp(24))
             head.addView(seasonPicker(), lp(WRAP, WRAP).apply { setMargins(dp(16) + inL, dp(14), dp(16) + inR, dp(6)) })
             if (!loaded) head.addView(loadingView())
@@ -632,6 +636,8 @@ class DetailsActivity : Activity() {
         box.addView(sec, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         return box
     }
+
+    private var phoneScroll: ScrollView? = null
 
     /** الجوال: «الموسم N ⌄» — ضغطة تفتح قائمة المواسم (موسم واحد = «الحلقات») */
     private fun seasonPicker(): View = text(if (seasons.size > 1) "الموسم $season  ⌄" else "الحلقات", 17f, C.TEXT, bold = true).apply {

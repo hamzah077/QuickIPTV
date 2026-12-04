@@ -135,7 +135,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         } else {
             val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(12), a.dp(8), a.dp(4)) }
             head.addView(a.text(title, 20f, C.TEXT, bold = true), lp(0, WRAP, 1f))
-            head.addView(a.iconButton(R.drawable.ic_search, "بحث", 48) { a.openExtra("search") })
+            if (a.tv) head.addView(a.iconButton(R.drawable.ic_search, "بحث", 48) { a.openExtra("search") })
             main.addView(head)
         }
         rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf }     // التلفزيون: الصف المحدد فوق

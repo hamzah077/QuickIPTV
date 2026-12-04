@@ -976,6 +976,9 @@ struct PhoneHomeTV: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     @State private var page = 0
+    @Environment(\.scenePhase) private var phase
+    /// «الأكثر مشاهدة عندك» محسوبة مرة وحدة (مو مع كل تقليبة للإعلان)
+    @State private var top: [Vod] = []
 
     /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
     fileprivate struct Feature: Identifiable {
@@ -1025,6 +1028,12 @@ struct PhoneHomeTV: View {
         .scrollBounceBehavior(.basedOnSize)
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
         .refreshable { await model.loadAll(force: true) }
+        .onChange(of: rankKey, initial: true) { top = topWatched }
+    }
+
+    /// يتغير لما يتغير السجل أو تتحمل القوائم
+    private var rankKey: String {
+        "\(model.history.count)|\(model.history.first?.key ?? "")|\(Int(model.history.first?.pos ?? 0) / 300)|\(model.movies.count)|\(model.seriesList.count)"
     }
 
     // MARK: الإعلان
@@ -1059,8 +1068,15 @@ struct PhoneHomeTV: View {
             // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
             .task(id: page) {
                 guard f.count > 1 else { return }
-                try? await Task.sleep(for: .seconds(7))
-                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.5)) { page = (page + 1) % f.count } }
+                // يتقلب بس والرئيسية قدامك (مو والصفحة مفتوحة فوقها ولا والتطبيق بالخلفية)
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(7))
+                    if Task.isCancelled { return }
+                    if DetailsNav.shared.item == nil && phase == .active {
+                        withAnimation(.easeInOut(duration: 0.5)) { page = (page + 1) % f.count }
+                        return
+                    }
+                }
             }
         }
     }
@@ -1141,7 +1157,6 @@ struct PhoneHomeTV: View {
             }
             .scrollTargetBehavior(.viewAligned)
         }
-        let top = topWatched
         if top.count >= 3 {
             header(String(localized: "الأكثر مشاهدة عندك"))
             ScrollView(.horizontal, showsIndicators: false) {
@@ -1170,11 +1185,16 @@ struct PhoneHomeTV: View {
             secs[k, default: 0] += h.finished ? max(h.dur, h.pos) : h.pos
             if sample[k] == nil { sample[k] = h }
         }
-        return secs.sorted { $0.value > $1.value }.prefix(10).compactMap { k, _ in
+        let best = secs.sorted { $0.value > $1.value }.prefix(10)
+        let ids = Set(best.compactMap { e -> String? in sample[e.key].map { h in HistoryDestination.vod(h).id } })
+        // البوستر والاسم الحقيقي من القائمة لو موجود (مرور واحد على القوائم)
+        var real: [String: Vod] = [:]
+        for v in model.movies where ids.contains(v.id) { real["m:\(v.id)"] = v }
+        for v in model.seriesList where ids.contains(v.id) { real["s:\(v.id)"] = v }
+        return best.compactMap { k, _ in
             guard let h = sample[k] else { return nil }
             let v = HistoryDestination.vod(h)
-            // البوستر والاسم الحقيقي من القائمة لو موجود
-            return (v.isSeries ? model.seriesList : model.movies).first { $0.id == v.id } ?? v
+            return real["\(v.isSeries ? "s" : "m"):\(v.id)"] ?? v
         }
     }
 

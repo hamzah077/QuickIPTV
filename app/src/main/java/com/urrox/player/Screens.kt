@@ -418,7 +418,6 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         head.addView(a.text(if (who.isEmpty()) hello else "$hello، $who", 21f, C.TEXT, bold = true).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         }, lp(0, WRAP, 1f))
-        if (!a.tv) head.addView(a.iconButton(R.drawable.ic_search, "بحث") { a.openExtra("search") })
         head.addView(a.iconButton(R.drawable.ic_download, "التحميلات") { a.openExtra("downloads") })
         col.addView(head)
         val ls = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
@@ -476,7 +475,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 val tick = object : Runnable {
                     override fun run() {
                         if (!pager.isAttachedToWindow) return
-                        if (pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home") {
+                        if (pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home" && a.hasWindowFocus() && items.size > 1) {
                             val cur = (pager.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition()
                             if (cur >= 0) pager.smoothScrollToPosition((cur + 1) % items.size)
                         }
@@ -494,10 +493,10 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 box.addView(dots, FrameLayout.LayoutParams(MATCH, a.dp(6), Gravity.TOP).apply { topMargin = h - a.dp(16) })
             }
         }
-        // فوق: البحث والتحميلات (أيقونات فاتحة فوق الصورة)
+        // فوق: التحميلات (أيقونة فاتحة فوق الصورة) — البحث بالشريط تحت
         val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(8), a.dp(6), a.dp(8), 0) }
         bar.addView(View(a), lp(0, 1, 1f))
-        for ((ic, label, go) in listOf(Triple(R.drawable.ic_search, "بحث", "search"), Triple(R.drawable.ic_download, "التحميلات", "downloads"))) {
+        for ((ic, label, go) in listOf(Triple(R.drawable.ic_download, "التحميلات", "downloads"))) {
             bar.addView(FrameLayout(a).apply {
                 background = rounded(0x59000000, a.dpf(20f), 0x33FFFFFF, a.dp(1))
                 isClickable = true; contentDescription = label
@@ -1091,7 +1090,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
     /** الجوال: قبل الكتابة = آخر البحث والتصنيفات، بعدها = النتائج */
     private fun phoneResults(vods: Boolean, chans: Boolean) {
         if (a.tv || phoneSecs.size < 4) return
-        val any = vods || chans || !input.text.isNullOrBlank()
+        val any = vods || chans || SearchIndex.tokens(input.text?.toString().orEmpty()).joinToString("").length >= 2
         home?.visibility = if (any) View.GONE else View.VISIBLE
         status.visibility = if (any && !status.text.isNullOrEmpty()) View.VISIBLE else View.GONE
         phoneSecs[0].visibility = if (vods) View.VISIBLE else View.GONE
@@ -1270,7 +1269,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
 
         if (!a.tv) {
             col.addView(a.sectionHeader("تصفح"))
-            add(a.listRow(R.drawable.ic_search, "بحث") { a.openExtra("search") })
             add(a.listRow(R.drawable.ic_heart, "المفضلة") { a.openExtra("favorites") })
         }
         val dls = Downloads.snapshot().filter { it.accId == Store.currentId }
