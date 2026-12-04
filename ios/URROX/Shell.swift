@@ -115,15 +115,19 @@ struct PhoneShell: View {
             TabView(selection: $tab) {
                 Tab(AppSection.home.title, systemImage: AppSection.home.icon, value: AppSection.home) { NavigationStack { HomeView() } }
                 Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() } }
-                Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { VodGridView(series: false) } }
-                Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { VodGridView(series: true) } }
+                // الأفلام والمسلسلات بنفس تصميم الرئيسية (إعلان كبير + صفوف)
+                Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { KindHome(kind: .movies) } }
+                Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { KindHome(kind: .series) } }
                 // أسلوب Apple TV: البحث بالشريط العائم (الإعدادات من الكبسولة اللي فوق)
                 Tab(value: AppSection.search, role: .search) { NavigationStack { SearchView() } }
             }
         } else {
             TabView(selection: $tab) {
                 ForEach([AppSection.home, .live, .movies, .series, .search], id: \.self) { s in
-                    NavigationStack { s.screen }.tabItem { Label(s.title, systemImage: s.icon) }.tag(s)
+                    NavigationStack {
+                        if s == .movies { KindHome(kind: .movies) } else if s == .series { KindHome(kind: .series) } else { s.screen }
+                    }
+                    .tabItem { Label(s.title, systemImage: s.icon) }.tag(s)
                 }
             }
         }
@@ -525,7 +529,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 // فوق: آخر شي كنت تتابعه بغلاف كبير (يمتد تحت القائمة الجانبية) — ما فيه = الترحيب
-                if let h = model.continueWatching.first { ContinueHero(h: h) }
+                if let h = model.continueWatching.first(where: { kindOK($0) }) { ContinueHero(h: h) }
                 else { Text(model.greeting).font(.largeTitle.weight(.bold)).padding(.horizontal, 16).padding(.top, 8) }
                 if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity) }
                 if let e = model.error { Text(e).foregroundStyle(Theme.muted).padding(.horizontal, 16) }
@@ -1003,8 +1007,13 @@ private struct RecentPoster: View {
 // MARK: - الرئيسية (الآيفون) بأسلوب تطبيق Apple TV: إعلان كبير يملأ أعلى الشاشة (يتقلب) + رفوف
 
 struct PhoneHomeTV: View {
+    /// الرئيسية، أو صفحة الأفلام/المسلسلات بنفس التصميم
+    enum Kind { case all, movies, series }
+    var kind: Kind = .all
     /// الآيفون: صورة الحساب فوق (تفتح الإعدادات)
     var onProfile: (() -> Void)? = nil
+    /// صفحة الأفلام/المسلسلات: صفوف التصنيفات (محسوبة مرة وحدة لما تتغير القوائم)
+    @State private var catRows: [(cat: Category, items: [Vod])] = []
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     @State private var page = 0
@@ -1035,7 +1044,9 @@ struct PhoneHomeTV: View {
                                vod: HistoryDestination.vod(h), autoplayKey: h.key, favKey: nil,
                                progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil))
         }
-        let rec = (Array(model.movies.prefix(6)) + Array(model.seriesList.prefix(6))).sorted { $0.added > $1.added }.prefix(5)
+        let src: [Vod] = kind == .movies ? Array(model.movies.prefix(6)) : kind == .series ? Array(model.seriesList.prefix(6))
+            : Array(model.movies.prefix(6)) + Array(model.seriesList.prefix(6))
+        let rec = src.sorted { $0.added > $1.added }.prefix(kind == .all ? 5 : 6)
         for v in rec {
             let meta = [v.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), v.genre ?? ""]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
@@ -1047,14 +1058,31 @@ struct PhoneHomeTV: View {
         return out
     }
 
+    /// السجل: الفيلم/المسلسل حسب الصفحة
+    private func kindOK(_ h: HistoryItem) -> Bool {
+        switch kind {
+        case .all: return h.type != "live"
+        case .movies: return h.type == "movie"
+        case .series: return h.type == "episode"
+        }
+    }
+
+    private var pageTitle: String {
+        switch kind {
+        case .all: String(localized: "الرئيسية")
+        case .movies: String(localized: "أفلام")
+        case .series: String(localized: "مسلسلات")
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeScroll")).minY } action: { y in
-                        if pull.rest == nil { pull.rest = y }
-                        // بس السحب لتحت (موجب): التمرير العادي ما يحدث شي = سلاسة
-                        let d = max(0, (y - (pull.rest ?? 0)).rounded())
+                        // أول الصفحة عند حافة الشاشة (الإعلان يبدأ من فوق) = ٠. موجب = سحبت لتحت وأنت فوق
+                        // (بس السحب لتحت يحدث شي — التمرير العادي ما يحسب شي = سلاسة)
+                        let d = max(0, y.rounded())
                         if d != pull.y { pull.y = d }
                     }
                 hero
@@ -1063,14 +1091,15 @@ struct PhoneHomeTV: View {
                     Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 12)
                 }
                 if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 24) }
-                shelves
+                if kind == .all { shelves } else { kindShelves }
             }
             .padding(.bottom, 24)
         }
         .coordinateSpace(name: "homeScroll")
-        .scrollBounceBehavior(.basedOnSize)
+        .scrollBounceBehavior(.always)
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
-        .refreshable { await model.loadAll(force: true) }
+        // (بدون «اسحب للتحديث»: كان يتعارض مع تمدد الإعلان ويعيد تحميل الصفحة وأنت تسحب — التحديث من الإعدادات)
+        .task(id: "\(kind)|\(model.movies.count)|\(model.seriesList.count)|\(model.movieCats.count)|\(model.seriesCats.count)") { buildCatRows() }
         .onChange(of: rankKey, initial: true) { top = topWatched }
     }
 
@@ -1084,7 +1113,7 @@ struct PhoneHomeTV: View {
     /// «الرئيسية» كبيرة يمين/يسار (حسب اللغة) وصورة الحساب بالجهة الثانية — تتمرر مع الإعلان
     private func homeHeader(_ onProfile: @escaping () -> Void) -> some View {
         HStack {
-            Text("الرئيسية").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+            Text(pageTitle).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
@@ -1207,6 +1236,50 @@ struct PhoneHomeTV: View {
     }
 
     // MARK: الرفوف
+
+    /// صفحة الأفلام/المسلسلات (نفس الرئيسية): متابعة المشاهدة، الأكثر مشاهدة، «الكل ›»، وصف لكل تصنيف
+    @ViewBuilder private var kindShelves: some View {
+        let series = kind == .series
+        let cont = model.continueWatching.filter { kindOK($0) }.prefix(15)
+        if !cont.isEmpty {
+            linkHeader(String(localized: "متابعة المشاهدة")) { HistoryView() }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) { ForEach(Array(cont)) { h in ContinueTile(h: h) } }
+                    .scrollTargetLayout().padding(.horizontal, 16)
+            }
+            .scrollTargetBehavior(.viewAligned)
+        }
+        let topK = top.filter { $0.isSeries == series }
+        if topK.count >= 3 {
+            header(String(localized: "الأكثر مشاهدة عندك"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(topK.enumerated()), id: \.element.id) { i, v in RankedPoster(v: v, rank: i + 1) }
+                }
+                .scrollTargetLayout().padding(.horizontal, 16)
+            }
+            .scrollTargetBehavior(.viewAligned)
+        }
+        posterShelf(series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام"),
+                    Array((series ? model.seriesList : model.movies).prefix(15))) { VodGridView(series: series) }
+        ForEach(catRows, id: \.cat.id) { row in
+            posterShelf(row.cat.name, row.items) { VodGridView(series: series, startCat: row.cat.id) }
+        }
+        if model.loading && (series ? model.seriesList : model.movies).isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
+        }
+    }
+
+    /// أول ١٢ تصنيف فيها محتوى، وأول ١٥ من كل واحد (مرور واحد على القائمة)
+    private func buildCatRows() {
+        guard kind != .all else { return }
+        let series = kind == .series
+        let cats = series ? model.seriesCats : model.movieCats
+        let list = series ? model.seriesList : model.movies
+        var byCat: [String: [Vod]] = [:]
+        for v in list where (byCat[v.categoryId]?.count ?? 0) < 15 { byCat[v.categoryId, default: []].append(v) }
+        catRows = cats.compactMap { c in byCat[c.id].flatMap { $0.isEmpty ? nil : (c, $0) } }.prefix(12).map { $0 }
+    }
 
     @ViewBuilder private var shelves: some View {
         let cont = Array(model.continueWatching.prefix(15))
@@ -1404,5 +1477,26 @@ struct HeroShade: View {
         LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
                                .init(color: .clear, location: 0.42), .init(color: Theme.bg.opacity(0.88), location: 0.76),
                                .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+    }
+}
+
+
+/// الآيفون: صفحة الأفلام/المسلسلات بنفس تصميم الرئيسية (العنوان الكبير وصورة الحساب تفتح الإعدادات)
+struct KindHome: View {
+    let kind: PhoneHomeTV.Kind
+    @State private var showSettings = false
+
+    var body: some View {
+        PhoneHomeTV(kind: kind, onProfile: { showSettings = true })
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showSettings) {
+                NavigationStack {
+                    SettingsView(inSheet: true).toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("تم") { showSettings = false } }
+                    }
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
     }
 }

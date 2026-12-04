@@ -1153,13 +1153,18 @@ struct FullscreenPlayer: View {
         exiting = true
         // أسلوب Apple TV (من صفحة الفيلم/المسلسل أو المباشر): ✕ يقفل على طول — يوقف ويحفظ ويرجعك للصفحة
         if pc.appleFull {
-            withAnimation(.easeOut(duration: 0.22)) { shown = false }
-            pc.stop()
-            pc.fullscreen = false
-            pc.autoFullscreen = false
-            pc.appleFull = false
-            exiting = false
-            if PlayerController.phone { Orientation.set(.portrait); Orientation.unlockWhenPortrait() } else { Orientation.unlock() }
+            // يتصغر ويتلاشى (نفس حركة الفتح بالعكس)، وبعد الحركة يوقف ويقفل — الإنهاء بوقت ثابت (مو على «انتهت الحركة»)
+            withAnimation(.calm(.spring(duration: 0.38, bounce: 0))) { shown = false }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(360))
+                pc.stop()
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { pc.fullscreen = false }
+                pc.autoFullscreen = false
+                pc.appleFull = false
+                exiting = false
+                if PlayerController.phone { Orientation.set(.portrait); Orientation.unlockWhenPortrait() } else { Orientation.unlock() }
+            }
             return
         }
         let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
