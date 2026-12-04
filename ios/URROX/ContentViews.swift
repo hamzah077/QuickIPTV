@@ -739,6 +739,12 @@ struct DetailsView: View {
     @State private var backdrop = ""
     /// القصة كاملة (الآيباد: ٣ أسطر وزر "المزيد")
     @State private var plotOpen = false
+    /// معلومات منفصلة (أسلوب Apple TV): التصنيفات فوق تحت الاسم، والسنة والمدة والتقييم تحت القصة
+    @State private var genres = ""
+    @State private var year = ""
+    @State private var duration = ""
+    @State private var rating = ""
+    @MainActor static var infoCache: [String: (genres: String, year: String, duration: String, rating: String)] = [:]
     /** "وين وصلت" بسطر المعلومات — تنثبت أول ما تنفتح الصفحة (ما تتغير وأنت تتفرج = الصفحة ما "تتحدث") */
     @State private var resumeFrozen: String? = nil
     @Environment(\.openURL) private var openURL
@@ -792,6 +798,162 @@ struct DetailsView: View {
     }
 
     var body: some View {
+        Group {
+            if PlayerController.phone && !inPanel { phoneBody } else { classicBody }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+        // (كان هنا "تجهيز الاتصال" بطلب للفيلم قبل التشغيل — انشال: سيرفرات الاشتراك باتصال واحد تحسبه اتصال
+        //  وترفض التشغيل الحقيقي بعده = الفيلم يدور ما يبدأ)
+        // الآيباد: رجعت أو رحت لقسم ثاني وهو شغال = يوقف ويحفظ وين وقفت
+        // (الجوال: التشغيل بصفحته الخاصة فوق كل شي، تسحبها لتحت تصير مشغل صغير)
+        .onDisappear {
+            if !PlayerController.phone, playingHere { pc.leftHost() }
+            // الجوال: رجعت من الصفحة وهو شغال = يصير نافذة عائمة (زي الأندرويد)، وتكبيرها يفتح صفحته
+            else if PlayerController.phone, !inPanel, playingHere, !pc.mini, !pc.fullscreen, pc.watchVod == nil {
+                pc.watchLive = nil
+                pc.watchVod = vod
+                withAnimation(PanelHost.ease(1)) { pc.mini = true }
+            }
+        }
+        .onChange(of: season) { _, _ in if loaded { saveCache() } }
+    }
+
+    // MARK: الآيفون — أسلوب Apple TV
+
+    /// الصورة طويلة بعرض الشاشة (تطلع ورا الساعة) وتذوب بالأسود، وفوقها من تحت: الاسم والتصنيفات
+    /// وزر تشغيل أبيض وزر ＋ — وتحتها القصة بسطرين و«المزيد»، والسنة والمدة، والمواسم/الحلقات أو أفلام مشابهة
+    private var phoneBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: 0)
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
+                phoneHero
+                VStack(alignment: .leading, spacing: 12) {
+                    phonePlot
+                    phoneInfoRow
+                    if vod.isSeries { episodes.padding(.top, 10) }
+                    else { similarShelf.padding(.top, 14) }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 2)
+            }
+            .padding(.bottom, 60)
+        }
+        .scrollIndicators(.hidden)
+        .sharedScroll(key, restore: false)
+        .background(Theme.bg)
+        .ignoresSafeArea(.container, edges: .top)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !trailerID.isEmpty {
+                    Button { showTrailer = true } label: { Image(systemName: "film") }
+                        .accessibilityLabel(String(localized: "الإعلان"))
+                }
+                if !vod.isSeries {
+                    DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)", size: 30)
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var phoneTopMeta: String {
+        [vod.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), genres].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var phoneHero: some View {
+        Color.clear
+            .aspectRatio(1 / 1.42, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay { Poster(url: vod.icon, radius: 0) }
+            .overlay {
+                // ظل خفيف فوق (الساعة والأزرار تبان) — والصورة تذوب بالأسود من تحت (بدون حد)
+                LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.16),
+                                       .init(color: .clear, location: 0.42), .init(color: Theme.bg.opacity(0.82), location: 0.76),
+                                       .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 9) {
+                    if let r = resumeFrozen, !r.isEmpty {
+                        Text(r).font(.caption.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(.black.opacity(0.45), in: Capsule())
+                    }
+                    Text(vod.name)
+                        .font(.system(size: 36, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.55)
+                        .shadow(color: .black.opacity(0.45), radius: 10, y: 2)
+                    Text(phoneTopMeta).font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                    HStack(spacing: 12) {
+                        Button { startPrimary() } label: {
+                            Label(primaryTitle, systemImage: "play.fill").font(.headline).lineLimit(1)
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 24)
+                                .frame(minWidth: 190).frame(height: 50)
+                                .background(.white, in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
+                        Button { model.toggleFav(key) } label: {
+                            Image(systemName: model.isFav(key) ? "checkmark" : "plus")
+                                .font(.title3.weight(.semibold)).foregroundStyle(.white)
+                                .frame(width: 50, height: 50)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        .glassCircle()
+                        .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
+                        .sensoryFeedback(.selection, trigger: model.isFav(key))
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(.horizontal, 22)
+                .padding(.bottom, 10)
+            }
+            .clipped()
+    }
+
+    @ViewBuilder private var phonePlot: some View {
+        if !plot.isEmpty {
+            if plotOpen || plot.count <= 110 {
+                Text(plot).font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                    .onTapGesture { withAnimation(.snappy) { plotOpen = false } }
+            } else {
+                // سطرين، و«المزيد» كبسولة بآخر السطر الثاني (زي Apple TV)
+                Text(plot).font(.subheadline).foregroundStyle(.white.opacity(0.78)).lineLimit(2)
+                    .padding(.trailing, 64)
+                    .overlay(alignment: .bottomTrailing) {
+                        Button { withAnimation(.snappy) { plotOpen = true } } label: {
+                            Text("المزيد").font(.caption.weight(.bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(.white.opacity(0.18), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+            }
+        }
+    }
+
+    @ViewBuilder private var phoneInfoRow: some View {
+        let parts = [year, duration].filter { !$0.isEmpty }
+        if !parts.isEmpty || !rating.isEmpty {
+            HStack(spacing: 8) {
+                if !parts.isEmpty { Text(parts.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted) }
+                if !rating.isEmpty {
+                    Label(rating, systemImage: "star.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.muted.opacity(0.7), lineWidth: 1))
+                }
+            }
+        }
+    }
+
+    private var classicBody: some View {
         VStack(spacing: 0) {
             // المشغل ثابت فوق (ما يتحرك مع القائمة) — ياخذ مقاسه كامل أول (بعرض الصفحة) والباقي للقائمة تحته
             if showInline { InlinePlayer().frame(maxWidth: .infinity).layoutPriority(1) }
@@ -850,23 +1012,6 @@ struct DetailsView: View {
             }
             .sharedScroll(key, restore: inPanel)
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
-        // (كان هنا "تجهيز الاتصال" بطلب للفيلم قبل التشغيل — انشال: سيرفرات الاشتراك باتصال واحد تحسبه اتصال
-        //  وترفض التشغيل الحقيقي بعده = الفيلم يدور ما يبدأ)
-        // الآيباد: رجعت أو رحت لقسم ثاني وهو شغال = يوقف ويحفظ وين وقفت
-        // (الجوال: التشغيل بصفحته الخاصة فوق كل شي، تسحبها لتحت تصير مشغل صغير)
-        .onDisappear {
-            if !PlayerController.phone, playingHere { pc.leftHost() }
-            // الجوال: رجعت من الصفحة وهو شغال = يصير نافذة عائمة (زي الأندرويد)، وتكبيرها يفتح صفحته
-            else if PlayerController.phone, !inPanel, playingHere, !pc.mini, !pc.fullscreen, pc.watchVod == nil {
-                pc.watchLive = nil
-                pc.watchVod = vod
-                withAnimation(PanelHost.ease(1)) { pc.mini = true }
-            }
-        }
-        // سحبت الفيديو لتحت وصار نافذة عائمة: الصفحة تتقفل والنافذة تكمل فوق التطبيق
-        .onChange(of: season) { _, _ in if loaded { saveCache() } }
     }
 
     /// الآيباد بأسلوب تطبيق Apple TV: صورة عريضة بعرض الصفحة (تمتد تحت القائمة الجانبية)، وفوقها من تحت
@@ -1263,9 +1408,29 @@ struct DetailsView: View {
         if let i = q.index(of: "ep:\(e.id)"), let r = q.request(i) { pc.play(r); openWatch() }
     }
 
+    /// التصنيفات (أول اثنين) والسنة والتقييم — من بيانات السيرفر بس
+    private func setInfo(_ info: [String: Any], year y: String) {
+        genres = info.str("genre").components(separatedBy: CharacterSet(charactersIn: ",/"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(2).joined(separator: " · ")
+        year = String(y.prefix(4))
+        let r = Double(info.str("rating")) ?? 0
+        rating = r > 0 ? String(format: "%.1f", r) : ""
+        Self.infoCache[key] = (genres, year, duration, rating)
+    }
+
+    /// "01:31:00" → "1س 31د"
+    static func shortDuration(_ d: String) -> String {
+        let p = d.split(separator: ":").compactMap { Int($0) }
+        guard p.count >= 2 else { return d }
+        let h = p.count == 3 ? p[0] : 0, m = p.count == 3 ? p[1] : p[0]
+        if h == 0 && m == 0 { return "" }
+        return h > 0 ? String(localized: "\(h)س \(m)د") : String(localized: "\(m)د")
+    }
+
     private func load() async {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
+        if let c = Self.infoCache[key] { genres = c.genres; year = c.year; duration = c.duration; rating = c.rating }
         if loaded { if resumeFrozen == nil { resumeFrozen = currentResume }; autoplay(); return }          // من الذاكرة (فتحت الصفحة قبل شوي): بدون تحميل ثاني
         if vod.isSeries {
             if let res = try? await api.seriesInfo(vod.id) {
@@ -1275,6 +1440,7 @@ struct DetailsView: View {
                 backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
                 meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
+                setInfo(info, year: info.str("releaseDate"))
                 seasons = s
                 season = resumeEpisode()?.0.season ?? s.keys.sorted().first ?? 1
             }
@@ -1284,6 +1450,9 @@ struct DetailsView: View {
             backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
+            setInfo(info, year: info.str("releasedate"))
+            duration = Self.shortDuration(info.str("duration"))
+            Self.infoCache[key]?.duration = duration
         }
         loaded = true
         if !plot.isEmpty || !meta.isEmpty || !seasons.isEmpty { saveCache() }
@@ -1819,7 +1988,7 @@ struct DetailsOverlay: View {
                     let dy = d.translation.height
                     if !pulling {
                         // تبدأ السحبة لتحت: من الصورة فوق، أو من أي مكان والصفحة متمررة لفوق
-                        let header = d.startLocation.y < size.width * 9 / 16 + 110
+                        let header = d.startLocation.y < size.width * 1.42 - 60
                         guard dy > 0, abs(dy) > abs(d.translation.width) * 1.3, header || DetailsNav.shared.atTop else { return }
                         pulling = true
                     }
