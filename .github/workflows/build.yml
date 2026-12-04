@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ios_only:
+        description: "نسخة الآيفون بس (بدون الأندرويد)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write      # عشان ينشر الـ APK في صفحة Releases (رابط تنزيل مباشر)
@@ -12,6 +17,7 @@ permissions:
 # كل بناء يطلع نسختين بنفس رقم الإصدار: العادية ورامون (v1.0.N و v1.0.N-ramon)
 jobs:
   build:
+    if: ${{ !inputs.ios_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,6 +75,8 @@ jobs:
   # نسخة الآيفون/الآيباد: ملف IPA بدون توقيع (تثبته على الجوال بـ Sideloadly أو AltStore بحساب Apple ID)
   ipa:
     needs: build
+    # يشتغل بعد الأندرويد — أو لحاله لما يكون الطلب «الآيفون بس»
+    if: ${{ always() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -99,4 +107,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
+          name: URROX Player 1.0.${{ github.run_number }}
+          make_latest: ${{ !inputs.ios_only }}
           files: ios/URROX.ipa

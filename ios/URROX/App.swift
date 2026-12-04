@@ -16,6 +16,7 @@ struct URROXApp: App {
                 .environment(Downloads.shared)
                 .environment(\.layoutDirection, AppLang.direction)       // عربي = يمين لليسار، إنجليزي = يسار لليمين
                 .tint(Color.primary)
+                .scrollIndicators(.hidden)          // بدون شريط التمرير الرفيع على جنب (بكل الصفحات)
                 .task { await Guide.shared.load() }          // دليل البرامج (بالخلفية — يتحدث كل 12 ساعة)
                 .task { SyncService.shared.model = model; SyncService.shared.kick(after: 1) }      // المزامنة: أول ما يفتح
         }
