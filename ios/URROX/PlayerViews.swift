@@ -296,11 +296,16 @@ struct PlayerOverlay: View {
                 .allowsHitTesting(false)
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Button { onFullscreen() } label: {
-                        Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).frame(width: 46, height: 46)
-                    }
-                    .buttonStyle(.plain).glassCircle()
-                    .accessibilityLabel(String(localized: "إغلاق"))
+                    // ✕: لمسة مباشرة (بدون زجاج تفاعلي — كان ياكل اللمسة فما يقفل)
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
+                        .frame(width: 46, height: 46)
+                        .glass(23)
+                        .contentShape(Circle())
+                        .highPriorityGesture(TapGesture().onEnded { onFullscreen() })
+                        .accessibilityElement()
+                        .accessibilityLabel(String(localized: "إغلاق"))
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { onFullscreen() }
                     HStack(spacing: 2) {
                         if pc.engine == .av, PiP.shared.available { iconButton("pip.enter") { PiP.shared.start() } }
                         AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
@@ -314,7 +319,6 @@ struct PlayerOverlay: View {
                         }
                         .padding(.horizontal, 6).glass(23)
                 }
-                .glassGroup(spacing: 10)
                 // عمودي: تحت الجزيرة/النوتش (المشغل يغطي الشاشة كلها بدون حواف آمنة)
                 .padding(.horizontal, 22).padding(.top, vsize == .regular ? Self.safe.top + 6 : 14)
                 .environment(\.layoutDirection, .leftToRight)
@@ -570,7 +574,7 @@ struct PlayerOverlay: View {
     }
 
     private var scrubber: some View {
-        PlaybackScrubber(scrub: $scrub, onBegin: { hideTask?.cancel() }, onEnd: { scheduleHide() })
+        PlaybackScrubber(scrub: $scrub, apple: !compact, onBegin: { hideTask?.cancel() }, onEnd: { scheduleHide() })
     }
 
     // MARK: عناصر صغيرة
@@ -675,82 +679,99 @@ struct PlayerOverlay: View {
     }
 
     /// الحلقات داخل المشغل: المواسم كبسولات، والحلقات بطاقات عريضة (الحالية عليها إطار و"يعرض الآن")
+    /// الحلقات داخل المشغل (أسلوب Apple TV): شريط تحت فوق الفيديو بتغميق — «الموسم N ⇅» وبطاقات الحلقات بالعرض
+    /// (صورة، «الحلقة N»، الاسم، الوصف، وخط التقدم) — الحالية عليها «تعرض الآن»
     private func episodesPanel(_ q: SeriesQueue) -> some View {
         let seasons = Array(Set(q.list.map(\.season))).sorted()
         let season = seasons.contains(epSeason) ? epSeason : (seasons.first ?? 0)
         let idx = q.list.indices.filter { q.list[$0].season == season }
         let curKey = pc.req?.key
+        let hist = AppModel.shared.history
+        let cardW: CGFloat = vsize == .regular ? 220 : 250
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(seasons, id: \.self) { s in
-                            Button { epSeason = s } label: {
-                                Text(verbatim: "\(String(localized: "الموسم")) \(s)").font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(s == season ? Color.black : Color.white)
-                                    .padding(.horizontal, 14).frame(height: 34)
-                                    .background(s == season ? Color.white : Color.white.opacity(0.16), in: Capsule())
-                                    .contentShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
+            HStack(spacing: 10) {
+                if seasons.count > 1 {
+                    Menu {
+                        ForEach(seasons, id: \.self) { n in
+                            Button { epSeason = n } label: { Text(verbatim: "\(String(localized: "الموسم")) \(n)") }
                         }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(verbatim: "\(String(localized: "الموسم")) \(season)").font(.title3.weight(.bold))
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.7))
+                        }
+                        .foregroundStyle(.white).contentShape(Rectangle())
                     }
+                } else {
+                    Text("الحلقات").font(.title3.weight(.bold)).foregroundStyle(.white)
                 }
-                Button { showEpisodes = false } label: {
-                    Image(systemName: "chevron.down").font(.headline).foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(Color.white.opacity(0.16), in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("إغلاق")
+                Spacer()
+                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 36, height: 36).glass(18)
+                    .contentShape(Circle())
+                    .highPriorityGesture(TapGesture().onEnded { showEpisodes = false })
+                    .accessibilityElement().accessibilityLabel(String(localized: "إغلاق")).accessibilityAddTraits(.isButton)
             }
+            .padding(.horizontal, 22)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) {
+                    LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(idx, id: \.self) { i in
                             let e = q.list[i]
                             let isCur = curKey == "ep:\(e.id)"
+                            let h = hist.first { $0.key == "ep:\(e.id)" }
                             Button { pc.playEpisode(at: i); showEpisodes = false } label: {
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: 5) {
                                     Poster(url: e.image.isEmpty ? q.image : e.image, radius: 12)
-                                        .frame(width: 176, height: 99)
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .strokeBorder(isCur ? Color.white : Color.clear, lineWidth: 2)
-                                        }
-                                        .overlay(alignment: .topTrailing) {
-                                            if isCur {
-                                                Text("يعرض الآن").font(.caption2.weight(.bold)).foregroundStyle(.black)
-                                                    .padding(.horizontal, 7).padding(.vertical, 3)
-                                                    .background(Color.white, in: Capsule())
-                                                    .padding(6)
+                                        .frame(width: cardW, height: cardW * 9 / 16)
+                                        .overlay(alignment: .bottom) {
+                                            if let h, h.dur > 0, h.pos > 30, !isCur {
+                                                Capsule().fill(.white.opacity(0.3)).frame(height: 4)
+                                                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: (cardW - 16) * min(1, h.pos / h.dur)) }
+                                                    .padding(.horizontal, 8).padding(.bottom, 8)
+                                                    .environment(\.layoutDirection, .leftToRight)
                                             }
                                         }
-                                    Text(verbatim: "\(e.num). \(e.title)").font(.footnote.weight(.semibold))
-                                        .foregroundStyle(.white).lineLimit(1)
-                                    if !e.duration.isEmpty {
-                                        Text(verbatim: e.duration).font(.caption2).foregroundStyle(.white.opacity(0.6))
+                                        .overlay {
+                                            if isCur {
+                                                ZStack {
+                                                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.35))
+                                                    Label("تعرض الآن", systemImage: "waveform").font(.caption.weight(.bold)).foregroundStyle(.white)
+                                                }
+                                            }
+                                        }
+                                    Text(verbatim: "\(String(localized: "الحلقة")) \(e.num)").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+                                    Text(e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : e.title)
+                                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                                    if !e.plot.isEmpty {
+                                        Text(e.plot).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                    } else if !e.duration.isEmpty {
+                                        Text(verbatim: e.duration).font(.caption).foregroundStyle(.white.opacity(0.65))
                                     }
                                 }
-                                .frame(width: 176, alignment: .leading)
+                                .frame(width: cardW, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .id(i)
                         }
                     }
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 22)
                 }
                 .onAppear {
                     if let k = curKey, let c = q.index(of: k) { proxy.scrollTo(c, anchor: .center) }
                 }
             }
         }
-        .padding(16)
-        .glass(24)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 10)
+        .padding(.top, 18)
+        .padding(.bottom, vsize == .regular ? max(16, Self.safe.bottom + 6) : 16)
+        .background {
+            LinearGradient(colors: [.black.opacity(0), .black.opacity(0.75), .black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
+                .padding(.top, -60)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
         .environment(\.layoutDirection, AppLang.direction)
     }
 
@@ -1130,6 +1151,17 @@ struct FullscreenPlayer: View {
     private func exit() {
         guard !exiting else { return }
         exiting = true
+        // أسلوب Apple TV (من صفحة الفيلم/المسلسل أو المباشر): ✕ يقفل على طول — يوقف ويحفظ ويرجعك للصفحة
+        if pc.appleFull {
+            withAnimation(.easeOut(duration: 0.22)) { shown = false }
+            pc.stop()
+            pc.fullscreen = false
+            pc.autoFullscreen = false
+            pc.appleFull = false
+            exiting = false
+            if PlayerController.phone { Orientation.set(.portrait); Orientation.unlockWhenPortrait() } else { Orientation.unlock() }
+            return
+        }
         let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
         if PlayerController.phone, scene?.interfaceOrientation.isLandscape == true {
             Orientation.set(.portrait)
@@ -1191,6 +1223,8 @@ struct PlaybackTime: View {
 struct PlaybackScrubber: View {
     @Environment(PlayerController.self) private var pc
     @Binding var scrub: Double?
+    /// ملء الشاشة (أسلوب Apple TV): خط أبيض رفيع بدون دائرة (تطلع وأنت تسحب بس)
+    var apple: Bool = false
     var onBegin: () -> Void
     var onEnd: () -> Void
 
@@ -1200,8 +1234,10 @@ struct PlaybackScrubber: View {
             let v = (scrub ?? pc.position) / max(pc.duration, 1)
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.3)).frame(height: scrub == nil ? 4 : 7)
-                Capsule().fill(Theme.red).frame(width: w * v, height: scrub == nil ? 4 : 7)
-                Circle().fill(.white).frame(width: scrub == nil ? 14 : 20).offset(x: w * v - (scrub == nil ? 7 : 10))
+                Capsule().fill(apple ? Color.white : Theme.red).frame(width: w * v, height: scrub == nil ? (apple ? 5 : 4) : 8)
+                if !apple || scrub != nil {
+                    Circle().fill(.white).frame(width: scrub == nil ? 14 : 20).offset(x: w * v - (scrub == nil ? 7 : 10))
+                }
                 if let s = scrub {
                     Text(fmtTime(s)).font(.caption.weight(.semibold)).foregroundStyle(.black)
                         .padding(.horizontal, 8).padding(.vertical, 3).background(.white, in: Capsule())
