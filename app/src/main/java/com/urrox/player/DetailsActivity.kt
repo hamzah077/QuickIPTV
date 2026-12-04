@@ -48,6 +48,23 @@ class DetailsActivity : Activity() {
 
     // الحالة (تبقى لما تقلب الجوال)
     private var kicker = ""
+    /** الجوال (أسلوب Apple TV): المعلومات منفصلة — التصنيفات تحت الاسم، والسنة والمدة والتقييم تحت القصة */
+    private var genres = ""
+    private var yearTxt = ""
+    private var durTxt = ""
+    private var rateTxt = ""
+    private fun setInfo(year: String, genre: String, rating: String, dur: String = "") {
+        genres = genre.split(',', '/').map { it.trim() }.filter { it.isNotEmpty() }.take(2).joinToString(" · ")
+        yearTxt = year.take(4)
+        rateTxt = rating.toDoubleOrNull()?.takeIf { it > 0 }?.let { "%.1f".format(java.util.Locale.US, it) } ?: ""
+        val p = dur.split(':').mapNotNull { it.trim().toIntOrNull() }
+        durTxt = when {
+            p.size >= 3 && p[0] > 0 -> "${p[0]}س ${p[1]}د"
+            p.size >= 3 && p[1] > 0 -> "${p[1]}د"
+            p.size == 2 && p[0] > 0 -> "${p[0]}د"
+            else -> ""
+        }
+    }
     private var plot = ""
     private var backdrop = ""
     private var plotOpen = false
@@ -156,6 +173,7 @@ class DetailsActivity : Activity() {
                     trailer = info.optString("youtube_trailer")
                     backdrop = info.optJSONArray("backdrop_path")?.optString(0).orEmpty()
                     kicker = meta(info.optString("releaseDate").take(4), info.optString("genre"), info.optString("rating"))
+                    setInfo(info.optString("releaseDate"), info.optString("genre"), info.optString("rating"))
                     seasons = s
                     season = seriesResume()?.first?.season ?: s.keys.firstOrNull() ?: 1
                     // شغال من "متابعة المشاهدة": نجهز الحلقة السابقة/التالية وتعلم المقدمة والتتر
@@ -169,6 +187,7 @@ class DetailsActivity : Activity() {
                     plot = info.optString("plot").ifEmpty { info.optString("description") }
                     trailer = info.optString("youtube_trailer").ifEmpty { info.optString("trailer") }
                     kicker = meta(info.optString("releasedate").take(4), info.optString("genre"), info.optString("rating"), info.optString("duration"))
+                    setInfo(info.optString("releasedate"), info.optString("genre"), info.optString("rating"), info.optString("duration"))
                 }
             } catch (e: Exception) {
                 plot = e.message ?: "تعذر تحميل التفاصيل"
@@ -516,6 +535,9 @@ class DetailsActivity : Activity() {
                 slotBack = backButton()
                 slot.addView(slotBack, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(10) + maxOf(inL, inR) })
             }
+        } else if (!isTv()) {
+            // أسلوب Apple TV: صورة طويلة بعرض الشاشة (ورا الساعة) وفوقها من تحت الاسم والأزرار
+            head.addView(appleHero(), lp(MATCH, (resources.displayMetrics.widthPixels * 1.42f).toInt()))
         } else {
             val hero = FrameLayout(this)
             hero.addView(ImageView(this).apply {
@@ -529,8 +551,9 @@ class DetailsActivity : Activity() {
             hero.addView(backButton(), FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(10) + maxOf(inL, inR) })
             head.addView(hero, lp(MATCH, heroH))
         }
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16) + inL, dp(14), dp(16) + inR, dp(6)) }
-        info(body, big = true, center = !isTv())        // الجوال عمودي: بالنص (أسلوب Apple TV)
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16) + inL, dp(if (fixed) 14 else 2), dp(16) + inR, dp(6)) }
+        if (!fixed && !isTv()) appleInfo(body)          // الصورة فوقها الاسم والأزرار: هنا القصة والسنة والمدة بس
+        else info(body, big = true, center = !isTv())        // وهو شغال (المشغل فوق): الاسم والأزرار هنا
         head.addView(body)
 
         if (series && phoneCards) {
@@ -647,6 +670,131 @@ class DetailsActivity : Activity() {
         }, lp(MATCH, WRAP))
         col.addView(actions(compact = false), lp(MATCH, WRAP))
         col.addView(plotView())
+    }
+
+    // ---------- الجوال: صفحة الفيلم/المسلسل بأسلوب Apple TV ----------
+
+    private fun glassCircle(res: Int, desc: String, size: Int = 44, onClick: () -> Unit) = iconButton(res, desc, size, onClick).apply {
+        background = focusBg(normal = 0x59202024, radius = size / 2)
+        (getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+    }
+
+    private fun appleHero(): View {
+        val hero = FrameLayout(this)
+        hero.addView(ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            load(icon.ifEmpty { null }) { size(720, 1020) }
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // ظل خفيف فوق (الساعة والأزرار تبان) والصورة تذوب بلون الصفحة من تحت (بدون حد)
+        hero.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x59000000, 0, 0, 0, (C.BG and 0x00FFFFFF) or 0xD9000000.toInt(), C.BG))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // فوق: رجوع (البداية) — والإعلان والتحميل (النهاية) بأزرار زجاج
+        hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 22) },
+            FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(12) + maxOf(inL, inR) })
+        val tools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(0x59202024, dpf(22f)); setPadding(dp(4), 0, dp(4), 0)
+        }
+        if (trailer.isNotBlank()) tools.addView(glassCircle(R.drawable.ic_play, "الإعلان", 44) { openTrailer() }.apply { background = focusBg(normal = 0, radius = 22); tag = "trailer" })
+        if (!series) {
+            // التحميل: أيقونة وتحتها النسبة (نفس الزر اللي تحدثه حالة التحميل)
+            val dl = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+                setPadding(dp(10), 0, dp(10), 0); minimumHeight = dp(44)
+                background = focusBg(normal = 0, radius = 22); tag = "dl"
+                addView(icon(R.drawable.ic_download, 0xFFFFFFFF.toInt(), 20))
+                addView(text("", 12f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(dp(4), 0, 0, 0) })
+                setOnClickListener { movieDlClick() }
+                contentDescription = "تحميل"
+            }
+            dlBtn = dl
+            tools.addView(dl, lp(WRAP, dp(44)))
+        } else if (seasons.isNotEmpty()) {
+            tools.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", 44) { downloadSeason() }.apply { background = focusBg(normal = 0, radius = 22); tag = "dlseason" })
+        }
+        if (tools.childCount > 0) hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(44), Gravity.TOP or Gravity.END).apply {
+            topMargin = inT + dp(6); marginEnd = dp(12) + maxOf(inL, inR)
+        })
+        if (!series) hero.post { refreshDl() }
+
+        // تحت: (وين وصلت) ← الاسم ← النوع والتصنيفات ← تشغيل + ＋
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22) + inL, 0, dp(22) + inR, dp(10))
+        }
+        val resumeLabel = if (series) seriesResume()?.second?.takeIf { it != "تشغيل" && it != "لا توجد حلقات" }
+            else Store.resumePoint("movie:$id").takeIf { it > 0 }?.let { "متابعة · ${fmtTime(it)}" }
+        if (series && resumeLabel != null) bottom.addView(text(resumeLabel, 12f, 0xFFFFFFFF.toInt(), bold = true).apply {
+            setPadding(dp(10), dp(4), dp(10), dp(4)); background = rounded(0x73000000, dpf(12f))
+        }, lp(WRAP, WRAP).apply { bottomMargin = dp(8) })
+        bottom.addView(text(name, 32f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            setShadowLayer(dpf(10f), 0f, dpf(2f), 0x73000000)
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, lp(MATCH, WRAP))
+        val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
+        bottom.addView(text(top, 14f, 0xD9FFFFFF.toInt()).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val play = if (!series) {
+            val key = "movie:$id"
+            val resume = Store.resumePoint(key)
+            button(if (resume > 0) "متابعة · ${fmtTime(resume)}" else "تشغيل", R.drawable.ic_play, primary = true) {
+                Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", resume, "movie") }
+            }.apply {
+                tag = "primary"
+                // ضغطة طويلة: من البداية
+                if (resume > 0) setOnLongClickListener { Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", 0, "movie") }; true }
+            }
+        } else {
+            val r = seriesResume()
+            button(r?.second ?: (if (loaded) "لا توجد حلقات" else "تشغيل"), R.drawable.ic_play, primary = true) { r?.first?.let { playEpisode(it) } }
+                .apply { tag = "primary" }
+        }
+        play.minimumHeight = dp(50); play.setPadding(dp(26), dp(12), dp(26), dp(12))
+        row.addView(play, lp(WRAP, WRAP).apply { marginEnd = dp(12) })
+        play.minimumWidth = dp(190)
+        val kind = if (series) "series" else "movie"
+        val fav = Store.isFav(kind, id)
+        row.addView(glassCircle(if (fav) R.drawable.ic_check else R.drawable.ic_plus, if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", 50) {
+            Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render()
+        }.apply { tag = "fav" }, lp(dp(50), dp(50)))
+        bottom.addView(row, lp(WRAP, WRAP).apply { topMargin = dp(14) })
+        hero.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        return hero
+    }
+
+    /** تحت الصورة: القصة بسطرين و«المزيد» بآخرها، وسطر السنة والمدة والتقييم */
+    private fun appleInfo(col: LinearLayout) {
+        if (loaded && plot.isNotBlank()) {
+            val box = FrameLayout(this)
+            val pv = text(plot, 14f, 0xC7FFFFFF.toInt(), lines = if (plotOpen) 40 else 2).apply {
+                setLineSpacing(0f, 1.25f); textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            box.addView(pv, FrameLayout.LayoutParams(MATCH, WRAP))
+            if (plot.length > 110) {
+                val more = text(if (plotOpen) "أقل" else "المزيد", 12f, 0xFFFFFFFF.toInt(), bold = true).apply {
+                    setPadding(dp(10), dp(3), dp(10), dp(3)); background = rounded(0x2EFFFFFF, dpf(12f))
+                }
+                if (!plotOpen) { pv.setPadding(0, 0, 0, 0); (pv.layoutParams as FrameLayout.LayoutParams).marginEnd = dp(62) }
+                box.addView(more, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END))
+                box.isClickable = true
+                box.setOnClickListener { plotOpen = !plotOpen; render() }
+            }
+            col.addView(box, lp(MATCH, WRAP))
+        } else if (!loaded && !series) col.addView(loadingView())
+        val bits = listOf(yearTxt, durTxt).filter { it.isNotEmpty() }
+        if (bits.isNotEmpty() || rateTxt.isNotEmpty()) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            if (bits.isNotEmpty()) r.addView(text(bits.joinToString(" · "), 13f, C.MUTED))
+            if (rateTxt.isNotEmpty()) r.addView(text("★ $rateTxt", 11f, C.MUTED, bold = true).apply {
+                setPadding(dp(5), dp(1), dp(5), dp(1)); background = rounded(0, dpf(3f), C.MUTED, dp(1))
+            }, lp(WRAP, WRAP).apply { marginStart = dp(8) })
+            col.addView(r, lp(MATCH, WRAP).apply { topMargin = dp(10) })
+        }
     }
 
     private fun plotView(): View = text(if (loaded) plot else "", 13.5f, C.TEXT2, lines = if (plotOpen) 40 else 4).apply {
