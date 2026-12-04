@@ -529,7 +529,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 // فوق: آخر شي كنت تتابعه بغلاف كبير (يمتد تحت القائمة الجانبية) — ما فيه = الترحيب
-                if let h = model.continueWatching.first(where: { kindOK($0) }) { ContinueHero(h: h) }
+                if let h = model.continueWatching.first { ContinueHero(h: h) }
                 else { Text(model.greeting).font(.largeTitle.weight(.bold)).padding(.horizontal, 16).padding(.top, 8) }
                 if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity) }
                 if let e = model.error { Text(e).foregroundStyle(Theme.muted).padding(.horizontal, 16) }
