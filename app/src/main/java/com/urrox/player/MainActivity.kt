@@ -1398,6 +1398,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (clock?.visibility == View.VISIBLE) clockTick.run()       // رجع من النوم: الوقت يتحدث على طول
         window.decorView.post(reminderTick)
+        resumeAppUpdate()          // رجع بعد ما عطى صلاحية التثبيت: نافذة التحديث ترجع
         // ليكود جلاس: صفحة الفيلم غيرت الصورة المموهة — نرجع صورة هالشاشة
         if (Glass.on) {
             val d = if (backdropUrl != null) backdrop?.drawable else null

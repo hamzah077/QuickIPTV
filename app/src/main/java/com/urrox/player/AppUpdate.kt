@@ -38,6 +38,7 @@ object AppUpdate {
     var done = 0L; var total = 0L; var speed = 0L   // بايت، بايت/ثانية
     var ready: File? = null
     var pending: Release? = null
+    var awaitingPermission = false
     private var listener: (() -> Unit)? = null
     fun listen(l: (() -> Unit)?) { listener = l }
     private fun notifyUi() = listener?.invoke()
@@ -134,7 +135,8 @@ object AppUpdate {
     /** يفتح مثبت النظام (ويطلب صلاحية "تثبيت التطبيقات" لو ما عطاها) */
     fun install(a: MainActivity, f: File) {
         if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
-            a.toast("فعّل «السماح من هذا المصدر» ثم اضغط تثبيت مرة ثانية")
+            a.toast("فعّل «السماح من هذا المصدر» وارجع")
+            awaitingPermission = true          // لما يرجع للتطبيق تنفتح نافذة التحديث من جديد
             runCatching {
                 a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
             }
@@ -292,9 +294,21 @@ private fun MainActivity.onUpdateReady() {
     AppUpdate.ready?.let { showUpdateReady(it) }
 }
 
+/** رجع من إعدادات «تثبيت التطبيقات»: نفتح نافذة «التحديث جاهز» من جديد */
+fun MainActivity.resumeAppUpdate() {
+    if (!AppUpdate.awaitingPermission) return
+    AppUpdate.awaitingPermission = false
+    val f = AppUpdate.ready?.takeIf { it.exists() } ?: return
+    window.decorView.post { showUpdateReady(f) }
+}
+
+private var readyDialog: Dialog? = null
+
 private fun MainActivity.showUpdateReady(f: File) {
     if (isFinishing) return
+    readyDialog?.takeIf { it.isShowing }?.dismiss()
     val d = Dialog(this)
+    readyDialog = d
     val box = updateBox()
     box.addView(text("التحديث جاهز", 18f, C.TEXT, bold = true))
     box.addView(text("الإصدار ${AppUpdate.pending?.name ?: ""} نزل — اضغط تثبيت لإكمال التحديث", 13.5f, C.MUTED, lines = 0), lp(MATCH, WRAP).apply { topMargin = dp(6) })
