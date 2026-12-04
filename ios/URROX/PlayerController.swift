@@ -34,7 +34,9 @@ final class PlayerController {
     private(set) var failed: String?
     var fullscreen = false
     /// المشغل الصغير تحت (الجوال): سحبت الصفحة لتحت أو طلعت من المباشر وهو شغال
-    var mini = false
+    var mini = false { didSet { if mini { openSource = nil } } }
+    /// المباشر (الآيفون): مكان شعار القناة اللي ضغطتها على الشاشة — صفحة التشغيل تكبر منه وترجع له لما تسكر
+    @ObservationIgnored var openSource: CGRect?
     /// صفحة التشغيل (الجوال): الفيلم/المسلسل اللي صفحته فوق كل شي وتنسحب لتحت وتصير المشغل الصغير
     var watchVod: Vod?
     /// صفحة القناة (الجوال): نفس صفحة التشغيل بس للمباشر

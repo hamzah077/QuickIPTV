@@ -82,7 +82,9 @@ struct PhoneShell: View {
                 PanelHost(tab: $tab)
                     // تطلع من تحت، وتختفي (إغلاق/رجوع للمباشر) بتصغير خفيف وتلاشي — نفس الأندرويد
                     // المصغر يتسكر بتلاشي بس (بدون تكبير/تصغير)
-                    .transition(reduceMotion || pc.mini ? .opacity : .asymmetric(insertion: .move(edge: .bottom), removal: .scale(scale: 0.85).combined(with: .opacity)))
+                    // المباشر من شعار قناة: تكبر منه وترجع له (نفس صفحة الفيلم من البوستر)
+                    .transition(reduceMotion || pc.mini ? .opacity : (pc.openSource.map { ZoomFrom.transition($0) }
+                        ?? .asymmetric(insertion: .move(edge: .bottom), removal: .scale(scale: 0.85).combined(with: .opacity))))
                     .zIndex(5)
             }
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }

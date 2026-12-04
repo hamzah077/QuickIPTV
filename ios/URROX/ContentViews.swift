@@ -410,6 +410,7 @@ struct LiveView: View {
     /// «متابعة»: القناة شغالة (مصغرة) = تكبر صفحتها بدون ما تعيد الاتصال، غير كذا تشتغل
     private func open(_ ch: Channel) {
         if pc.isLive, pc.req?.key == "live:\(ch.id)" {
+            pc.openSource = LiveOpen.source; LiveOpen.source = nil
             current = ch
             withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
         } else { play(ch, list: model.channels.filter { $0.categoryId == ch.categoryId }) }
@@ -494,6 +495,9 @@ struct LiveView: View {
         pc.queue = nil
         pc.channels = list ?? visible
         if PlayerController.phone {
+            // من شعار القناة: صفحة التشغيل تكبر منه (وترجع له لما تسكر)
+            pc.openSource = pc.watchLive == nil ? LiveOpen.source : nil
+            LiveOpen.source = nil
             // الجوال: صفحة القناة تطلع فوق كل شي (تنسحب لتحت وتصير مشغل صغير — نفس الفيلم)
             var t = Transaction(); t.disablesAnimations = pc.watchLive != nil       // صفحة قناة مفتوحة؟ نبدل بدون حركة
             withTransaction(t) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }

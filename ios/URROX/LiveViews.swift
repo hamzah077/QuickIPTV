@@ -3,6 +3,11 @@ import UserNotifications
 
 // MARK: - المباشر (الآيفون) بأسلوب تطبيق Apple TV — نفس التصميم المعتمد
 
+/// مكان آخر شعار قناة انضغط (للحركة: المشغل يكبر منه) — يتقرا مرة وحدة وينمسح
+@MainActor enum LiveOpen {
+    static var source: CGRect?
+}
+
 /// البرنامج الحالي والتالي من الدليل (بدون طلبات على السيرفر)
 struct LiveNowNext {
     let now: EpgItem?
@@ -65,10 +70,11 @@ struct LiveNowWatchingCard: View {
     /// شغالة الحين (بالمشغل الصغير)؟ = «متابعة» تكبرها بدون إعادة اتصال
     let playing: Bool
     let action: () -> Void
+    @State private var box = FrameBox()
 
     var body: some View {
         let g = LiveNowNext(ch)
-        Button(action: action) {
+        Button { LiveOpen.source = box.rect; action() } label: {
             ZStack(alignment: .bottom) {
                 // الخلفية: الشعار كبير ومغبش فوق لون غامق (البث نفسه ما ينعرض هنا = اتصال واحد بالسيرفر)
                 Color(red: 0.06, green: 0.08, blue: 0.1)
@@ -106,6 +112,7 @@ struct LiveNowWatchingCard: View {
             .overlay(alignment: .topLeading) { LiveBadge().padding(12) }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
         }
         .buttonStyle(PressCard())
         .accessibilityLabel(Text(ch.name))
@@ -118,12 +125,14 @@ struct LiveWideCard: View {
     let ch: Channel
     let on: Bool
     let action: () -> Void
+    @State private var box = FrameBox()
 
     var body: some View {
         let g = LiveNowNext(ch)
-        Button(action: action) {
+        Button { LiveOpen.source = box.rect; action() } label: {
             VStack(alignment: .leading, spacing: 4) {
                 ChannelLogoTile(ch: ch, w: 216, h: 122, radius: 14, on: on)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
                     .overlay(alignment: .topLeading) { LiveBadge().padding(8) }
                 Text(ch.name).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.top, 3)
                 Text(g.now?.title ?? " ").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
@@ -146,14 +155,16 @@ struct LiveGuideRow: View {
     let ch: Channel
     let on: Bool
     let action: () -> Void
+    @State private var box = FrameBox()
 
     var body: some View {
         let g = LiveNowNext(ch)
         let fav = model.isFav("live:\(ch.id)")
         HStack(spacing: 12) {
-            Button(action: action) {
+            Button { LiveOpen.source = box.rect; action() } label: {
                 HStack(spacing: 12) {
                     ChannelLogoTile(ch: ch, w: 92, h: 52, on: on)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             if ch.num > 0 { Text(verbatim: "\(ch.num)").font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted) }

@@ -15,6 +15,7 @@ extension PlayerController {
     func watchChannel(_ ch: Channel, list: [Channel], api: Xtream?) {
         guard let api, let u = api.liveURL(ch.id) else { return }
         queue = nil
+        openSource = nil          // من مكان ثاني (الرئيسية/البحث): الحركة العادية من تحت
         channels = list
         var t = Transaction(); t.disablesAnimations = watchLive != nil
         withTransaction(t) { watchVod = nil; watchLive = ch; mini = false }
