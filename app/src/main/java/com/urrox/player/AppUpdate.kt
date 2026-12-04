@@ -204,12 +204,6 @@ private fun MainActivity.showUpdateOffer(r: AppUpdate.Release) {
     val box = updateBox()
     box.addView(text("تحديث جديد", 18f, C.TEXT, bold = true))
     box.addView(text("الإصدار ${r.name} · الحالي ${AppUpdate.versionName(this)}", 13f, C.MUTED), lp(MATCH, WRAP).apply { topMargin = dp(4) })
-    if (r.notes.isNotBlank()) {
-        val notes = text(r.notes.take(600), 13.5f, C.TEXT, lines = 0).apply { setLineSpacing(0f, 1.15f) }
-        val sc = android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(notes) }
-        box.addView(sc, lp(MATCH, WRAP).apply { topMargin = dp(12) })
-        sc.post { if (sc.height > dp(160)) sc.layoutParams = sc.layoutParams.apply { height = dp(160) } }
-    }
     if (r.size > 0) box.addView(text("الحجم ${AppUpdate.mb(r.size)} MB", 12.5f, C.MUTED), lp(MATCH, WRAP).apply { topMargin = dp(10) })
     val go = button("تحديث الآن", primary = true) { d.dismiss(); AppUpdate.start(this, r) { onUpdateReady() }; showUpdateProgress() }
     val later = button("لاحقا") { d.dismiss() }
