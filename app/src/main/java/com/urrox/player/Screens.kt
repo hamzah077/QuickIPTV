@@ -280,7 +280,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
 /** الرئيسية: متابعة المشاهدة، قنواتك المفضلة، أفلامك ومسلسلاتك المفضلة. بدون طلبات ثقيلة. */
 class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     // التلفزيون: مسافة كبيرة تحت عشان آخر صف يقدر يطلع لفوق (كل صف تنزل له يصير أول الشاشة — نمط نتفلكس)
-    private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(6), 0, a.dp(if (a.nf) 220 else 24)) }
+    private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(6), 0, a.dp(if (a.nf) 220 else 24)); clipChildren = false }
     // التلفزيون: التمرير الرأسي كله منا (الصف المحدد يطلع لأول الشاشة) — نوقف تمرير ScrollView التلقائي عشان ما يتعاركون
     private val scroll = object : ScrollView(a) {
         override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int =
@@ -289,8 +289,23 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             else if (a.tv) rect.centerY() - (scrollY + height / 2)
             else super.computeScrollDeltaToGetChildRectOnScreen(rect)
         override fun getBottomFadingEdgeStrength(): Float = if (a.nf) 0f else super.getBottomFadingEdgeStrength()
+        // الجوال (أسلوب Apple TV): السحب لتحت بأول الصفحة = صورة الإعلان تكبر والصفحة تنزل مع إصبعك (بدل ما تتمطط كلها)
+        override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+            val sup = super.onInterceptTouchEvent(e)
+            return pullIntercept(e) || sup
+        }
+        override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+            if (pullTouch(e)) {
+                if (e.actionMasked == android.view.MotionEvent.ACTION_UP || e.actionMasked == android.view.MotionEvent.ACTION_CANCEL)
+                    android.view.MotionEvent.obtain(e).also { c -> c.action = android.view.MotionEvent.ACTION_CANCEL; super.onTouchEvent(c); c.recycle() }
+                return true
+            }
+            return super.onTouchEvent(e)
+        }
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) { super.onScrollChanged(l, t, oldl, oldt); heroParallax(t) }
     }.apply {
         addView(col); isFillViewport = true; isVerticalScrollBarEnabled = false
+        if (!a.tv) overScrollMode = View.OVER_SCROLL_NEVER        // (تمطيط الصفحة كاملة انشال — السحب لتحت صار للإعلان)
 
         if (a.nf) {
             // الصفوف تقص على حدودها (ما تطلع فوق الإعلان) والصف اللي فوق يذوب بنعومة
@@ -326,7 +341,97 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     /** الجوال: «الأكثر مشاهدة عندك» — ترتيب حقيقي من سجلك (السيرفر ما يعطي ترتيب عام) */
     private val rankSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     /** الجوال: الإعلان الكبير فوق (بأسلوب تطبيق Apple TV) */
-    private val heroSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    private val heroSlot = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+
+    // ---------- سحب الإعلان (الجوال، أسلوب Apple TV) ----------
+    private val phonePull get() = !a.tv && !a.nf
+    private var heroPager: RecyclerView? = null
+    private var heroH = 1
+    private var pull = 0f
+    private var rawPull = 0f
+    private var pulling = false
+    private var downX = 0f; private var downY = 0f; private var lastY = 0f
+    private var pullAnim: android.animation.ValueAnimator? = null
+    private val slop by lazy { android.view.ViewConfiguration.get(a).scaledTouchSlop }
+    private val pullMax get() = a.dpf(240f)
+    private val pullK get() = a.dpf(300f)
+    /** كل ما سحبت أكثر يثقل (زي iOS) */
+    private fun resist(r: Float) = pullMax * (1f - kotlin.math.exp(-r / pullK))
+    private fun unresist(p: Float) = if (p <= 0f) 0f else -pullK * kotlin.math.ln((1f - p / pullMax).coerceAtLeast(0.001f))
+
+    private fun pullIntercept(e: android.view.MotionEvent): Boolean {
+        if (!phonePull) return false
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y; lastY = e.y; pulling = false
+                pullAnim?.cancel(); pullAnim = null; rawPull = unresist(pull)
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val dy = e.y - downY
+                if (scroll.scrollY == 0 && dy > slop && dy > kotlin.math.abs(e.x - downX)) { pulling = true; lastY = e.y; return true }
+            }
+        }
+        return false
+    }
+
+    private fun pullTouch(e: android.view.MotionEvent): Boolean {
+        if (!phonePull) return false
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y; lastY = e.y; pulling = false
+                pullAnim?.cancel(); pullAnim = null; rawPull = unresist(pull)
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val dy = e.y - lastY; lastY = e.y
+                // وصلت أول الصفحة وإصبعك نازل = يبدأ السحب (حتى لو كنت تمرر قبلها)
+                if (!pulling && scroll.scrollY == 0 && dy > 0 && kotlin.math.abs(e.y - downY) > slop) pulling = true
+                if (pulling) { rawPull = (rawPull + dy).coerceAtLeast(0f); setPull(resist(rawPull)); return true }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                if (pulling || pull > 0f) { pulling = false; releasePull(); return true }
+            }
+        }
+        return false
+    }
+
+    /** الصفحة تنزل [p] مع إصبعك، وصورة الإعلان (وتظليلها) تكبر من تحت وتعبي الفراغ فوق — الكتابة والأزرار ما تكبر */
+    private fun setPull(p: Float) {
+        pull = p
+        col.translationY = p
+        heroPager?.let { pg -> for (i in 0 until pg.childCount) (pg.getChildAt(i) as? FrameLayout)?.let { heroFx(it) } }
+    }
+
+    private fun releasePull() {
+        pullAnim?.cancel()
+        if (pull <= 0f) { setPull(0f); return }
+        pullAnim = android.animation.ValueAnimator.ofFloat(pull, 0f).apply {
+            duration = 420; interpolator = android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
+            addUpdateListener { setPull(it.animatedValue as Float) }
+            start()
+        }
+        rawPull = 0f
+    }
+
+    /** صفحة الإعلان: الصورة والتظليل (أول عنصرين) — تكبر مع السحب، وتتحرك أبطأ وتغمق مع التمرير لفوق */
+    private fun heroFx(f: FrameLayout) {
+        val h = heroH.toFloat().coerceAtLeast(1f)
+        val s = (h + pull) / h
+        val t = scroll.scrollY.toFloat()
+        for (i in 0 until minOf(2, f.childCount)) {
+            val v = f.getChildAt(i)
+            v.pivotX = v.width / 2f; v.pivotY = h
+            v.scaleX = s; v.scaleY = s
+            v.translationY = t * 0.45f
+        }
+        f.getChildAt(0)?.alpha = 1f - (t / (h * 1.3f)).coerceIn(0f, 0.5f)
+        // تطلع لفوق وللجنب وقت السحب، بس مو تحت (ما تغطي الصفوف اللي تحت الإعلان)
+        if (f.width > 0) f.clipBounds = android.graphics.Rect(-f.width, -100_000, f.width * 2, f.height)
+    }
+
+    private fun heroParallax(@Suppress("UNUSED_PARAMETER") t: Int) {
+        if (!phonePull) return
+        heroPager?.let { pg -> for (i in 0 until pg.childCount) (pg.getChildAt(i) as? FrameLayout)?.let { heroFx(it) } }
+    }
     private val spinner by lazy {
         android.widget.ProgressBar(a).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(C.ACCENT) }
     }
@@ -460,7 +565,10 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         // بالطول: تقريبا ثلاثة أرباع الشاشة (زي تطبيق Apple TV)
         val h = if (a.landscape) (a.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtMost(a.dp(420))
             else maxOf(a.dp(460), (a.resources.displayMetrics.heightPixels * 0.74f).toInt())
-        val box = FrameLayout(a)
+        heroH = h
+        heroPager = null
+        // ما تقص: صورة الإعلان تكبر لفوق وقت السحب (برا حدود الصفحة)
+        val box = FrameLayout(a).apply { clipChildren = false; clipToPadding = false }
         if (items.isEmpty()) {
             // ما فيه شي بعد: مسافة بسيطة والأزرار فوق
             box.addView(View(a), FrameLayout.LayoutParams(MATCH, a.dp(56)))
@@ -472,10 +580,17 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     override fun getItemCount() = items.size
                     override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int) = object : RecyclerView.ViewHolder(FrameLayout(a).apply {
                         layoutParams = RecyclerView.LayoutParams(MATCH, MATCH)
+                        clipChildren = false
                     }) {}
-                    override fun onBindViewHolder(vh: RecyclerView.ViewHolder, i: Int) = heroPage(vh.itemView as FrameLayout, items[i])
+                    override fun onBindViewHolder(vh: RecyclerView.ViewHolder, i: Int) {
+                        val f = vh.itemView as FrameLayout
+                        heroPage(f, items[i])
+                        f.post { heroFx(f) }          // صفحة جديدة: نفس التكبير/الحركة الحالية
+                    }
                 }
+                clipChildren = false; clipToPadding = false
             }
+            heroPager = pager
             androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
             box.addView(pager, FrameLayout.LayoutParams(MATCH, h))
             // نقاط الصفحات

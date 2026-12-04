@@ -676,7 +676,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         addView(tile, FrameLayout.LayoutParams(a.dp(72), a.dp(42), Gravity.TOP or Gravity.END).apply { setMargins(a.dp(12), a.dp(12), a.dp(12), 0) })
         addView(liveBadge(), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(a.dp(12), a.dp(12), a.dp(12), 0) })
         val now = Epg.nowFor(ch) ?: Live.nowCache[ch.id]?.takeIf { it.isNow }
-        val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), 0, a.dp(16), a.dp(14)) }
+        val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(66), a.dp(16), a.dp(14)); gravity = Gravity.BOTTOM }
         col.addView(a.text((if (playing) "تشاهد الآن · " else "آخر قناة شاهدتها · ") + ch.name, 12f, 0xCCFFFFFF.toInt(), bold = true))
         col.addView(a.text(now?.title ?: ch.name, 19f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
             setPadding(0, a.dp(3), 0, 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -697,8 +697,11 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             row.addView(a.text(remaining(now.end), 12f, 0xD9FFFFFF.toInt()))
         }
         col.addView(row)
-        addView(col, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
-        layoutParams = FrameLayout.LayoutParams(MATCH, a.dp(206))
+        // الطول على المحتوى (أقله ٢٠٦): الكتابة الكبيرة ما تطلع فوق الشعار
+        addView(col, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { height = WRAP })
+        minimumHeight = a.dp(206)
+        col.minimumHeight = a.dp(206)
+        layoutParams = FrameLayout.LayoutParams(MATCH, WRAP)
         isClickable = true; isFocusable = true
         contentDescription = ch.name
         pressScale(0.98f)
@@ -1015,6 +1018,12 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     // ---------- سحب شاشة المباشر لتحت = تصغر لين تصير النافذة العائمة (الجوال) ----------
     private var dragT = 0f
     private var dragAnim: android.animation.ValueAnimator? = null
+    /** الآباء اللي فكينا قصهم وقت السحب (ترجع بعده — كانت تبقى مفكوكة والقوائم تطلع فوق بعض) */
+    private val unclipped = ArrayList<Triple<ViewGroup, Boolean, Boolean>>()
+    private fun restoreClip() {
+        for ((g, c, p) in unclipped) { g.clipChildren = c; g.clipToPadding = p }
+        unclipped.clear()
+    }
     private var restX = 0f; private var restY = 0f
 
     private fun targetRect(): Triple<Float, Float, Float> {
@@ -1035,6 +1044,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         b.translationY = (ty - restY) * t
         b.translationZ = if (t > 0f) a.dp(12).toFloat() else 0f
         bar.alpha = (1f - t * 4f).coerceAtLeast(0f)
+        // صفحة القناة تحت تبهت وأنت تسحب (زي الآيفون) — وترجع لما تفلت
+        if (portrait()) chList.alpha = 1f - 0.7f * t
     }
 
     private fun liveDrag(dy: Float, ended: Boolean) {
@@ -1042,8 +1053,9 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         if (dragT == 0f && dragAnim == null) {
             // أول السحب: مكانها الحالي، ونخلي الأب ما يقصها وهي طالعة برا حدوده
             val loc = IntArray(2); b.getLocationOnScreen(loc); restX = loc[0].toFloat(); restY = loc[1].toFloat()
+            restoreClip()
             var p = b.parent
-            while (p is ViewGroup) { p.clipChildren = false; p.clipToPadding = false; p = p.parent }
+            while (p is ViewGroup) { unclipped += Triple(p, p.clipChildren, p.clipToPadding); p.clipChildren = false; p.clipToPadding = false; p = p.parent }
         }
         val range = (targetRect().second - restY).coerceAtLeast(a.dp(150).toFloat())
         val t = (dy / range).coerceIn(0f, 1f)
@@ -1056,8 +1068,16 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(an: android.animation.Animator) {
                     dragAnim = null
-                    if (to == 1f) { MiniDock.instant = true; dockIfPlaying() }   // النافذة العائمة تطلع بنفس المكان بالضبط
-                    setLiveMorph(0f)
+                    if (to == 1f) {
+                        // الشاشة تنخفي قبل ما ترجع مكانها (كانت ترجع فوق لحظة وتذوب = شبح)، والنافذة العائمة تطلع بنفس المكان بالضبط
+                        MiniDock.instant = true
+                        b.visibility = View.INVISIBLE
+                        setLiveMorph(0f)
+                        dockIfPlaying(fromDrag = true)
+                        if (b.visibility == View.INVISIBLE) b.visibility = View.VISIBLE        // ما انتقلت (البث واقف): ترجع
+                    } else setLiveMorph(0f)
+                    chList.alpha = 1f
+                    restoreClip()
                 }
             })
             start()
@@ -1065,24 +1085,25 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     /** القناة تنتقل للمشغل الصغير تحت (الجوال): نفس البث يكمل بدون انقطاع. */
-    fun dockIfPlaying() {
+    fun dockIfPlaying(fromDrag: Boolean = false) {
         val ch = current ?: return
         val p = player ?: return
         if (a.tv || LivePlayer.keepForPreview || p.playbackState == Player.STATE_IDLE) return
         detach()
         MiniDock.dockLive(ch.name, nowText.text?.toString()?.lineSequence()?.firstOrNull() ?: "")
-        showPreview(false)
+        showPreview(false, animate = !fromDrag)
     }
 
     /** شاشة المعاينة فوق القنوات: تختفي لما القناة بالمشغل الصغير (القنوات تاخذ المكان). */
-    private fun showPreview(on: Boolean) {
+    private fun showPreview(on: Boolean, animate: Boolean = true) {
         if (a.tv || a.landscape) return
         val v = if (on) View.VISIBLE else View.GONE
-        // الشاشة تختفي/ترجع بحركة: القنوات تطلع لفوق بنعومة بدل ما تقفز (المشغل راح للنافذة العائمة)
-        if (screenBox.visibility != v && root.isLaidOut)
-            android.transition.TransitionManager.beginDelayedTransition(root, android.transition.AutoTransition().apply {
-                duration = 280; interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-            })
+        // الصفحة تتبدل (صفحة القناة ↔ التصفح): تطلع بتلاشي خفيف بدل ما تقفز
+        // (كانت حركة تغيير مقاسات على الصفحة كلها — الشاشة تذوب مكانها والرأس يتبدل فوقها = تدخل على بعض)
+        if (screenBox.visibility != v && root.isLaidOut && animate) {
+            chList.animate().cancel(); chList.alpha = 0f
+            chList.animate().alpha(1f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
         screenBox.visibility = v; title.visibility = v; nowText.visibility = v
         refreshHead()
         chList.scrollToPosition(0)          // رأس الصفحة (القناة أو التصفح) يبان

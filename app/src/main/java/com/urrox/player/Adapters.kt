@@ -44,9 +44,11 @@ class ChannelAdapter(
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = RecyclerView.LayoutParams(MATCH, if (phone) dp(76) else dp(62)).apply { bottomMargin = dp(2) }
+            // الجوال: الطول على المحتوى (أقله ٧٦) — الخط الكبير بالجوال ما يخلي الأسطر تدخل على بعض
+            layoutParams = RecyclerView.LayoutParams(MATCH, if (phone) WRAP else dp(62)).apply { bottomMargin = dp(2) }
+            if (phone) minimumHeight = dp(76)
             pressScale(0.98f)
-            setPadding(dp(10), 0, dp(10), 0)
+            setPadding(dp(10), if (phone) dp(8) else 0, dp(10), if (phone) dp(8) else 0)
             // ليكود جلاس (التلفزيون): كل قناة صف زجاج خفيف (المحددة عدسة)
             // ليكود جلاس (التلفزيون): بدون صندوق لكل قناة — التحديد بس (أخف وأنظف)
             background = if (isTv() && Glass.on) focusBg(normal = 0, radius = 16) else focusBg()
