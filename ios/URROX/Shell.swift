@@ -1011,6 +1011,8 @@ struct PhoneHomeTV: View {
     @Environment(\.scenePhase) private var phase
     /// «الأكثر مشاهدة عندك» محسوبة مرة وحدة (مو مع كل تقليبة للإعلان)
     @State private var top: [Vod] = []
+    /// مكان التمرير (للإعلان بس: يتمدد لما تسحب لتحت، ويمشي أبطأ ويغمق لما تطلع) — كلاس منفصل عشان باقي الرئيسية ما تنرسم مع كل حركة
+    @State private var pull = HomePull()
 
     /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
     fileprivate struct Feature: Identifiable {
@@ -1048,6 +1050,12 @@ struct PhoneHomeTV: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: 0)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeScroll")).minY } action: { y in
+                        if pull.rest == nil { pull.rest = y }
+                        let d = max(-900, (y - (pull.rest ?? 0)).rounded())
+                        if d != pull.y { pull.y = d }
+                    }
                 hero
                     .overlay(alignment: .top) { if let onProfile { homeHeader(onProfile) } }
                 if let e = model.error, model.movies.isEmpty {
@@ -1058,6 +1066,7 @@ struct PhoneHomeTV: View {
             }
             .padding(.bottom, 24)
         }
+        .coordinateSpace(name: "homeScroll")
         .scrollBounceBehavior(.basedOnSize)
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
         .refreshable { await model.loadAll(force: true) }
@@ -1105,14 +1114,14 @@ struct PhoneHomeTV: View {
         if f.isEmpty {
             Color.clear.frame(height: 120)
         } else {
+            // سحبت لتحت وأنت فوق: الصورة تكبر من تحت لفوق وتعبي الفراغ (الكتابة والأزرار بنفس مقاسها) — زي Apple TV
+            StretchHero(pull: pull, h: isPad ? 580 : max(520, Self.screenH * 0.74)) {
             TabView(selection: $page) {
                 ForEach(Array(f.enumerated()), id: \.element.id) { i, x in
                     heroPage(x).tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            // الآيفون: الإعلان ياخذ تقريبا ثلاثة أرباع الشاشة (زي Apple TV)
-            .frame(height: isPad ? 580 : max(520, Self.screenH * 0.74))
             // (كانت مجبورة ليلي = كتلة سودا تحت الصورة بالثيم الفاتح — الحين تذوب بلون الخلفية والكتابة بلون الثيم)
             // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
             .overlay(alignment: .bottom) {
@@ -1141,12 +1150,13 @@ struct PhoneHomeTV: View {
                     }
                 }
             }
+            }
         }
     }
 
     private func heroPage(_ x: Feature) -> some View {
         ZStack(alignment: .bottom) {
-            Poster(url: x.image, radius: 0)
+            ParallaxPoster(pull: pull, url: x.image, h: isPad ? 580 : max(520, Self.screenH * 0.74))
             // تذوب بلون الخلفية من تحت (أسود بالليلي، أبيض بالفاتح — بدون حد) — وظل خفيف فوق عشان الساعة تبان
             LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
                                    .init(color: .clear, location: 0.42), .init(color: Theme.bg.opacity(0.88), location: 0.76),
@@ -1319,5 +1329,43 @@ struct PhoneHomeTV: View {
         .buttonStyle(.plain)
         .accessibilityLabel(ch.name)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+
+// MARK: - تمدد الإعلان وحركته مع التمرير (أسلوب Apple TV)
+
+@Observable final class HomePull {
+    /// كم تحرك أول الصفحة عن مكانه: موجب = سحبت لتحت (وأنت فوق)، سالب = طلعت لتحت الصفحة
+    var y: CGFloat = 0
+    @ObservationIgnored var rest: CGFloat? = nil
+}
+
+/// مكان الإعلان ثابت بالصفحة، بس الإعلان نفسه يطول لفوق بقدر السحبة (ما يدف اللي تحته)
+struct StretchHero<C: View>: View {
+    let pull: HomePull
+    let h: CGFloat
+    @ViewBuilder let content: () -> C
+
+    var body: some View {
+        Color.clear
+            .frame(height: h)
+            .overlay(alignment: .bottom) {
+                content().frame(height: h + max(0, pull.y))
+            }
+    }
+}
+
+/// صورة الإعلان: وأنت تمرر لتحت تمشي أبطأ من الصفحة وتغمق شوي
+struct ParallaxPoster: View {
+    let pull: HomePull
+    let url: String
+    let h: CGFloat
+
+    var body: some View {
+        let up = min(0, pull.y)
+        Poster(url: url, radius: 0)
+            .offset(y: -up * 0.45)
+            .overlay { Color.black.opacity(min(0.55, -up / max(h, 1) * 0.8)).allowsHitTesting(false) }
     }
 }

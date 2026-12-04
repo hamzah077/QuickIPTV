@@ -241,6 +241,16 @@ final class ImageStore: @unchecked Sendable {
 }
 
 struct CachedImage: View {
+    /// روابط صور السيرفر أحيانا فيها مسافات أو حروف عربية أو فراغ بالآخر = URL(string:) يرجع nil والصورة ما تطلع
+    static func imageURL(_ raw: String) -> URL? {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        if let u = URL(string: t), u.scheme != nil, u.host != nil { return u }
+        if let e = t.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(.urlQueryAllowed)),
+           let u = URL(string: e), u.scheme != nil, u.host != nil { return u }
+        return nil
+    }
+
     let url: String
     let size: CGSize
     var contentMode: ContentMode = .fill
@@ -263,7 +273,7 @@ struct CachedImage: View {
         .frame(width: size.width, height: size.height)
         .task(id: key) {
             if imgKey != key { img = nil; imgKey = key }
-            guard size.width > 1, ImageStore.shared.cached(key) == nil, let u = URL(string: url), u.scheme != nil else { return }
+            guard size.width > 1, ImageStore.shared.cached(key) == nil, let u = Self.imageURL(url) else { return }
             let k = key
             let loaded = await ImageStore.shared.load(u, px: px)
             if !Task.isCancelled, k == imgKey { withAnimation(.easeOut(duration: 0.15)) { img = loaded } }

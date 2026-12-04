@@ -321,20 +321,13 @@ struct LiveView: View {
         let browsing = cat.isEmpty && SearchNorm.tokens(q).isEmpty
         let favs = favChannels
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            // التصنيفات تثبت فوق وأنت تمرر القنوات (ما تختفي)
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 if browsing, let w = watching {
                     LiveNowWatchingCard(ch: w, playing: pc.isLive && pc.req?.key == "live:\(w.id)") { open(w) }
                         .padding(.horizontal, 16).padding(.top, 6)
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        phoneChip(String(localized: "الكل"), "")
-                        if !favs.isEmpty { phoneChip(String(localized: "المفضلة"), Self.favCat) }
-                        ForEach(model.liveCats) { c in phoneChip(c.name, c.id) }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                .padding(.top, browsing && watching != nil ? 20 : 6)
+                Section {
                 if browsing && !favs.isEmpty {
                     HStack(alignment: .firstTextBaseline) {
                         Text("مفضلتك").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
@@ -363,6 +356,19 @@ struct LiveView: View {
                     LiveGuideRow(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch) }
                         .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
                         .padding(.horizontal, 16)
+                }
+                } header: {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            phoneChip(String(localized: "الكل"), "")
+                            if !favs.isEmpty { phoneChip(String(localized: "المفضلة"), Self.favCat) }
+                            ForEach(model.liveCats) { c in phoneChip(c.name, c.id) }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.top, browsing && watching != nil ? 12 : 0)
+                    .background(Theme.bg.opacity(0.96))
                 }
             }
             .padding(.bottom, 100)

@@ -27,6 +27,16 @@ class App : Application(), ImageLoaderFactory {
             .crossfade(false)               // بدون حركات = أسرع على الأجهزة الضعيفة
             .respectCacheHeaders(false)     // الصور تبقى محفوظة حتى لو السيرفر قال لا
             .diskCachePolicy(CachePolicy.ENABLED)
+            // روابط صور السيرفر أحيانا فيها مسافات أو فراغ بالآخر = الصورة ما تطلع: ننظفها قبل التحميل
+            .components {
+                add(object : coil.map.Mapper<String, android.net.Uri> {
+                    override fun map(data: String, options: coil.request.Options): android.net.Uri? {
+                        val t = data.trim()
+                        if (t.isEmpty() || !(t.startsWith("http://", true) || t.startsWith("https://", true))) return null
+                        return android.net.Uri.parse(t.replace(" ", "%20"))
+                    }
+                })
+            }
             .build()
 
     companion object {

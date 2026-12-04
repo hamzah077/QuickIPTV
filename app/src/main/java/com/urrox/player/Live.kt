@@ -168,6 +168,36 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private val chanHead = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val searchSlot = FrameLayout(a)
     private val catSlot = FrameLayout(a)
+    /** الجوال عمودي: التصنيفات تثبت فوق وأنت تمرر القنوات (تنتقل لهالشريط لما يطلع مكانها برا الشاشة) */
+    private val pinBar = FrameLayout(a).apply { setBackgroundColor(C.BG); visibility = View.GONE; elevation = a.dpf(2f) }
+    private var pinWatch = false
+
+    private fun updatePin() {
+        if (a.tv || !portrait() || chanMode() || catSlot.parent == null) { unpin(); return }
+        val lm = chList.layoutManager as? LinearLayoutManager ?: return
+        val past = if (!catSlot.isAttachedToWindow) lm.findFirstVisibleItemPosition() > 0
+        else {
+            val s1 = IntArray(2); val s2 = IntArray(2)
+            catSlot.getLocationOnScreen(s1); chList.getLocationOnScreen(s2)
+            s1[1] < s2[1]          // مكانها الأصلي طلع فوق حافة القائمة
+        }
+        if (past) pin() else unpin()
+    }
+
+    private fun pin() {
+        if (catList.parent === pinBar) return
+        catSlot.minimumHeight = maxOf(catSlot.height, a.dp(38))
+        (catList.parent as? ViewGroup)?.removeView(catList)
+        pinBar.addView(catList, FrameLayout.LayoutParams(MATCH, a.dp(38)).apply { topMargin = a.dp(6); bottomMargin = a.dp(8) })
+        pinBar.visibility = View.VISIBLE
+    }
+
+    private fun unpin() {
+        if (catList.parent !== pinBar) { pinBar.visibility = View.GONE; return }
+        pinBar.removeView(catList)
+        catSlot.addView(catList, FrameLayout.LayoutParams(MATCH, a.dp(38)))
+        pinBar.visibility = View.GONE
+    }
     private val nowCardBox = FrameLayout(a)
     private val favHeader = LinearLayout(a)
     private val favRv = RecyclerView(a)
@@ -418,7 +448,19 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             searchSlot.addView(searchBox, FrameLayout.LayoutParams(MATCH, WRAP).apply { setMargins(a.dp(16), a.dp(2), a.dp(16), a.dp(8)) })
             catSlot.addView(catList, FrameLayout.LayoutParams(MATCH, a.dp(38)))
             chList.adapter = concat
-            colm.addView(chList, lp(MATCH, 0, 1f))
+            // القائمة وفوقها شريط التصنيفات الثابت (يطلع لما تمرر)
+            val listBox = FrameLayout(a)
+            (pinBar.parent as? ViewGroup)?.removeView(pinBar)
+            pinBar.removeAllViews(); pinBar.visibility = View.GONE
+            listBox.addView(chList, FrameLayout.LayoutParams(MATCH, MATCH))
+            listBox.addView(pinBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+            colm.addView(listBox, lp(MATCH, 0, 1f))
+            if (!pinWatch) {
+                pinWatch = true
+                chList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                    override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { updatePin() }
+                })
+            }
             root.addView(colm)
             refreshHead()
         }
@@ -641,6 +683,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             if (list) concat.addAdapter(chAdapter) else concat.removeAdapter(chAdapter)
             concatHasList = list
         }
+        chList.post { updatePin() }
     }
 
     private fun refreshBrowse() {
