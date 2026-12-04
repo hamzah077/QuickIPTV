@@ -1355,19 +1355,21 @@ struct StretchHero<C: View>: View {
             .overlay(alignment: .bottom) {
                 let s = max(0, pull.y)
                 ZStack(alignment: .bottom) {
-                    if s > 0 {
-                        Poster(url: url, radius: 0)
-                            .frame(height: h + s)
-                            .overlay {
-                                LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
-                                                       .init(color: .clear, location: 0.5), .init(color: Theme.bg.opacity(0.88), location: 0.82),
-                                                       .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
-                            }
-                            .allowsHitTesting(false)
-                    }
+                    // بنفس مقاس الإعلان (الصورة محفوظة بهالمقاس = تطلع على طول) وتكبر بالتكبير من تحت لفوق
+                    // (قبل: المقاس يتغير مع كل حركة = الصورة تنعاد تتحمل وتختفي)
+                    Poster(url: url, radius: 0)
+                        .frame(height: h)
+                        .overlay {
+                            LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
+                                                   .init(color: .clear, location: 0.45), .init(color: Theme.bg.opacity(0.88), location: 0.76),
+                                                   .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+                        }
+                        .scaleEffect(1 + s / max(h, 1), anchor: .bottom)
+                        .opacity(s > 0 ? 1 : 0)
+                        .allowsHitTesting(false)
                     content().frame(height: h)
                 }
-                .frame(height: h + s, alignment: .bottom)
+                .frame(height: h, alignment: .bottom)
             }
     }
 }

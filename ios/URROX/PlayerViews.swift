@@ -308,16 +308,11 @@ struct PlayerOverlay: View {
                     }
                     .padding(.horizontal, 6).glass(23)
                     Spacer()
-                    if pc.isLive {
-                        Text(titleLine).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            .padding(.horizontal, 14).frame(height: 46).glass(23)
-                    } else {
                         HStack(spacing: 2) {
                             iconButton("captions.bubble") { openMenu(.subs) }
                             iconButton("gearshape") { menu = .main }
                         }
                         .padding(.horizontal, 6).glass(23)
-                    }
                 }
                 .padding(.horizontal, 22).padding(.top, 14)
                 .environment(\.layoutDirection, .leftToRight)
@@ -333,7 +328,7 @@ struct PlayerOverlay: View {
                 .environment(\.layoutDirection, .leftToRight)
                 Spacer()
 
-                if pc.isLive { bottomCapsule } else { appleBottom }
+                if pc.isLive { liveBottom } else { appleBottom }
             }
             .foregroundStyle(.white)
         }
@@ -373,6 +368,63 @@ struct PlayerOverlay: View {
                 if pc.queue != nil {
                     applePill(String(localized: "الحلقات")) { epSeason = pc.req?.season ?? 0; showEpisodes = true; visible = false }
                     if pc.hasNext { applePill(String(localized: "الحلقة التالية")) { pc.learnManualNext(); pc.next() } }
+                }
+                applePill(String(localized: "الصوت والترجمة")) { menu = .main }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 26)
+        .padding(.bottom, 18)
+    }
+
+    /// المباشر بملء الشاشة (نفس تصميم الأفلام): البرنامج الحالي صغير واسم القناة كبير و«● مباشر»،
+    /// تحتها تقدم البرنامج (من وقت بدايته لنهايته) وكبسولات (القنوات · الصوت والترجمة)
+    private var liveBottom: some View {
+        let ch = pc.channels.first { "live:\($0.id)" == pc.req?.key }
+        let now = ch.flatMap { Guide.shared.programs(for: $0) }?.first { $0.isNow }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let now {
+                        Text(now.title).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                    }
+                    Text(pc.req?.title ?? "").font(.title2.weight(.bold)).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                let behind = pc.liveBehind
+                Button { pc.goLive(); scheduleHide() } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(behind ? Color(white: 0.75) : Theme.red).frame(width: 7, height: 7)
+                        Text(behind ? String(localized: "رجوع للمباشر") : String(localized: "مباشر")).font(.subheadline.weight(.bold))
+                    }
+                    .padding(.horizontal, 14).frame(height: 40)
+                }
+                .buttonStyle(.plain)
+                .glass(20)
+            }
+            if let now {
+                TimelineView(.periodic(from: .now, by: 30)) { t in
+                    let total = now.end.timeIntervalSince(now.start)
+                    let p = total > 0 ? min(1, max(0, t.date.timeIntervalSince(now.start) / total)) : 0
+                    HStack(spacing: 12) {
+                        Text(now.start.formatted(date: .omitted, time: .shortened)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.75))
+                        GeometryReader { g in
+                            Capsule().fill(.white.opacity(0.25))
+                                .overlay(alignment: .leading) { Capsule().fill(Theme.red).frame(width: g.size.width * p) }
+                        }
+                        .frame(height: 4)
+                        Text(now.end.formatted(date: .omitted, time: .shortened)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.75))
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+                }
+            }
+            HStack(spacing: 8) {
+                if !pc.channels.isEmpty {
+                    applePill(String(localized: "القنوات")) { showChannels = true; visible = false }
+                }
+                if pc.channels.count > 1 {
+                    applePill(String(localized: "السابقة")) { pc.prev() }
+                    applePill(String(localized: "التالية")) { pc.next() }
                 }
                 applePill(String(localized: "الصوت والترجمة")) { menu = .main }
                 Spacer(minLength: 0)
