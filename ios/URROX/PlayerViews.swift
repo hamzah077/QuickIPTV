@@ -311,6 +311,10 @@ struct PlayerOverlay: View {
                     .padding(.horizontal, 6).glass(23)
                     Spacer()
                         HStack(spacing: 2) {
+                            // الآيفون: زر يقلب الشاشة أفقي (على اليمين)، ونفسه يرجعها عمودي
+                            if PlayerController.phone {
+                                iconButton(vsize == .regular ? "rotate.right" : "rotate.left") { toggleRotation() }
+                            }
                             iconButton("captions.bubble") { openMenu(.subs) }
                             iconButton("gearshape") { menu = .main }
                         }
@@ -649,6 +653,8 @@ struct PlayerOverlay: View {
         switch sym {
         case "chevron.down": String(localized: "تصغير")
         case "captions.bubble": String(localized: "الترجمة")
+        case "rotate.right": String(localized: "عرض أفقي")
+        case "rotate.left": String(localized: "عرض عمودي")
         case "gearshape": String(localized: "الإعدادات")
         case "pip.enter": String(localized: "صورة داخل صورة")
         case "arrow.up.left.and.arrow.down.right": String(localized: "ملء الشاشة")
@@ -998,6 +1004,17 @@ struct PlayerOverlay: View {
         .frame(maxHeight: .infinity)
         .background { Color.black.opacity(0.82) }
         .environment(\.layoutDirection, AppLang.direction)
+    }
+
+    /// عمودي ← أفقي على اليمين، وأفقي ← عمودي. يبقى على الاتجاه اللي اخترته لين تلف الجوال بنفسك لنفس الاتجاه، بعدها يرجع يلف معك
+    private func toggleRotation() {
+        if vsize == .regular {
+            Orientation.set(.landscapeRight)
+            Orientation.unlockWhenLandscape()
+        } else {
+            Orientation.set(.portrait)
+            Orientation.unlockWhenPortrait()
+        }
     }
 
     private func scheduleHide() {
