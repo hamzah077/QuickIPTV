@@ -685,32 +685,6 @@ struct ContinueHero: View {
     }
 }
 
-struct ContinueCard: View {
-    let h: HistoryItem
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
-            VStack(alignment: .leading, spacing: 4) {
-                ZStack(alignment: .bottom) {
-                    Poster(url: h.image, radius: 14).frame(width: 170, height: 96)
-                    if h.dur > 0 { ProgressLine(value: h.pos / h.dur, height: 4).clipShape(Capsule()).padding(.horizontal, 6).padding(.bottom, 6) }
-                }
-                .frame(width: 170, height: 96)
-                Text(h.title).font(.subheadline).lineLimit(1)
-                Text(sub).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            .frame(width: 170, alignment: .leading)
-            .contentShape(Rectangle())                       // الكرت كله ينضغط
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("يكمل من حيث توقفت")
-    }
-
-    private var sub: String { h.continueText }
-}
-
 extension HistoryItem {
     /// تحت كرت المتابعة: "م1 ح3 · متبقي 20:00" أو "الحلقة التالية"
     var continueText: String {
@@ -722,168 +696,6 @@ extension HistoryItem {
     }
 }
 
-// MARK: - الرئيسية (الجوال): كل شي بشاشة وحدة بدون تمرير — رفوف تتمرر بالعرض
-
-struct HomeDashboard: View {
-    @Environment(AppModel.self) private var model
-    @Environment(PlayerController.self) private var pc
-    @State private var recentKind = 0          // 0 الكل · 1 أفلام · 2 مسلسلات
-
-    var body: some View {
-        // شاشة وحدة: يتمرر بس لو الجوال ما يكفيه (الصغير أو بالعرض)
-        ScrollView { content.padding(.bottom, 16) }
-            .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private var content: some View {
-        let cont = model.continueWatching
-        return VStack(alignment: .leading, spacing: 0) {
-            if let e = model.error, model.movies.isEmpty {
-                Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 8)
-            }
-            if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 24) }
-
-            if !cont.isEmpty {
-                header(String(localized: "متابعة المشاهدة")) { NavigationLink { HistoryView() } label: { moreLabel(String(localized: "السجل")) } }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) { ForEach(Array(cont.prefix(15))) { h in ContinueTile(h: h) } }
-                        .scrollTargetLayout()
-                        .padding(.horizontal, 16)
-                }
-                .scrollTargetBehavior(.viewAligned)
-            }
-
-            if !recentAll.isEmpty {
-                header(String(localized: "مضاف حديثا")) {
-                    HStack(spacing: 3) {
-                        kindChip(String(localized: "الكل"), 0)
-                        kindChip(String(localized: "الأفلام"), 1)
-                        kindChip(String(localized: "المسلسلات"), 2)
-                    }
-                    .padding(3)
-                    .background(Theme.surface, in: Capsule())
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 10) { ForEach(recent) { v in RecentPoster(v: v) } }
-                        .scrollTargetLayout()
-                        .padding(.horizontal, 16)
-                }
-                .scrollTargetBehavior(.viewAligned)
-                .id(recentKind)                                   // التصفية تبدأ من أول القائمة
-                .transition(.opacity)
-            }
-
-            let favCh = liveRow
-            if !favCh.isEmpty {
-                header(String(localized: "المباشر")) { EmptyView() }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 10) { ForEach(favCh) { ch in channelBubble(ch, all: favCh) } }
-                        .scrollTargetLayout()
-                        .padding(.horizontal, 16)
-                }
-                .scrollTargetBehavior(.viewAligned)
-            }
-
-            if !model.loading && model.error == nil && cont.isEmpty && recentAll.isEmpty && favCh.isEmpty {
-                ContentUnavailableView("لا يوجد محتوى بعد", systemImage: "play.rectangle",
-                                       description: Text("حدث القوائم من الإعدادات"))
-                    .padding(.top, 40)
-            }
-        }
-        .padding(.bottom, 8)
-        .animation(.easeOut(duration: 0.25), value: recentKind)
-    }
-
-    private func header<T: View>(_ t: String, @ViewBuilder trailing: () -> T) -> some View {
-        HStack {
-            Text(t).font(.headline.weight(.bold)).accessibilityAddTraits(.isHeader)
-            Spacer()
-            trailing()
-        }
-        .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 8)
-    }
-
-    private func moreLabel(_ t: String) -> some View {
-        Text(t).font(.callout.weight(.medium)).foregroundStyle(Theme.muted)
-    }
-
-    // MARK: مضاف حديثا
-
-    /// آخر 12 انضافوا للسيرفر (القوائم مرتبة من الأحدث أصلا)
-    private var recentAll: [Vod] { Array((model.movies.prefix(12) + model.seriesList.prefix(12)).sorted { $0.added > $1.added }.prefix(12)) }
-    private var recent: [Vod] {
-        switch recentKind {
-        case 1: return Array(model.movies.prefix(12))
-        case 2: return Array(model.seriesList.prefix(12))
-        default: return recentAll
-        }
-    }
-
-    private func kindChip(_ t: String, _ k: Int) -> some View {
-        Button { recentKind = k } label: {
-            Text(t).font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .foregroundStyle(recentKind == k ? Color.primary : Theme.muted)
-                .background(recentKind == k ? Theme.current : .clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(recentKind == k ? .isSelected : [])
-    }
-
-    // MARK: قنواتك
-
-    /// المفضلة قليلة: نمر عليها هي بدل ما نفحص آلاف القنوات
-    private var favIds: Set<String> { Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil }) }
-
-    /// المباشر بالرئيسية: المفضلة أول، بعدها آخر قنوات شفتها، وإذا قليلة نكمل من أول القنوات (حد 15)
-    private var liveRow: [Channel] {
-        guard !model.channels.isEmpty else { return [] }
-        let fav = favIds
-        let recentIds = model.history.lazy.filter { $0.type == "live" }.map { String($0.key.dropFirst(5)) }.prefix(15)
-        var ids: [String] = []; var seen = Set<String>()
-        for id in model.channels.lazy.filter({ fav.contains($0.id) }).map(\.id) where seen.insert(id).inserted { ids.append(id) }
-        for id in recentIds where seen.insert(id).inserted { ids.append(id) }
-        var byId: [String: Channel] = [:]
-        let need = Set(ids)
-        if !need.isEmpty { for c in model.channels where need.contains(c.id) { byId[c.id] = c } }
-        var out = ids.compactMap { byId[$0] }
-        if out.count < 8 { out += model.channels.lazy.filter { !seen.contains($0.id) }.prefix(8 - out.count) }
-        return Array(out.prefix(15))
-    }
-
-    private func channelBubble(_ ch: Channel, all: [Channel]) -> some View {
-        let on = pc.req?.key == "live:\(ch.id)"
-        let fav = favIds.contains(ch.id)
-        return Button { playChannel(ch, all: all) } label: {
-            VStack(spacing: 6) {
-                Circle().fill(Theme.surface)
-                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fill).clipShape(Circle()) }     // الصورة تعبي الدائرة
-                    .overlay { Circle().strokeBorder(on ? Color.green : .clear, lineWidth: 2.5) }
-                    .overlay(alignment: .topLeading) {
-                        if fav {
-                            Image(systemName: "heart.fill").font(.caption2.weight(.bold)).foregroundStyle(.white)
-                                .frame(width: 20, height: 20).background(Color.pink, in: Circle())
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .aspectRatio(1, contentMode: .fit)
-                Text(ch.name).font(.caption.weight(.medium)).lineLimit(1)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // المقاس على عرض الشاشة: 4 قنوات ونص تبان (والباقي بالتمرير)
-        .containerRelativeFrame(.horizontal) { w, _ in (w - 32 - 40) / 4.6 }
-        .accessibilityLabel(ch.name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// القناة تشتغل على طول (صفحة القناة فوق كل شي — نفس المباشر)
-    private func playChannel(_ ch: Channel, all: [Channel]) { pc.watchChannel(ch, list: all, api: model.api) }
-}
-
-/// كرت متابعة المشاهدة (كبير): يكمل من مكانك على طول
 private struct ContinueTile: View {
     let h: HistoryItem
 
@@ -1039,7 +851,7 @@ struct PhoneHomeTV: View {
 
     private var features: [Feature] {
         var out: [Feature] = []
-        if let h = model.continueWatching.first {
+        if let h = model.continueWatching.first(where: { kindOK($0) }) {
             out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"), image: h.image,
                                vod: HistoryDestination.vod(h), autoplayKey: h.key, favKey: nil,
                                progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil))
@@ -1080,9 +892,11 @@ struct PhoneHomeTV: View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeScroll")).minY } action: { y in
-                        // أول الصفحة عند حافة الشاشة (الإعلان يبدأ من فوق) = ٠. موجب = سحبت لتحت وأنت فوق
-                        // (بس السحب لتحت يحدث شي — التمرير العادي ما يحسب شي = سلاسة)
-                        let d = max(0, y.rounded())
+                        // iOS 17 بس (18+ يقيسها من التمرير نفسه تحت): مكان أول الصفحة وهي واقفة = المرجع،
+                        // موجب عنه = سحبت لتحت وأنت فوق (التمرير العادي ما يحسب شي = سلاسة)
+                        if #available(iOS 18.0, *) { return }
+                        if pull.rest == nil { pull.rest = y }
+                        let d = max(0, (y - (pull.rest ?? 0)).rounded())
                         if d != pull.y { pull.y = d }
                     }
                 hero
@@ -1096,6 +910,7 @@ struct PhoneHomeTV: View {
             .padding(.bottom, 24)
         }
         .coordinateSpace(name: "homeScroll")
+        .trackPull(pull)
         .scrollBounceBehavior(.always)
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
         // (بدون «اسحب للتحديث»: كان يتعارض مع تمدد الإعلان ويعيد تحميل الصفحة وأنت تسحب — التحديث من الإعدادات)
@@ -1426,7 +1241,21 @@ struct PhoneHomeTV: View {
 @Observable final class HomePull {
     /// كم تحرك أول الصفحة عن مكانه: موجب = سحبت لتحت (وأنت فوق)، سالب = طلعت لتحت الصفحة
     var y: CGFloat = 0
+    /// iOS 17: مكان أول الصفحة وهي واقفة (المرجع للسحب)
     @ObservationIgnored var rest: CGFloat? = nil
+}
+
+extension View {
+    /// iOS 18+: مقدار السحب لتحت من التمرير نفسه (دقيق: ما يتأثر بالحواف الآمنة ولا بمكان الصفحة)
+    @ViewBuilder fileprivate func trackPull(_ pull: HomePull) -> some View {
+        if #available(iOS 18.0, *) {
+            self.onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)).rounded() }) { _, d in
+                if d != pull.y { pull.y = d }
+            }
+        } else {
+            self
+        }
+    }
 }
 
 /// مكان الإعلان ثابت بالصفحة وبطوله: الصفحات (TabView) ما يتغير مقاسها (تغيير مقاسها مع السحب كان يخلي الإعلان يختفي).

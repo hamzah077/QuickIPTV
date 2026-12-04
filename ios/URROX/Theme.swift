@@ -19,16 +19,14 @@ enum Theme {
 // MARK: - الزجاج: Liquid Glass على iOS 26، وزجاج عادي على 17/18
 
 extension View {
-    /// زجاج بشكل كبسولة/مستطيل مدور
+    /// زجاج بشكل كبسولة/مستطيل مدور.
+    /// [interactive] صار ما يستخدم الزجاج التفاعلي: كان ياخذ اللمسة قبل الزر اللي تحته = الضغطة أحيانا ما تنفذ.
+    /// الزر يبين إنه انضغط من ستايله (GlassPress / PressDim)
     @ViewBuilder
     func glass(_ radius: CGFloat = 999, interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            if interactive {
-                self.glassEffect(.regular.interactive(), in: .rect(cornerRadius: radius))
-            } else {
-                self.glassEffect(.regular, in: .rect(cornerRadius: radius))
-            }
+            self.glassEffect(.regular, in: .rect(cornerRadius: radius))
         } else {
             self.legacyGlass(radius)
         }
@@ -70,12 +68,12 @@ extension View {
         if isPad { self.buttonStyle(PrimaryPill()) } else { self.buttonStyle(PressGray()).foregroundStyle(.primary) }
     }
 
-    /// زجاج دائري (أزرار المشغل)
+    /// زجاج دائري (بدون التفاعلي — نفس السبب فوق) ومنطقة لمس بالدائرة كاملة
     @ViewBuilder
     func glassCircle() -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.interactive(), in: .circle)
+            self.contentShape(Circle()).glassEffect(.regular, in: .circle)
         } else {
             self.background(.ultraThinMaterial, in: Circle()).overlay(Circle().stroke(Color.primary.opacity(0.18), lineWidth: 0.5))
         }
@@ -158,7 +156,9 @@ struct PrimaryPill: ButtonStyle {
             .contentShape(Capsule())
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            label.glassEffect(.regular.tint(.primary).interactive(), in: .capsule)
+            label.glassEffect(.regular.tint(.primary), in: .capsule)
+                .scaleEffect(c.isPressed ? 0.96 : 1)
+                .animation(.spring(duration: 0.25, bounce: 0.3), value: c.isPressed)
         } else {
             label.background(Color.primary, in: Capsule())
                 .scaleEffect(c.isPressed ? 0.96 : 1)

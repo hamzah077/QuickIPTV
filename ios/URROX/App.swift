@@ -136,7 +136,6 @@ final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var hsize
 
     var body: some View {
         Group {

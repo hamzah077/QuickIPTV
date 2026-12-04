@@ -519,30 +519,6 @@ struct ChannelNowLine: View {
 }
 
 /// النص ثم السهم (للقوائم المنسدلة: "التصنيف: الكل ⌄")
-/// زر التشغيل الدائري فوق الصورة: أبيض والأيقونة سوداء (فوق صورة = دايما واضح، بالليلي والفاتح).
-/// iOS 26 = زجاج أبيض يتجاوب مع اللمس — الأقدم = دائرة بيضاء تصغر شوي لما تضغطها
-struct HeroPlayStyle: ButtonStyle {
-    @ViewBuilder
-    func makeBody(configuration c: Configuration) -> some View {
-        let label = c.label.foregroundStyle(.black).contentShape(Circle())
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            label.glassEffect(.regular.tint(.white).interactive(), in: .circle)
-        } else {
-            label.background(.white.opacity(0.92), in: Circle())
-                .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
-                .scaleEffect(c.isPressed ? 0.92 : 1)
-                .animation(.spring(duration: 0.25, bounce: 0.35), value: c.isPressed)
-        }
-        #else
-        label.background(.white.opacity(0.92), in: Circle())
-            .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
-            .scaleEffect(c.isPressed ? 0.92 : 1)
-            .animation(.spring(duration: 0.25, bounce: 0.35), value: c.isPressed)
-        #endif
-    }
-}
-
 struct TrailingIcon: LabelStyle {
     func makeBody(configuration c: Configuration) -> some View {
         HStack(spacing: 6) { c.title; c.icon.font(.caption.weight(.semibold)).foregroundStyle(Theme.muted) }
@@ -814,18 +790,6 @@ struct DetailsView: View {
         pc.appleFull = true
         pc.autoFullscreen = true
         pc.fullscreen = true
-        return
-        // صفحة التشغيل تطلع مكانها على طول (بدون حركة من تحت، وبنفس التفاصيل) — وتقدر تسحبها كاملة لتحت
-        saveCache()
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) { pc.watchLive = nil; pc.watchVod = vod; pc.mini = false }
-        // الصفحة اللي تحتها تتسكر بهدوء (مخفية تحت صفحة التشغيل) عشان السحب لتحت يبين اللي قبلها
-        Task {
-            try? await Task.sleep(for: .milliseconds(300))
-            // مفتوحة بالحركة الجديدة (فوق الأقسام)؟ نسكرها بدون حركة — وإلا رجوع عادي
-            if DetailsNav.shared.item?.vod.id == vod.id { DetailsNav.close(animated: false) }
-            else { withTransaction(t) { dismiss() } }
-        }
     }
     private var playingHere: Bool {
         guard let r = pc.req else { return false }
@@ -1199,20 +1163,6 @@ struct DetailsView: View {
                 .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
-    }
-
-    /// زر التشغيل فوق الصورة: دائرة بأيقونة بس (بدون نص) — نفس مكان المشغل لما يشتغل
-    private func heroPlay(_ size: CGFloat) -> some View {
-        Button { startPrimary() } label: {
-            Image(systemName: "play.fill")
-                .font(.system(size: size * 0.36, weight: .semibold))
-                .offset(x: size * 0.03)                  // التوسيط البصري للمثلث
-                .frame(width: size, height: size)
-        }
-        .buttonStyle(HeroPlayStyle())
-        .environment(\.layoutDirection, .leftToRight)       // المثلث يأشر يمين دايما (رمز التشغيل)
-        .accessibilityLabel(primaryTitle)
-        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
     }
 
     @ViewBuilder private var sideButtons: some View {

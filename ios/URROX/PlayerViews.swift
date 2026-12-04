@@ -85,7 +85,6 @@ struct PlayerOverlay: View {
     @State private var tapAccum = 0
     @State private var tapReset: Task<Void, Never>?
     @State private var lastTap: (side: Int, at: Date, wasVisible: Bool)?    // نكشف الضغطتين بأنفسنا
-    @State private var showSettings = false
     /// القوائم (نفس الأندرويد): الإعدادات ← السرعة / الصوت / الترجمة، وزر الترجمة لحاله
     enum PMenu: Identifiable { case main, speed, audio, subs; var id: Self { self } }
     @State private var menu: PMenu?
