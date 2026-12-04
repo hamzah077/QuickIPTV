@@ -331,3 +331,37 @@ extension CGRect {
         CGRect(x: midX - w / 2, y: midY - w * 9 / 32, width: w, height: w * 9 / 16)
     }
 }
+
+/// خلفية زر التشغيل (نفس روح أيقونة التطبيق): أبيض، وألوان قوس قزح هادية تذوب على الأطراف وتتحرك ببطء،
+/// ولمعة رفيعة فوق مثل الزجاج — النص يبقى أبيض والكتابة سودا واضحة
+struct HoloPill: View {
+    @State private var phase = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let colors: [Color] = [
+        Color(red: 1, green: 0.62, blue: 0.82), Color(red: 0.77, green: 0.65, blue: 1), Color(red: 0.58, green: 0.80, blue: 1),
+        Color(red: 0.65, green: 0.95, blue: 0.81), Color(red: 1, green: 0.95, blue: 0.66), Color(red: 1, green: 0.78, blue: 0.60),
+        Color(red: 1, green: 0.62, blue: 0.82)
+    ]
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(Color(white: 0.985))
+            Capsule()
+                .fill(LinearGradient(colors: Self.colors,
+                                     startPoint: UnitPoint(x: phase ? -0.5 : 0, y: 0.5),
+                                     endPoint: UnitPoint(x: phase ? 1 : 1.5, y: 0.5)))
+                .mask {
+                    Capsule().fill(EllipticalGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.5),
+                                                             .init(color: .black, location: 1)],
+                                                      center: UnitPoint(x: 0.42, y: 0.3), startRadiusFraction: 0, endRadiusFraction: 0.72))
+                }
+            Capsule().strokeBorder(LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .top, endPoint: .center), lineWidth: 1.5)
+        }
+        .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
+        .allowsHitTesting(false)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 6).repeatForever(autoreverses: true)) { phase = true }
+        }
+    }
+}

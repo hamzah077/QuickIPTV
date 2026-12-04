@@ -741,6 +741,23 @@ private struct ContinueTile: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(h.title))
         .accessibilityHint("يكمل من حيث توقفت")
+        // ضغط مطول على البطاقة = إزالة من السجل (بدون ما تدخل صفحة السجل)
+        .contextMenu {
+            Button(role: .destructive) { remove() } label: { Label("إزالة من متابعة المشاهدة", systemImage: "trash") }
+        }
+        // «⋯» اللي بالبطاقة صار زر فعلي: نفس الخيار
+        .overlay(alignment: .bottomTrailing) {
+            Menu {
+                Button(role: .destructive) { remove() } label: { Label("إزالة من متابعة المشاهدة", systemImage: "trash") }
+            } label: {
+                Color.clear.frame(width: 44, height: 40).contentShape(Rectangle())
+            }
+            .accessibilityLabel(String(localized: "خيارات"))
+        }
+    }
+
+    private func remove() {
+        withAnimation(.spring(duration: 0.35, bounce: 0)) { AppModel.shared.removeHistory(h) }
     }
 }
 
@@ -1048,12 +1065,12 @@ struct PhoneHomeTV: View {
                     DetailsLink(vod: x.vod, autoplayKey: x.autoplayKey) {
                         Label(x.autoplayKey == nil ? String(localized: "عرض") : (x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل")),
                               systemImage: x.autoplayKey == nil ? "info.circle.fill" : "play.fill")
-                            .font(.headline).foregroundStyle(Theme.bg)
+                            .font(.headline).foregroundStyle(.black)
                             .padding(.horizontal, 30).frame(height: Btn.large)
-                            .background(Color.primary, in: Capsule())
+                            .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressCard(scale: 0.95))
                     if let k = x.favKey { favButton(k) }
                 }
                 .padding(.top, 4)

@@ -927,8 +927,8 @@ struct DetailsView: View {
         if let h, h.dur > 0, h.pos > 30, !h.finished {
             HStack(spacing: 8) {
                 Image(systemName: "play.fill")
-                Capsule().fill(Theme.bg.opacity(0.3)).frame(width: 44, height: 4)
-                    .overlay(alignment: .leading) { Capsule().fill(Theme.bg).frame(width: 44 * max(0.04, min(1, h.pos / h.dur)), height: 4) }
+                Capsule().fill(.black.opacity(0.25)).frame(width: 44, height: 4)
+                    .overlay(alignment: .leading) { Capsule().fill(.black).frame(width: 44 * max(0.04, min(1, h.pos / h.dur)), height: 4) }
                 Text(fmtTime(max(0, h.dur - h.pos))).monospacedDigit()
             }
             .font(.headline)
@@ -972,15 +972,15 @@ struct DetailsView: View {
                     HStack(spacing: 12) {
                         Button { startPrimary() } label: {
                             playPillLabel
-                                .foregroundStyle(Theme.bg)
+                                .foregroundStyle(.black)
                                 .padding(.horizontal, 24)
                                 .frame(minWidth: 190).frame(height: 50)
-                                .background(Color.primary, in: Capsule())
+                                .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
                                 .contentShape(Capsule())
                                 // مكان زر التشغيل: المشغل يكبر منه ويرجع له
                                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressCard(scale: 0.95))
                         .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
                         Button { model.toggleFav(key) } label: {
                             Image(systemName: model.isFav(key) ? "checkmark" : "plus")

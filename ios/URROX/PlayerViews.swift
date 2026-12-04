@@ -714,7 +714,11 @@ struct PlayerOverlay: View {
         let idx = q.list.indices.filter { q.list[$0].season == season }
         let curKey = pc.req?.key
         let hist = AppModel.shared.history
-        let cardW: CGFloat = vsize == .regular ? 220 : 250
+        // الأفقي: بطاقات أصغر (يبان ٤ والفيديو فوقها) — العمودي: كبيرة مع القصة
+        let land = vsize != .regular
+        let cardW: CGFloat = land ? 168 : 220
+        // بعيد عن الجزيرة والحواف (بالأفقي تكون يمين/يسار)
+        let side = max(22, max(Self.safe.left, Self.safe.right) + (land ? 8 : 0))
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 if seasons.count > 1 {
@@ -741,7 +745,7 @@ struct PlayerOverlay: View {
                 .frame(width: 44, height: 44).contentShape(Rectangle())
                 .accessibilityLabel(String(localized: "إغلاق"))
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, side)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
@@ -765,6 +769,7 @@ struct PlayerOverlay: View {
                                             if isCur {
                                                 ZStack {
                                                     RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.35))
+                                                    RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white, lineWidth: 2)
                                                     Label("تعرض الآن", systemImage: "waveform").font(.caption.weight(.bold)).foregroundStyle(.white)
                                                 }
                                             }
@@ -772,7 +777,9 @@ struct PlayerOverlay: View {
                                     Text(verbatim: "\(String(localized: "الحلقة")) \(e.num)").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
                                     Text(e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : e.title)
                                         .font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
-                                    if !e.plot.isEmpty {
+                                    if land {
+                                        EmptyView()          // الأفقي: بدون القصة (المساحة للفيديو)
+                                    } else if !e.plot.isEmpty {
                                         Text(e.plot).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                                             .multilineTextAlignment(.leading)
                                     } else if !e.duration.isEmpty {
@@ -782,19 +789,19 @@ struct PlayerOverlay: View {
                                 .frame(width: cardW, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressCard())
                             .id(i)
                         }
                     }
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, side)
                 }
                 .onAppear {
                     if let k = curKey, let c = q.index(of: k) { proxy.scrollTo(c, anchor: .center) }
                 }
             }
         }
-        .padding(.top, 18)
-        .padding(.bottom, vsize == .regular ? max(16, Self.safe.bottom + 6) : 16)
+        .padding(.top, land ? 10 : 18)
+        .padding(.bottom, vsize == .regular ? max(16, Self.safe.bottom + 6) : 12)
         .background {
             LinearGradient(colors: [.black.opacity(0), .black.opacity(0.75), .black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
                 .padding(.top, -60)
