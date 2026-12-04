@@ -242,6 +242,14 @@ final class ImageStore: @unchecked Sendable {
 
 struct CachedImage: View {
     /// روابط صور السيرفر أحيانا فيها مسافات أو حروف عربية أو فراغ بالآخر = URL(string:) يرجع nil والصورة ما تطلع
+    /// صور الواجهة الكبيرة (فوق الصفحات): TMDB يرسل مقاس صغير (w185/w500…) — نطلب الأصلي بأعلى جودة.
+    /// غير TMDB: نفس الرابط (جودته من السيرفر)
+    static func hiRes(_ raw: String) -> String {
+        guard raw.contains("image.tmdb.org/t/p/"),
+              let r = raw.range(of: #"/t/p/[^/]+/"#, options: .regularExpression) else { return raw }
+        return raw.replacingCharacters(in: r, with: "/t/p/original/")
+    }
+
     static func imageURL(_ raw: String) -> URL? {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }

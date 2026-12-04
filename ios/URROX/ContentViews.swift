@@ -591,14 +591,17 @@ struct VodGridView: View {
             if isPad { padHeader }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    if !isPad { sortChip }           // الآيفون: الترتيب أول كبسولة
                     chip(String(localized: "الكل"), "")
                     ForEach(series ? model.seriesCats : model.movieCats) { c in chip(c.name, c.id) }
                 }.padding(.horizontal, 16)
             }
-            if cat.isEmpty && SearchNorm.tokens(q).isEmpty {
+            // الآيفون: «الكل» = كل الأفلام بالشبكة (الرفوف صارت بصفحة الأفلام نفسها — كانت تتكرر هنا)
+            if isPad && cat.isEmpty && SearchNorm.tokens(q).isEmpty {
                 phoneShelves          // (الكل): بأسلوب تطبيق Apple TV — بطاقة كبيرة ورفوف لكل تصنيف (الآيفون والآيباد)
             } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: isPad ? 130 : 104), spacing: 12)], spacing: 14) {
+            LazyVGrid(columns: isPad ? [GridItem(.adaptive(minimum: 130), spacing: 12)]
+                                     : Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 14) {
                 ForEach(items) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -629,11 +632,33 @@ struct VodGridView: View {
         .navigationTitle(series ? String(localized: "المسلسلات") : String(localized: "الأفلام"))
         .scrollDismissesKeyboard(.interactively)
         .modifier(TopBar(query: $q, prompt: series ? String(localized: "ابحث في المسلسلات") : String(localized: "ابحث في الأفلام"),
-                         title: series ? String(localized: "المسلسلات") : String(localized: "الأفلام"), largeTitle: true))
+                         title: isPad ? (series ? String(localized: "المسلسلات") : String(localized: "الأفلام")) : phoneTitle,
+                         largeTitle: true, back: true))
         .task(id: "\(q)|\(cat)|\((series ? model.seriesList : model.movies).count)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
             let r = await SearchNorm.filter(inCat, t) { $0.name }
             if !Task.isCancelled { found = r }
+        }
+    }
+
+    /// الآيفون: العنوان = التصنيف المختار أو «كل الأفلام/المسلسلات»
+    private var phoneTitle: String {
+        cat.isEmpty ? (series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام")) : catName
+    }
+
+    /// الآيفون: كبسولة الترتيب (الأحدث / بالاسم)
+    private var sortChip: some View {
+        Menu {
+            Picker(String(localized: "الترتيب"), selection: $byName) {
+                Text("الأحدث").tag(false)
+                Text("بالاسم").tag(true)
+            }
+        } label: {
+            Label(byName ? String(localized: "بالاسم") : String(localized: "الأحدث"), systemImage: "arrow.up.arrow.down")
+                .font(.subheadline).padding(.horizontal, 14).padding(.vertical, 8)
+                .foregroundStyle(Color.primary)
+                .background(Theme.surface, in: Capsule())
+                .contentShape(Capsule())
         }
     }
 
@@ -853,7 +878,7 @@ struct DetailsView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !trailerID.isEmpty {
-                    Button { showTrailer = true } label: { Image(systemName: "film") }
+                    Button { showTrailer = true } label: { Image(systemName: "movieclapper") }
                         .accessibilityLabel(String(localized: "الإعلان"))
                 }
                 if !vod.isSeries {
@@ -891,7 +916,7 @@ struct DetailsView: View {
         Color.clear
             .aspectRatio(1 / 1.42, contentMode: .fit)
             .frame(maxWidth: .infinity)
-            .overlay { GeometryReader { g in Poster(url: vod.icon, radius: 0).parallaxScroll(height: g.size.height) } }
+            .overlay { GeometryReader { g in Poster(url: CachedImage.hiRes(vod.icon), radius: 0).parallaxScroll(height: g.size.height) } }
             .clipped()
             .overlay {
                 // ظل خفيف فوق (الساعة والأزرار تبان) — والصورة تذوب بالأسود من تحت (بدون حد)
@@ -1092,7 +1117,7 @@ struct DetailsView: View {
         if !showInline {
             Group {
                 if !backdropURL.isEmpty {
-                    Poster(url: backdropURL, radius: 0)
+                    Poster(url: CachedImage.hiRes(backdropURL), radius: 0)
                         .frame(maxWidth: .infinity).frame(height: 520).clipped()
                 } else {
                     Poster(url: vod.icon, radius: 0)
@@ -1179,7 +1204,7 @@ struct DetailsView: View {
         if !trailerID.isEmpty {
             // التريلر: يشتغل داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح)
             Button { showTrailer = true } label: {
-                Image(systemName: "film").font(.title3).frame(width: Btn.large, height: Btn.large)
+                Image(systemName: "movieclapper").font(.title3).frame(width: Btn.large, height: Btn.large)
             }.glassCircle()
             .accessibilityLabel(String(localized: "الإعلان"))
             .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
@@ -1849,12 +1874,21 @@ struct HistoryView: View {
     var body: some View {
         List(model.displayHistory) { h in
             // الضغط يفتح العمل ويكمل من مكانك (قبل: السجل يعرض بس وما يفتح شي)
-            if h.type == "live" {
-                if let ch = model.channels.first(where: { "live:\($0.id)" == h.key }) {
-                    NavigationLink { LiveView(start: ch) } label: { row(h) }
-                } else { row(h) }
-            } else {
-                NavigationLink { HistoryDestination(h: h) } label: { row(h) }
+            Group {
+                if h.type == "live" {
+                    if let ch = model.channels.first(where: { "live:\($0.id)" == h.key }) {
+                        NavigationLink { LiveView(start: ch) } label: { row(h) }
+                    } else { row(h) }
+                } else {
+                    NavigationLink { HistoryDestination(h: h) } label: { row(h) }
+                }
+            }
+            // ضغط مطول = حذف (ومعه السحب لليسار)
+            .contextMenu {
+                Button(role: .destructive) { model.removeHistory(h) } label: { Label("حذف من السجل", systemImage: "trash") }
+            }
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) { model.removeHistory(h) } label: { Label("حذف", systemImage: "trash") }.tint(.red)
             }
         }
         .scrollContentBackground(.hidden)

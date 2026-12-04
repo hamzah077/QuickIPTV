@@ -233,6 +233,9 @@ final class AppModel {
     func applySync(history h: [HistoryItem], favs f: Set<String>) {
         var byKey: [String: HistoryItem] = [:]
         for it in h + history { if let o = byKey[it.key], o.ts >= it.ts { continue }; byKey[it.key] = it }    // الأحدث يفوز (تقدم صار وقت الطلب يبقى)
+        // المحذوف هنا ما يرجع من المزامنة (إلا لو انشاف بعد ما انحذف)
+        let tombs = historyTombs
+        if !tombs.isEmpty { byKey = byKey.filter { k, v in (tombs[k].map { v.ts.timeIntervalSince1970 > $0 }) ?? true } }
         history = Array(byKey.values.sorted { $0.ts > $1.ts }.prefix(200))
         favs = f
         if let a = current { Persist.save("favs:\(a.id)", Array(favs)) }
@@ -254,6 +257,25 @@ final class AppModel {
     func flushHistory() {
         historySave?.cancel(); historySave = nil
         if let a = current { Persist.save("history:\(a.id)", history) }
+    }
+
+    /// السجل: حذف (ضغط مطول). المسلسل ينحذف كامل (السجل يعرضه سطر واحد).
+    /// المحذوف ينحفظ بوقته عشان المزامنة ما ترجعه — يرجع بس لو شغلته من جديد بعدها
+    func removeHistory(_ h: HistoryItem) {
+        let gone = history.filter { $0.key == h.key || (h.type == "episode" && !h.seriesId.isEmpty && $0.type == "episode" && $0.seriesId == h.seriesId) }
+        guard !gone.isEmpty else { return }
+        var t = historyTombs
+        for g in gone { t[g.key] = Date().timeIntervalSince1970 }
+        historyTombs = t
+        let keys = Set(gone.map(\.key))
+        history.removeAll { keys.contains($0.key) }
+        saveHistory()
+        SyncService.shared.kick()
+    }
+    /// المحذوف من السجل: المفتاح ← وقت الحذف (لكل حساب)
+    private var historyTombs: [String: Double] {
+        get { UserDefaults.standard.dictionary(forKey: "histDel:\(current?.id ?? "")") as? [String: Double] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "histDel:\(current?.id ?? "")") }
     }
 
     func addHistory(_ r: PlayRequest) {

@@ -54,6 +54,9 @@ enum Orientation {
     /// يلف الشاشة (iOS 16+) ويقفلها على الاتجاه المطلوب
     @MainActor
     static func set(_ mask: UIInterfaceOrientationMask) {
+        // أي «افتح اللف لما…» قديم ينلغى: كان ممكن يفتح اللف وسط اللفة الجديدة ويرجعها
+        waiter.map(NotificationCenter.default.removeObserver)
+        waiter = nil
         AppDelegate.orientationLock = mask
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }

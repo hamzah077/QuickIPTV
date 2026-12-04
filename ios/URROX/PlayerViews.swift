@@ -1018,12 +1018,13 @@ struct PlayerOverlay: View {
 
     /// عمودي ← أفقي على اليمين، وأفقي ← عمودي. يبقى على الاتجاه اللي اخترته لين تلف الجوال بنفسك لنفس الاتجاه، بعدها يرجع يلف معك
     private func toggleRotation() {
-        if vsize == .regular {
-            Orientation.set(.landscapeRight)
-            Orientation.unlockWhenLandscape()
-        } else {
-            Orientation.set(.portrait)
-            Orientation.unlockWhenPortrait()
+        let toLandscape = vsize == .regular
+        Orientation.set(toLandscape ? .landscapeRight : .portrait)
+        // نفتح اللف بعد ما تخلص اللفة (ثانية): وقت اللفة الجوال يرسل إن اتجاهه تغير = كان ينفتح على طول
+        // ويرجع للاتجاه اللي ماسكه فيه (عمودي يرجع أفقي) — الحين يبقى لين تلف الجوال بنفسك لنفس الاتجاه
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            if toLandscape { Orientation.unlockWhenLandscape() } else { Orientation.unlockWhenPortrait() }
         }
     }
 

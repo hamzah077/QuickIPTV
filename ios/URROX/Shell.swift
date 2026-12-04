@@ -654,7 +654,7 @@ struct ContinueHero: View {
     var body: some View {
         DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
             ZStack(alignment: .bottomLeading) {
-                Poster(url: h.image, radius: 0)
+                Poster(url: CachedImage.hiRes(h.image), radius: 0)
                     .frame(maxWidth: .infinity).frame(height: 320)
                     .background(Color(white: 0.17))
                     .clipped()
@@ -847,25 +847,45 @@ struct PhoneHomeTV: View {
         let progress: Double?
         /// النوع · التصنيف (من بيانات السيرفر فقط)
         var meta: String = ""
+        /// صفحة الأفلام/المسلسلات: سطرين من القصة
+        var plot: String = ""
     }
+
+    /// صفحة الأفلام/المسلسلات: صورة عريضة وتفاصيل الإعلان (من بيانات السيرفر — تنحفظ، ما تنطلب مرة ثانية)
+    struct HeroInfo { var backdrop = ""; var meta = ""; var plot = "" }
+    @MainActor static var heroInfo: [String: HeroInfo] = [:]
+    /// يتغير لما توصل تفاصيل جديدة (عشان الإعلان ينرسم فيها)
+    @State private var infoTick = 0
+    /// كل التصنيفات اللي فيها محتوى (كبسولات «التصنيفات»)
+    @State private var catChips: [Category] = []
+
+    private static func infoKey(_ v: Vod) -> String { (v.isSeries ? "series:" : "movie:") + v.id }
 
     private var features: [Feature] {
         var out: [Feature] = []
         if let h = model.continueWatching.first(where: { kindOK($0) }) {
-            out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"), image: h.image,
+            out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"), image: CachedImage.hiRes(h.image),
                                vod: HistoryDestination.vod(h), autoplayKey: h.key, favKey: nil,
                                progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil))
         }
         let src: [Vod] = kind == .movies ? Array(model.movies.prefix(6)) : kind == .series ? Array(model.seriesList.prefix(6))
             : Array(model.movies.prefix(6)) + Array(model.seriesList.prefix(6))
         let rec = src.sorted { $0.added > $1.added }.prefix(kind == .all ? 5 : 6)
+        _ = infoTick
         for v in rec {
-            let meta = [v.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), v.genre ?? ""]
+            var meta = [v.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), v.genre ?? ""]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
+            var image = v.icon, plot = ""
+            // الأفلام/المسلسلات (أسلوب Apple TV): الصورة العريضة والسنة والتصنيف والمدة والقصة لو وصلت
+            if kind != .all, let i = Self.heroInfo[Self.infoKey(v)] {
+                if !i.backdrop.isEmpty { image = i.backdrop }
+                if !i.meta.isEmpty { meta = i.meta }
+                plot = i.plot
+            }
             out.append(Feature(id: "v:\(v.isSeries ? "s" : "m"):\(v.id)", title: v.name,
                                kicker: v.isSeries ? String(localized: "مسلسل جديد") : String(localized: "فيلم جديد"),
-                               image: v.icon, vod: v, autoplayKey: v.isSeries ? nil : "movie:\(v.id)",
-                               favKey: v.isSeries ? "series:\(v.id)" : "movie:\(v.id)", progress: nil, meta: meta))
+                               image: CachedImage.hiRes(image), vod: v, autoplayKey: v.isSeries ? nil : "movie:\(v.id)",
+                               favKey: v.isSeries ? "series:\(v.id)" : "movie:\(v.id)", progress: nil, meta: meta, plot: plot))
         }
         return out
     }
@@ -911,6 +931,7 @@ struct PhoneHomeTV: View {
         // (بدون «اسحب للتحديث»: كان يتعارض مع تمدد الإعلان ويعيد تحميل الصفحة وأنت تسحب — التحديث من الإعدادات)
         .task(id: "\(kind)|\(model.movies.count)|\(model.seriesList.count)|\(model.movieCats.count)|\(model.seriesCats.count)") { buildCatRows() }
         .onChange(of: rankKey, initial: true) { top = topWatched }
+        .task(id: "\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")") { await loadHeroInfo() }
     }
 
     static var screenH: CGFloat {
@@ -1004,7 +1025,7 @@ struct PhoneHomeTV: View {
     private func heroPage(_ x: Feature) -> some View {
         ZStack(alignment: .bottom) {
             // الصورة وتظليلها (يختفون وأنت تسحب لتحت — اللي ورا هو اللي يتمدد، بدون خط بينهم)
-            ParallaxPoster(url: x.image, h: isPad ? 580 : max(520, Self.screenH * 0.74))
+            ParallaxPoster(url: x.image, kenBurns: kind != .all, h: isPad ? 580 : max(520, Self.screenH * 0.74))
             VStack(spacing: 7) {
                 Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
                 Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
@@ -1012,6 +1033,11 @@ struct PhoneHomeTV: View {
                     .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
                 if !x.meta.isEmpty {
                     Text(x.meta).font(.caption).foregroundStyle(.primary.opacity(0.7))
+                }
+                if !x.plot.isEmpty {
+                    Text(x.plot).font(.footnote).foregroundStyle(.primary.opacity(0.6))
+                        .multilineTextAlignment(.center).lineLimit(2)
+                        .transition(.opacity)
                 }
                 if let p = x.progress {
                     ProgressLine(value: p, height: 4).clipShape(Capsule()).frame(width: 160, height: 4)
@@ -1077,8 +1103,23 @@ struct PhoneHomeTV: View {
             }
             .scrollTargetBehavior(.viewAligned)
         }
-        posterShelf(series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام"),
-                    Array((series ? model.seriesList : model.movies).prefix(15))) { VodGridView(series: series) }
+        // «التصنيفات»: كبسولات (أولها الكل) — كل وحدة تفتح شبكة كاملة (بدل صف «كل الأفلام» اللي كان يكرر)
+        if !(series ? model.seriesList : model.movies).isEmpty {
+            header(String(localized: "التصنيفات"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    NavigationLink { VodGridView(series: series) } label: {
+                        catChip(series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام"), main: true)
+                    }
+                    .buttonStyle(.plain)
+                    ForEach(catChips) { c in
+                        NavigationLink { VodGridView(series: series, startCat: c.id) } label: { catChip(c.name, main: false) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
         ForEach(catRows, id: \.cat.id) { row in
             posterShelf(row.cat.name, row.items) { VodGridView(series: series, startCat: row.cat.id) }
         }
@@ -1087,15 +1128,59 @@ struct PhoneHomeTV: View {
         }
     }
 
-    /// أول ١٢ تصنيف فيها محتوى، وأول ١٥ من كل واحد (مرور واحد على القائمة)
+    /// أول ١٢ تصنيف فيها محتوى، وأول ١٥ من كل واحد (مرور واحد على القائمة) —
+    /// بدون اللي بالإعلان فوق (ما يتكرر نفس الفيلم بالإعلان وبأول صف)
     private func buildCatRows() {
         guard kind != .all else { return }
         let series = kind == .series
         let cats = series ? model.seriesCats : model.movieCats
         let list = series ? model.seriesList : model.movies
+        let inHero = Set(features.map(\.vod.id))
         var byCat: [String: [Vod]] = [:]
-        for v in list where (byCat[v.categoryId]?.count ?? 0) < 15 { byCat[v.categoryId, default: []].append(v) }
+        var has = Set<String>()
+        for v in list {
+            has.insert(v.categoryId)
+            if !inHero.contains(v.id), (byCat[v.categoryId]?.count ?? 0) < 15 { byCat[v.categoryId, default: []].append(v) }
+        }
         catRows = cats.compactMap { c in byCat[c.id].flatMap { $0.isEmpty ? nil : (c, $0) } }.prefix(12).map { $0 }
+        catChips = cats.filter { has.contains($0.id) }
+    }
+
+    /// الإعلان (الأفلام/المسلسلات): يجيب الصورة العريضة والتفاصيل لكل عنصر مرة وحدة
+    private func loadHeroInfo() async {
+        guard kind != .all, let api = model.api else { return }
+        for f in features where f.id.hasPrefix("v:") {
+            let v = f.vod, k = Self.infoKey(v)
+            if Self.heroInfo[k] != nil { continue }
+            var i = HeroInfo()
+            func genres(_ info: [String: Any]) -> String {
+                info.str("genre").components(separatedBy: CharacterSet(charactersIn: ",/"))
+                    .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(2).joined(separator: "، ")
+            }
+            if v.isSeries {
+                guard let r = try? await api.seriesInfo(v.id) else { continue }
+                i.backdrop = DetailsView.firstBackdrop(r.info)
+                i.plot = r.info.str("plot")
+                i.meta = [String(r.info.str("releaseDate").prefix(4)), genres(r.info)].filter { !$0.isEmpty }.joined(separator: " · ")
+            } else {
+                guard let info = try? await api.vodInfo(v.id) else { continue }
+                i.backdrop = DetailsView.firstBackdrop(info)
+                i.plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
+                i.meta = [String(info.str("releasedate").prefix(4)), genres(info), DetailsView.shortDuration(info.str("duration"))]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")
+            }
+            if Task.isCancelled { return }
+            Self.heroInfo[k] = i
+            withAnimation(.easeInOut(duration: 0.3)) { infoTick += 1 }
+        }
+    }
+
+    private func catChip(_ t: String, main: Bool) -> some View {
+        Text(t).font(.subheadline.weight(main ? .semibold : .regular))
+            .foregroundStyle(main ? Theme.bg : Color.primary)
+            .padding(.horizontal, 16).frame(height: 38)
+            .background(main ? Color.primary : Theme.surface, in: Capsule())
+            .contentShape(Capsule())
     }
 
     @ViewBuilder private var shelves: some View {
@@ -1273,10 +1358,21 @@ struct StretchHero<C: View>: View {
 /// صورة الإعلان: وأنت تمرر لتحت تمشي بنص سرعة الصفحة وتغمق شوي — والتظليل ثابت فوقها (بدون حد)
 struct ParallaxPoster: View {
     let url: String
+    /// الأفلام/المسلسلات: الصورة تكبر ببطء وهي معروضة (أسلوب Apple TV)
+    var kenBurns = false
     let h: CGFloat
+    @State private var zoom = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Poster(url: url, radius: 0)
+            .scaleEffect(kenBurns && zoom ? 1.1 : 1)
+            .onAppear {
+                guard kenBurns, !reduceMotion else { return }
+                zoom = false
+                withAnimation(.easeOut(duration: 9)) { zoom = true }
+            }
+            .onDisappear { zoom = false }
             .parallaxScroll(height: h)
             .overlay { HeroShade().allowsHitTesting(false) }
             // وقت السحب لتحت: الصورة وتظليلها يختفون مع بعض (الممدودة ورا هي اللي تبان)
