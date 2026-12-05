@@ -864,6 +864,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             FrameLayout.LayoutParams(MATCH, a.dp(3), Gravity.BOTTOM))
         card.addView(box, lp(MATCH, ih))
         if (Glass.on && a.tv) Glass.focusCard(card, box, a.dpf(9f))
+        else if (a.apple) appleCard(card, box)
         card.addView(a.text(h.title, if (a.tv) 12f else 13.5f, C.TEXT, bold = true).apply { setPadding(a.dp(2), a.dp(6), a.dp(2), 0); textDirection = View.TEXT_DIRECTION_FIRST_STRONG; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         val sub = listOfNotNull(
             h.sub.replace("الموسم ", "م").replace(" · الحلقة ", " ح").takeIf { it.isNotEmpty() },

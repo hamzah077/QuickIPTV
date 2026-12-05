@@ -947,7 +947,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             intArrayOf(0xF0000000.toInt(), 0xB3000000.toInt(), 0x00000000))
         panel.setPadding(act.dp(48), act.dp(90), act.dp(48), act.dp(30))
         panel.clipChildren = false; panel.clipToPadding = false
-        if (!live && Store.tvTheme != "classic") { arrangeNetflix(); return }      // الكلاسيكي: الشريط القديم
+        if (!live) { arrangeNetflix(); return }      // الأفلام والمسلسلات (الثيمين)
         if (Glass.on) {
             // ليكود جلاس (المباشر/الكلاسيكي): نفس كبسولة الزجاج الداكنة العائمة اللي بالأفلام
             panel.background = Glass.Pane(panel, act.dpf(34f), dark = true)
@@ -1664,7 +1664,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 }, LayoutParams(act.dp(40), act.dp(40), Gravity.CENTER))
                 if (e.progress > 0.01f) addView(FrameLayout(act).apply {
                     setBackgroundColor(0x4DFFFFFF)
-                    addView(View(act).apply { setBackgroundColor(0xFFE50914.toInt()) },
+                    addView(View(act).apply { setBackgroundColor(if (Glass.on || Store.tvTheme == "classic") 0xFFFFFFFF.toInt() else 0xFFE50914.toInt()) },
                         LayoutParams((w * e.progress.coerceIn(0f, 1f)).toInt(), MATCH, Gravity.START))
                 }, LayoutParams(MATCH, act.dp(4), Gravity.BOTTOM).apply { setMargins(act.dp(3), 0, act.dp(3), act.dp(3)) })
             }

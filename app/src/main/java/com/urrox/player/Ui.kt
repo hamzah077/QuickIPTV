@@ -190,6 +190,25 @@ fun View.focusScale(scale: Float = 1.05f) {
     }
 }
 
+/**
+ * الكلاسيكي بالتلفزيون (أسلوب Apple TV): البوستر المحدد يكبر ويرتفع بظل ناعم تحته —
+ * بدون خلفية بيضاء حوله. [box] = إطار الصورة (عنده زوايا = الظل ياخذ شكله).
+ */
+fun appleCard(root: View, box: View, scale: Float = 1.1f) {
+    root.background = null
+    root.setTag(R.id.own_focus_anim, true)
+    val d = root.resources.displayMetrics.density
+    root.setOnFocusChangeListener { v, has ->
+        v.raiseOnFocus(has)
+        box.animate().translationZ(if (has) d * 14 else 0f).setDuration(160).start()
+        v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f).setDuration(160)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+}
+
+/** الكلاسيكي بالتلفزيون = أسلوب Apple TV. */
+fun Context.isAppleTv(): Boolean = isTv() && Store.tvTheme == "classic"
+
 /** العنصر المحدد يترسم فوق اللي جنبه (كان تكبيره يطلع تحت الصورة المجاورة) — بدون ظل. */
 fun View.raiseOnFocus(has: Boolean) {
     // فوق اللي جنبه بس — بدون ظل ولا توهج تحته

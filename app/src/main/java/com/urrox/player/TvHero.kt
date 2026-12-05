@@ -37,6 +37,8 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         setShadowLayer(a.dpf(6f), 0f, a.dpf(2f), 0x8C000000.toInt())
     }
     private val accent = View(a).apply { background = rounded(if (Glass.on) 0xD9FFFFFF.toInt() else 0xFFE50914.toInt(), a.dpf(1.5f)) }
+    /** الكلاسيكي = أسلوب Apple TV */
+    private val apple = a.apple
     private val meta = a.text("", 12.5f, 0xFFA3A9B3.toInt()).apply {
         setLines(1); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, a.dp(8), 0, 0)
         setShadowLayer(a.dpf(4f), 0f, a.dpf(1f), 0x66000000)
@@ -71,6 +73,12 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         }
     }
     val play = btn(R.drawable.ic_play, "تشغيل") { act(true) }
+    /** Apple TV: كبسولة زجاج فاتحة، والمحدد أبيض والكلام داكن */
+    private fun appleBtnBg() = android.graphics.drawable.StateListDrawable().apply {
+        setEnterFadeDuration(110); setExitFadeDuration(110)
+        addState(intArrayOf(android.R.attr.state_focused), rounded(0xFFFFFFFF.toInt(), a.dpf(21f)))
+        addState(intArrayOf(), rounded(0x38FFFFFF, a.dpf(21f), 0x33FFFFFF, a.dp(1)))
+    }
     private val info = btn(R.drawable.ic_info, "معلومات") { act(false) }
     private val glass = Glass.on
     private val btns = LinearLayout(a).apply {
@@ -96,6 +104,14 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
             // ليكود جلاس: كبسولات زجاج (المحدد أبيض)، والتفاصيل داخل شريط زجاج
             for (b in listOf(play, info)) b.background = Glass.button(b, a.dpf(21f))
             view.setPaddingRelative(a.dp(28), a.dp(18), a.dp(20), a.dp(14))
+        }
+        if (apple) {
+            // Apple TV: اسم أكبر بدون الخط الأحمر، تفاصيل وقصة بدرجات Apple، وأزرار كبسولات
+            accent.visibility = View.GONE
+            title.textSize = 38f; title.letterSpacing = -0.02f
+            meta.setTextColor(0xA6EBEBF5.toInt())
+            plot.setTextColor(0xD1EBEBF5.toInt())
+            for (b in listOf(play, info)) { b.background = appleBtnBg(); b.setPadding(a.dp(26), 0, a.dp(26), 0) }
         }
     }
 

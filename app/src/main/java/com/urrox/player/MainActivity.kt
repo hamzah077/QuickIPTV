@@ -42,8 +42,10 @@ interface Screen {
 class MainActivity : Activity() {
     val scope: CoroutineScope = MainScope()
     val tv by lazy { isTv() }
-    /** التلفزيون بنمط نتفلكس (نتفلكس أو ليكود جلاس) — الكلاسيكي (الافتراضي) هو التصميم القديم. */
-    val nf by lazy { tv && Store.tvTheme != "classic" }
+    /** التلفزيون: إعلان كبير فوق الصفوف وصورة العمل خلف الشاشة (الثيمين: الكلاسيكي وليكود جلاس). */
+    val nf by lazy { tv }
+    /** الكلاسيكي = أسلوب تطبيق Apple TV: قائمة جانبية زجاجية عائمة (بدون بلر حي = خفيف على الأجهزة الضعيفة). */
+    val apple by lazy { tv && Store.tvTheme == "classic" }
     private lateinit var content: FrameLayout
     private lateinit var nav: LinearLayout
     private val screens = HashMap<String, Screen>()
@@ -218,7 +220,7 @@ class MainActivity : Activity() {
                     // ليكود جلاس: جهة القائمة الجانبية (يمين) أفتح بكثير — تظليل خفيف يكفي للكلام فوق البلر
                     background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
                         if (Glass.on) intArrayOf(bg or 0x45000000, bg or 0x1F000000, bg or 0x08000000)
-                        else intArrayOf(bg or 0xF5000000.toInt(), bg or 0xB3000000.toInt(), bg or 0x26000000))
+                        else intArrayOf(bg or 0xC7000000.toInt(), bg or 0x59000000, bg or 0x00000000))
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(View(this@MainActivity).apply {
                     background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
@@ -298,9 +300,14 @@ class MainActivity : Activity() {
                     }
                 }
                 root.addView(nav, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(14) })
+            } else if (apple) {
+                // أسلوب Apple TV: كبسولة زجاجية عائمة بالنص (لون ثابت شفاف بحافة لامعة — بدون بلر حي)
+                nav.background = appleRailBg()
+                nav.setPaddingRelative(dp(8), dp(14), dp(8), dp(14))
+                root.addView(nav, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(14) })
             } else root.addView(nav, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.START))
             root.padForSystemBars()
-            if (Glass.on) {
+            if (Glass.on || apple) {
                 // فوق: دائرة بأول حرف من الحساب + اسمه (الاسم يطلع لما تنفتح القائمة)، وتحته خط
                 val accName = Store.current?.name.orEmpty()
                 val head = LinearLayout(this).apply {
@@ -327,7 +334,7 @@ class MainActivity : Activity() {
                 val b = railButton(key, label, ic)
                 navButtons[key] = b
                 // الإعدادات منفصلة بخط فوقها (زي الشريط الجانبي في iOS 27)
-                if (Glass.on && key == "settings") nav.addView(railDivider(), LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(dp(10), dp(4), dp(10), dp(10)) })
+                if ((Glass.on || apple) && key == "settings") nav.addView(railDivider(), LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(dp(10), dp(4), dp(10), dp(10)) })
                 nav.addView(b)
             }
             setContentView(root)
@@ -773,7 +780,8 @@ class MainActivity : Activity() {
                 tx.visibility = View.GONE; tx.alpha = 1f; tx.translationX = 0f
             }
         }
-        if (!Glass.on) nav.setBackgroundColor(if (open) 0xF20C0E11.toInt() else if (nf) android.graphics.Color.TRANSPARENT else C.RAIL)
+        if (apple) nav.background = appleRailBg(open)
+        else if (!Glass.on) nav.setBackgroundColor(if (open) 0xF20C0E11.toInt() else if (nf) android.graphics.Color.TRANSPARENT else C.RAIL)
         nav.elevation = if (open) dp(12).toFloat() else 0f
         if (Glass.on) {
             setBlur(blurLevel)
@@ -804,7 +812,11 @@ class MainActivity : Activity() {
             // ليكود جلاس (iOS 27): المحدد زجاج ساطع بحافة لامعة (مو أبيض)، والضغط يخففه لحظة
             // ليكود جلاس: مثل قوائم الآيفون — المحدد رمادي غامق شفاف (بدون أبيض)، والضغط أغمق لحظة
             // ليكود جلاس: التحديد فقاعة وحدة تنزلق بين الأزرار (railLens) — الزر نفسه بدون خلفية
-            if (!Glass.on) addState(intArrayOf(android.R.attr.state_focused), rounded(C.FOCUS, dpf(24f)))
+            if (apple) {
+                // Apple TV: المحدد أبيض، والقسم اللي أنت فيه كبسولة فاتحة شفافة
+                addState(intArrayOf(android.R.attr.state_focused), rounded(0xFFFFFFFF.toInt(), dpf(24f)))
+                addState(intArrayOf(android.R.attr.state_selected), rounded(0x2EFFFFFF, dpf(24f)))
+            } else if (!Glass.on) addState(intArrayOf(android.R.attr.state_focused), rounded(C.FOCUS, dpf(24f)))
             addState(intArrayOf(), rounded(android.graphics.Color.TRANSPARENT, dpf(24f)))
         }
         isFocusable = true
@@ -822,6 +834,23 @@ class MainActivity : Activity() {
                 railExpand(true)
             } else nav.post { if (!nav.hasFocus()) railExpand(false) }
         }
+    }
+
+    /**
+     * أسلوب Apple TV: خلفية القائمة الجانبية — زجاج غامق شفاف بحافة لامعة فوق (ضوء) وخط رفيع حولها.
+     * مفتوحة = أغمق شوي عشان الأسماء تنقرى فوق الصفحة.
+     */
+    private fun appleRailBg(open: Boolean = false): android.graphics.drawable.Drawable {
+        val r = dpf(30f)
+        val body = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            if (open) intArrayOf(0xF2303238.toInt(), 0xF21A1B1F.toInt()) else intArrayOf(0xC7303238.toInt(), 0xC71A1B1F.toInt())).apply {
+            cornerRadius = r
+            setStroke(dp(1), 0x29FFFFFF)
+        }
+        // لمعة رفيعة فوق (الضوء على حافة الزجاج)
+        val shine = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x24FFFFFF, 0x00FFFFFF)).apply { cornerRadius = r }
+        return android.graphics.drawable.LayerDrawable(arrayOf(body, shine)).apply { setLayerInset(1, dp(1), dp(1), dp(1), dp(60)) }
     }
 
     /** فقاعة القائمة: على الزر المركز (أوضح) أو على القسم الحالي (أخف) */
@@ -890,11 +919,11 @@ class MainActivity : Activity() {
     private fun railTint(b: View, key: String, focused: Boolean = b.hasFocus()) {
         // القسم اللي أنت فيه: أحمر (نمط نتفلكس)، والمحدد داكن على أبيض
         val glass = Glass.on
-        b.isSelected = glass && key == current
+        b.isSelected = (glass || apple) && key == current
         val col = when {
-            focused -> if (glass) 0xFFFFFFFF.toInt() else C.PRIMARY_TEXT
-            key == current -> if (glass || !nf) C.TEXT else 0xFFE50914.toInt()
-            else -> if (glass) 0xFFD3D7DF.toInt() else C.MUTED
+            focused -> if (glass) 0xFFFFFFFF.toInt() else if (apple) 0xFF111214.toInt() else C.PRIMARY_TEXT
+            key == current -> if (glass || apple || !nf) 0xFFFFFFFF.toInt() else 0xFFE50914.toInt()
+            else -> if (glass || apple) 0xFFC9CDD4.toInt() else C.MUTED
         }
         b.findViewWithTag<android.widget.ImageView>("ic")?.imageTintList = android.content.res.ColorStateList.valueOf(col)
         b.findViewWithTag<android.widget.TextView>("tx")?.setTextColor(col)
