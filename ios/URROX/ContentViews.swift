@@ -2174,17 +2174,6 @@ struct ZoomFrom: ViewModifier {
     }
 }
 
-/// تجربة (المحاكي): الصفحة كلها تتجاهل المنطقة الآمنة
-private struct DebugIgnoreAll: ViewModifier {
-    func body(content: Content) -> some View {
-        #if DEBUG
-        if DebugFlags.on("F1") { content.ignoresSafeArea() } else { content }
-        #else
-        content
-        #endif
-    }
-}
-
 struct DetailsOverlay: View {
     let item: DetailsNav.Item
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2212,10 +2201,8 @@ struct DetailsOverlay: View {
         let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.45)
         let card = flying || pull > 0
 
-        // بدون NavigationStack: شريط التنقل حق النظام كان يحسب المنطقة الآمنة بعد ما تخلص حركة الفتح
-        // = الصفحة تكبر وهي نازلة تحت بمقدار الساعة، وآخر الحركة تنط لفوق. الأزرار فوق نرسمها بأنفسنا
+        // بدون NavigationStack (الأزرار فوق نرسمها بأنفسنا) — والمنطقة الآمنة تنشال من الحاوية برا (PhoneShell)
         DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { close() })
-        .modifier(DebugIgnoreAll())
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, dir)                  // الصفحة نفسها بلغتها (عربي/إنجليزي)
         // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة
