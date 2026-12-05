@@ -268,7 +268,7 @@ final class PlayerController {
         let wait = !mpv.paused && (t <= 0 || mpv.waiting)
         if wait != buffering { buffering = wait }
         if t > 0, t != lastMpvT, lastMpvT >= 0 || t > 0.05 {
-            if lastMpvT < 0 { markStarted() }
+            if lastMpvT < 0 { markStarted(); mpv.started() }
             lastMpvT = t
         }
         if lastMpvT >= 0 && !mpvTracksLoaded {

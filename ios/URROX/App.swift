@@ -7,6 +7,8 @@ struct URROXApp: App {
     @State private var model = AppModel.shared
     @Environment(\.scenePhase) private var phase
 
+    init() { MPVEngine.recoverFromCrash() }       // MPV طيّح التطبيق المرة اللي فاتت؟ يرجع «تلقائي»
+
     var body: some Scene {
         WindowGroup {
             RootView()

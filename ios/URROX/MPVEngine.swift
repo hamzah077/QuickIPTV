@@ -19,8 +19,9 @@ final class MPVMetalLayer: CAMetalLayer {
     override var wantsExtendedDynamicRangeContent: Bool {
         get { super.wantsExtendedDynamicRangeContent }
         set {
+            // ما ننتظر الخيط الرئيسي من خيط العرض (الانتظار ممكن يعلّق التطبيق لو الرئيسي ينتظر MPV)
             if Thread.isMainThread { super.wantsExtendedDynamicRangeContent = newValue }
-            else { DispatchQueue.main.sync { super.wantsExtendedDynamicRangeContent = newValue } }
+            else { DispatchQueue.main.async { super.wantsExtendedDynamicRangeContent = newValue } }
         }
     }
 }
@@ -49,8 +50,41 @@ final class MPVView: UIView {
     }
 }
 
+/// تنبيه MPV (يجي من خيط داخلي في MPV): دالة عادية بدون أي ارتباط بالواجهة
+private func mpvWakeup(_ ctx: UnsafeMutableRawPointer?) {
+    guard let ctx else { return }
+    Unmanaged<MPVEngine>.fromOpaque(ctx).takeUnretainedValue().drain()
+}
+
 @MainActor
 final class MPVEngine {
+    // حماية من الكراش: نعلّم قبل ما يبدأ MPV ونشيل العلامة أول ما يشتغل.
+    // لو التطبيق طفى والعلامة موجودة = MPV طيّح التطبيق → المرة الجاية يرجع «تلقائي» ونحفظ السبب
+    nonisolated static let pendingKey = "mpvPending"
+    nonisolated static let crashKey = "mpvCrash"
+    nonisolated static var logPath: String {
+        (NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()) + "/mpv.log"
+    }
+    /// يتنادى أول ما يفتح التطبيق
+    nonisolated static func recoverFromCrash() {
+        let d = UserDefaults.standard
+        guard let stage = d.string(forKey: pendingKey) else { return }
+        d.removeObject(forKey: pendingKey)
+        d.set("auto", forKey: "enginePref")
+        // آخر سطور سجل MPV (توضح وين وقف)
+        var tail = ""
+        if let txt = try? String(contentsOfFile: logPath, encoding: .utf8) {
+            tail = txt.split(separator: "\n").suffix(6).joined(separator: "\n")
+        }
+        d.set("طفى عند: \(stage)" + (tail.isEmpty ? "" : "\n" + tail), forKey: crashKey)
+    }
+    private func mark(_ stage: String?) {
+        if let stage { UserDefaults.standard.set(stage, forKey: Self.pendingKey) }
+        else { UserDefaults.standard.removeObject(forKey: Self.pendingKey) }
+    }
+    /// اشتغل (أو وقف بشكل طبيعي) — نشيل علامة الكراش
+    func started() { mark(nil); UserDefaults.standard.removeObject(forKey: Self.crashKey) }
+
     static let shared = MPVEngine()
     let view = MPVView()
     nonisolated(unsafe) private var mpv: OpaquePointer?
@@ -64,36 +98,36 @@ final class MPVEngine {
     /// يتجهز مرة وحدة (أول تشغيل بـ MPV)
     private func setup() -> Bool {
         if mpv != nil { return true }
-        guard let m = mpv_create() else { return false }
+        mark("التجهيز")
+        guard let m = mpv_create() else { mark(nil); return false }
         mpv = m
-        mpv_request_log_messages(m, "no")
-        var layer: CAMetalLayer = view.metal
-        mpv_set_option(m, "wid", MPV_FORMAT_INT64, &layer)
-        set("vo", "gpu-next")
-        set("gpu-api", "vulkan")
-        set("gpu-context", "moltenvk")
-        set("hwdec", "videotoolbox")
-        set("video-rotate", "no")
-        set("keep-open", "yes")                 // آخر الملف: يوقف على آخر صورة (ما يمسح المشغل)
-        set("idle", "yes")
+        try? FileManager.default.removeItem(atPath: Self.logPath)
+        opt("log-file", Self.logPath)
+        opt("msg-level", "all=warn,vo=v,vd=v,ffmpeg=warn")
+        // الشاشة: نفس طريقة مثال MPVKit الرسمي بالضبط (رقم الطبقة كـ int64)
+        let wid = Int64(Int(bitPattern: Unmanaged.passUnretained(view.metal).toOpaque()))
+        var w = wid
+        mpv_set_option(m, "wid", MPV_FORMAT_INT64, &w)
+        opt("vo", "gpu-next")
+        opt("gpu-api", "vulkan")
+        opt("hwdec", "videotoolbox")
+        opt("video-rotate", "no")
+        opt("keep-open", "yes")                 // آخر الملف: يوقف على آخر صورة (ما يمسح المشغل)
+        opt("idle", "yes")
         // بداية سريعة مع سيرفرات IPTV: بفر صغير يبدأ فيه، ويكمل يعبي ورا
-        set("cache", "yes")
-        set("cache-pause-initial", "no")
-        set("cache-pause-wait", "1")
-        set("demuxer-readahead-secs", "20")
-        set("demuxer-max-bytes", "64MiB")
-        set("network-timeout", "20")
-        set("user-agent", "IPTVSmartersPro")
-        set("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=4")
-        set("subs-match-os-language", "yes")
-        set("subs-fallback", "yes")
-        set("sub-auto", "no")                   // ما يدور على ملفات ترجمة بالسيرفر (طلبات زيادة قبل البداية)
-        guard mpv_initialize(m) >= 0 else { mpv_terminate_destroy(m); mpv = nil; return false }
-        mpv_set_wakeup_callback(m, { ctx in
-            guard let ctx else { return }
-            let me = Unmanaged<MPVEngine>.fromOpaque(ctx).takeUnretainedValue()
-            me.drain()
-        }, Unmanaged.passUnretained(self).toOpaque())
+        opt("cache", "yes")
+        opt("cache-pause-initial", "no")
+        opt("cache-pause-wait", "1")
+        opt("demuxer-readahead-secs", "20")
+        opt("demuxer-max-bytes", "64MiB")
+        opt("network-timeout", "20")
+        opt("user-agent", "IPTVSmartersPro")
+        opt("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=4")
+        opt("subs-match-os-language", "yes")
+        opt("subs-fallback", "yes")
+        opt("sub-auto", "no")                   // ما يدور على ملفات ترجمة بالسيرفر (طلبات زيادة قبل البداية)
+        guard mpv_initialize(m) >= 0 else { mpv_terminate_destroy(m); mpv = nil; mark(nil); return false }
+        mpv_set_wakeup_callback(m, mpvWakeup, Unmanaged.passUnretained(self).toOpaque())
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.set("vid", "no") }            // يمنع الشاشة السودا لما ترجع
         }
@@ -104,7 +138,7 @@ final class MPVEngine {
     }
 
     /// الأحداث بالخلفية: نهتم بنهاية الملف بس (خلص أو خطأ)
-    nonisolated private func drain() {
+    nonisolated fileprivate func drain() {
         events.async { [weak self] in
             guard let self else { return }
             while let m = self.mpv, let e = mpv_wait_event(m, 0), e.pointee.event_id != MPV_EVENT_NONE {
@@ -113,7 +147,7 @@ final class MPVEngine {
                     let error = reason == MPV_END_FILE_REASON_ERROR
                     let eof = reason == MPV_END_FILE_REASON_EOF
                     if error || eof {
-                        DispatchQueue.main.async { MainActor.assumeIsolated { self.onEnd?(error) } }
+                        DispatchQueue.main.async { MainActor.assumeIsolated { self.mark(nil); self.onEnd?(error) } }
                     }
                 }
             }
@@ -125,6 +159,7 @@ final class MPVEngine {
     /// يفتح الرابط من [start] ثانية. false = ما قدر يتجهز (نرجع لـ VLC)
     func load(_ url: URL, start: Double) -> Bool {
         guard setup() else { return false }
+        mark("فتح الفيديو")
         set("pause", "no")
         set("vid", "auto")
         // مكان البداية كخيار عام قبل الفتح (صيغة loadfile تغيرت بين نسخ mpv — هذي تمشي مع الكل)
@@ -133,7 +168,7 @@ final class MPVEngine {
         return true
     }
 
-    func stop() { guard mpv != nil else { return }; command("stop", []) }
+    func stop() { mark(nil); guard mpv != nil else { return }; command("stop", []) }
     func pause(_ on: Bool) { set("pause", on ? "yes" : "no") }
     func seek(_ t: Double) { command("seek", [String(format: "%.2f", t), "absolute"]) }
     func setSpeed(_ r: Float) { set("speed", String(format: "%.2f", r)) }
@@ -163,6 +198,11 @@ final class MPVEngine {
     func select(_ id: String?, audio: Bool) { set(audio ? "aid" : "sid", id ?? "no") }
 
     // MARK: أدوات
+    /// خيار قبل التشغيل (نفس مثال MPVKit: set_option_string)
+    private func opt(_ name: String, _ value: String) {
+        guard let m = mpv else { return }
+        mpv_set_option_string(m, name, value)
+    }
     private func set(_ name: String, _ value: String) {
         guard let m = mpv else { return }
         mpv_set_property_string(m, name, value)

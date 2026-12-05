@@ -2299,7 +2299,15 @@ struct SettingsView: View {
                     Text(verbatim: "VLC").tag("vlc")
                 } label: { Label("محرك التشغيل", systemImage: "play.rectangle") }
             } footer: {
-                Text("MPV أسرع بفتح أغلب سيرفرات IPTV. «تلقائي» يبدأ بمشغل آبل (يدعم صورة داخل صورة) ويتحول لـ VLC لو احتاج.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("MPV أسرع بفتح أغلب سيرفرات IPTV. «تلقائي» يبدأ بمشغل آبل (يدعم صورة داخل صورة) ويتحول لـ VLC لو احتاج.")
+                    // MPV طيّح التطبيق؟ نرجع «تلقائي» ونعرض السبب (صوّره وأرسله)
+                    if let c = UserDefaults.standard.string(forKey: MPVEngine.crashKey) {
+                        Text(verbatim: "⚠️ MPV " + c)
+                            .font(.caption2.monospaced()).foregroundStyle(.red)
+                            .textSelection(.enabled)
+                    }
+                }
             }
             SwiftUI.Section {
                 Picker(selection: $appearance) {
