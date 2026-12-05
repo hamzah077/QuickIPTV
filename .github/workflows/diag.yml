@@ -1,0 +1,54 @@
+name: diag-stream
+# اختبار سرعة فتح فيلم من سيرفر IPTV (يدوي من صفحة Actions — الاشتراك يندخل وقت التشغيل وينخفي من السجل)
+on:
+  workflow_dispatch:
+    inputs:
+      host: { description: "http://host:port", required: true }
+      user: { required: true }
+      pass: { required: true }
+      query: { description: "اسم الفيلم", required: true, default: "Runner" }
+jobs:
+  diag:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: mask
+        run: |
+          echo "::add-mask::${{ inputs.user }}"
+          echo "::add-mask::${{ inputs.pass }}"
+      - name: install
+        run: brew install mpv jq >/dev/null 2>&1 || true; mpv --version | head -3
+      - name: find movie
+        run: |
+          H="${{ inputs.host }}"; U="${{ inputs.user }}"; P="${{ inputs.pass }}"
+          curl -s -m 60 "$H/player_api.php?username=$U&password=$P&action=get_vod_streams" -o vod.json
+          echo "vod bytes: $(wc -c < vod.json)"
+          jq -r --arg q "${{ inputs.query }}" '.[] | select(.name|test($q;"i")) | "\(.stream_id) \(.container_extension) \(.name)"' vod.json | head -10 | tee hits.txt
+          read ID EXT REST < hits.txt
+          echo "URL=$H/movie/$U/$P/$ID.$EXT" >> $GITHUB_ENV
+      - name: curl timings
+        run: |
+          for i in 1 2 3; do
+            curl -s -o /dev/null -r 0-1 -A IPTVSmartersPro -L -m 30 -w "code=%{http_code} redirects=%{num_redirects} connect=%{time_connect} ttfb=%{time_starttransfer} total=%{time_total}\n" "$URL"
+          done
+          curl -s -D - -o /dev/null -r 0-1 -A IPTVSmartersPro -m 30 "$URL" | grep -iE "^HTTP|location|content-range|accept-ranges|content-type|connection|keep-alive" | sed -E 's#/movie/.*#/movie/...#'
+          echo "tail:"; curl -s -o /dev/null -r -200000 -A IPTVSmartersPro -L -m 30 -w "code=%{http_code} ttfb=%{time_starttransfer} total=%{time_total}\n" "$URL"
+          echo "speed start:"; curl -s -o /dev/null -r 0-8000000 -A IPTVSmartersPro -L -m 60 -w "bytes=%{size_download} total=%{time_total} speed=%{speed_download}\n" "$URL"
+          echo "speed middle:"; curl -s -o /dev/null -r 500000000-508000000 -A IPTVSmartersPro -L -m 60 -w "bytes=%{size_download} total=%{time_total} speed=%{speed_download}\n" "$URL"
+      - name: mpv
+        run: |
+          run() {
+            label="$1"; shift
+            s=$(python3 -c 'import time;print(time.time())')
+            mpv --no-config --vo=null --ao=null --frames=10 --user-agent=IPTVSmartersPro --msg-level=all=v --log-file=mpv-$label.log "$@" "$URL" >/dev/null 2>&1
+            e=$(python3 -c 'import time;print(time.time())')
+            echo "== $label: $(python3 -c "print(round($e-$s,2))") s"
+            grep -E "Opening|seek|Seek|Range|demux|cache|ffmpeg" mpv-$label.log | sed -E 's#/movie/[^ ]*#/movie/...#' | head -40
+          }
+          run default
+          run resume --start=250
+          run tuned --start=250 --hr-seek=no --demuxer-lavf-probesize=1000000 --demuxer-lavf-analyzeduration=1.5 --demuxer-mkv-probe-start-time=no --demuxer-mkv-subtitle-preroll=no --cache=yes --cache-pause-initial=yes --cache-pause-wait=1 --stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=4,multiple_requests=1,seekable=1
+          run tuned-start0 --hr-seek=no --demuxer-mkv-probe-start-time=no --cache-pause-initial=no
+          for f in mpv-*.log; do sed -i '' -E 's#/movie/[^ ]*#/movie/...#g' "$f"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: logs, path: "mpv-*.log" }
