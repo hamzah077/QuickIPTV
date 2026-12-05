@@ -248,12 +248,15 @@ struct DemoDetailsShell: View {
                 .frame(width: rect.width, height: rect.height)
                 .offset(x: rect.minX, y: rect.minY)
                 .ignoresSafeArea()
-            if let it = nav.item {
-                DetailsOverlay(item: it)
-                    .id(it.id)
-                    .transition(it.source.map { ZoomFrom.transition($0) } ?? .opacity)
-                    .zIndex(2)
+            ZStack {
+                if let it = nav.item {
+                    DetailsOverlay(item: it)
+                        .id(it.id)
+                        .transition(it.source.map { ZoomFrom.transition($0) } ?? .opacity)
+                }
             }
+            .ignoresSafeArea()
+            .zIndex(2)
         }
         .task {
             try? await Task.sleep(for: .seconds(1.5))

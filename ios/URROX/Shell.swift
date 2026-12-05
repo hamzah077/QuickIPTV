@@ -68,15 +68,21 @@ struct PhoneShell: View {
         ZStack {
             tabs
             // صفحة الفيلم/المسلسل: تطلع من النص بتلاشي وتكبير خفيف (بدل الانزلاق من الجنب)
-            if let it = nav.item {
-                DetailsOverlay(item: it)
-                    .id(it.id)
-                    // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
-                    .transition(reduceMotion ? .opacity : (it.source.map { ZoomFrom.transition($0) } ?? .asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.94)),
-                        removal: .opacity.combined(with: .scale(scale: 0.97)))))
-                    .zIndex(2)
+            // الحاوية تتجاهل المنطقة الآمنة من برا الحركة: وقت التكبير/التصغير SwiftUI ما يطبق
+            // ignoresSafeArea اللي داخل الصفحة (الحركة نفسها تمنعه) = الصفحة كانت تنرتب تحت الساعة وتنط لفوق آخر الحركة.
+            // كذا الصفحة من الأساس بدون منطقة آمنة، نفس الترتيب قبل وأثناء وبعد الحركة (مجرّب على المحاكي)
+            ZStack {
+                if let it = nav.item {
+                    DetailsOverlay(item: it)
+                        .id(it.id)
+                        // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
+                        .transition(reduceMotion ? .opacity : (it.source.map { ZoomFrom.transition($0) } ?? .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.94)),
+                            removal: .opacity.combined(with: .scale(scale: 0.97)))))
+                }
             }
+            .ignoresSafeArea()
+            .zIndex(2)
             // (السحب كله داخل PanelHost: إصبعك يتحرك = هي بس اللي تنرسم، مو الأقسام كلها — بدون لاج)
             if panelOn {
                 PanelHost(tab: $tab)
