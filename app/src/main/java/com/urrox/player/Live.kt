@@ -270,7 +270,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
             screen.setTag(R.id.own_focus_anim, true)
             screen.foreground = android.graphics.drawable.StateListDrawable().apply {
                 setEnterFadeDuration(120); setExitFadeDuration(100)
-                addState(intArrayOf(android.R.attr.state_focused), rounded(0x00000000, a.dpf(12f), C.FOCUS, a.dp(3)))
+                addState(intArrayOf(android.R.attr.state_focused), rounded(0x00000000, a.dpf(12f), if (a.apple) 0xFFFFFFFF.toInt() else C.FOCUS, a.dp(3)))
                 addState(intArrayOf(), rounded(0x00000000, a.dpf(12f)))
             }
             screen.setOnFocusChangeListener { v, has ->

@@ -468,7 +468,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         slot("live", hist.filter { it.type == "live" }.take(16).joinToString { it.key } + "|" + Store.favs("live").joinToString() +
             "|" + (live?.size ?: -1) + "|" + (quickLive?.size ?: -1), liveSlot!!) { fillLive(it) }
-        if (!a.tv) {
+        if (!a.tv || a.apple) {
             val top = topWatched(hist)
             slot("rank", top.joinToString { it.id } + "|" + movieMap.size + "," + seriesMap.size, rankSlot) { v ->
                 if (top.size >= 3) {
@@ -518,7 +518,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             // التلفزيون (نتفلكس): بدون ترحيب — الإعلان الكبير فوق هو أول الشاشة
             val ls = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             liveSlot = ls
-            for (v in listOf(contSlot, ls, movSlot, serSlot, favSlot)) col.addView(v, lp(MATCH, WRAP))
+            // الكلاسيكي (Apple TV): «الأكثر مشاهدة عندك» بالأرقام الكبيرة بعد متابعة المشاهدة
+            for (v in if (a.apple) listOf(contSlot, ls, rankSlot, movSlot, serSlot, favSlot) else listOf(contSlot, ls, movSlot, serSlot, favSlot)) col.addView(v, lp(MATCH, WRAP))
             col.addView(spinner, lp(a.dp(32), a.dp(32)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = a.dp(40) })
             return
         }
@@ -762,6 +763,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 
     /** بوستر مرقّم (أسلوب Apple TV): الرقم فوق بزاوية البوستر */
     private fun rankedCard(v: Vod, n: Int): View {
+        if (a.tv) return tvRankedCard(v, n)
         val w = a.dp(100)
         val card = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; setPadding(a.dp(4), a.dp(2), a.dp(4), a.dp(2))
@@ -777,6 +779,30 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
         card.addView(box, lp(w, w * 3 / 2))
         card.addView(a.text(v.name, 12.5f, C.TEXT).apply { setPadding(a.dp(2), a.dp(5), 0, 0); ellipsize = android.text.TextUtils.TruncateAt.END }, lp(w, WRAP))
+        return card
+    }
+
+    /** التلفزيون (Apple TV): رقم كبير شفاف جنب البوستر، والبوستر يدخل عليه شوي — المحدد يكبر ويرتفع */
+    private fun tvRankedCard(v: Vod, n: Int): View {
+        val w = a.dp(92)
+        val card = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6)); clipChildren = false; clipToPadding = false
+            isFocusable = true; isClickable = true
+            setOnClickListener { a.openDetails(v) }
+            contentDescription = "$n. ${v.name}"
+        }
+        card.addView(TextView(a).apply {
+            text = "$n"; typeface = Fonts.bold; includeFontPadding = false
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 92f); setTextColor(0x38FFFFFF)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, lp(WRAP, WRAP).apply { marginEnd = -a.dp(18) })
+        val box = FrameLayout(a).apply { background = rounded(C.SURFACE2, a.dpf(10f)); clipToOutline = true }
+        box.addView(ImageView(a).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(v.icon.ifEmpty { null }) { size(300, 450) } },
+            FrameLayout.LayoutParams(MATCH, MATCH))
+        card.addView(box, lp(w, w * 3 / 2))
+        appleCard(card, box, 1.08f)
         return card
     }
 
