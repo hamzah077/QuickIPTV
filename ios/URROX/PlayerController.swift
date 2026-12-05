@@ -141,7 +141,10 @@ final class PlayerController {
         }
         startAt = Date()
         // الصيغة ما يشغلها مشغل آبل، أو جربناه قبل مع هالسيرفر وما مشى = VLC على طول
-        if Self.engineFor(r.url) == .vlc || (!r.url.isFileURL && Self.pick(r) == .vlc) { playVLC(r); return }
+        if Self.engineFor(r.url) == .vlc || (!r.url.isFileURL && Self.pick(r) == .vlc) {
+            // سيرفرك احتاج الوضع الآمن قبل؟ نبدأ فيه على طول (قبل: آبل ٣ث + VLC السريع ٨ث + الآمن = ~٢٠ ثانية)
+            playVLC(r, safe: r.type != "live" && !r.url.isFileURL && Self.needsSafe(r)); return
+        }
         stopVLC()
         engine = .av
         // نفس هوية التطبيقات المعروفة: بعض السيرفرات تبطئ أو تحول الطلبات اللي بدونها
@@ -222,7 +225,7 @@ final class PlayerController {
         vlcResumeAfterStart = 0
         if safe {
             vlcSafeTried = true
-            m.addOption(":network-caching=3000")
+            m.addOption(":network-caching=1500")          // (كان ٣ ثواني) — يكفي مع إعادة الاتصال، ويبدأ أسرع
             m.addOption(":http-reconnect")
             m.addOption(":http-user-agent=IPTVSmartersPro")
             m.addOption(":no-sub-autodetect-file")
@@ -275,7 +278,7 @@ final class PlayerController {
         if r.type != "live", !r.url.isFileURL {
             let key = r.key
             vlcWatch = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(8))
+                try? await Task.sleep(for: .seconds(5))          // (كان ٨) ما بدأ خلال ٥ ثواني = الوضع الآمن
                 guard let self, !Task.isCancelled, self.engine == .vlc, self.req?.key == key, self.lastVlcT < 0,
                       let rr = self.req else { return }
                 self.playVLC(rr, safe: true)
@@ -378,7 +381,21 @@ final class PlayerController {
         let secs = Date().timeIntervalSince(t0)
         let kind = r.type == "live" ? "مباشر" : r.type == "movie" ? "فيلم" : "حلقة"
         Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, engine == .vlc ? "VLC" : "آبل", kind)
-        if !r.url.isFileURL { Self.remember(r, engine); Self.learn(r, engine, secs: secs) }
+        if !r.url.isFileURL {
+            Self.remember(r, engine); Self.learn(r, engine, secs: secs)
+            // اشتغل بالوضع الآمن؟ نحفظ: المرات الجاية يبدأ فيه على طول. اشتغل بالسريع؟ نرجع للسريع
+            if engine == .vlc, r.type != "live" { Self.setNeedsSafe(r, vlcSafeTried) }
+        }
+    }
+
+    /// سيرفرات (لكل نوع) ما تشتغل على VLC إلا بالوضع الآمن
+    private static func needsSafe(_ r: PlayRequest) -> Bool {
+        ((UserDefaults.standard.dictionary(forKey: "vlcSafe") as? [String: Bool]) ?? [:])[memoKey(r)] ?? false
+    }
+    private static func setNeedsSafe(_ r: PlayRequest, _ v: Bool) {
+        var d = (UserDefaults.standard.dictionary(forKey: "vlcSafe") as? [String: Bool]) ?? [:]
+        d[memoKey(r)] = v
+        UserDefaults.standard.set(d, forKey: "vlcSafe")
     }
 
     // MARK: يتعلم أي مشغل أسرع مع سيرفرك
