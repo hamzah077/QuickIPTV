@@ -140,6 +140,7 @@ final class PlayerController {
             r.url = r.url.deletingPathExtension().appendingPathExtension("ts"); req = r
         }
         startAt = Date()
+        Self.probeServer(r)
         // الصيغة ما يشغلها مشغل آبل، أو جربناه قبل مع هالسيرفر وما مشى = VLC على طول
         if Self.engineFor(r.url) == .vlc || (!r.url.isFileURL && Self.pick(r) == .vlc) {
             // سيرفرك احتاج الوضع الآمن قبل؟ نبدأ فيه على طول (قبل: آبل ٣ث + VLC السريع ٨ث + الآمن = ~٢٠ ثانية)
@@ -371,7 +372,8 @@ final class PlayerController {
         startAt = nil
         let secs = Date().timeIntervalSince(t0)
         let kind = r.type == "live" ? "مباشر" : r.type == "movie" ? "فيلم" : "حلقة"
-        Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, engine == .vlc ? "VLC" : "آبل", kind)
+        let eng = engine == .vlc ? (vlcSafeTried ? "VLC آمن" : "VLC") : "آبل"
+        Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, eng, kind)
         if !r.url.isFileURL {
             Self.remember(r, engine); Self.learn(r, engine, secs: secs)
             // اشتغل بالوضع الآمن؟ نحفظ: المرات الجاية يبدأ فيه على طول. اشتغل بالسريع؟ نرجع للسريع
@@ -407,6 +409,27 @@ final class PlayerController {
         case let (a?, nil): return a > 2.5 ? .vlc : .av
         case let (nil, v?): return v > 4 ? .av : .vlc
         default: return memo(r)
+        }
+    }
+
+    /// كم ياخذ السيرفر يرد على أول طلب (بدون المشغل): نعرف البطء من السيرفر ولا من المشغل
+    static var lastServer: String {
+        get { UserDefaults.standard.string(forKey: "lastServer") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "lastServer") }
+    }
+    private static func probeServer(_ r: PlayRequest) {
+        guard !r.url.isFileURL else { return }
+        var q = URLRequest(url: r.url, timeoutInterval: 30)
+        q.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        q.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
+        let t0 = Date()
+        Task.detached {
+            let res = try? await URLSession.shared.data(for: q)
+            let secs = Date().timeIntervalSince(t0)
+            let code = (res?.1 as? HTTPURLResponse)?.statusCode ?? 0
+            await MainActor.run {
+                lastServer = res == nil ? String(format: "ما رد خلال %.0f ث", secs) : String(format: "%.1f ث (رمز %d)", secs, code)
+            }
         }
     }
 

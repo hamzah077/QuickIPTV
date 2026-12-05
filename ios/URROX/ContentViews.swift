@@ -2310,6 +2310,9 @@ struct SettingsView: View {
                 if !PlayerController.lastStart.isEmpty {
                     LabeledContent("آخر تشغيل بدأ خلال") { Text(PlayerController.lastStart).monospacedDigit() }
                 }
+                if !PlayerController.lastServer.isEmpty {
+                    LabeledContent("رد السيرفر خلال") { Text(PlayerController.lastServer).monospacedDigit() }
+                }
                 LabeledContent("المطور") { Text(verbatim: "Hamzah Aldini").environment(\.layoutDirection, .leftToRight) }
             } header: {
                 Text(verbatim: "URROX PLAYER")
