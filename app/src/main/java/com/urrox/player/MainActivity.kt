@@ -80,6 +80,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Glass.tv = isTv()
+        // اختيار ثيم التلفزيون بالتشغيل (للتجربة بالمحاكي): am start ... -e tvTheme glass|classic
+        intent?.getStringExtra("tvTheme")?.let { if (it == "glass" || it == "classic") Store.tvTheme = it }
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         edgeToEdge()
         installFocusMotion()
