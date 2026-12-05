@@ -14,7 +14,8 @@ mpv_initialize(m)
 MPVStreamProtocol.register(m)
 let t0 = Date()
 let target = parallel ? MPVStreamProtocol.wrap(url) : url.absoluteString
-var args: [UnsafePointer<CChar>?] = ["loadfile", target].map { UnsafePointer(strdup($0)) }; args.append(nil)
+let strs: [String] = ["loadfile", target]
+var args: [UnsafePointer<CChar>?] = strs.map { UnsafePointer(strdup($0)) }; args.append(nil)
 mpv_command(m, &args)
 var loaded = -1.0, first = -1.0
 func prop(_ n: String) -> Double { var v = 0.0; return mpv_get_property(m, n, MPV_FORMAT_DOUBLE, &v) >= 0 ? v : -1 }
