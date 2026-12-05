@@ -924,6 +924,10 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun preview(ch: Channel) {
+        // اخترت قناة وأنت تبحث: الكيبورد ينزل
+        (a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(searchBox.windowToken, 0)
+        searchBox.clearFocus()
         if (MiniDock.live) MiniDock.undockLive()          // اخترت قناة: ترجع لشاشة المعاينة هنا
         else if (MiniDock.active) MiniDock.stop()         // فيلم بالمشغل الصغير؟ نقفله (اتصال واحد بالسيرفر)
         showPreview(true)
