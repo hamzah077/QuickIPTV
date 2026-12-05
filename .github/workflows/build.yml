@@ -10,6 +10,10 @@ on:
         description: "نسخة الآيفون بس (بدون الأندرويد)"
         type: boolean
         default: false
+      android_only:
+        description: "نسخة الأندرويد بس (العادية ورامون، بدون الآيفون)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write      # عشان ينشر الـ APK في صفحة Releases (رابط تنزيل مباشر)
@@ -76,7 +80,7 @@ jobs:
   ipa:
     needs: build
     # يشتغل بعد الأندرويد — أو لحاله لما يكون الطلب «الآيفون بس»
-    if: ${{ always() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    if: ${{ always() && !inputs.android_only && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
