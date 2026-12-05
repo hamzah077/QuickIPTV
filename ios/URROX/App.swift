@@ -259,10 +259,12 @@ struct DemoDetailsShell: View {
             .zIndex(2)
         }
         .task {
-            try? await Task.sleep(for: .seconds(1.5))
-            DetailsNav.open(vod, from: rect)
-            try? await Task.sleep(for: .seconds(2))
-            NotificationCenter.default.post(name: .init("demoCloseDetails"), object: nil)   // زر الرجوع الحقيقي
+            for _ in 0..<2 {
+                try? await Task.sleep(for: .seconds(2.5))
+                DetailsNav.open(vod, from: rect)
+                try? await Task.sleep(for: .seconds(2.5))
+                NotificationCenter.default.post(name: .init("demoCloseDetails"), object: nil)   // زر الرجوع الحقيقي
+            }
         }
     }
 }
