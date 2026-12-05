@@ -194,7 +194,7 @@ final class PlayerController {
         avStartTask?.cancel()
         let started = item
         avStartTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3))          // 4) آبل ما بدأ خلال 3 ثواني = VLC (قبل: 4.5 للأفلام)
+            try? await Task.sleep(for: .seconds(2.5))        // آبل ما بدأ خلال ثانيتين ونص = VLC
             guard !Task.isCancelled, let self, self.engine == .av, self.player.currentItem === started,
                   self.player.timeControlStatus != .playing, !self.userPaused, var rr = self.req else { return }
             Self.learn(rr, .av, secs: 8)          // آبل ما بدأ = بطيء مع هالسيرفر (المرات الجاية VLC أول)
@@ -244,32 +244,23 @@ final class PlayerController {
             }
             return
         }
-        // بفر: كافي يمنع التقطيع، وصغير يخلي البداية سريعة
-        // بفر أصغر = يبدأ أسرع (ثانية تكفي مع إعادة الاتصال التلقائي)
-        m.addOption(r.type == "live" ? ":network-caching=800" : ":network-caching=900")
-        m.addOption(":live-caching=800")
-        m.addOption(":clock-jitter=0")
-        m.addOption(":clock-synchro=0")
+        // بفر صغير = يبدأ أسرع (مع إعادة الاتصال التلقائي يكفي)
+        m.addOption(r.type == "live" ? ":network-caching=800" : ":network-caching=1000")
         m.addOption(":http-reconnect")                                                    // ينقطع السيرفر؟ يرجع يتصل
-        if r.type == "live" {
-            m.addOption(":http-continuous")                                               // بث مستمر: بدون انتظار حجم الملف
-            if r.url.pathExtension.lowercased() == "ts" { m.addOption(":demux=ts") }      // نعرف الصيغة: بدون فحص = يبدأ أسرع
-        }
         m.addOption(":http-user-agent=IPTVSmartersPro")
         // 1) لا يدور على ملف ترجمة بنفس الاسم على السيرفر (طلبات زيادة قبل ما يبدأ) — الترجمة اللي داخل الملف تبقى
         m.addOption(":no-sub-autodetect-file")
-        // 2) يكمل من أقرب نقطة جاهزة قبل مكانك (أسرع بكثير من الثانية بالضبط)
-        m.addOption(":input-fast-seek")
-        // 3) نعرف نوع الملف من امتداده: VLC ما يضيع وقت يفحصه
-        if r.type != "live" {
-            switch r.url.pathExtension.lowercased() {
-            case "mkv": m.addOption(":demux=mkv")
-            case "mp4", "m4v", "mov": m.addOption(":demux=mp4")
-            case "avi": m.addOption(":demux=avi")
-            default: break
-            }
+        if r.type == "live" {
+            m.addOption(":live-caching=800")
+            m.addOption(":clock-jitter=0")
+            m.addOption(":clock-synchro=0")
+            m.addOption(":http-continuous")                                               // بث مستمر: بدون انتظار حجم الملف
+            if r.url.pathExtension.lowercased() == "ts" { m.addOption(":demux=ts") }      // نعرف الصيغة: بدون فحص = يبدأ أسرع
         }
-        if r.start > 0 { m.addOption(":start-time=\(Int(r.start))") }
+        // الأفلام/الحلقات: بدون إجبار الصيغة ولا القفز قبل البداية — هذي كانت تعلق مع بعض السيرفرات
+        // (وكان ينتظر ٨ ثواني ثم يعيد بالوضع الآمن = تشغيل ~٢٠ ثانية). نبدأ من أول الملف ونقفز لمكانك أول ما يشتغل
+        vlcResumeAfterStart = r.type != "live" ? r.start : 0
+        if r.type == "live", r.start > 0 { m.addOption(":start-time=\(Int(r.start))") }
         vlc.media = m
         vlc.play()
         if playRate != 1 { vlc.rate = playRate }      // نفس السرعة اللي اخترتها
