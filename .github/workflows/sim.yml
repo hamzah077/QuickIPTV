@@ -3,8 +3,8 @@ name: sim-record
 on:
   workflow_dispatch:
     inputs:
-      args: { required: true, default: "-uiDemo" }
-      seconds: { required: true, default: "14" }
+      args: { description: "مجموعات تشغيل مفصولة بـ ;", required: true, default: "-uiDemo" }
+      seconds: { description: "ثواني لكل مجموعة", required: true, default: "6" }
 jobs:
   record:
     runs-on: macos-15
@@ -49,16 +49,22 @@ jobs:
           xcrun simctl bootstatus $UDID -b
           xcrun simctl install $UDID "$APP"
           xcrun simctl status_bar $UDID override --time "9:41" || true
+          xcrun simctl ui $UDID appearance dark || true
+          xcrun simctl launch $UDID com.urrox.player; sleep 4; xcrun simctl terminate $UDID com.urrox.player || true
           xcrun simctl io $UDID recordVideo --codec h264 --force rec.mp4 &
           REC=$!
           sleep 1
-          xcrun simctl launch $UDID com.urrox.player ${{ inputs.args }}
-          sleep ${{ inputs.seconds }}
+          IFS=';' read -ra SETS <<< "${{ inputs.args }}"
+          for A in "${SETS[@]}"; do
+            echo "== run: $A at $(date +%s)"
+            xcrun simctl launch --terminate-running-process $UDID com.urrox.player $A
+            sleep ${{ inputs.seconds }}
+          done
           kill -INT $REC; wait $REC || true
           ls -lh rec.mp4
       - name: Export (small video as base64 in the log)
         run: |
           brew install ffmpeg >/dev/null 2>&1 || true
-          ffmpeg -v error -i rec.mp4 -vf "fps=30,scale=360:-2" -c:v libx264 -crf 28 -preset veryfast -an small.mp4
+          ffmpeg -v error -i rec.mp4 -vf "fps=30,scale=300:-2" -c:v libx264 -crf 28 -preset veryfast -an small.mp4
           ls -lh small.mp4
           echo "B64START"; base64 -i small.mp4 | fold -w 4000; echo "B64END"

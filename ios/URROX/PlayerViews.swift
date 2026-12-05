@@ -1190,6 +1190,9 @@ struct FullscreenPlayer: View {
         // (أسلوب Apple TV ما نأجلها: تأجيلها يأخر اللمس قرب الحافة = الكبسولات تحت ما تستجيب أحيانا)
         .defersSystemGestures(on: pc.appleFull ? Edge.Set() : .bottom)
         // لفيت الجوال للجهة الثانية وهو بملء الشاشة: الفيديو يلف معك (التطبيق نفسه يبقى عمودي)
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .init("demoExitPlayer"))) { _ in exit() }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             let o = UIDevice.current.orientation
             guard shown, o == .landscapeLeft || o == .landscapeRight else { return }

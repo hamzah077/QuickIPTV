@@ -169,7 +169,9 @@ struct RootView: View {
     var body: some View {
         Group {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-uiDemo") { DemoDetailsShell() } else { realRoot }
+            if ProcessInfo.processInfo.arguments.contains("-uiDemo") { DemoDetailsShell() }
+            else if ProcessInfo.processInfo.arguments.contains("-uiDemoPlayer") { DemoPlayerShell() }
+            else { realRoot }
             #else
             realRoot
             #endif
@@ -225,6 +227,14 @@ let isPad = UIDevice.current.userInterfaceIdiom == .pad
 
 
 #if DEBUG
+/// خيارات التجارب على المحاكي: -v NAME (أكثر من وحدة)
+enum DebugFlags {
+    static func on(_ name: String) -> Bool {
+        let a = ProcessInfo.processInfo.arguments
+        return zip(a, a.dropFirst()).contains { $0.0 == "-v" && $0.1 == name }
+    }
+}
+
 /// تجربة حركة فتح/إغلاق صفحة الفيلم على المحاكي (تشتغل بس مع -uiDemo بنسخة Debug)
 struct DemoDetailsShell: View {
     @State private var nav = DetailsNav.shared
@@ -246,12 +256,48 @@ struct DemoDetailsShell: View {
             }
         }
         .task {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(1.5))
             DetailsNav.open(vod, from: rect)
-            try? await Task.sleep(for: .seconds(3))
-            DetailsNav.close()
             try? await Task.sleep(for: .seconds(2))
-            DetailsNav.open(vod, from: rect)
+            DetailsNav.close()
+        }
+    }
+}
+
+/// تجربة حركة صفحة القناة (المباشر) والمشغل بملء الشاشة على المحاكي (-uiDemoPlayer)
+struct DemoPlayerShell: View {
+    @Environment(PlayerController.self) private var pc
+    private let url = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8")!
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(spacing: 12) { ForEach(0..<8, id: \.self) { _ in RoundedRectangle(cornerRadius: 12).fill(Theme.surface).frame(height: 70) } }
+                .padding()
+            if pc.req != nil && (pc.watchVod != nil || pc.watchLive != nil || pc.mini) {
+                PanelHost(tab: .constant(.home))
+                    .transition(pc.mini ? .opacity : .move(edge: .bottom))
+                    .zIndex(5)
+            }
+            if pc.fullscreen { FullscreenPlayer().zIndex(10) }
+        }
+        .animation(PanelHost.spring, value: pc.watchLive == nil)
+        .task {
+            let ch = Channel(id: "1", num: 1, name: "Demo", icon: "", categoryId: "1", epgId: "")
+            try? await Task.sleep(for: .seconds(2))
+            // المباشر: صفحة القناة
+            pc.play(PlayRequest(url: url, key: "live:1", title: "Demo", sub: "", type: "live"))
+            withAnimation(.calm(.spring(duration: 0.46, bounce: 0))) { pc.watchLive = ch }
+            try? await Task.sleep(for: .seconds(3))
+            withAnimation(PanelHost.spring) { pc.stop() }
+            try? await Task.sleep(for: .seconds(2))
+            // المشغل بملء الشاشة (أسلوب Apple TV)
+            pc.play(PlayRequest(url: url, key: "live:2", title: "Demo", sub: "", type: "live"))
+            pc.inlineFrame = .zero
+            pc.appleFull = true
+            pc.autoFullscreen = true
+            pc.fullscreen = true
+            try? await Task.sleep(for: .seconds(3))
+            NotificationCenter.default.post(name: .init("demoExitPlayer"), object: nil)
         }
     }
 }
