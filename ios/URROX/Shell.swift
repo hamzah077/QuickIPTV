@@ -853,7 +853,8 @@ struct PhoneHomeTV: View {
     @State private var top: [Vod] = []
     /// مرّرت لتحت (يطلع الضباب فوق) — يتغير مرة وحدة عند الحد، مو مع كل حركة
     @State private var scrolled = false
-    @Environment(\.layoutDirection) private var layoutDir
+    /// كم انسحبت الصورة عن مكانها (٠ = واقفة، ٠٫٥ = بالنص) — للكتابة بس (ما تعيد رسم الصفحة)
+    @State private var heroFade = HeroFade()
 
     /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
     fileprivate struct Feature: Identifiable {
@@ -1003,26 +1004,30 @@ struct PhoneHomeTV: View {
             let x = f[cur]
             let hh = isPad ? 580 : max(520, Self.screenH * 0.74)
             ZStack(alignment: .bottom) {
-                ParallaxPoster(url: x.image, kenBurns: kind != .all, h: hh)
-                    .id("img:\(x.id)")
-                    .transition(.opacity.animation(.easeInOut(duration: 0.7)))
-                heroText(x)
-                    .id("txt:\(x.id)")
-                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.4).delay(0.3)),
-                                            removal: .opacity.animation(.easeIn(duration: 0.2))))
+                // الصور: تنسحب مع إصبعك (وتتقلب لحالها بنفس الانسحاب)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(0..<f.count, id: \.self) { i in
+                            ParallaxPoster(url: f[i].image, kenBurns: kind != .all, h: hh).containerRelativeFrame(.horizontal)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollIndicators(.hidden)
+                .scrollPosition(id: Binding(get: { Optional(cur) }, set: { if let v = $0 { page = v } }))
+                .modifier(HeroSwipeFade(fade: heroFade))
+                // العنوان والأزرار والشرح: ثابتين بمكانهم — يبهتون وأنت تسحب، ويتبدلون بالتلاشي (أسلوب Apple TV)
+                HeroFadeLayer(fade: heroFade) {
+                    heroText(x)
+                        .id("txt:\(x.id)")
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.35).delay(0.2)),
+                                                removal: .opacity.animation(.easeIn(duration: 0.18))))
+                }
             }
             .frame(maxWidth: .infinity)
             .frame(height: hh)
             .clipped()
-            .contentShape(Rectangle())
-            // سحب يمين/يسار يقلب (بنفس التلاشي) — والتمرير لتحت يشتغل عادي
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 24).onEnded { v in
-                    guard f.count > 1, abs(v.translation.width) > 50, abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
-                    let forward = (v.translation.width < 0) != (layoutDir == .rightToLeft)
-                    withAnimation(.easeInOut(duration: 0.6)) { page = (cur + (forward ? 1 : f.count - 1)) % f.count }
-                }
-            )
             .accessibilityElement(children: .contain)
             // (كانت مجبورة ليلي = كتلة سودا تحت الصورة بالثيم الفاتح — الحين تذوب بلون الخلفية والكتابة بلون الثيم)
             // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
@@ -1423,6 +1428,34 @@ extension View {
                 .brightness(max(-0.35, up / hh * 0.35))
                 .opacity(hideOnPull && y > 0.5 ? 0 : 1)
         }
+    }
+}
+
+@Observable final class HeroFade { var v: CGFloat = 0 }
+
+/// iOS 18+: كم الصورة بعيدة عن صفحة كاملة وهي تنسحب
+private struct HeroSwipeFade: ViewModifier {
+    let fade: HeroFade
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self, of: { g in
+                let w = g.containerSize.width
+                guard w > 0 else { return 0 }
+                let x = g.contentOffset.x / w
+                return (abs(x - x.rounded()) * 20).rounded() / 20          // خطوات صغيرة (ما يحدث مع كل بكسل)
+            }) { _, v in if v != fade.v { fade.v = v } }
+        } else {
+            content
+        }
+    }
+}
+
+/// الكتابة فوق الصور: تبهت مع الانسحاب (تقرا [fade] لحالها — الصفحة ما تنرسم من جديد)
+private struct HeroFadeLayer<C: View>: View {
+    let fade: HeroFade
+    @ViewBuilder let content: () -> C
+    var body: some View {
+        content().opacity(max(0.12, 1 - fade.v * 2.4))
     }
 }
 
