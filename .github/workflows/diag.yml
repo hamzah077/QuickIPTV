@@ -47,7 +47,11 @@ jobs:
             IFS=, read -r WHICH START CONNS CHUNK WARM <<< "$c"
             [ "$WHICH" = ep ] && U2="$EP" || U2="$URL"
             echo "=== $c"
-            perl -e 'alarm 60; exec @ARGV' ./t "$U2" $START $CONNS $CHUNK $WARM 2>&1 | sed -l -E 's#/(movie|series)/[^ ]*#/\1/...#' | head -150
+            ./t "$U2" $START $CONNS $CHUNK $WARM > out.txt 2>&1 &
+            PID=$!
+            for i in $(seq 1 60); do sleep 1; kill -0 $PID 2>/dev/null || break; done
+            kill -9 $PID 2>/dev/null && echo "!!! KILLED after 60s (hang)" || true
+            sed -E 's#/(movie|series)/[^ ]*#/\1/...#' out.txt | head -200
             sleep 8
           done
       - uses: actions/upload-artifact@v4
