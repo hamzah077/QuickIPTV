@@ -32,7 +32,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house"
         case .live: return "dot.radiowaves.left.and.right"
-        case .movies: return "film"
+        case .movies: return "movieclapper"
         case .series: return "tv"
         case .downloads: return "arrow.down.circle"
         case .history: return "clock.arrow.circlepath"

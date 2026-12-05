@@ -933,7 +933,7 @@ struct DetailsView: View {
             Spacer()
             if !trailerID.isEmpty {
                 Button { showTrailer = true } label: {
-                    Image(systemName: "movieclapper").frame(width: Btn.regular, height: Btn.regular)
+                    Image(systemName: "play.rectangle").frame(width: Btn.regular, height: Btn.regular)
                 }
                 .glassCircle()
                 .accessibilityLabel(String(localized: "الإعلان"))
@@ -1265,7 +1265,7 @@ struct DetailsView: View {
         if !trailerID.isEmpty {
             // التريلر: يشتغل داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح)
             Button { showTrailer = true } label: {
-                Image(systemName: "movieclapper").font(.title3).frame(width: Btn.large, height: Btn.large)
+                Image(systemName: "play.rectangle").font(.title3).frame(width: Btn.large, height: Btn.large)
             }.glassCircle()
             .accessibilityLabel(String(localized: "الإعلان"))
             .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }

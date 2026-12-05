@@ -1,4 +1,6 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24" android:autoMirrored="false">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.5,2.0 H19.5 A2.5,2.5 0 0,1 22.0,4.5 V19.5 A2.5,2.5 0 0,1 19.5,22.0 H4.5 A2.5,2.5 0 0,1 2.0,19.5 V4.5 A2.5,2.5 0 0,1 4.5,2.0 Z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>
+    <!-- لوح التصوير (نفس فكرة أيقونة آبل movieclapper) -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,10 H19 A2,2 0 0,1 21,12 V19 A2,2 0 0,1 19,21 H5 A2,2 0 0,1 3,19 V12 A2,2 0 0,1 5,10 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.4,9.6 L4.5,5.4 L20.3,3.3 L20.9,6.5 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.7,4.9 L10.4,8.5 M13.8,4.2 L15.5,7.8"/>
 </vector>
