@@ -115,6 +115,7 @@ final class PlayerController {
     }
 
     func play(_ r0: PlayRequest) {
+        Keyboard.hide()                     // جاي من البحث؟ الكيبورد ينزل
         var r = r0
         // محمل بالجهاز؟ نشغله منه (بدون إنترنت)
         if r.type != "live", !r.url.isFileURL, let local = Downloads.shared.localURL(r.key) { r.url = local }

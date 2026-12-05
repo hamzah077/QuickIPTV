@@ -128,6 +128,13 @@ enum TouchPoint {
     static var recent: CGPoint? { Date().timeIntervalSince(at) < 1.2 ? last : nil }
 }
 
+/// يسكر الكيبورد من أي مكان (فتحت فيلم/حلقة/قناة من البحث = الكيبورد ينزل)
+@MainActor enum Keyboard {
+    static func hide() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
 final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
     static let shared = KeyboardDismisser()
     private var installed = Set<ObjectIdentifier>()

@@ -409,6 +409,7 @@ struct LiveView: View {
 
     /// «متابعة»: القناة شغالة (مصغرة) = تكبر صفحتها بدون ما تعيد الاتصال، غير كذا تشتغل
     private func open(_ ch: Channel) {
+        Keyboard.hide()
         if pc.isLive, pc.req?.key == "live:\(ch.id)" {
             pc.openSource = (TouchPoint.recent.map { CGRect(origin: $0, size: .zero) } ?? LiveOpen.source)?.pressPoint(width: 90)
             LiveOpen.source = nil
@@ -2027,6 +2028,7 @@ struct HistoryDestination: View {
     @ObservationIgnored var atTop = true
 
     @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil) {
+        Keyboard.hide()                     // فتحت الفيلم من البحث: الكيبورد ينزل
         shared.atTop = true
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
         let a: Animation = source != nil ? .spring(duration: 0.42, bounce: 0.08) : .timingCurve(0.2, 0, 0, 1, duration: 0.32)

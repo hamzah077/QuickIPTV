@@ -1606,6 +1606,11 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        // فتحت فيديو/قناة/فيلم من البحث: الكيبورد ينزل (ما يبقى فوق الصفحة الجديدة ولا لما ترجع)
+        currentFocus?.let { v ->
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+            v.clearFocus()
+        }
         // صورة للصفحة الحالية: تبان ورا صفحة التشغيل وهي تنسحب لتحت (لو أخذناها قبل السحب لفوق، نخليها)
         // (أندرويد 8.0 بس: صفحة الفيلم ما تقدر تكون شفافة — نحتاج صورة للصفحة اللي تحت)
         if (!tv && !snapshotFresh && android.os.Build.VERSION.SDK_INT == 26) PageSnapshot.take(this)
