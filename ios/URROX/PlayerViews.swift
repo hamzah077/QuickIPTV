@@ -87,6 +87,8 @@ struct PlayerOverlay: View {
     var compact: Bool                       // المشغل الصغير فوق الصفحة
     /// سحب المشغل لتحت (الجوال): المسافة، وهل خلص السحب
     var onDragDown: ((CGFloat, Bool) -> Void)? = nil
+    /// ملء الشاشة: سحب لتحت (لو غير ✕)
+    var onDismissDrag: (() -> Void)? = nil
     var onFullscreen: () -> Void
 
     @State private var visible = true
@@ -157,7 +159,7 @@ struct PlayerOverlay: View {
                     return
                 }
                 if draggingDown, let f = onDragDown { draggingDown = false; f(max(0, dy), true); return }
-                if !compact && (dy > 80 || d.predictedEndTranslation.height > 220) && abs(dx) < 80 { onFullscreen(); return }          // سحب لتحت (أو سحبة سريعة) = تصغير
+                if !compact && (dy > 80 || d.predictedEndTranslation.height > 220) && abs(dx) < 80 { (onDismissDrag ?? onFullscreen)(); return }          // سحب لتحت (أو سحبة سريعة) = تصغير
                 // سحب يمين/يسار = القناة التالية/السابقة (المباشر بس) — الحلقات تتغير بالأزرار فقط
                 guard abs(dx) > 90, abs(dy) < 60, pc.isLive else { return }
                 if dx < 0 { pc.next() } else { pc.prev() }
@@ -1163,7 +1165,11 @@ struct FullscreenPlayer: View {
                     Color.black
                     VideoSurface(active: true)
                     // الأزرار بعد ما يخلص التكبير (قبل: تنرتب من جديد مع كل فريم وهو يكبر = تقطيع)
-                    if shown && settled && pc.fsDrag == nil { PlayerOverlay(compact: false) { exit() }.transition(.opacity) }
+                    if shown && settled && pc.fsDrag == nil {
+                        // المباشر من صفحة القناة: السحب لتحت يرجعك للصفحة بحركة وحدة (✕ يقفل)
+                        PlayerOverlay(compact: false, onDismissDrag: { exit(toPage: pc.isLive && pc.watchLive != nil) }) { exit() }
+                            .transition(.opacity)
+                    }
                 }
                 .frame(width: cw, height: ch)
                 // أسلوب Apple TV: يطلع من زر التشغيل بزواياه (كبسولة) ويرجع له ويذوب فيه
@@ -1216,9 +1222,11 @@ struct FullscreenPlayer: View {
     /// الخروج من ملء الشاشة (السهم فوق أو السحب لتحت).
     /// الآيفون والواجهة أفقي: نرجعها عمودي أول والفيديو ماليها (لفة النظام الناعمة)، وبعد ما تخلص اللفة
     /// يصغر الفيديو لمكانه بالصفحة — قبل كان يصغر وهو أفقي لمكان محسوب للعمودي وبعدين يلف = لقلقة
-    private func exit() {
+    private func exit(toPage: Bool = false) {
         guard !exiting else { return }
         exiting = true
+        // يرجع لصفحة القناة (يصغر لمكان الفيديو فيها ويكمل التشغيل) — مرحلة وحدة، بدل ما يقفل ويسكر الصفحة بعدها
+        if toPage { pc.appleFull = false }
         withAnimation(.easeOut(duration: 0.12)) { settled = false }          // الأزرار تختفي أول، بعدين يصغر
         // أسلوب Apple TV (من صفحة الفيلم/المسلسل أو المباشر): ✕ يقفل على طول — يوقف ويحفظ ويرجعك للصفحة
         if pc.appleFull {

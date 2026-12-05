@@ -337,23 +337,26 @@ extension CGRect {
 struct HoloPill: View {
     @State private var phase = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// نفس ألوان أيقونة التطبيق (مأخوذة من Apple TV) — من اليسار لليمين
     static let colors: [Color] = [
-        Color(red: 1, green: 0.62, blue: 0.82), Color(red: 0.77, green: 0.65, blue: 1), Color(red: 0.58, green: 0.80, blue: 1),
-        Color(red: 0.65, green: 0.95, blue: 0.81), Color(red: 1, green: 0.95, blue: 0.66), Color(red: 1, green: 0.78, blue: 0.60),
-        Color(red: 1, green: 0.62, blue: 0.82)
+        Color(red: 0.54, green: 0.44, blue: 0.88), Color(red: 0.60, green: 0.50, blue: 0.94), Color(red: 0.54, green: 0.62, blue: 0.94),
+        Color(red: 0.53, green: 0.72, blue: 0.95), Color(red: 0.45, green: 0.77, blue: 0.88), Color(red: 0.50, green: 0.82, blue: 0.71),
+        Color(red: 0.66, green: 0.84, blue: 0.45), Color(red: 0.90, green: 0.76, blue: 0.37), Color(red: 0.91, green: 0.54, blue: 0.49),
+        Color(red: 0.93, green: 0.59, blue: 0.68)
     ]
 
     var body: some View {
         ZStack {
             Capsule().fill(Color(white: 0.985))
+            // الألوان من اليسار لليمين، وتطلع من تحت (فوق أبيض) — نفس الأيقونة
             Capsule()
                 .fill(LinearGradient(colors: Self.colors,
-                                     startPoint: UnitPoint(x: phase ? -0.5 : 0, y: 0.5),
-                                     endPoint: UnitPoint(x: phase ? 1 : 1.5, y: 0.5)))
+                                     startPoint: UnitPoint(x: phase ? -0.25 : 0, y: 0.5),
+                                     endPoint: UnitPoint(x: phase ? 1 : 1.25, y: 0.5)))
                 .mask {
-                    Capsule().fill(EllipticalGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.5),
-                                                             .init(color: .black, location: 1)],
-                                                      center: UnitPoint(x: 0.42, y: 0.3), startRadiusFraction: 0, endRadiusFraction: 0.72))
+                    Capsule().fill(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.38),
+                                                          .init(color: .black.opacity(0.9), location: 1)],
+                                                  startPoint: .top, endPoint: .bottom))
                 }
             Capsule().strokeBorder(LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .top, endPoint: .center), lineWidth: 1.5)
         }
