@@ -90,7 +90,7 @@ struct PhoneShell: View {
                     // المصغر يتسكر بتلاشي بس (بدون تكبير/تصغير)
                     // المباشر من شعار قناة: تكبر منه وترجع له (نفس صفحة الفيلم من البوستر)
                     // أسلوب Apple TV (المباشر كذلك): تطلع من تحت وتنزل لتحت وقت الإغلاق
-                    .transition(reduceMotion || pc.mini ? .opacity : .move(edge: .bottom))
+                    .transition(reduceMotion || pc.mini ? .opacity : .slideFromBottom)
                     .zIndex(5)
             }
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }
@@ -1517,5 +1517,16 @@ struct KindHome: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
+    }
+}
+
+extension AnyTransition {
+    /// تطلع من تحت الشاشة وتنزل لتحت (أسلوب Apple TV). بمقدار طول الشاشة كامل:
+    /// ‎.move(edge: .bottom) يحركها بمقدار طولها بس — والأجزاء اللي ترسم برا حدودها (خلف الساعة/الشريط)
+    /// كانت تبقى طالعة شريط تحت الشاشة لين يخلص النابض (بان بالمحاكي)
+    @MainActor static var slideFromBottom: AnyTransition {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        let h = (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).height
+        return .offset(y: h + 60)
     }
 }

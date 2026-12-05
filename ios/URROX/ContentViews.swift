@@ -2129,10 +2129,15 @@ final class FrameBox { var rect: CGRect? = nil }
 struct ZoomFrom: ViewModifier {
     let rect: CGRect
     let on: Bool        // true = بمقاس البوستر
+    /// الشفافية وهي بمقاس البوستر: الفتح يبدأ باهت شوي، والإغلاق يذوب كامل فوق البوستر
+    /// (قبل: يوقف باهت فوق البوستر لين يخلص النابض = طيف يبقى ثانية تقريبا — بان بالمحاكي)
+    var dim: Double = 0.3
     @Environment(\.layoutDirection) private var dir
 
     static func transition(_ r: CGRect) -> AnyTransition {
-        .modifier(active: ZoomFrom(rect: r, on: true), identity: ZoomFrom(rect: r, on: false))
+        .asymmetric(
+            insertion: .modifier(active: ZoomFrom(rect: r, on: true), identity: ZoomFrom(rect: r, on: false)),
+            removal: .modifier(active: ZoomFrom(rect: r, on: true, dim: 0), identity: ZoomFrom(rect: r, on: false, dim: 0)))
     }
 
     /// الطول للقص (أكبر من اللازم ما يضر)
@@ -2164,7 +2169,7 @@ struct ZoomFrom: ViewModifier {
                 let ay = (rect.minY - full.minY) / (1 - s)
                 return c.scaleEffect(on ? s : 1, anchor: UnitPoint(x: ax / W, y: ay / H))
             }
-            .opacity(on ? 0.3 : 1)
+            .opacity(on ? dim : 1)
             .environment(\.layoutDirection, .leftToRight)     // الحساب بالإحداثيات الفعلية للشاشة
     }
 }
@@ -2227,6 +2232,9 @@ struct DetailsOverlay: View {
         .allowsHitTesting(!flying)
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if !flying { frame = $0 } }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .init("demoCloseDetails"))) { _ in close() }
+        #endif
         .simultaneousGesture(
             DragGesture(minimumDistance: 14)
                 .onChanged { d in
@@ -2261,7 +2269,7 @@ struct DetailsOverlay: View {
     }
 
     /// الرجوع: من بوستر = تطير له وتذوب فيه بحركة محددة الوقت (تخلص بالضبط، بدون ذيل)، غير كذا الحركة العادية
-    private func close() {
+    func close() {
         guard item.source != nil, !reduceMotion, frame.width > 1 else { DetailsNav.close(); return }
         guard !flying else { return }
         withAnimation(.timingCurve(0.3, 0.1, 0.15, 1, duration: 0.36)) { flying = true }

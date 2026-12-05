@@ -262,7 +262,7 @@ struct DemoDetailsShell: View {
             try? await Task.sleep(for: .seconds(1.5))
             DetailsNav.open(vod, from: rect)
             try? await Task.sleep(for: .seconds(2))
-            DetailsNav.close()
+            NotificationCenter.default.post(name: .init("demoCloseDetails"), object: nil)   // زر الرجوع الحقيقي
         }
     }
 }
@@ -278,7 +278,7 @@ struct DemoPlayerShell: View {
                 .padding()
             if pc.req != nil && (pc.watchVod != nil || pc.watchLive != nil || pc.mini) {
                 PanelHost(tab: .constant(.home))
-                    .transition(pc.mini ? .opacity : .move(edge: .bottom))
+                    .transition(pc.mini ? .opacity : .slideFromBottom)
                     .zIndex(5)
             }
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }
