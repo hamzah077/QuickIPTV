@@ -335,34 +335,8 @@ extension CGRect {
 /// خلفية زر التشغيل (نفس روح أيقونة التطبيق): أبيض، وألوان قوس قزح هادية تذوب على الأطراف وتتحرك ببطء،
 /// ولمعة رفيعة فوق مثل الزجاج — النص يبقى أبيض والكتابة سودا واضحة
 struct HoloPill: View {
-    /// نفس ألوان أيقونة التطبيق (مأخوذة من Apple TV) — من اليسار لليمين
-    static let colors: [Color] = [
-        Color(red: 0.54, green: 0.44, blue: 0.88), Color(red: 0.60, green: 0.50, blue: 0.94), Color(red: 0.54, green: 0.62, blue: 0.94),
-        Color(red: 0.53, green: 0.72, blue: 0.95), Color(red: 0.45, green: 0.77, blue: 0.88), Color(red: 0.50, green: 0.82, blue: 0.71),
-        Color(red: 0.66, green: 0.84, blue: 0.45), Color(red: 0.90, green: 0.76, blue: 0.37), Color(red: 0.91, green: 0.54, blue: 0.49),
-        Color(red: 0.93, green: 0.59, blue: 0.68)
-    ]
-
-    /// فلات: أبيض، وألوان الأيقونة كاملة بزاوية اليسار تحت وتذوب بسرعة للأبيض (بدون ظل ولا حركة)
+    /// فلات: أبيض سادة (بدون ظل ولا ألوان)
     var body: some View {
-        Capsule().fill(.white)
-            .overlay {
-                Capsule()
-                    .fill(LinearGradient(colors: Self.colors, startPoint: UnitPoint(x: 0, y: 0.5), endPoint: UnitPoint(x: 0.55, y: 0.5)))
-                    // بقعة الزاوية: يسار (تختفي قبل نص الزر) وتحت (فوق أبيض) — ذوبان قصير
-                    .mask {
-                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.3),
-                                               .init(color: .clear, location: 0.46)],
-                                       startPoint: UnitPoint(x: 0, y: 0.5), endPoint: UnitPoint(x: 1, y: 0.5))
-                    }
-                    .mask {
-                        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.12),
-                                               .init(color: .black, location: 0.5)],
-                                       startPoint: .top, endPoint: .bottom)
-                    }
-                    .clipShape(Capsule())
-            }
-            .environment(\.layoutDirection, .leftToRight)           // الألوان يسار دايما (حتى بالعربي)
-            .allowsHitTesting(false)
+        Capsule().fill(.white).allowsHitTesting(false)
     }
 }
