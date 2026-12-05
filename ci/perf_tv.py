@@ -21,12 +21,18 @@ def scenario(name, fn, secs=14):
     sh("pull", f"/sdcard/{name}.mp4", f"{OUT}/{name}.mp4")
     print("done", name, flush=True)
 
+# اشتراك حقيقي من أسرار GitHub (لو موجودة) وإلا السيرفر الوهمي
+SERVER = os.environ.get("IPTV_SERVER") or "http://10.0.2.2:8000"
+USER = os.environ.get("IPTV_USER") or "test"
+PASS = os.environ.get("IPTV_PASS") or "test"
+REAL = bool(os.environ.get("IPTV_SERVER"))
+print("server:", "real" if REAL else "mock", flush=True)
 pids = {}
 for theme in ["classic", "glass"]:
     sh("shell", "am", "force-stop", PKG); time.sleep(1)
     sh("logcat", "-c")
-    sh("shell", "am", "start", "-n", f"{PKG}/.MainActivity", "-e", "server", "http://10.0.2.2:8000", "-e", "user", "test", "-e", "pass", "test", "-e", "tvTheme", theme)
-    time.sleep(14)
+    sh("shell", "am", "start", "-n", f"{PKG}/.MainActivity", "-e", "server", SERVER, "-e", "user", USER, "-e", "pass", PASS, "-e", "tvTheme", theme)
+    time.sleep(60 if REAL and theme == "classic" else (30 if REAL else 14))      # الحقيقي: القوائم كبيرة
     pids[theme] = sh("shell", "pidof", PKG).decode().strip()
     T = theme; shot(f"{T}_01_home")
     # ١) الرئيسية: نزول بين الصفوف ورجوع للإعلان
