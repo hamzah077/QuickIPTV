@@ -79,8 +79,10 @@ final class ParallelStream: @unchecked Sendable {
         guard !u.isFileURL else { return }
         lock.lock()
         if let w = warm, w.url == u, Date().timeIntervalSince(w.created) < 300 { lock.unlock(); return }
+        lock.unlock()
+        let s = ParallelStream(url: u)          // (برا القفل: الإنشاء نفسه يقرا الرابط النهائي المحفوظ بنفس القفل)
+        lock.lock()
         let old = warm
-        let s = ParallelStream(url: u)
         warm = s
         lock.unlock()
         old?.close()
@@ -89,11 +91,13 @@ final class ParallelStream: @unchecked Sendable {
 
     /// MPV فتح الرابط: لو جهزناه نستخدم نفس المحمل (قطعه جاهزة)
     static func take(_ u: URL) -> ParallelStream {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         if let w = warm, w.url == u, Date().timeIntervalSince(w.created) < 300 {
             warm = nil
+            lock.unlock()
             return w
         }
+        lock.unlock()
         return ParallelStream(url: u)
     }
 
@@ -147,7 +151,8 @@ final class ParallelStream: @unchecked Sendable {
                         self.openState = 2
                         // آخر الملف (الفهرس) أول شي، بعدها أول الملف
                         let tailStart = max(1, (total - Self.tailBytes) / Int64(Self.chunk))
-                        self.wanted = Array((tailStart...self.lastIdx).reversed()) + [0, 1, 2]
+                        let tail = tailStart <= self.lastIdx ? Array((tailStart...self.lastIdx).reversed()) : []
+                        self.wanted = tail + [0, 1, 2].filter { $0 <= self.lastIdx }
                         Self.trace?("size known: tail chunks \(tailStart)...\(self.lastIdx)")
                         self.pump()
                     }
