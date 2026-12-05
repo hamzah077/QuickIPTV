@@ -229,6 +229,9 @@ let isPad = UIDevice.current.userInterfaceIdiom == .pad
 
 #if DEBUG
 /// خيارات التجارب على المحاكي: -v NAME (أكثر من وحدة)
+/// للمحاكي: يكتب على طول (بدون تخزين مؤقت) عشان ما يضيع لو انقفل التطبيق
+func dbg(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
+
 enum DebugFlags {
     static func on(_ name: String) -> Bool {
         let a = ProcessInfo.processInfo.arguments
@@ -255,14 +258,17 @@ struct DemoVodShell: View {
                 guard let u = URL(string: DebugFlags.value("-vodURL") ?? "") else { return }
                 let start = Double(DebugFlags.value("-vodStart") ?? "0") ?? 0
                 let type = DebugFlags.value("-vodType") ?? "movie"
-                print("DEMO round \(round) play")
+                dbg("DEMO round \(round) play")
                 pc.play(PlayRequest(url: u, key: "\(type):demo", title: "Demo", sub: "", type: type, start: start))
                 pc.inlineFrame = .zero
                 pc.appleFull = true
                 pc.autoFullscreen = true
                 pc.fullscreen = true
                 try? await Task.sleep(for: .seconds(18))
-                print("DEMO round \(round) result: \(PlayerController.lastStart) | \(PlayerController.lastDetail)")
+                dbg("DEMO round \(round) result: \(PlayerController.lastStart) | \(PlayerController.lastDetail) | failed=\(pc.failed ?? "-")")
+                if let log = try? String(contentsOfFile: MPVEngine.logPath, encoding: .utf8) {
+                    log.split(separator: "\n").suffix(60).forEach { dbg("MPVLOG \($0)") }
+                }
                 NotificationCenter.default.post(name: .init("demoExitPlayer"), object: nil)
                 try? await Task.sleep(for: .seconds(2))
             }

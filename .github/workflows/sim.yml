@@ -65,7 +65,7 @@ jobs:
           done
           kill -INT $REC; wait $REC || true
           echo "--- app output ---"
-          cat app_out.txt app_err.txt 2>/dev/null | grep -E "DEMO|TIMELINE|Fatal|fatal|error" | sed -E 's#/(movie|series)/[^ ]*#/\1/...#' | head -60 || true
+          cat app_out.txt app_err.txt 2>/dev/null | grep -E "DEMO|TIMELINE|MPVLOG|Fatal|fatal|error" | sed -E 's#/(movie|series)/[^ ]*#/\1/...#' | head -150 || true
           ls -lh rec.mp4
       - name: Export (small video as base64 in the log)
         run: |

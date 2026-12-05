@@ -319,7 +319,7 @@ final class PlayerController {
             Self.lastDetail = "فتح MPV \(at(mpv.loadDate)) · الملف \(at(mpv.loadedDate)) · أول صورة \(at(mpv.restartDate)) · بدأ \(String(format: "%.1f", secs))"
                 + String(format: " · تعليق %.1f", maxTickGap)
             #if DEBUG
-            print("TIMELINE \(Self.lastStart) | \(Self.lastDetail)")
+            dbg("TIMELINE \(Self.lastStart) | \(Self.lastDetail)")
             #endif
         } else { Self.lastDetail = "" }
         if !r.url.isFileURL && Self.enginePref == "auto" {
