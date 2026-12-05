@@ -35,7 +35,23 @@ jobs:
           echo "tail:"; curl -s -o /dev/null -r -200000 -A IPTVSmartersPro -L -m 30 -w "code=%{http_code} ttfb=%{time_starttransfer} total=%{time_total}\n" "$URL"
           echo "speed start:"; curl -s -o /dev/null -r 0-8000000 -A IPTVSmartersPro -L -m 60 -w "bytes=%{size_download} total=%{time_total} speed=%{speed_download}\n" "$URL"
           echo "speed middle:"; curl -s -o /dev/null -r 500000000-508000000 -A IPTVSmartersPro -L -m 60 -w "bytes=%{size_download} total=%{time_total} speed=%{speed_download}\n" "$URL"
+      - name: parallel (moov at end)
+        run: |
+          SIZE=1996434904
+          FINAL=$(curl -s -o /dev/null -r 0-1 -A IPTVSmartersPro -m 30 -w "%{redirect_url}" "$URL")
+          echo "redirect final host: $(echo "$FINAL" | sed -E 's#(https?://[^/]+).*#\1#')"
+          for N in 1 4 8; do
+            CH=$((4600000 / N)); s=$(python3 -c 'import time;print(time.time())')
+            for i in $(seq 0 $((N-1))); do
+              a=$((SIZE - 4600000 + i*CH)); b=$((a + CH - 1))
+              curl -s -o /tmp/p$i -r $a-$b -A IPTVSmartersPro -m 60 -w "c$i=%{http_code} " "$FINAL" &
+            done; wait
+            e=$(python3 -c 'import time;print(time.time())'); echo; echo "N=$N tail 4.6MB: $(python3 -c "print(round($e-$s,2))") s"
+          done
+          echo "direct (no redirect) 2MB:"; curl -s -o /dev/null -r 0-2000000 -A IPTVSmartersPro -m 60 -w "speed=%{speed_download}\n" "$FINAL"
+          echo "redirect reuse after 20s:"; sleep 20; curl -s -o /dev/null -r 0-1 -A IPTVSmartersPro -m 30 -w "code=%{http_code} ttfb=%{time_starttransfer}\n" "$FINAL"
       - name: mpv
+        if: false
         run: |
           run() {
             label="$1"; shift
