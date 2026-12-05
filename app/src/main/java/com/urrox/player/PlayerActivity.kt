@@ -78,6 +78,15 @@ class PlayerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Glass.tv = isTv()
+        // الجوال (أسلوب Apple TV): المشغل يطلع من تحت، ولما تقفله ينزل لتحت (نفس الآيفون)
+        if (!isTv() && !intent.getBooleanExtra("handoff", false)) {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.player_up_in, R.anim.hold)
+                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.hold, R.anim.player_down_out)
+            } else {
+                @Suppress("DEPRECATION") overridePendingTransition(R.anim.player_up_in, R.anim.hold)
+            }
+        }
         installFocusMotion()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // ملء الشاشة لشي جديد: المشغل الصغير يتقفل (اتصال واحد بالسيرفر)
@@ -593,6 +602,8 @@ class PlayerActivity : Activity() {
     override fun finish() {
         super.finish()
         if (handedOff) overridePendingTransition(0, 0)     // الرجوع للمصغر بحركتنا (يلف ويصغر) بدل حركة أندرويد
+        // الجوال (أسلوب Apple TV): ينزل لتحت (أندرويد ١٤+ محددة من البداية)
+        else if (!isTv() && android.os.Build.VERSION.SDK_INT < 34) @Suppress("DEPRECATION") overridePendingTransition(R.anim.hold, R.anim.player_down_out)
     }
 
     override fun onPause() {

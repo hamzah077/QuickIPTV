@@ -594,6 +594,43 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             heroPager = pager
             androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
             box.addView(pager, FrameLayout.LayoutParams(MATCH, h))
+            // أسلوب Apple TV (مثل الآيفون): الكتابة والأزرار ثابتة تحت — تبهت وأنت تسحب، وتتبدل بالتلاشي بمكانها
+            val textLayer = FrameLayout(a)
+            box.addView(textLayer, FrameLayout.LayoutParams(MATCH, h))
+            var shown = -1
+            fun showText(i: Int) {
+                if (i == shown || i !in items.indices) return
+                shown = i
+                for (k in 0 until textLayer.childCount) {
+                    val old = textLayer.getChildAt(k)
+                    old.animate().alpha(0f).setDuration(180).setInterpolator(android.view.animation.AccelerateInterpolator())
+                        .withEndAction { textLayer.removeView(old) }.start()
+                }
+                val v2 = heroText(items[i]).apply { alpha = 0f }
+                textLayer.addView(v2, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+                v2.animate().alpha(1f).setStartDelay(200).setDuration(350).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
+            showText(0)
+            pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                    val w = rv.width.takeIf { it > 0 } ?: return
+                    // كم بعدت الصورة عن مكانها (٠ = بمكانها، ١ = صفحة كاملة)
+                    var off = 1f
+                    for (k in 0 until rv.childCount) {
+                        val c = rv.getChildAt(k)
+                        val o = kotlin.math.abs(c.left).toFloat() / w
+                        off = minOf(off, o)
+                        c.alpha = 1f - 0.45f * o.coerceIn(0f, 1f)        // الصورة اللي تطلع تبهت شوي
+                    }
+                    textLayer.alpha = (1f - off * 2.4f).coerceAtLeast(0.12f)
+                }
+                override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
+                    if (st != RecyclerView.SCROLL_STATE_IDLE) return
+                    for (k in 0 until rv.childCount) rv.getChildAt(k).alpha = 1f
+                    textLayer.animate().alpha(1f).setDuration(150).start()
+                    (rv.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }?.let { showText(it) }
+                }
+            })
             // نقاط الصفحات
             if (items.size > 1) {
                 val dots = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -652,6 +689,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         v.addView(box, lp(MATCH, WRAP))
     }
 
+    /** صفحة الإعلان: الصورة وتظليلها بس (الكتابة والأزرار ثابتة فوق — أسلوب Apple TV مثل الآيفون) */
     private fun heroPage(f: FrameLayout, x: HeroItem) {
         f.removeAllViews()
         f.addView(ImageView(a).apply {
@@ -663,6 +701,11 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(0x73000000, 0x00000000, 0x33000000, C.BG))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
+        f.setOnClickListener { x.open() }
+    }
+
+    /** كتابة الإعلان وأزراره (تتبدل بالتلاشي بمكانها لما يتغير الإعلان) */
+    private fun heroText(x: HeroItem): View {
         val colm = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(a.dp(24), 0, a.dp(24), a.dp(30)) }
         colm.addView(a.text(x.kicker, 12.5f, 0xCCFFFFFF.toInt(), bold = true).apply { gravity = Gravity.CENTER })
         colm.addView(a.text(x.title, 25f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
@@ -691,8 +734,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             }, lp(a.dp(50), a.dp(50)).apply { marginStart = a.dp(10) })
         }
         colm.addView(btns)
-        f.addView(colm, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
-        f.setOnClickListener { x.open() }
+        return colm
     }
 
     override fun onEpgLoaded() { sigs.remove("live"); if (shell) refresh() }
