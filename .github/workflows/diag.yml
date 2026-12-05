@@ -38,7 +38,7 @@ jobs:
       - name: parallel (moov at end)
         run: |
           SIZE=1996434904
-          FINAL=$(curl -s -o /dev/null -r 0-1 -A IPTVSmartersPro -m 30 -w "%{redirect_url}" "$URL")
+          FINAL=$(curl -s -L -o /dev/null -r 0-1 -A IPTVSmartersPro -m 30 -w "%{url_effective}" "$URL"); [ -z "$FINAL" ] && FINAL="$URL"
           echo "redirect final host: $(echo "$FINAL" | sed -E 's#(https?://[^/]+).*#\1#')"
           for N in 1 4 8; do
             CH=$((4600000 / N)); s=$(python3 -c 'import time;print(time.time())')
