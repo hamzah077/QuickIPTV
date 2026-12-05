@@ -109,6 +109,11 @@ final class MPVEngine {
 
     /// انتهى الملف: true = خطأ (ما قدر يفتحه)، false = خلص عادي
     var onEnd: ((Bool) -> Void)?
+    /// تفاصيل آخر فتح: كم أخذ فتح الملف، وكم أخذ لين أول صورة، وكم طلب للسيرفر
+    private(set) var lastDetail = ""
+    private var t0 = Date()
+    private var loadedAt: Double?
+    private var restarted = false
 
     private init() {}
 
@@ -120,7 +125,11 @@ final class MPVEngine {
         mpv = m
         try? FileManager.default.removeItem(atPath: Self.logPath)
         opt("log-file", Self.logPath)
-        opt("msg-level", "all=warn,vo=v,vd=v,ffmpeg=warn")
+        opt("msg-level", "all=warn,cplayer=info,ffmpeg=v,stream=v")
+        // شيدرات العرض تنحفظ: أول تشغيل بس يجهزها، بعدها يفتح على طول
+        let cache = (NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()) + "/mpv-shaders"
+        try? FileManager.default.createDirectory(atPath: cache, withIntermediateDirectories: true)
+        opt("gpu-shader-cache-dir", cache)
         // الشاشة: نفس طريقة مثال MPVKit الرسمي بالضبط (رقم الطبقة كـ int64)
         let wid = Int64(Int(bitPattern: Unmanaged.passUnretained(view.metal).toOpaque()))
         var w = wid
@@ -146,7 +155,7 @@ final class MPVEngine {
         opt("hr-seek", "no")
         opt("cache", "yes")
         opt("cache-pause-initial", "yes")
-        opt("cache-pause-wait", "2")
+        opt("cache-pause-wait", "1")
         opt("cache-secs", "60")
         opt("demuxer-readahead-secs", "60")
         opt("demuxer-max-bytes", "150MiB")
@@ -154,7 +163,11 @@ final class MPVEngine {
         opt("force-seekable", "yes")
         opt("network-timeout", "20")
         opt("user-agent", "IPTVSmartersPro")
-        opt("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=4")
+        // اتصال واحد يتكرر استخدامه (بدل اتصال جديد مع كل قفزة بالملف — كل اتصال بسيرفرك ياخذ ~١.٣ ث)
+        opt("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=4,multiple_requests=1,seekable=1")
+        // MKV: لا يقرا أول الملف عشان يحسب وقت البداية، ولا يرجع لورا عشان الترجمة (قفزات = طلبات زيادة)
+        opt("demuxer-mkv-probe-start-time", "no")
+        opt("demuxer-mkv-subtitle-preroll", "no")
         opt("subs-match-os-language", "yes")
         opt("subs-fallback", "yes")
         opt("sub-auto", "no")                   // ما يدور على ملفات ترجمة بالسيرفر (طلبات زيادة قبل البداية)
@@ -174,6 +187,13 @@ final class MPVEngine {
         events.async { [weak self] in
             guard let self else { return }
             while let m = self.mpv, let e = mpv_wait_event(m, 0), e.pointee.event_id != MPV_EVENT_NONE {
+                let id = e.pointee.event_id
+                if id == MPV_EVENT_FILE_LOADED {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.loadedAt = Date().timeIntervalSince(self.t0) } }
+                }
+                if id == MPV_EVENT_PLAYBACK_RESTART {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.firstFrame() } }
+                }
                 if e.pointee.event_id == MPV_EVENT_END_FILE, let d = e.pointee.data {
                     let reason = d.assumingMemoryBound(to: mpv_event_end_file.self).pointee.reason
                     let error = reason == MPV_END_FILE_REASON_ERROR
@@ -188,10 +208,25 @@ final class MPVEngine {
 
     // MARK: التشغيل
 
+    private func firstFrame() {
+        guard !restarted else { return }
+        restarted = true
+        let total = Date().timeIntervalSince(t0)
+        // كم مرة اتصل بالسيرفر (من سجل MPV): كل اتصال ~ وقت رد السيرفر
+        var opens = 0
+        if let txt = try? String(contentsOfFile: Self.logPath, encoding: .utf8) {
+            let part = txt.components(separatedBy: "loadfile-mark").last ?? txt
+            opens = part.components(separatedBy: "\n").filter { $0.contains("Opening '") || $0.contains("Opening http") || $0.contains("[stream] Opening") }.count
+        }
+        lastDetail = String(format: "فتح الملف %.1f ث · أول صورة %.1f ث · اتصالات %d", loadedAt ?? 0, total, opens)
+    }
+
     /// يفتح الرابط من [start] ثانية. false = ما قدر يتجهز
     func load(_ url: URL, start: Double) -> Bool {
         guard setup() else { return false }
         mark("فتح الفيديو")
+        t0 = Date(); loadedAt = nil; restarted = false; lastDetail = ""
+        command("print-text", ["loadfile-mark"])         // علامة بالسجل: نعد الاتصالات من هنا
         set("pause", "no")
         set("vid", "auto")
         // مكان البداية كخيار عام قبل الفتح (صيغة loadfile تغيرت بين نسخ mpv — هذي تمشي مع الكل)

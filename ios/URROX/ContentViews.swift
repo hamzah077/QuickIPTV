@@ -2327,6 +2327,10 @@ struct SettingsView: View {
                 // كم أخذ آخر تشغيل يبدأ (يساعد نعرف وش يبطئ): الثواني · المشغل · النوع
                 if !PlayerController.lastStart.isEmpty {
                     LabeledContent("آخر تشغيل بدأ خلال") { Text(PlayerController.lastStart).monospacedDigit() }
+                    if !PlayerController.lastDetail.isEmpty {
+                        // وين راح الوقت (MPV): فتح الملف من السيرفر، وأول صورة، وكم مرة اتصل بالسيرفر
+                        Text(PlayerController.lastDetail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    }
                 }
                 if !PlayerController.lastServer.isEmpty {
                     LabeledContent("رد السيرفر خلال") { Text(PlayerController.lastServer).monospacedDigit() }

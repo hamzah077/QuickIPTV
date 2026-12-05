@@ -229,7 +229,7 @@ final class PlayerController {
         }
         if playRate != 1 { mpv.setSpeed(playRate) }
         mpvTimer?.invalidate()
-        mpvTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        mpvTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.mpvTick() }
         }
     }
@@ -285,6 +285,11 @@ final class PlayerController {
     /// عداد الفتح: من الضغط لين أول صورة
     @ObservationIgnored private var startAt: Date?
     /// آخر وقت فتح (يطلع بالإعدادات): مثلا "1.4 ث · MPV · مباشر"
+    /// تفاصيل آخر فتح بـ MPV (وين راح الوقت)
+    static var lastDetail: String {
+        get { UserDefaults.standard.string(forKey: "lastDetail") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "lastDetail") }
+    }
     static var lastStart: String {
         get { UserDefaults.standard.string(forKey: "lastStart") ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: "lastStart") }
@@ -296,6 +301,7 @@ final class PlayerController {
         let kind = r.type == "live" ? "مباشر" : r.type == "movie" ? "فيلم" : "حلقة"
         let eng = engine == .mpv ? "MPV" : "آبل"
         Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, eng, kind)
+        Self.lastDetail = engine == .mpv ? mpv.lastDetail : 
         if !r.url.isFileURL && Self.enginePref == "auto" {
             Self.remember(r, engine); Self.learn(r, engine, secs: secs)
         }
