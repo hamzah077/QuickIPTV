@@ -1511,8 +1511,13 @@ struct DetailsView: View {
     private func load() async {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
+        // الفيلم: نجهز التشغيل من الحين (حجم الملف + أوله + آخره) — تضغط تشغيل ويبدأ على طول
+        if !vod.isSeries, let r = movieRequest() { ParallelStream.prewarm(r.url) }
         if let c = Self.infoCache[key] { genres = c.genres; year = c.year; duration = c.duration; rating = c.rating }
-        if loaded { if resumeFrozen == nil { resumeFrozen = currentResume }; autoplay(); return }          // من الذاكرة (فتحت الصفحة قبل شوي): بدون تحميل ثاني
+        if loaded {
+            if vod.isSeries, let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
+            if resumeFrozen == nil { resumeFrozen = currentResume }; autoplay(); return
+        }          // من الذاكرة (فتحت الصفحة قبل شوي): بدون تحميل ثاني
         if vod.isSeries {
             if let res = try? await api.seriesInfo(vod.id) {
                 let info = res.info, s = res.seasons
@@ -1524,6 +1529,8 @@ struct DetailsView: View {
                 setInfo(info, year: info.str("releaseDate"))
                 seasons = s
                 season = resumeEpisode()?.0.season ?? s.keys.sorted().first ?? 1
+                // الحلقة اللي بتكملها: نجهز تشغيلها من الحين
+                if let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
             }
         } else if let info = try? await api.vodInfo(vod.id) {
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")

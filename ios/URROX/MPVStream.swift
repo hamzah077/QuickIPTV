@@ -5,14 +5,17 @@ import Libmpv
 
 // تحميل متوازي للأفلام والحلقات (يشتغل داخل MPV كـ «urrox://…»)
 //
-// السبب (اختبار حقيقي على سيرفرك): السيرفر يحدّ كل اتصال بـ ~650 كيلوبايت/ث، وفهرس الفيلم (moov ~٤٫٦ ميقا)
-// موجود بآخر الملف — أي مشغل لازم يقراه قبل أول صورة = ٧ ثواني على اتصال واحد. ٨ اتصالات مع بعض = ١٫٣ ث.
-// وكمان أثناء التشغيل: اتصال واحد بالكاد أسرع من الفيلم نفسه = الصوت يقطع. هنا نقسم الملف قطع صغيرة
-// ونحملها بعدة اتصالات مع بعض، ونحمل اللي بعدها مقدما.
+// السبب (اختبار حقيقي على سيرفرك بفيلم The Runner):
+//  - السيرفر يحدّ كل اتصال بـ ~650 كيلوبايت/ث
+//  - فهرس الفيلم (moov ~٤٫٦ ميقا) بآخر الملف — أي مشغل لازم يقراه قبل أول صورة = ~٨٫٥ ث على اتصال واحد
+//  - أثناء التشغيل: اتصال واحد بالكاد أسرع من الفيلم نفسه = الصوت يقطع
+// الحل: نقسم الملف قطع صغيرة ونحملها بعدة اتصالات مع بعض، ونحمل آخر الملف (الفهرس) من أول لحظة،
+// وصفحة الفيلم تجهزه قبل ما تضغط تشغيل (prewarm). النتيجة بالاختبار: ٣٫٢ ث بدل ٩٫٩ (وأقل مع التجهيز المسبق)
 final class ParallelStream: @unchecked Sendable {
     static let chunk = 512 * 1024          // نص ميقا لكل قطعة
-    static let ahead = 12                  // كم قطعة نحمل مقدما
-    static let maxParallel = 8             // أقصى اتصالات مع بعض
+    static let ahead = 12                  // كم قطعة نحمل مقدما من مكان القراءة
+    static let tailChunks = 10             // آخر ٥ ميقا (فهرس MP4 / MKV) من أول لحظة
+    static let maxParallel = 8             // أقصى اتصالات مع بعض (السيرفر قبل ٨ بالاختبار)
     static let keep = 160                  // أقصى قطع بالذاكرة (~٨٠ ميقا)
 
     let url: URL
@@ -22,10 +25,14 @@ final class ParallelStream: @unchecked Sendable {
     private var order: [Int64] = []
     private var inflight: [Int64: URLSessionDataTask] = [:]
     private var failures: [Int64: Int] = [:]
+    private var wanted: [Int64] = []
     private var cancelled = false
+    private var openState = 0              // 0 ما بدأ، 1 يفتح، 2 تمام، 3 فشل
+    private var finalURL: URL?
     private let cond = NSCondition()
     private let session: URLSession
     private let ua = "IPTVSmartersPro"
+    private let created = Date()
 
     init(url: URL) {
         self.url = url
@@ -37,28 +44,72 @@ final class ParallelStream: @unchecked Sendable {
         session = URLSession(configuration: c)
     }
 
-    /// أول طلب: نعرف حجم الملف والرابط النهائي (السيرفر يحول لسيرفر ثاني — نستخدمه مباشرة بعدين = بدون تحويل كل مرة)
-    /// ونحتفظ بأول قطعة (نفس الطلب). false = السيرفر ما يدعم التحميل بأجزاء
-    private var finalURL: URL?
+    // MARK: التجهيز المسبق (صفحة الفيلم/الحلقة): نعرف الحجم ونحمل أول الملف وآخره قبل ما تضغط تشغيل
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var warm: ParallelStream?
+
+    static func prewarm(_ u: URL) {
+        guard !u.isFileURL else { return }
+        lock.lock()
+        if let w = warm, w.url == u, Date().timeIntervalSince(w.created) < 300 { lock.unlock(); return }
+        let old = warm
+        let s = ParallelStream(url: u)
+        warm = s
+        lock.unlock()
+        old?.close()
+        DispatchQueue.global(qos: .utility).async { _ = s.open() }
+    }
+
+    /// MPV فتح الرابط: لو جهزناه نستخدم نفس المحمل (قطعه جاهزة)
+    static func take(_ u: URL) -> ParallelStream {
+        lock.lock(); defer { lock.unlock() }
+        if let w = warm, w.url == u, Date().timeIntervalSince(w.created) < 300 {
+            warm = nil
+            return w
+        }
+        return ParallelStream(url: u)
+    }
+
+    // MARK: الفتح
+
+    /// طلب صغير: نعرف حجم الملف والرابط النهائي (السيرفر يحول لسيرفر ثاني — نستخدمه مباشرة = أسرع بكل طلب)،
+    /// وبعدها على طول: أول الملف + آخره مع بعض. false = السيرفر ما يدعم التحميل بأجزاء
     func open() -> Bool {
-        var q = URLRequest(url: url)
-        q.setValue(ua, forHTTPHeaderField: "User-Agent")
-        q.setValue("bytes=0-\(Self.chunk - 1)", forHTTPHeaderField: "Range")
-        let sem = DispatchSemaphore(value: 0)
-        var ok = false
-        session.dataTask(with: q) { [self] data, res, _ in
-            defer { sem.signal() }
-            guard let h = res as? HTTPURLResponse, h.statusCode == 206, let data,
-                  let cr = h.value(forHTTPHeaderField: "Content-Range"),
-                  let total = cr.split(separator: "/").last.flatMap({ Int64($0) }), total > 0 else { return }
-            cond.lock()
-            size = total
-            finalURL = h.url
-            store(0, data)
+        cond.lock()
+        if openState == 0 {
+            openState = 1
             cond.unlock()
-            ok = true
-        }.resume()
-        sem.wait()
+            var q = URLRequest(url: url)
+            q.setValue(ua, forHTTPHeaderField: "User-Agent")
+            q.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+            let sem = DispatchSemaphore(value: 0)
+            let box = Box()
+            session.dataTask(with: q) { _, res, _ in
+                defer { sem.signal() }
+                guard let h = res as? HTTPURLResponse, h.statusCode == 206,
+                      let cr = h.value(forHTTPHeaderField: "Content-Range"),
+                      let t = cr.split(separator: "/").last.flatMap({ Int64($0) }), t > 0 else { return }
+                box.total = t; box.final = h.url
+            }.resume()
+            sem.wait()
+            let total = box.total, final = box.final
+            cond.lock()
+            if total > 0 {
+                size = total; finalURL = final; openState = 2
+                let last = (size - 1) / Int64(Self.chunk)
+                // أول قطعتين، وآخر الملف (الفهرس) — كلهم مع بعض
+                let tailStart = max(2, last - Int64(Self.tailChunks) + 1)
+                wanted = [0, 1] + (tailStart <= last ? Array((tailStart...last).reversed()) : [])
+                pump()
+            } else { openState = 3 }
+            cond.broadcast()
+        }
+        while openState == 1 { cond.wait() }
+        let ok = openState == 2
+        cancelled = false
+        if ok { pump() }
+        cond.unlock()
         return ok
     }
 
@@ -69,10 +120,16 @@ final class ParallelStream: @unchecked Sendable {
         guard size > 0 else { return -1 }
         if pos >= size { return 0 }
         let idx = pos / Int64(Self.chunk)
-        schedule(from: idx)
+        pump()
         while chunks[idx] == nil && !cancelled {
             if (failures[idx] ?? 0) >= 4 { return -1 }
-            if inflight[idx] == nil { fetch(idx) }
+            if inflight[idx] == nil {
+                // القطعة المطلوبة الحين أهم من أي تحميل مقدم: لو الاتصالات كلها مشغولة نلغي الأبعد
+                if inflight.count >= Self.maxParallel, let far = inflight.keys.max(by: { abs($0 - idx) < abs($1 - idx) }) {
+                    inflight[far]?.cancel(); inflight[far] = nil
+                }
+                fetch(idx)
+            }
             cond.wait(until: Date().addingTimeInterval(0.5))
         }
         guard !cancelled, let d = chunks[idx] else { return -1 }
@@ -93,10 +150,7 @@ final class ParallelStream: @unchecked Sendable {
         cond.lock(); defer { cond.unlock() }
         guard to >= 0, size < 0 || to <= size else { return -1 }
         pos = to
-        // القفز لمكان جديد: نلغي التحميل المقدم البعيد عن المكان الجديد (يفضى المجال للمهم)
-        let idx = to / Int64(Self.chunk)
-        for (k, t) in inflight where k < idx || k > idx + Int64(Self.ahead) { t.cancel(); inflight[k] = nil }
-        schedule(from: idx)
+        pump()
         return to
     }
 
@@ -116,28 +170,31 @@ final class ParallelStream: @unchecked Sendable {
 
     // MARK: التحميل
 
-    /// القطعة المطلوبة + اللي بعدها مقدما (لين أقصى عدد اتصالات)
-    private func schedule(from idx: Int64) {
-        let last = size > 0 ? (size - 1) / Int64(Self.chunk) : idx
-        var i = idx
-        while i <= min(last, idx + Int64(Self.ahead)) && inflight.count < Self.maxParallel {
+    /// يعبي الاتصالات الفاضية: أول شي القطع من مكان القراءة لقدام، بعدها المطلوب مقدما (أول/آخر الملف)
+    private func pump() {
+        guard !cancelled, size > 0 else { return }
+        let last = (size - 1) / Int64(Self.chunk)
+        let cur = min(pos / Int64(Self.chunk), last)
+        wanted.removeAll { chunks[$0] != nil }
+        let near = Array(cur...min(last, cur + Int64(Self.ahead)))
+        for i in near + wanted where inflight.count < Self.maxParallel {
             if chunks[i] == nil && inflight[i] == nil && (failures[i] ?? 0) < 4 { fetch(i) }
-            i += 1
         }
     }
 
     private func fetch(_ idx: Int64) {
-        guard !cancelled else { return }
+        guard !cancelled, size > 0 else { return }
         let a = idx * Int64(Self.chunk)
         let b = min(a + Int64(Self.chunk), size) - 1
         guard b >= a else { return }
         var q = URLRequest(url: finalURL ?? url)
         q.setValue(ua, forHTTPHeaderField: "User-Agent")
         q.setValue("bytes=\(a)-\(b)", forHTTPHeaderField: "Range")
+        let box = Box()
         let t = session.dataTask(with: q) { [weak self] data, res, err in
             guard let self else { return }
             self.cond.lock()
-            self.inflight[idx] = nil
+            if self.inflight[idx] === box.task { self.inflight[idx] = nil }
             let code = (res as? HTTPURLResponse)?.statusCode ?? 0
             if let data, code == 206, data.count == Int(b - a + 1) {
                 self.store(idx, data)
@@ -147,11 +204,11 @@ final class ParallelStream: @unchecked Sendable {
                 // الرابط النهائي انتهت صلاحيته؟ نرجع للرابط الأصلي (يحولنا من جديد)
                 if self.failures[idx, default: 0] >= 2 { self.finalURL = nil }
             }
-            // نكمل التحميل المقدم من مكان القراءة الحالي
-            if !self.cancelled { self.schedule(from: self.pos / Int64(Self.chunk)) }
+            self.pump()
             self.cond.broadcast()
             self.cond.unlock()
         }
+        box.task = t
         inflight[idx] = t
         t.resume()
     }
@@ -160,10 +217,12 @@ final class ParallelStream: @unchecked Sendable {
         chunks[idx] = d
         touch(idx)
         // الذاكرة: نشيل الأقدم (ما عدا القريب من مكان القراءة)
-        while order.count > Self.keep, let old = order.first {
+        let cur = pos / Int64(Self.chunk)
+        var tries = order.count
+        while order.count > Self.keep, tries > 0, let old = order.first {
+            tries -= 1
             order.removeFirst()
-            let cur = pos / Int64(Self.chunk)
-            if abs(old - cur) > Int64(Self.ahead) { chunks[old] = nil } else { order.append(old) ; break }
+            if abs(old - cur) > Int64(Self.ahead) { chunks[old] = nil } else { order.append(old) }
         }
     }
 
@@ -171,6 +230,12 @@ final class ParallelStream: @unchecked Sendable {
         if let i = order.lastIndex(of: idx) { order.remove(at: i) }
         order.append(idx)
     }
+}
+
+private final class Box: @unchecked Sendable {
+    var total: Int64 = -1
+    var final: URL?
+    var task: URLSessionDataTask?
 }
 
 #if canImport(Libmpv)
@@ -192,7 +257,7 @@ private func mpvStreamOpen(_ ud: UnsafeMutableRawPointer?, _ uri: UnsafeMutableP
     let s = String(cString: uri)
     let raw = String(s.dropFirst(MPVStreamProtocol.scheme.count + 3)).removingPercentEncoding ?? ""
     guard let u = URL(string: raw) else { return MPV_ERROR_LOADING_FAILED.rawValue }
-    let st = ParallelStream(url: u)
+    let st = ParallelStream.take(u)
     guard st.open() else { st.close(); return MPV_ERROR_LOADING_FAILED.rawValue }
     info.pointee.cookie = Unmanaged.passRetained(st).toOpaque()
     info.pointee.read_fn = { c, buf, n in

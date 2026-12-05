@@ -4,7 +4,9 @@ import Libmpv
 setvbuf(stdout, nil, _IONBF, 0)
 let url = URL(string: CommandLine.arguments[1])!
 let start = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "none"
-let parallel = CommandLine.arguments.count > 3 && CommandLine.arguments[3] == "p"
+let mode = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : ""
+let parallel = mode.hasPrefix("p")
+if mode == "pw" { ParallelStream.prewarm(url); Thread.sleep(forTimeInterval: 4) }   // صفحة الفيلم مفتوحة ٤ ثواني قبل التشغيل
 let m = mpv_create()!
 func opt(_ k: String, _ v: String) { mpv_set_option_string(m, k, v) }
 opt("vo", "null"); opt("ao", "null"); opt("user-agent", "IPTVSmartersPro")
@@ -27,7 +29,7 @@ while Date().timeIntervalSince(t0) < 60 {
     var paused: Int32 = 0; mpv_get_property(m, "paused-for-cache", MPV_FORMAT_FLAG, &paused)
     if first < 0, tp > 0, loaded > 0, paused == 0 { first = Date().timeIntervalSince(t0); break }
 }
-print(String(format: "RESULT %@ start=%@: file-loaded=%.2fs first-frame=%.2fs", parallel ? "PARALLEL" : "plain", start, loaded, first))
+print(String(format: "RESULT %@ start=%@: file-loaded=%.2fs first-frame=%.2fs", mode == "pw" ? "PARALLEL+PREWARM" : parallel ? "PARALLEL" : "plain", start, loaded, first))
 // سرعة التحميل أثناء التشغيل (10 ثواني)
 let c0 = prop("demuxer-cache-duration")
 Thread.sleep(forTimeInterval: 10)

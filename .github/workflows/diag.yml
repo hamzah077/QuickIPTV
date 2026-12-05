@@ -44,9 +44,10 @@ jobs:
           swiftc -O -I mod -L $P/lib -o t ios/URROX/MPVStream.swift .github/diag/main.swift
           ./t "$URL" none
           ./t "$URL" none p
-          ./t "$URL" 250
           ./t "$URL" 250 p
           ./t "$URL" 2500 p
+          ./t "$URL" 250 pw
+          ./t "$URL" none pw
       - uses: actions/upload-artifact@v4
         with: { name: logs, path: "mpv-*.log" }
         if: false
