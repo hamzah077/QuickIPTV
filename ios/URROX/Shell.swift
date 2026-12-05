@@ -1082,13 +1082,13 @@ struct PhoneHomeTV: View {
                     ProgressLine(value: p, height: 4).clipShape(Capsule()).frame(width: 160, height: 4)
                 }
                 HStack(spacing: 10) {
-                    DetailsLink(vod: x.vod, autoplayKey: x.autoplayKey) {
-                        Label(x.autoplayKey == nil ? String(localized: "عرض") : (x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل")),
-                              systemImage: x.autoplayKey == nil ? "info.circle.fill" : "play.fill")
-                            .font(.headline).foregroundStyle(.black)
-                            .padding(.horizontal, 30).frame(height: Btn.large)
-                            .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
-                            .contentShape(Capsule())
+                    // «تشغيل/متابعة»: يشغل على طول بدون صفحة الفلم — «عرض» يفتح الصفحة
+                    Group {
+                        if let k = x.autoplayKey {
+                            Button { DirectPlay.start(x.vod, key: k) } label: { heroPlayLabel(x) }
+                        } else {
+                            DetailsLink(vod: x.vod, autoplayKey: nil) { heroPlayLabel(x) }
+                        }
                     }
                     .buttonStyle(PressCard(scale: 0.95))
                     if let k = x.favKey { favButton(k) }
@@ -1098,6 +1098,15 @@ struct PhoneHomeTV: View {
             .padding(.horizontal, 24).padding(.bottom, 36)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func heroPlayLabel(_ x: Feature) -> some View {
+        Label(x.autoplayKey == nil ? String(localized: "عرض") : (x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل")),
+              systemImage: x.autoplayKey == nil ? "info.circle.fill" : "play.fill")
+            .font(.headline).foregroundStyle(.black)
+            .padding(.horizontal, 30).frame(height: Btn.large)
+            .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
+            .contentShape(Capsule())
     }
 
     private func favButton(_ k: String) -> some View {

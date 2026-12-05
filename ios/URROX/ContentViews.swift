@@ -2029,6 +2029,46 @@ struct DetailsLink<L: View>: View {
 /// مكان البوستر على الشاشة — كلاس عادي (مو مراقب): تغيّره مع التمرير ما يرسم شي من جديد
 final class FrameBox { var rect: CGRect? = nil }
 
+/// تشغيل مباشر بدون صفحة الفلم (زر «تشغيل/متابعة» بالإعلان الكبير): المشغل يكبر من مكان إصبعك ويرجع له
+@MainActor enum DirectPlay {
+    static func start(_ vod: Vod, key: String) {
+        let model = AppModel.shared, pc = PlayerController.shared
+        guard let api = model.api else { DetailsNav.open(vod, autoplayKey: key); return }
+        let from = TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint() } ?? .zero
+        if !vod.isSeries {
+            guard let u = api.vodURL(vod.id, ext: vod.ext.isEmpty ? "mp4" : vod.ext) else { return }
+            let r = PlayRequest(url: u, key: "movie:\(vod.id)", title: vod.name, sub: "", type: "movie", image: vod.icon,
+                                start: model.resumePoint("movie:\(vod.id)"))
+            pc.mini = false; pc.queue = nil
+            pc.play(r)
+            open(from)
+            return
+        }
+        // مسلسل: نجيب الحلقات (عشان «الحلقة التالية» تشتغل) ونكمل من مكانك
+        Task { @MainActor in
+            guard let s = try? await api.seriesInfo(vod.id) else { DetailsNav.open(vod, autoplayKey: key); return }
+            let all = s.seasons.keys.sorted().flatMap { s.seasons[$0] ?? [] }
+            let q = SeriesQueue(seriesId: vod.id, name: vod.name, image: vod.icon, list: all)
+            var i = q.index(of: key) ?? 0
+            if let f = model.seriesFrontier(vod.id), let fi = q.index(of: f.key) { i = f.finished && fi + 1 < all.count ? fi + 1 : fi }
+            guard let r = q.request(i) else { DetailsNav.open(vod, autoplayKey: key); return }
+            pc.mini = false; pc.queue = q
+            pc.play(r)
+            open(from)
+        }
+    }
+
+    private static func open(_ from: CGRect) {
+        let pc = PlayerController.shared
+        pc.watchVod = nil
+        pc.mini = false
+        pc.inlineFrame = from
+        pc.appleFull = true
+        pc.autoFullscreen = true
+        pc.fullscreen = true
+    }
+}
+
 /// مكان الشي اللي انضغط (مثلا صورة الحلقة): المشغل يكبر من نصه — يتقرا مرة وحدة وينمسح
 @MainActor enum TapOrigin {
     static var rect: CGRect?
