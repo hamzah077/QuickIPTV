@@ -39,6 +39,8 @@ final class ParallelStream: @unchecked Sendable {
     private var openState = 0              // 0 ما بدأ، 1 يفتح، 2 تمام، 3 فشل
     private var finalURL: URL?
     private var reads = 0
+    /// كم قرا MPV من آخر قفزة: التحميل المقدم يبدأ بس لما يقرا متتابع (وقت الفتح يقرا شوي ويقفز = لا تحمل اللي حوله)
+    private var sinceSeek: Int64 = 0
     /// طلب أول الملف (مع طلب الحجم) لسا ما رجع — ما نطلب القطعة صفر مرة ثانية
     private var headPending = false
     private let cond = NSCondition()
@@ -224,6 +226,7 @@ final class ParallelStream: @unchecked Sendable {
             }
         }
         pos += Int64(len)
+        sinceSeek += Int64(len)
         touch(idx)
         return Int64(len)
     }
@@ -234,6 +237,7 @@ final class ParallelStream: @unchecked Sendable {
         guard to >= 0, size < 0 || to <= size else { return -1 }
         // قفزة بعيدة (تكمل من نص الفيلم/تقدم): دفعة اتصالات لين يتعبى البفر
         if abs(to - pos) > Int64(Self.ahead * Self.chunk) { burstUntil = Date().addingTimeInterval(4) }
+        if to != pos { sinceSeek = 0 }
         pos = to
         pump()
         return to
@@ -270,7 +274,8 @@ final class ParallelStream: @unchecked Sendable {
         // قبل ما يقرا MPV شي: ما فيه داعي نحمل من نص الملف — الفهرس أول
         var todo: [Int64] = [cur]
         todo.append(contentsOf: wanted)
-        if reads > 0 { todo.append(contentsOf: cur...min(lastIdx, cur + Int64(Self.ahead))) }
+        // قدام القراءة: بعد ما يقرا متتابع شوي (٦٤ كيلو) — وقت الفتح يقرا رؤوس صغيرة ويقفز
+        if reads > 0 && sinceSeek >= 64 * 1024 { todo.append(contentsOf: cur...min(lastIdx, cur + Int64(Self.ahead))) }
         for i in todo where inflight.count < limit {
             if i == 0 && headPending { continue }
             if chunks[i] == nil && inflight[i] == nil && (failures[i] ?? 0) < 4 { fetch(i) }

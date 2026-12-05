@@ -51,7 +51,8 @@ jobs:
             PID=$!
             for i in $(seq 1 60); do sleep 1; kill -0 $PID 2>/dev/null || break; done
             kill -9 $PID 2>/dev/null && echo "!!! KILLED after 60s (hang)" || true
-            sed -E 's#/(movie|series)/[^ ]*#/\1/...#' out.txt | head -200
+            sed -E 's#/(movie|series)/[^ ]*#/\1/...#' out.txt | grep -vE "fetch [0-9]+ (start|done code=206)" | head -80
+            grep RESULT out.txt || true
             sleep 8
           done
       - uses: actions/upload-artifact@v4
