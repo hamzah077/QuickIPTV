@@ -2044,6 +2044,21 @@ final class FrameBox { var rect: CGRect? = nil }
             open(from)
             return
         }
+        // مسلسل نص حلقة: يبدأ على طول من رابط الحلقة المحفوظ، والحلقات تتحمل ورا (عشان «الحلقة التالية»)
+        if let h = model.history.first(where: { $0.key == key }), h.type == "episode", !h.finished,
+           let u = URL(string: h.url), !h.url.isEmpty {
+            let r = PlayRequest(url: u, key: h.key, title: h.title, sub: h.sub, type: "episode", image: h.image,
+                                seriesId: h.seriesId, season: h.season, epNum: h.epNum, start: model.resumePoint(h.key))
+            pc.mini = false; pc.queue = nil
+            pc.play(r)
+            open(from)
+            Task { @MainActor in
+                guard let s = try? await api.seriesInfo(vod.id), pc.req?.key == key else { return }
+                let all = s.seasons.keys.sorted().flatMap { s.seasons[$0] ?? [] }
+                pc.queue = SeriesQueue(seriesId: vod.id, name: vod.name, image: vod.icon, list: all)
+            }
+            return
+        }
         // مسلسل: نجيب الحلقات (عشان «الحلقة التالية» تشتغل) ونكمل من مكانك
         Task { @MainActor in
             guard let s = try? await api.seriesInfo(vod.id) else { DetailsNav.open(vod, autoplayKey: key); return }
@@ -2290,7 +2305,11 @@ struct SettingsView: View {
             }
             SwiftUI.Section {
                 // العنوان يمين والقيمة يسار (نفس باقي سطور الإعدادات) — الاسم الإنجليزي يتكتب من اليسار لليمين لحاله
-                LabeledContent("الإصدار") { Text("1.0").monospacedDigit() }
+                LabeledContent("الإصدار") { Text(Self.version).monospacedDigit() }
+                // كم أخذ آخر تشغيل يبدأ (يساعد نعرف وش يبطئ): الثواني · المشغل · النوع
+                if !PlayerController.lastStart.isEmpty {
+                    LabeledContent("آخر تشغيل بدأ خلال") { Text(PlayerController.lastStart).monospacedDigit() }
+                }
                 LabeledContent("المطور") { Text(verbatim: "Hamzah Aldini").environment(\.layoutDirection, .leftToRight) }
             } header: {
                 Text(verbatim: "URROX PLAYER")

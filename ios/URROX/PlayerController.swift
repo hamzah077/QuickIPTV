@@ -141,7 +141,7 @@ final class PlayerController {
         }
         startAt = Date()
         // الصيغة ما يشغلها مشغل آبل، أو جربناه قبل مع هالسيرفر وما مشى = VLC على طول
-        if Self.engineFor(r.url) == .vlc || (!r.url.isFileURL && Self.memo(r) == .vlc) { playVLC(r); return }
+        if Self.engineFor(r.url) == .vlc || (!r.url.isFileURL && Self.pick(r) == .vlc) { playVLC(r); return }
         stopVLC()
         engine = .av
         // نفس هوية التطبيقات المعروفة: بعض السيرفرات تبطئ أو تحول الطلبات اللي بدونها
@@ -194,6 +194,7 @@ final class PlayerController {
             try? await Task.sleep(for: .seconds(3))          // 4) آبل ما بدأ خلال 3 ثواني = VLC (قبل: 4.5 للأفلام)
             guard !Task.isCancelled, let self, self.engine == .av, self.player.currentItem === started,
                   self.player.timeControlStatus != .playing, !self.userPaused, var rr = self.req else { return }
+            Self.learn(rr, .av, secs: 8)          // آبل ما بدأ = بطيء مع هالسيرفر (المرات الجاية VLC أول)
             if rr.type == "live", rr.url.pathExtension.lowercased() == "m3u8" {
                 rr.url = rr.url.deletingPathExtension().appendingPathExtension("ts")
                 self.req = rr
@@ -377,7 +378,28 @@ final class PlayerController {
         let secs = Date().timeIntervalSince(t0)
         let kind = r.type == "live" ? "مباشر" : r.type == "movie" ? "فيلم" : "حلقة"
         Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, engine == .vlc ? "VLC" : "آبل", kind)
-        if !r.url.isFileURL { Self.remember(r, engine) }
+        if !r.url.isFileURL { Self.remember(r, engine); Self.learn(r, engine, secs: secs) }
+    }
+
+    // MARK: يتعلم أي مشغل أسرع مع سيرفرك
+    /// متوسط وقت البداية لكل مشغل (لكل سيرفر ونوع): المرات الجاية يبدأ بالأسرع
+    private static func timeKey(_ r: PlayRequest, _ e: Engine) -> String { memoKey(r) + "|" + (e == .vlc ? "vlc" : "av") }
+    private static func learn(_ r: PlayRequest, _ e: Engine, secs: Double) {
+        var d = (UserDefaults.standard.dictionary(forKey: "engineTimes") as? [String: Double]) ?? [:]
+        let k = timeKey(r, e)
+        d[k] = d[k].map { $0 * 0.6 + secs * 0.4 } ?? secs
+        UserDefaults.standard.set(d, forKey: "engineTimes")
+    }
+    /// الأسرع: لو الاثنين معروفين ناخذ الأقل، ولو آبل بس معروف وبطيء (أكثر من ثانيتين ونص) نجرب VLC
+    private static func pick(_ r: PlayRequest) -> Engine? {
+        let d = (UserDefaults.standard.dictionary(forKey: "engineTimes") as? [String: Double]) ?? [:]
+        let av = d[timeKey(r, .av)], vl = d[timeKey(r, .vlc)]
+        switch (av, vl) {
+        case let (a?, v?): return v + 0.3 < a ? .vlc : .av
+        case let (a?, nil): return a > 2.5 ? .vlc : .av
+        case let (nil, v?): return v > 4 ? .av : .vlc
+        default: return memo(r)
+        }
     }
 
     /// المباشر بصيغة TS على VLC (لو بث آبل تأخر أو فشل مرة مع هالسيرفر) — ينحفظ
