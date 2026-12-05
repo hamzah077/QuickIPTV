@@ -1254,6 +1254,7 @@ class DetailsActivity : Activity() {
             if (Glass.on) Glass.focusCard(card, frame, dpf(8f), scale = 1.06f) { v, has ->
                 if (has) items.firstOrNull { "ep:${it.id}" == v.tag }?.let { showHeroEp(it) }
             }
+            else if (isAppleTv()) appleCard(card, frame, 1.08f, 8f)      // الكلاسيكي: كان التحديد ما يبان أبد على الحلقات
             return VH(card, thumb, title, sub, bar, dl)
         }
 
@@ -1312,7 +1313,10 @@ class DetailsActivity : Activity() {
                 // التلفزيون والجوال (بطاقات): التحميل بضغطة طويلة على الحلقة، والأيقونة تطلع بس لو فيه تحميل
                 tvDlVis(holder.dl, e)
                 holder.row.setOnLongClickListener { episodeDlClick(e); true }
-                if (tvCards && !Glass.on) holder.row.setOnFocusChangeListener { _, has -> if (has) showHeroEp(e) }      // ليكود جلاس: نفس الشي من مستمع البطاقة (عشان ما يمسح التكبير)
+                if (tvCards && !Glass.on) holder.row.setOnFocusChangeListener { v, has ->
+                    if (isAppleTv()) (holder.thumb.parent as? View)?.let { appleFocusAnim(v, it, has, 1.08f, 8f) }
+                    if (has) showHeroEp(e)
+                }      // ليكود جلاس: نفس الشي من مستمع البطاقة (عشان ما يمسح التكبير)
                 holder.title.text = "${e.num}. ${e.title.ifEmpty { "الحلقة ${e.num}" }}"
             }
         }

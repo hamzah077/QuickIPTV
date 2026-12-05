@@ -129,7 +129,7 @@ fun Context.focusBg(
             })
             return@apply
         }
-        if (tv) addState(intArrayOf(android.R.attr.state_focused), rounded(C.FOCUS, r))
+        if (tv) addState(intArrayOf(android.R.attr.state_focused), rounded(if (isAppleTv()) Color.WHITE else C.FOCUS, r))
         else addState(intArrayOf(android.R.attr.state_focused), rounded(0x2EFFFFFF, r, 0x8CFFFFFF.toInt(), sw))
         addState(intArrayOf(android.R.attr.state_pressed), rounded(pressed, r))
         addState(intArrayOf(android.R.attr.state_selected), rounded(selected, r))
@@ -194,15 +194,27 @@ fun View.focusScale(scale: Float = 1.05f) {
  * الكلاسيكي بالتلفزيون (أسلوب Apple TV): البوستر المحدد يكبر ويرتفع بظل ناعم تحته —
  * بدون خلفية بيضاء حوله. [box] = إطار الصورة (عنده زوايا = الظل ياخذ شكله).
  */
-fun appleCard(root: View, box: View, scale: Float = 1.1f) {
+fun appleCard(root: View, box: View, scale: Float = 1.1f, radiusDp: Float = 10f) {
     root.background = null
     root.setTag(R.id.own_focus_anim, true)
-    val d = root.resources.displayMetrics.density
-    root.setOnFocusChangeListener { v, has ->
-        v.raiseOnFocus(has)
-        box.animate().translationZ(if (has) d * 14 else 0f).setDuration(160).start()
-        v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f).setDuration(160)
-            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    root.setOnFocusChangeListener { v, has -> appleFocusAnim(v, box, has, scale, radiusDp) }
+}
+
+/**
+ * تحديد الريموت (Apple TV) واضح على الشاشة الغامقة: إطار أبيض على الصورة + تكبير + ارتفاع،
+ * والاسم تحتها أبيض عريض. (الظل لحاله ما يبان على الأسود)
+ */
+fun appleFocusAnim(v: View, box: View, has: Boolean, scale: Float = 1.1f, radiusDp: Float = 10f) {
+    val d = v.resources.displayMetrics.density
+    v.raiseOnFocus(has)
+    (box as? FrameLayout)?.foreground = if (has) rounded(Color.TRANSPARENT, radiusDp * d, Color.WHITE, (3 * d).toInt()) else null
+    box.animate().translationZ(if (has) d * 14 else 0f).setDuration(160).start()
+    v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f).setDuration(160)
+        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    // الاسم تحت الصورة: أبيض كامل وهو محدد، وباهت شوي وهو لا
+    if (v is ViewGroup) for (i in 0 until v.childCount) (v.getChildAt(i) as? TextView)?.let { t ->
+        if (t.getTag(R.id.apple_txt) == null) t.setTag(R.id.apple_txt, t.textColors)
+        if (has) t.setTextColor(Color.WHITE) else (t.getTag(R.id.apple_txt) as? ColorStateList)?.let { t.setTextColor(it) }
     }
 }
 
