@@ -140,7 +140,8 @@ final class PlayerController {
         // اخترت المحرك بنفسك من الإعدادات؟ (الملفات المحملة بالجهاز كذلك)
         if Self.enginePref != "auto" { playMPV(r); return }
         // الصيغة ما يشغلها مشغل آبل، أو جربناه قبل مع هالسيرفر وما مشى = MPV على طول
-        if Self.engineFor(r.url) == .mpv || (!r.url.isFileURL && Self.pick(r) == .mpv) {
+        // الأفلام والحلقات من السيرفر: MPV مع التحميل المتوازي (أسرع من مشغل آبل بكثير مع سيرفرات IPTV)
+        if Self.engineFor(r.url) == .mpv || (r.type != "live" && !r.url.isFileURL) || (!r.url.isFileURL && Self.pick(r) == .mpv) {
             playMPV(r); return
         }
         engine = .av
@@ -206,7 +207,9 @@ final class PlayerController {
 
     // MARK: MPV
 
-    private func playMPV(_ r: PlayRequest) {
+    private func playMPV(_ r: PlayRequest, parallel: Bool? = nil) {
+        // أفلام وحلقات من السيرفر: تحميل متوازي (لو السيرفر ما يدعمه نرجع للعادي تلقائيا)
+        let par = parallel ?? (r.type != "live" && !r.url.isFileURL)
         avStartTask?.cancel()
         player.pause(); player.replaceCurrentItem(with: nil)
         clearTracks()
@@ -216,13 +219,14 @@ final class PlayerController {
         mpv.onEnd = { [weak self] error in
             guard let self, self.engine == .mpv else { return }
             if error {
+                if par, self.lastMpvT < 0, let rr = self.req { self.playMPV(rr, parallel: false); return }
                 self.buffering = false
                 self.failed = String(localized: "تعذر التشغيل. حاول مرة أخرى أو جرب محتوى آخر.")
             } else {
                 self.ended()
             }
         }
-        guard mpv.load(r.url, start: r.start) else {
+        guard mpv.load(r.url, start: r.start, parallel: par) else {
             buffering = false
             failed = String(localized: "تعذر التشغيل. حاول مرة أخرى أو جرب محتوى آخر.")
             return

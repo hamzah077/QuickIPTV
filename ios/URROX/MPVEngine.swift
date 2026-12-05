@@ -172,6 +172,7 @@ final class MPVEngine {
         opt("subs-fallback", "yes")
         opt("sub-auto", "no")                   // ما يدور على ملفات ترجمة بالسيرفر (طلبات زيادة قبل البداية)
         guard mpv_initialize(m) >= 0 else { mpv_terminate_destroy(m); mpv = nil; mark(nil); return false }
+        MPVStreamProtocol.register(m)            // urrox:// = التحميل المتوازي (أفلام وحلقات)
         mpv_set_wakeup_callback(m, mpvWakeup, Unmanaged.passUnretained(self).toOpaque())
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.set("vid", "no") }            // يمنع الشاشة السودا لما ترجع
@@ -223,7 +224,8 @@ final class MPVEngine {
     }
 
     /// يفتح الرابط من [start] ثانية. false = ما قدر يتجهز
-    func load(_ url: URL, start: Double) -> Bool {
+    /// parallel: الأفلام والحلقات تتحمل بعدة اتصالات مع بعض (أسرع بكثير مع سيرفرات IPTV)
+    func load(_ url: URL, start: Double, parallel: Bool = false) -> Bool {
         guard setup() else { return false }
         mark("فتح الفيديو")
         t0 = Date(); loadedAt = nil; restarted = false; lastDetail = ""
@@ -233,7 +235,7 @@ final class MPVEngine {
         set("vid", "auto")
         // مكان البداية كخيار عام قبل الفتح (صيغة loadfile تغيرت بين نسخ mpv — هذي تمشي مع الكل)
         set("start", start > 1 ? "\(Int(start))" : "none")
-        command("loadfile", [url.absoluteString, "replace"])
+        command("loadfile", [parallel ? MPVStreamProtocol.wrap(url) : url.absoluteString, "replace"])
         return true
     }
 

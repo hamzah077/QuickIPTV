@@ -12,6 +12,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
       - name: mask
         run: |
           echo "::add-mask::${{ inputs.user }}"
@@ -35,36 +36,17 @@ jobs:
           echo "tail:"; curl -s -o /dev/null -r -200000 -A IPTVSmartersPro -L -m 30 -w "code=%{http_code} ttfb=%{time_starttransfer} total=%{time_total}\n" "$URL"
           echo "speed start:"; curl -s -o /dev/null -r 0-8000000 -A IPTVSmartersPro -L -m 60 -w "bytes=%{size_download} total=%{time_total} speed=%{speed_download}\n" "$URL"
           echo "speed middle:"; curl -s -o /dev/null -r 500000000-508000000 -A IPTVSmartersPro -L -m 60 -w "bytes=%{size_download} total=%{time_total} speed=%{speed_download}\n" "$URL"
-      - name: parallel (moov at end)
+      - name: app stream test (MPVStream.swift + libmpv)
         run: |
-          SIZE=1996434904
-          FINAL=$(curl -s -L -o /dev/null -r 0-1 -A IPTVSmartersPro -m 30 -w "%{url_effective}" "$URL"); [ -z "$FINAL" ] && FINAL="$URL"
-          echo "redirect final host: $(echo "$FINAL" | sed -E 's#(https?://[^/]+).*#\1#')"
-          for N in 1 4 8; do
-            CH=$((4600000 / N)); s=$(python3 -c 'import time;print(time.time())')
-            for i in $(seq 0 $((N-1))); do
-              a=$((SIZE - 4600000 + i*CH)); b=$((a + CH - 1))
-              curl -s -o /tmp/p$i -r $a-$b -A IPTVSmartersPro -m 60 -w "c$i=%{http_code} " "$FINAL" &
-            done; wait
-            e=$(python3 -c 'import time;print(time.time())'); echo; echo "N=$N tail 4.6MB: $(python3 -c "print(round($e-$s,2))") s"
-          done
-          echo "direct (no redirect) 2MB:"; curl -s -o /dev/null -r 0-2000000 -A IPTVSmartersPro -m 60 -w "speed=%{speed_download}\n" "$FINAL"
-          echo "redirect reuse after 20s:"; sleep 20; curl -s -o /dev/null -r 0-1 -A IPTVSmartersPro -m 30 -w "code=%{http_code} ttfb=%{time_starttransfer}\n" "$FINAL"
-      - name: mpv
-        if: false
-        run: |
-          run() {
-            label="$1"; shift
-            s=$(python3 -c 'import time;print(time.time())')
-            mpv --no-config --vo=null --ao=null --frames=10 --user-agent=IPTVSmartersPro --msg-level=all=v --log-file=mpv-$label.log "$@" "$URL" >/dev/null 2>&1
-            e=$(python3 -c 'import time;print(time.time())')
-            echo "== $label: $(python3 -c "print(round($e-$s,2))") s"
-            grep -E "Opening|seek|Seek|Range|demux|cache|ffmpeg" mpv-$label.log | sed -E 's#/movie/[^ ]*#/movie/...#' | head -40
-          }
-          run default
-          run resume --start=250
-          run tuned --start=250 --hr-seek=no --demuxer-lavf-probesize=1000000 --demuxer-lavf-analyzeduration=1.5 --demuxer-mkv-probe-start-time=no --demuxer-mkv-subtitle-preroll=no --cache=yes --cache-pause-initial=yes --cache-pause-wait=1 --stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=4,multiple_requests=1,seekable=1
-          run tuned-start0 --hr-seek=no --demuxer-mkv-probe-start-time=no --cache-pause-initial=no
-          for f in mpv-*.log; do sed -i '' -E 's#/movie/[^ ]*#/movie/...#g' "$f"; done
+          P=$(brew --prefix mpv)
+          mkdir -p mod && cp $P/include/mpv/*.h mod/
+          printf 'module Libmpv {\n header "client.h"\n header "stream_cb.h"\n link "mpv"\n export *\n}\n' > mod/module.modulemap
+          swiftc -O -I mod -L $P/lib -o t ios/URROX/MPVStream.swift .github/diag/main.swift
+          ./t "$URL" none
+          ./t "$URL" none p
+          ./t "$URL" 250
+          ./t "$URL" 250 p
+          ./t "$URL" 2500 p
       - uses: actions/upload-artifact@v4
         with: { name: logs, path: "mpv-*.log" }
+        if: false
