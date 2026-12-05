@@ -5,7 +5,7 @@ import SwiftUI
 import VLCKitSPM
 
 /// المحرك: مشغل آبل (HLS/MP4 — يدعم صورة داخل صورة و AirPlay) أو VLC (كل الصيغ الثانية)
-enum Engine { case av, vlc }
+enum Engine { case av, vlc, mpv }
 
 /// مشغل واحد مشترك: الشاشة الصغيرة وملء الشاشة يعرضون نفس المشغل = التكبير والتصغير بدون إعادة تحميل
 @MainActor
@@ -19,6 +19,16 @@ final class PlayerController {
     @ObservationIgnored private let vlcStopQueue = DispatchQueue(label: "urrox.vlc.stop", qos: .utility)
     /// شاشة VLC (وحدة، تنتقل بين الشاشة الصغيرة وملء الشاشة)
     let vlcView: UIView = { let v = UIView(); v.backgroundColor = .black; v.isUserInteractionEnabled = false; return v }()
+    /// محرك MPV (يتجهز أول ما تختاره)
+    var mpv: MPVEngine { MPVEngine.shared }
+    @ObservationIgnored private var mpvTimer: Timer?
+    @ObservationIgnored private var lastMpvT: Double = -1
+    @ObservationIgnored private var mpvTracksLoaded = false
+    /// المحرك اللي تختاره من الإعدادات: auto (تلقائي) | mpv | vlc
+    static var enginePref: String {
+        get { UserDefaults.standard.string(forKey: "enginePref") ?? "auto" }
+        set { UserDefaults.standard.set(newValue, forKey: "enginePref") }
+    }
     /// شاشة مشغل آبل (وحدة، تنتقل بين الشاشة الصغيرة وملء الشاشة)
     let avView: PlayerLayerView = { let v = PlayerLayerView(); v.backgroundColor = .black; v.isUserInteractionEnabled = false; return v }()
     private(set) var engine: Engine = .av
@@ -141,6 +151,13 @@ final class PlayerController {
         }
         startAt = Date()
         Self.probeServer(r)
+        stopMPV()
+        // اخترت المحرك بنفسك من الإعدادات؟ (الملفات المحملة بالجهاز كذلك)
+        switch Self.enginePref {
+        case "mpv": playMPV(r); return
+        case "vlc": playVLC(r); return
+        default: break
+        }
         // الصيغة ما يشغلها مشغل آبل، أو جربناه قبل مع هالسيرفر وما مشى = VLC على طول
         if Self.engineFor(r.url) == .vlc || (!r.url.isFileURL && Self.pick(r) == .vlc) {
             // سيرفرك احتاج الوضع الآمن قبل؟ نبدأ فيه على طول (قبل: آبل ٣ث + VLC السريع ٨ث + الآمن = ~٢٠ ثانية)
@@ -208,6 +225,62 @@ final class PlayerController {
         }
     }
 
+    // MARK: MPV
+
+    private func playMPV(_ r: PlayRequest) {
+        avStartTask?.cancel(); vlcWatch?.cancel()
+        stopVLC()
+        player.pause(); player.replaceCurrentItem(with: nil)
+        clearTracks()
+        engine = .mpv
+        lastMpvT = -1; mpvTracksLoaded = false
+        mpv.onEnd = { [weak self] error in
+            guard let self, self.engine == .mpv else { return }
+            if error {
+                // MPV ما قدر يفتحه؟ نجرب VLC على طول (بدل ما يعلق)
+                if let rr = self.req, self.lastMpvT < 0 { self.playVLC(rr); return }
+                self.failed = String(localized: "تعذر التشغيل. حاول مرة أخرى أو جرب محتوى آخر.")
+            } else {
+                self.ended()
+            }
+        }
+        guard mpv.load(r.url, start: r.start) else { playVLC(r); return }
+        if playRate != 1 { mpv.setSpeed(playRate) }
+        mpvTimer?.invalidate()
+        mpvTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.mpvTick() }
+        }
+    }
+
+    private func stopMPV() {
+        mpvTimer?.invalidate(); mpvTimer = nil
+        if engine == .mpv { mpv.stop() }
+    }
+
+    private func mpvTick() {
+        guard engine == .mpv else { return }
+        let t = mpv.time
+        if t > 0, seekTarget == nil, t != position { position = t }
+        let d = mpv.duration
+        if d > 0, d != duration { duration = d }
+        let playing = !mpv.paused && !mpv.waiting && t > 0
+        if playing != isPlaying { isPlaying = playing }
+        let wait = !mpv.paused && (t <= 0 || mpv.waiting)
+        if wait != buffering { buffering = wait }
+        if t > 0, t != lastMpvT, lastMpvT >= 0 || t > 0.05 {
+            if lastMpvT < 0 { markStarted() }
+            lastMpvT = t
+        }
+        if lastMpvT >= 0 && !mpvTracksLoaded {
+            mpvTracksLoaded = true
+            let all = mpv.tracks()
+            audioTracks = all.filter(\.audio).map { Track(id: $0.id, name: $0.name) }
+            subTracks = all.filter { !$0.audio }.map { Track(id: $0.id, name: $0.name) }
+        }
+        if Date().timeIntervalSince(lastSave) > 10 { saveNow() }
+        checkSkips()
+    }
+
     // MARK: VLC
 
     /// الوضع الآمن (أفلام MKV وغيرها): لو VLC ما بدأ خلال ثواني نعيده ببفر أكبر وبدون خيارات التسريع،
@@ -216,6 +289,7 @@ final class PlayerController {
     @ObservationIgnored private var vlcResumeAfterStart: Double = 0
 
     private func playVLC(_ r: PlayRequest, safe: Bool = false) {
+        stopMPV()
         avStartTask?.cancel()
         vlcWatch?.cancel()
         stopVLC()
@@ -372,9 +446,9 @@ final class PlayerController {
         startAt = nil
         let secs = Date().timeIntervalSince(t0)
         let kind = r.type == "live" ? "مباشر" : r.type == "movie" ? "فيلم" : "حلقة"
-        let eng = engine == .vlc ? (vlcSafeTried ? "VLC آمن" : "VLC") : "آبل"
+        let eng = engine == .mpv ? "MPV" : engine == .vlc ? (vlcSafeTried ? "VLC آمن" : "VLC") : "آبل"
         Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, eng, kind)
-        if !r.url.isFileURL {
+        if !r.url.isFileURL && engine != .mpv {
             Self.remember(r, engine); Self.learn(r, engine, secs: secs)
             // اشتغل بالوضع الآمن؟ نحفظ: المرات الجاية يبدأ فيه على طول. اشتغل بالسريع؟ نرجع للسريع
             if engine == .vlc, r.type != "live" { Self.setNeedsSafe(r, vlcSafeTried) }
@@ -468,6 +542,7 @@ final class PlayerController {
         watchLive = nil
         vlcWatch?.cancel()
         stopVLC()
+        stopMPV()
         player.pause()
         player.replaceCurrentItem(with: nil)
         req = nil
@@ -478,6 +553,7 @@ final class PlayerController {
 
     func togglePlay() {
         if engine == .vlc { if vlc.isPlaying { vlc.pause() } else { vlc.play() }; isPlaying = vlc.isPlaying; return }
+        if engine == .mpv { let p = !mpv.paused; mpv.pause(p); userPaused = p; isPlaying = !p; return }
         if player.timeControlStatus == .paused { userPaused = false; player.playImmediately(atRate: playRate) }
         else { userPaused = true; player.pause() }
     }
@@ -492,6 +568,7 @@ final class PlayerController {
     func setRate(_ r: Float) {
         rate = r
         if engine == .vlc { vlc.rate = r }
+        else if engine == .mpv { mpv.setSpeed(r) }
         else if player.timeControlStatus != .paused { player.rate = r }
     }
 
@@ -521,6 +598,11 @@ final class PlayerController {
         let t = max(0, duration > 0 ? min(t0, duration - 1) : t0)
         position = t
         seekTarget = t
+        if engine == .mpv {
+            mpv.seek(t)
+            Task { try? await Task.sleep(for: .milliseconds(900)); if seekTarget == t { seekTarget = nil } }
+            return
+        }
         if engine == .vlc {
             vlc.time = VLCTime(int: Int32(t * 1000))
             lastVlcT = -1; vlcStallTicks = 0
@@ -546,6 +628,7 @@ final class PlayerController {
     /// المباشر: يرجع للحظة الحالية
     func goLive() {
         if engine == .vlc { if let r = req { playVLC(r) }; return }
+        if engine == .mpv { if let r = req { playMPV(r) }; return }
         userPaused = false
         guard let it = player.currentItem, let r = it.seekableTimeRanges.last?.timeRangeValue else { player.playImmediately(atRate: 1); return }
         player.seek(to: r.end) { [weak self] _ in Task { @MainActor in self?.player.playImmediately(atRate: 1) } }
@@ -685,6 +768,7 @@ final class PlayerController {
     }
 
     func selectTrack(_ t: Track?, audio: Bool) {
+        if engine == .mpv { mpv.select(t?.id, audio: audio); return }
         if engine == .vlc {
             let i = Int32(t?.id ?? "-1") ?? -1
             if audio { vlc.currentAudioTrackIndex = i } else { vlc.currentVideoSubTitleIndex = i }

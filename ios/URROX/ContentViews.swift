@@ -2234,6 +2234,7 @@ struct SettingsView: View {
     @State private var viewing: Account?
     /// مفتوحة كنافذة من تحت (الجوال): نافذة التحديث لازم تطلع داخلها عشان تبان فوقها
     var inSheet = false
+    @AppStorage("enginePref") private var enginePref = "auto"
     /// رقم الإصدار من التطبيق نفسه (قبل: "1.0" ثابت)
     static let version: String = {
         let i = Bundle.main.infoDictionary
@@ -2290,6 +2291,16 @@ struct SettingsView: View {
                 } label: { Label("التحديث التلقائي للقوائم", systemImage: "clock.arrow.2.circlepath") }
             }
             SyncSettingsSection()
+            SwiftUI.Section {
+                // محرك التشغيل: تلقائي (آبل ثم VLC ويتعلم الأسرع)، أو تختار MPV أو VLC لكل شي
+                Picker(selection: $enginePref) {
+                    Text("تلقائي").tag("auto")
+                    Text(verbatim: "MPV").tag("mpv")
+                    Text(verbatim: "VLC").tag("vlc")
+                } label: { Label("محرك التشغيل", systemImage: "play.rectangle") }
+            } footer: {
+                Text("MPV أسرع بفتح أغلب سيرفرات IPTV. «تلقائي» يبدأ بمشغل آبل (يدعم صورة داخل صورة) ويتحول لـ VLC لو احتاج.")
+            }
             SwiftUI.Section {
                 Picker(selection: $appearance) {
                     Text(verbatim: "Auto").tag("auto")

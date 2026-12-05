@@ -17,6 +17,7 @@ struct VideoSurface: View {
         switch pc.engine {
         case .vlc: HostedSurface(view: pc.vlcView, active: active)
         case .av: HostedSurface(view: pc.avView, active: active)
+        case .mpv: HostedSurface(view: pc.mpv.view, active: active)
         }
     }
 }

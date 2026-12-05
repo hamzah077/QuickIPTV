@@ -16,6 +16,10 @@ packages:
   VLCKitSPM:
     url: https://github.com/koombea/vlckit-spm
     from: 3.6.0
+  # MPV (FFmpeg): يفتح سيرفرات IPTV أسرع — يتختار من الإعدادات «محرك التشغيل» (نسخة LGPL)
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    exactVersion: 1.0.0
 settings:
   base:
     SWIFT_VERSION: "5.10"
@@ -30,6 +34,8 @@ targets:
       - path: URROX
     dependencies:
       - package: VLCKitSPM
+      - package: MPVKit
+        product: MPVKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.urrox.player
@@ -83,6 +89,8 @@ schemes:
     # التشغيل من Xcode على الجوال بنسخة Release (محسّنة): نسخة Debug بطيئة ومعلّقة مع القوائم الكبيرة
     run:
       config: Release
+      # MPV يعرض عن طريق MoltenVK: «Metal API Validation» حق Xcode يوقف التطبيق مع بعض الفيديوهات (كان سبب الكراش لما تختاره)
+      enableGPUValidationMode: false
     test:
       targets:
         - URROXUITests
