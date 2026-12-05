@@ -17,7 +17,7 @@ import Libmpv
 final class ParallelStream: @unchecked Sendable {
     nonisolated(unsafe) static var chunk = 256 * 1024          // ربع ميقا لكل قطعة (أصغر = كل اتصال يخلص أسرع)
     static let ahead = 12                                       // كم قطعة نحمل مقدما من مكان القراءة (~٣ ميقا)
-    static let tailBytes: Int64 = 6 * 1024 * 1024               // آخر ٦ ميقا من أول لحظة (فهرس MP4 / MKV)
+    static let tailBytes: Int64 = 5 * 1024 * 1024               // آخر ٥ ميقا من أول لحظة (فهرس MP4 / MKV)
     /// اتصالات مع بعض: ٨ وقت الفتح (الفهرس)، و٤ بعد ما يبدأ التشغيل (ما نضغط السيرفر — يرد 401 لو زاد)
     nonisolated(unsafe) static var maxParallel = 8
     nonisolated(unsafe) static var steadyParallel = 4
@@ -124,6 +124,7 @@ final class ParallelStream: @unchecked Sendable {
         }
         while openState == 1 && !cancelled { cond.wait(until: Date().addingTimeInterval(0.5)) }
         let ok = openState == 2
+        burstUntil = Date().addingTimeInterval(4)
         cancelled = false
         if ok { pump() }
         cond.unlock()
@@ -199,6 +200,8 @@ final class ParallelStream: @unchecked Sendable {
         let idx = pos / Int64(Self.chunk)
         pump()
         if chunks[idx] == nil { Self.trace?("read WAIT chunk \(idx) (pos \(pos))") }
+        waiting = chunks[idx] == nil
+        defer { waiting = false }
         while chunks[idx] == nil && !cancelled {
             if (failures[idx] ?? 0) >= 4 { return -1 }
             if inflight[idx] == nil && !(idx == 0 && headPending) {
@@ -229,6 +232,8 @@ final class ParallelStream: @unchecked Sendable {
         cond.lock(); defer { cond.unlock() }
         Self.trace?("seek \(to) (chunk \(to / Int64(Self.chunk)))")
         guard to >= 0, size < 0 || to <= size else { return -1 }
+        // قفزة بعيدة (تكمل من نص الفيلم/تقدم): دفعة اتصالات لين يتعبى البفر
+        if abs(to - pos) > Int64(Self.ahead * Self.chunk) { burstUntil = Date().addingTimeInterval(4) }
         pos = to
         pump()
         return to
@@ -252,7 +257,10 @@ final class ParallelStream: @unchecked Sendable {
     // MARK: التحميل
 
     /// وقت الفتح (لين يوصل الفهرس) ٨ اتصالات، بعدها ٤
-    private var limit: Int { wanted.isEmpty ? Self.steadyParallel : Self.maxParallel }
+    /// ٨ اتصالات: وقت الفتح (لين يوصل الفهرس)، أو MPV ينتظر قطعة، أو أول ٤ ثواني بعد الفتح/القفز. غير كذا ٤
+    private var burstUntil = Date.distantPast
+    private var waiting = false
+    private var limit: Int { (!wanted.isEmpty || waiting || Date() < burstUntil) ? Self.maxParallel : Self.steadyParallel }
 
     /// يعبي الاتصالات الفاضية بالترتيب: القطعة اللي MPV يقراها الحين، بعدها المطلوب للفتح (الفهرس)، بعدها اللي قدام القراءة
     private func pump() {
@@ -338,17 +346,27 @@ final class ParallelStream: @unchecked Sendable {
         return Self.diskDir.appendingPathComponent(key + ".cache")
     }
 
-    /// صيغة الملف: [الحجم 8 بايت][عدد القطع 4][لكل قطعة: رقمها 8 + طولها 4 + بياناتها]
+    /// صيغة الملف: ["URX2"][الحجم 8][عدد القطع 4][حجم القطعة 4][وقت الرابط النهائي 8][طوله 4 + نصه]
+    /// [لكل قطعة: رقمها 8 + طولها 4 + بياناتها]
+    private static let magic = Data("URX2".utf8)
     private func loadDisk() -> Bool {
-        guard let d = try? Data(contentsOf: diskFile, options: .mappedIfSafe), d.count > 12 else { return false }
-        var o = 0
+        guard let d = try? Data(contentsOf: diskFile, options: .mappedIfSafe), d.count > 24, d.prefix(4) == Self.magic else { return false }
+        var o = 4
         func int<T: FixedWidthInteger>(_: T.Type) -> T? {
             guard o + MemoryLayout<T>.size <= d.count else { return nil }
             let v = d.subdata(in: o..<(o + MemoryLayout<T>.size)).withUnsafeBytes { $0.loadUnaligned(as: T.self) }
             o += MemoryLayout<T>.size
             return T(littleEndian: v)
         }
-        guard let total = int(Int64.self), total > 0, let n = int(UInt32.self), let csz = int(UInt32.self), Int(csz) == Self.chunk else { return false }
+        guard let total = int(Int64.self), total > 0, let n = int(UInt32.self), let csz = int(UInt32.self), Int(csz) == Self.chunk,
+              let ft = int(UInt64.self), let fl = int(UInt32.self), o + Int(fl) <= d.count else { return false }
+        // الرابط النهائي (بعد التحويل) لو عمره أقل من ساعة: الطلبات تروح له مباشرة (لو انتهى نرجع للأصلي لحالنا)
+        let fs = String(decoding: d.subdata(in: o..<(o + Int(fl))), as: UTF8.self)
+        o += Int(fl)
+        if finalURL == nil, !fs.isEmpty, Date().timeIntervalSince1970 - Double(ft) < 3600, let f = URL(string: fs) {
+            finalURL = f
+            Self.setFinal(url, f)
+        }
         var got: [Int64: Data] = [:]
         for _ in 0..<n {
             guard let i = int(Int64.self), let len = int(UInt32.self), o + Int(len) <= d.count else { return false }
@@ -366,11 +384,15 @@ final class ParallelStream: @unchecked Sendable {
         cond.lock()
         let total = size
         let edge = chunks.filter { isEdge($0.key) }
+        let fin = finalURL
         cond.unlock()
         guard total > 0, edge[0] != nil, edge.count >= 2 else { return }
         var d = Data()
         func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        d.append(Self.magic)
         put(total); put(UInt32(edge.count)); put(UInt32(Self.chunk))
+        let fs = Data((fin?.absoluteString ?? "").utf8)
+        put(UInt64(Date().timeIntervalSince1970)); put(UInt32(fs.count)); d.append(fs)
         for (i, c) in edge.sorted(by: { $0.key < $1.key }) { put(i); put(UInt32(c.count)); d.append(c) }
         let file = diskFile
         DispatchQueue.global(qos: .utility).async {
