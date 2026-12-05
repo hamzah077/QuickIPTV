@@ -195,7 +195,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val cached = if (item.infoId.isNotEmpty()) infoCache[ck(item)] else null
         meta.text = listOf(item.meta, cached?.meta.orEmpty()).filter { it.isNotBlank() }.joinToString(SEP)
         plot.text = item.plot.ifBlank { cached?.plot.orEmpty() }
-        if (a.current == screenKey) (cached?.backdrop?.takeIf { it.isNotBlank() } ?: item.image.takeIf { it.isNotBlank() })?.let { a.setBackdrop(it) }
+        (cached?.backdrop?.takeIf { it.isNotBlank() } ?: item.image.takeIf { it.isNotBlank() })?.let { if (force) { if (a.current == screenKey) a.setBackdrop(it) } else backdropSoon(it) }
         infoJob?.cancel()
         if (item.infoId.isEmpty() || cached != null) return
         infoJob = a.scope.launch {
@@ -206,8 +206,20 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
             if (shown !== item) return@launch
             meta.text = listOf(item.meta, inf.meta).filter { it.isNotBlank() }.joinToString(SEP)
             if (item.plot.isBlank()) plot.text = inf.plot
-            if (inf.backdrop.isNotBlank() && a.current == screenKey) a.setBackdrop(inf.backdrop)
+            if (inf.backdrop.isNotBlank()) backdropSoon(inf.backdrop)
         }
+    }
+
+    /**
+     * الصورة الكبيرة تتبدل بعد ما توقف شوي (١٤٠ م.ث): وأنت تمر بسرعة على صف ما نفك صورة 1280×720
+     * لكل بوستر تعديه (هذا كان يسبب تقطيع بالتمرير السريع على الأجهزة الضعيفة).
+     */
+    private var pendingBd: String? = null
+    private val bdRun = Runnable { pendingBd?.let { if (a.current == screenKey) a.setBackdrop(it) } }
+    private fun backdropSoon(u: String) {
+        pendingBd = u
+        view.removeCallbacks(bdRun)
+        view.postDelayed(bdRun, 140)
     }
 
     /**
