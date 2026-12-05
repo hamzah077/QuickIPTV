@@ -12,14 +12,16 @@ permissions:
 jobs:
   tv:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
       - name: Build APK
-        run: chmod +x gradlew && ./gradlew --no-daemon :app:assembleRelease
+        run: |
+          mkdir -p shots
+          chmod +x gradlew && ./gradlew --no-daemon :app:assembleRelease 2>&1 | tee shots/build.log
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -31,21 +33,32 @@ jobs:
           head -c 2000000 /dev/urandom > ci/test.mp4
           nohup python3 ci/mock_xtream.py > mock.log 2>&1 &
       - name: Run on Android TV emulator
+        env:
+          IPTV_SERVER: ${{ secrets.IPTV_SERVER }}
+          IPTV_USER: ${{ secrets.IPTV_USER }}
+          IPTV_PASS: ${{ secrets.IPTV_PASS }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86
           target: android-tv
           profile: tv_1080p
-          disable-animations: true
+          disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             adb install -r app/build/outputs/apk/release/URROX-universal-release.apk
-            python3 ci/drive_tv.py shots || true
+            python3 ci/perf_tv.py shots || true
+            python3 ci/trace_report.py shots || true
             adb logcat -d > shots/logcat.txt || true
       - name: Save results to ci-tv branch
+        env:
+          IPTV_SERVER: ${{ secrets.IPTV_SERVER }}
+          IPTV_USER: ${{ secrets.IPTV_USER }}
+          IPTV_PASS: ${{ secrets.IPTV_PASS }}
         if: always()
         run: |
+          # امسح بيانات الاشتراك من السجلات (الفرع عام)
+          if [ -n "$IPTV_USER" ] && [ -n "$IPTV_PASS" ] && [ -n "$IPTV_SERVER" ]; then for f in $(grep -rlI -e "$IPTV_USER" -e "$IPTV_PASS" -e "${IPTV_SERVER#http://}" shots 2>/dev/null); do sed -i -e "s|${IPTV_SERVER#http://}|server.hidden|g" -e "s|$IPTV_USER|user|g" -e "s|$IPTV_PASS|****|g" "$f"; done; fi
           mkdir -p shots; cp mock.log shots/ || true
           cd shots
           git init -q -b ci-tv && git add -A

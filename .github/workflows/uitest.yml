@@ -2,8 +2,6 @@
 name: UI test
 
 on:
-  push:
-    branches: [uitest]
   workflow_dispatch:
 
 permissions:
