@@ -125,7 +125,7 @@ final class MPVEngine {
         mpv = m
         try? FileManager.default.removeItem(atPath: Self.logPath)
         opt("log-file", Self.logPath)
-        opt("msg-level", "all=warn,cplayer=info,ffmpeg=v,stream=v")
+        opt("msg-level", "all=warn")                 // السجل للأخطاء بس (أخف)
         // شيدرات العرض تنحفظ: أول تشغيل بس يجهزها، بعدها يفتح على طول
         let cache = (NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()) + "/mpv-shaders"
         try? FileManager.default.createDirectory(atPath: cache, withIntermediateDirectories: true)
@@ -190,13 +190,7 @@ final class MPVEngine {
         restartDate = at
         showVideo(true)
         let total = at.timeIntervalSince(t0)
-        // كم مرة اتصل بالسيرفر (من سجل MPV): كل اتصال ~ وقت رد السيرفر
-        var opens = 0
-        if let txt = try? String(contentsOfFile: Self.logPath, encoding: .utf8) {
-            let part = txt.components(separatedBy: "loadfile-mark").last ?? txt
-            opens = part.components(separatedBy: "\n").filter { $0.contains("Opening '") || $0.contains("Opening http") || $0.contains("[stream] Opening") }.count
-        }
-        lastDetail = String(format: "فتح الملف %.1f ث · أول صورة %.1f ث · اتصالات %d", loadedAt ?? 0, total, opens)
+        lastDetail = String(format: "فتح الملف %.1f ث · أول صورة %.1f ث", loadedAt ?? 0, total)
     }
 
     /// يفتح الرابط من [start] ثانية. false = ما قدر يتجهز
@@ -207,7 +201,6 @@ final class MPVEngine {
         t0 = Date(); loadedAt = nil; restarted = false; lastDetail = ""
         loadDate = t0; loadedDate = nil; restartDate = nil
         showVideo(false)                                  // آخر صورة من الفيلم اللي قبل ما تطلع — نخفي لين أول صورة جديدة
-        command("print-text", ["loadfile-mark"])         // علامة بالسجل: نعد الاتصالات من هنا
         set("pause", "no")
         set("vid", "auto")
         // مكان البداية كخيار عام قبل الفتح (صيغة loadfile تغيرت بين نسخ mpv — هذي تمشي مع الكل)

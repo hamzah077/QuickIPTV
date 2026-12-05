@@ -20,8 +20,8 @@ enum MPVOptions {
         ("cache-pause-wait", "1"),
         ("cache-secs", "60"),
         ("demuxer-readahead-secs", "60"),
-        ("demuxer-max-bytes", "150MiB"),
-        ("demuxer-max-back-bytes", "30MiB"),
+        ("demuxer-max-bytes", "80MiB"),           // ذاكرة: أكثر = خطر النظام يقفل التطبيق
+        ("demuxer-max-back-bytes", "20MiB"),
         ("force-seekable", "yes"),
         ("network-timeout", "20"),
         ("user-agent", "IPTVSmartersPro"),

@@ -21,7 +21,7 @@ final class ParallelStream: @unchecked Sendable {
     /// اتصالات مع بعض: ٨ وقت الفتح (الفهرس)، و٤ بعد ما يبدأ التشغيل (ما نضغط السيرفر — يرد 401 لو زاد)
     nonisolated(unsafe) static var maxParallel = 8
     nonisolated(unsafe) static var steadyParallel = 4
-    static let keep = 320                                       // أقصى قطع بالذاكرة (~٨٠ ميقا)
+    static let keep = 96                                        // أقصى قطع بالذاكرة (~٢٤ ميقا — MPV نفسه يحفظ اللي قراه)
 
     /// تتبع (اختبار السرعة فقط): كل طلب قطعة متى بدأ ومتى خلص
     nonisolated(unsafe) static var trace: ((String) -> Void)?
