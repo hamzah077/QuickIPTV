@@ -140,7 +140,7 @@ final class ParallelStream: @unchecked Sendable {
             session.dataTask(with: q) { [weak self] data, res, err in
                 guard let self else { return }
                 let h = res as? HTTPURLResponse
-                let total = h?.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) } ?? -1
+                let total: Int64 = Self.totalSize(h)
                 Self.trace?("probe \(label) code=\(h?.statusCode ?? 0) size=\(total)\(err.map { " err=\($0.localizedDescription)" } ?? "")")
                 self.cond.lock()
                 defer { self.cond.broadcast(); self.cond.unlock() }
@@ -150,9 +150,12 @@ final class ParallelStream: @unchecked Sendable {
                         if let f = h?.url { self.finalURL = f; Self.setFinal(self.url, f) }
                         self.openState = 2
                         // آخر الملف (الفهرس) أول شي، بعدها أول الملف
-                        let tailStart = max(1, (total - Self.tailBytes) / Int64(Self.chunk))
-                        let tail = tailStart <= self.lastIdx ? Array((tailStart...self.lastIdx).reversed()) : []
-                        self.wanted = tail + [0, 1, 2].filter { $0 <= self.lastIdx }
+                        let last: Int64 = self.lastIdx
+                        let tailStart: Int64 = max(1, (total - Self.tailBytes) / Int64(Self.chunk))
+                        var w: [Int64] = []
+                        if tailStart <= last { w.append(contentsOf: (tailStart...last).reversed()) }
+                        for i: Int64 in 0...2 where i <= last { w.append(i) }
+                        self.wanted = w
                         Self.trace?("size known: tail chunks \(tailStart)...\(self.lastIdx)")
                         self.pump()
                     }
@@ -180,6 +183,12 @@ final class ParallelStream: @unchecked Sendable {
         }
     }
 
+    /// الحجم الكامل من Content-Range ("bytes 0-1/12345")
+    private static func totalSize(_ h: HTTPURLResponse?) -> Int64 {
+        guard let cr = h?.value(forHTTPHeaderField: "Content-Range"), let slash = cr.lastIndex(of: "/") else { return -1 }
+        return Int64(cr[cr.index(after: slash)...]) ?? -1
+    }
+
     // MARK: القراءة (تنادى من خيط MPV — تنتظر لين توصل القطعة)
 
     func read(_ buf: UnsafeMutablePointer<CChar>, _ n: Int) -> Int64 {
@@ -194,7 +203,8 @@ final class ParallelStream: @unchecked Sendable {
             if (failures[idx] ?? 0) >= 4 { return -1 }
             if inflight[idx] == nil && !(idx == 0 && headPending) {
                 // القطعة المطلوبة الحين أهم من أي تحميل مقدم: لو الاتصالات كلها مشغولة نلغي الأبعد
-                if inflight.count >= limit, let far = inflight.keys.filter({ !wanted.contains($0) }).max(by: { abs($0 - idx) < abs($1 - idx) }) {
+                let others: [Int64] = inflight.keys.filter { !wanted.contains($0) }
+                if inflight.count >= limit, let far = others.max(by: { abs($0 - idx) < abs($1 - idx) }) {
                     inflight[far]?.cancel(); inflight[far] = nil
                 }
                 fetch(idx)
@@ -250,8 +260,10 @@ final class ParallelStream: @unchecked Sendable {
         let cur = min(pos / Int64(Self.chunk), lastIdx)
         wanted.removeAll { chunks[$0] != nil }
         // قبل ما يقرا MPV شي: ما فيه داعي نحمل من نص الملف — الفهرس أول
-        let near: [Int64] = reads == 0 ? [] : Array(cur...min(lastIdx, cur + Int64(Self.ahead)))
-        for i in [cur] + wanted + near where inflight.count < limit {
+        var todo: [Int64] = [cur]
+        todo.append(contentsOf: wanted)
+        if reads > 0 { todo.append(contentsOf: cur...min(lastIdx, cur + Int64(Self.ahead))) }
+        for i in todo where inflight.count < limit {
             if i == 0 && headPending { continue }
             if chunks[i] == nil && inflight[i] == nil && (failures[i] ?? 0) < 4 { fetch(i) }
         }
