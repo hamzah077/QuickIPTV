@@ -56,5 +56,9 @@ jobs:
           sleep ${{ inputs.seconds }}
           kill -INT $REC; wait $REC || true
           ls -lh rec.mp4
-      - uses: actions/upload-artifact@v4
-        with: { name: rec, path: rec.mp4 }
+      - name: Export (small video as base64 in the log)
+        run: |
+          brew install ffmpeg >/dev/null 2>&1 || true
+          ffmpeg -v error -i rec.mp4 -vf "fps=30,scale=360:-2" -c:v libx264 -crf 28 -preset veryfast -an small.mp4
+          ls -lh small.mp4
+          echo "B64START"; base64 -i small.mp4 | fold -w 4000; echo "B64END"
