@@ -428,7 +428,7 @@ final class PlayerController {
             let secs = Date().timeIntervalSince(t0)
             let code = (res?.1 as? HTTPURLResponse)?.statusCode ?? 0
             await MainActor.run {
-                lastServer = res == nil ? String(format: "ما رد خلال %.0f ث", secs) : String(format: "%.1f ث (رمز %d)", secs, code)
+                PlayerController.lastServer = res == nil ? String(format: "ما رد خلال %.0f ث", secs) : String(format: "%.1f ث (رمز %d)", secs, code)
             }
         }
     }
