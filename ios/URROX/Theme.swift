@@ -295,22 +295,51 @@ struct CachedImage: View {
 struct GlassPress: ButtonStyle {
     var radius: CGFloat = 999
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .glass(radius)
-            .scaleEffect(configuration.isPressed ? 0.9 : 1)
-            .brightness(configuration.isPressed ? 0.12 : 0)
-            .animation(.spring(duration: 0.25, bounce: 0.35), value: configuration.isPressed)
+        let pressed = configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // تأثير ليكود جلاس وأنت ضاغط: الزجاج ينتفخ ويضوي (لمعة بيضاء من فوق) ويرجع بنابض —
+        // بدون الزجاج التفاعلي حق النظام (كان ياكل اللمسة)
+        return configuration.label
+            .contentShape(shape)
+            .glassTint(radius, .white.opacity(pressed ? 0.28 : 0))
+            .overlay {
+                shape.fill(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0)], startPoint: .top, endPoint: .center))
+                    .opacity(pressed ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(pressed ? 1.12 : 1)
+            .animation(.spring(duration: 0.34, bounce: 0.45), value: pressed)
+    }
+}
+
+extension View {
+    /// زجاج بلون خفيف فوقه (يتحرك ناعم لما يتغير اللون)
+    @ViewBuilder
+    func glassTint(_ radius: CGFloat, _ tint: Color) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(tint), in: .rect(cornerRadius: radius))
+        } else {
+            self.glass(radius).overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(tint).allowsHitTesting(false) }
+        }
+        #else
+        self.glass(radius).overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(tint).allowsHitTesting(false) }
+        #endif
     }
 }
 
 /// زر أيقونة داخل كبسولة زجاج: يخفت وهو مضغوط (يبين إن اللمسة وصلت)
 struct PressDim: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.45 : 1)
-            .scaleEffect(configuration.isPressed ? 0.88 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+        let pressed = configuration.isPressed
+        // داخل الكبسولة: فقاعة زجاج فاتحة تطلع ورا الأيقونة وتكبر (مثل أزرار iOS 26)
+        return configuration.label
+            .background {
+                Circle().fill(.white.opacity(pressed ? 0.24 : 0)).padding(3)
+                    .scaleEffect(pressed ? 1.12 : 0.7)
+            }
+            .scaleEffect(pressed ? 1.1 : 1)
+            .animation(.spring(duration: 0.3, bounce: 0.45), value: pressed)
     }
 }
 
