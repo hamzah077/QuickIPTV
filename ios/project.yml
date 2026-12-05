@@ -12,7 +12,6 @@ options:
     iOS: "17.0"
   developmentLanguage: ar
 packages:
-  # VLCKit معطّل: فيه FFmpeg 4.4 قديم يتعارض مع FFmpeg 8 حق MPV (يطيّح التطبيق) — MPV صار بداله
   # MPV (FFmpeg): يشغّل كل الصيغ (MKV، AVI، TS…) اللي مشغّل آبل ما يدعمها، ويفتح سيرفرات IPTV أسرع (نسخة LGPL)
   MPVKit:
     url: https://github.com/mpvkit/MPVKit

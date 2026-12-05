@@ -3,7 +3,7 @@ import AVKit
 import Observation
 import SwiftUI
 
-/// المحرك: مشغل آبل (HLS/MP4 — يدعم صورة داخل صورة و AirPlay) أو MPV (كل الصيغ الثانية — بدل VLC)
+/// المحرك: مشغل آبل (HLS/MP4 — يدعم صورة داخل صورة و AirPlay) أو MPV (كل الصيغ الثانية)
 enum Engine { case av, mpv }
 
 /// مشغل واحد مشترك: الشاشة الصغيرة وملء الشاشة يعرضون نفس المشغل = التكبير والتصغير بدون إعادة تحميل
@@ -20,7 +20,7 @@ final class PlayerController {
     @ObservationIgnored private var mpvTracksLoaded = false
     /// المحرك اللي تختاره من الإعدادات: auto (تلقائي: آبل ثم MPV) | mpv
     static var enginePref: String {
-        get { UserDefaults.standard.string(forKey: "enginePref") ?? "auto" }
+        get { UserDefaults.standard.string(forKey: "enginePref") == "mpv" ? "mpv" : "auto" }
         set { UserDefaults.standard.set(newValue, forKey: "enginePref") }
     }
     /// شاشة مشغل آبل (وحدة، تنتقل بين الشاشة الصغيرة وملء الشاشة)
@@ -138,7 +138,6 @@ final class PlayerController {
         Self.probeServer(r)
         stopMPV()
         // اخترت المحرك بنفسك من الإعدادات؟ (الملفات المحملة بالجهاز كذلك)
-        // (اختيار VLC القديم = MPV)
         if Self.enginePref != "auto" { playMPV(r); return }
         // الصيغة ما يشغلها مشغل آبل، أو جربناه قبل مع هالسيرفر وما مشى = MPV على طول
         if Self.engineFor(r.url) == .mpv || (!r.url.isFileURL && Self.pick(r) == .mpv) {
@@ -271,7 +270,7 @@ final class PlayerController {
     private static func memoKey(_ r: PlayRequest) -> String { "\(r.url.host ?? "")|\(r.type)" }
     private static func memo(_ r: PlayRequest) -> Engine? {
         switch (UserDefaults.standard.dictionary(forKey: "engineMemo") as? [String: String])?[memoKey(r)] {
-        case "mpv", "vlc": .mpv
+        case "mpv": .mpv
         case "av": .av
         default: nil
         }

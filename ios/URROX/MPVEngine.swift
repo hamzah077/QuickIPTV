@@ -1,7 +1,7 @@
 import UIKit
 import Libmpv
 
-// محرك MPV (مبني على FFmpeg): يفتح ملفات سيرفرات IPTV أسرع بكثير من VLC 3.
+// محرك MPV (مبني على FFmpeg): يشغّل كل الصيغ ويفتح ملفات سيرفرات IPTV بسرعة.
 // مبني على مثال MPVKit الرسمي للآيفون (Metal عن طريق MoltenVK) — وتجنبنا أسباب الكراش المعروفة:
 //  1) طبقة CAMetalLayer حقيقية ومقاسها مو صفر قبل ما يبدأ (طبقة بمقاس صفر = كراش)
 //  2) كل الإعدادات قبل mpv_initialize، والإنشاء على الخيط الرئيسي
@@ -26,26 +26,38 @@ final class MPVMetalLayer: CAMetalLayer {
     }
 }
 
-/// شاشة MPV (وحدة، تنتقل بين الشاشة الصغيرة وملء الشاشة مثل شاشة آبل وVLC)
+/// شاشة MPV (وحدة، تنتقل بين الشاشة الصغيرة وملء الشاشة)
+/// MPV يحسب مكان الفيديو من مقاس الطبقة وقت ما يبدأ وما يتحدث لو كبرت أو صغرت
+/// (هذا اللي كان يخلي الفيديو صغير فوق باليسار). الحل: طبقة العرض مقاسها ثابت دايم (الشاشة بالعرض)،
+/// ونصغرها/نكبرها بالتحويل (scale) عشان تملى المكان اللي هي فيه — MPV ما يحس بأي تغيير
 final class MPVView: UIView {
     let metal = MPVMetalLayer()
+    /// المقاس الثابت (نقاط): الشاشة بالعرض
+    static let fixed: CGSize = {
+        let b = UIScreen.main.bounds.size
+        return CGSize(width: max(b.width, b.height), height: min(b.width, b.height))
+    }()
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
         isUserInteractionEnabled = false
+        clipsToBounds = true
         metal.contentsScale = UIScreen.main.nativeScale
         metal.framebufferOnly = true
         metal.backgroundColor = UIColor.black.cgColor
-        // مقاس مبدئي بحجم الشاشة (مو صفر) — يتعدل مع أول ترتيب
-        metal.frame = UIScreen.main.bounds
+        metal.bounds = CGRect(origin: .zero, size: Self.fixed)
+        metal.position = CGPoint(x: Self.fixed.width / 2, y: Self.fixed.height / 2)
         layer.addSublayer(metal)
     }
     required init?(coder: NSCoder) { fatalError() }
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 1, bounds.height > 1 else { return }
+        let f = Self.fixed
+        let k = min(bounds.width / f.width, bounds.height / f.height)
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        metal.frame = bounds
+        metal.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        metal.setAffineTransform(CGAffineTransform(scaleX: k, y: k))
         CATransaction.commit()
     }
 }
@@ -68,6 +80,11 @@ final class MPVEngine {
     /// يتنادى أول ما يفتح التطبيق
     nonisolated static func recoverFromCrash() {
         let d = UserDefaults.standard
+        // بقايا VLC القديم: نمسحها (أوقاته وذاكرته ما تنفع مع MPV)
+        if d.object(forKey: "vlcSafe") != nil {
+            ["vlcSafe", "engineTimes", "engineMemo"].forEach(d.removeObject(forKey:))
+            if d.string(forKey: "enginePref") == "vlc" { d.set("mpv", forKey: "enginePref") }
+        }
         guard let stage = d.string(forKey: pendingKey) else { return }
         d.removeObject(forKey: pendingKey)
         d.set("auto", forKey: "enginePref")
@@ -112,14 +129,29 @@ final class MPVEngine {
         opt("gpu-api", "vulkan")
         opt("hwdec", "videotoolbox")
         opt("video-rotate", "no")
+        opt("ao", "audiounit")
+        opt("audio-buffer", "0.5")              // بفر صوت أكبر شوي = ما يقطع
+        opt("video-sync", "audio")
+        opt("framedrop", "vo")                  // لو العرض تأخر يرمي صورة بدل ما يقطع الصوت
+        opt("vd-lavc-threads", "0")
         opt("keep-open", "yes")                 // آخر الملف: يوقف على آخر صورة (ما يمسح المشغل)
         opt("idle", "yes")
-        // بداية سريعة مع سيرفرات IPTV: بفر صغير يبدأ فيه، ويكمل يعبي ورا
+        // بداية سريعة مع سيرفرات IPTV:
+        //  - فحص الملف قصير (الافتراضي يقرا ٥ ميقا ويحلل ٥ ثواني قبل ما يبدأ = بطء)
+        //  - القفز لمكانك على أقرب صورة كاملة (بدل ما يفك من قبلها للثانية بالضبط)
+        //  - يعبي ثانيتين قبل ما يبدأ وبعد أي توقف (ما يقطع الصوت كل شوي)
+        opt("demuxer-lavf-probesize", "1000000")
+        opt("demuxer-lavf-analyzeduration", "1.5")
+        opt("demuxer-lavf-o", "fflags=+fastseek")
+        opt("hr-seek", "no")
         opt("cache", "yes")
-        opt("cache-pause-initial", "no")
-        opt("cache-pause-wait", "1")
-        opt("demuxer-readahead-secs", "20")
-        opt("demuxer-max-bytes", "64MiB")
+        opt("cache-pause-initial", "yes")
+        opt("cache-pause-wait", "2")
+        opt("cache-secs", "60")
+        opt("demuxer-readahead-secs", "60")
+        opt("demuxer-max-bytes", "150MiB")
+        opt("demuxer-max-back-bytes", "30MiB")
+        opt("force-seekable", "yes")
         opt("network-timeout", "20")
         opt("user-agent", "IPTVSmartersPro")
         opt("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=4")
