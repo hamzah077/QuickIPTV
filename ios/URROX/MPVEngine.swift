@@ -211,6 +211,7 @@ final class MPVEngine {
     private func firstFrame() {
         guard !restarted else { return }
         restarted = true
+        showVideo(true)
         let total = Date().timeIntervalSince(t0)
         // كم مرة اتصل بالسيرفر (من سجل MPV): كل اتصال ~ وقت رد السيرفر
         var opens = 0
@@ -226,6 +227,7 @@ final class MPVEngine {
         guard setup() else { return false }
         mark("فتح الفيديو")
         t0 = Date(); loadedAt = nil; restarted = false; lastDetail = ""
+        showVideo(false)                                  // آخر صورة من الفيلم اللي قبل ما تطلع — نخفي لين أول صورة جديدة
         command("print-text", ["loadfile-mark"])         // علامة بالسجل: نعد الاتصالات من هنا
         set("pause", "no")
         set("vid", "auto")
@@ -235,7 +237,12 @@ final class MPVEngine {
         return true
     }
 
-    func stop() { mark(nil); guard mpv != nil else { return }; command("stop", []) }
+    func stop() { mark(nil); showVideo(false); guard mpv != nil else { return }; command("stop", []) }
+    private func showVideo(_ on: Bool) {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        view.metal.opacity = on ? 1 : 0
+        CATransaction.commit()
+    }
     func pause(_ on: Bool) { set("pause", on ? "yes" : "no") }
     func seek(_ t: Double) { command("seek", [String(format: "%.2f", t), "absolute"]) }
     func setSpeed(_ r: Float) { set("speed", String(format: "%.2f", r)) }
