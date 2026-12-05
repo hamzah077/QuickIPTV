@@ -13,9 +13,10 @@ import Libmpv
 // وصفحة الفيلم تجهزه قبل ما تضغط تشغيل (prewarm). النتيجة بالاختبار: ٣٫٢ ث بدل ٩٫٩ (وأقل مع التجهيز المسبق)
 final class ParallelStream: @unchecked Sendable {
     static let chunk = 512 * 1024          // نص ميقا لكل قطعة
-    static let ahead = 12                  // كم قطعة نحمل مقدما من مكان القراءة
+    static let ahead = 8                   // كم قطعة نحمل مقدما من مكان القراءة
     static let tailChunks = 10             // آخر ٥ ميقا (فهرس MP4 / MKV) من أول لحظة
-    static let maxParallel = 8             // أقصى اتصالات مع بعض (السيرفر قبل ٨ بالاختبار)
+    // أقصى اتصالات مع بعض: ٤ (٨ اشتغلت بالاختبار بس بعد كذا تجربة ورا بعض السيرفر صار يرد 401 مؤقتا — حماية من الضغط)
+    static let maxParallel = 4
     static let keep = 160                  // أقصى قطع بالذاكرة (~٨٠ ميقا)
 
     let url: URL
