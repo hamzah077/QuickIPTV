@@ -18,6 +18,20 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
+      - name: Check subscription secrets
+        env:
+          IPTV_SERVER: ${{ secrets.IPTV_SERVER }}
+          IPTV_USER: ${{ secrets.IPTV_USER }}
+          IPTV_PASS: ${{ secrets.IPTV_PASS }}
+        run: |
+          mkdir -p chk && cd chk
+          echo "server_len=${#IPTV_SERVER} user_len=${#IPTV_USER} pass_len=${#IPTV_PASS}" > secrets.txt
+          cat secrets.txt
+          if [ -z "$IPTV_SERVER" ] || [ -z "$IPTV_USER" ] || [ -z "$IPTV_PASS" ]; then
+            git init -q -b ci-tv && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "secrets missing ${{ github.sha }}"
+            git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-tv
+            exit 1
+          fi
       - name: Build APK
         run: |
           mkdir -p shots
