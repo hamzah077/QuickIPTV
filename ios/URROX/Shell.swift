@@ -853,6 +853,7 @@ struct PhoneHomeTV: View {
     @State private var top: [Vod] = []
     /// مرّرت لتحت (يطلع الضباب فوق) — يتغير مرة وحدة عند الحد، مو مع كل حركة
     @State private var scrolled = false
+    @Environment(\.layoutDirection) private var layoutDir
 
     /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
     fileprivate struct Feature: Identifiable {
@@ -996,19 +997,33 @@ struct PhoneHomeTV: View {
         } else {
             // سحبت لتحت وأنت فوق: الصورة تكبر من تحت لفوق وتعبي الفراغ (الكتابة والأزرار بنفس مقاسها) — زي Apple TV
             StretchHero(h: isPad ? 580 : max(520, Self.screenH * 0.74), url: f[min(page, f.count - 1)].image) {
-            // صفحات بتمرير أفقي (مو TabView): TabView يحط كل صفحة بطبقة لحالها فما تعرف مكانها بالشاشة —
-            // كانت صورة الصفحة ما تختفي وقت السحب لتحت = خط وتغميق بنص البوستر
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    ForEach(0..<f.count, id: \.self) { i in
-                        heroPage(f[i]).containerRelativeFrame(.horizontal)
-                    }
-                }
-                .scrollTargetLayout()
+            // أسلوب Apple TV: الإعلان ما ينسحب مع البطاقة — الصورة تذوب للي بعدها بمكانها،
+            // والعنوان والأزرار والشرح يختفون بسرعة ويطلعون الجديدين بنفس المكان
+            let cur = min(page, f.count - 1)
+            let x = f[cur]
+            let hh = isPad ? 580 : max(520, Self.screenH * 0.74)
+            ZStack(alignment: .bottom) {
+                ParallaxPoster(url: x.image, kenBurns: kind != .all, h: hh)
+                    .id("img:\(x.id)")
+                    .transition(.opacity.animation(.easeInOut(duration: 0.7)))
+                heroText(x)
+                    .id("txt:\(x.id)")
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.4).delay(0.3)),
+                                            removal: .opacity.animation(.easeIn(duration: 0.2))))
             }
-            .scrollTargetBehavior(.paging)
-            .scrollIndicators(.hidden)
-            .scrollPosition(id: Binding(get: { Optional(min(page, f.count - 1)) }, set: { if let v = $0 { page = v } }))
+            .frame(maxWidth: .infinity)
+            .frame(height: hh)
+            .clipped()
+            .contentShape(Rectangle())
+            // سحب يمين/يسار يقلب (بنفس التلاشي) — والتمرير لتحت يشتغل عادي
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 24).onEnded { v in
+                    guard f.count > 1, abs(v.translation.width) > 50, abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
+                    let forward = (v.translation.width < 0) != (layoutDir == .rightToLeft)
+                    withAnimation(.easeInOut(duration: 0.6)) { page = (cur + (forward ? 1 : f.count - 1)) % f.count }
+                }
+            )
+            .accessibilityElement(children: .contain)
             // (كانت مجبورة ليلي = كتلة سودا تحت الصورة بالثيم الفاتح — الحين تذوب بلون الخلفية والكتابة بلون الثيم)
             // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
             .overlay(alignment: .bottom) {
@@ -1041,10 +1056,10 @@ struct PhoneHomeTV: View {
         }
     }
 
-    private func heroPage(_ x: Feature) -> some View {
+    /// كتابة الإعلان وأزراره (تذوب وتطلع بمكانها لما يتغير الإعلان)
+    private func heroText(_ x: Feature) -> some View {
         ZStack(alignment: .bottom) {
-            // الصورة وتظليلها (يختفون وأنت تسحب لتحت — اللي ورا هو اللي يتمدد، بدون خط بينهم)
-            ParallaxPoster(url: x.image, kenBurns: kind != .all, h: isPad ? 580 : max(520, Self.screenH * 0.74))
+            Color.clear
             VStack(spacing: 7) {
                 Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
                 Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
@@ -1078,9 +1093,6 @@ struct PhoneHomeTV: View {
             .padding(.horizontal, 24).padding(.bottom, 36)
         }
         .frame(maxWidth: .infinity)
-        .clipped()
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .contain)
     }
 
     private func favButton(_ k: String) -> some View {
