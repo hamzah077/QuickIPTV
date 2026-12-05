@@ -7,6 +7,7 @@ on:
       user: { required: true }
       pass: { required: true }
       query: { description: "اسم الفيلم", required: true, default: "Runner" }
+      cases: { description: "حالات: which,start,conns,chunkKB,warm", required: true, default: "mv,none,4,512,cold" }
 jobs:
   diag:
     runs-on: macos-15
@@ -27,27 +28,28 @@ jobs:
           jq -r --arg q "${{ inputs.query }}" '.[] | select(.name|test($q;"i")) | "\(.stream_id) \(.container_extension) \(.name)"' vod.json | head -10 | tee hits.txt
           read ID EXT REST < hits.txt
           echo "URL=$H/movie/$U/$P/$ID.$EXT" >> $GITHUB_ENV
-      - name: curl timings
+      - name: find episode
         run: |
-          for i in 1 2 3; do
-            curl -s -o /dev/null -r 0-1 -A IPTVSmartersPro -L -m 30 -w "code=%{http_code} redirects=%{num_redirects} connect=%{time_connect} ttfb=%{time_starttransfer} total=%{time_total}\n" "$URL"
-          done
-          curl -s -D - -o /dev/null -r 0-1 -A IPTVSmartersPro -m 30 "$URL" | grep -iE "^HTTP|location|content-range|accept-ranges|content-type|connection|keep-alive" | sed -E 's#/movie/.*#/movie/...#'
-          echo "tail:"; curl -s -o /dev/null -r -200000 -A IPTVSmartersPro -L -m 30 -w "code=%{http_code} ttfb=%{time_starttransfer} total=%{time_total}\n" "$URL"
-          echo "speed start:"; curl -s -o /dev/null -r 0-8000000 -A IPTVSmartersPro -L -m 60 -w "bytes=%{size_download} total=%{time_total} speed=%{speed_download}\n" "$URL"
-          echo "speed middle:"; curl -s -o /dev/null -r 500000000-508000000 -A IPTVSmartersPro -L -m 60 -w "bytes=%{size_download} total=%{time_total} speed=%{speed_download}\n" "$URL"
-      - name: app stream test (MPVStream.swift + libmpv)
+          H="${{ inputs.host }}"; U="${{ inputs.user }}"; P="${{ inputs.pass }}"
+          SID=$(curl -s -m 60 "$H/player_api.php?username=$U&password=$P&action=get_series" | jq -r '.[0].series_id')
+          curl -s -m 60 "$H/player_api.php?username=$U&password=$P&action=get_series_info&series_id=$SID" -o si.json
+          read EID EXT < <(jq -r '[.episodes[]][0][0] | "\(.id) \(.container_extension)"' si.json)
+          echo "episode ext=$EXT"
+          echo "EP=$H/series/$U/$P/$EID.$EXT" >> $GITHUB_ENV
+          echo "movie ext: $(echo $URL | sed -E 's/.*\.//')"
+      - name: app stream timeline (MPVStream + MPVOptions + libmpv)
         run: |
           P=$(brew --prefix mpv)
           mkdir -p mod && cp $P/include/mpv/*.h mod/
           printf 'module Libmpv {\n header "client.h"\n header "stream_cb.h"\n link "mpv"\n export *\n}\n' > mod/module.modulemap
-          swiftc -O -I mod -L $P/lib -o t ios/URROX/MPVStream.swift .github/diag/main.swift
-          ./t "$URL" none
-          ./t "$URL" none p
-          ./t "$URL" 250 p
-          ./t "$URL" 2500 p
-          ./t "$URL" 250 pw
-          ./t "$URL" none pw
+          swiftc -O -I mod -L $P/lib -o t ios/URROX/MPVStream.swift ios/URROX/MPVOptions.swift .github/diag/main.swift
+          for c in ${{ inputs.cases }}; do
+            IFS=, read -r WHICH START CONNS CHUNK WARM <<< "$c"
+            [ "$WHICH" = ep ] && U2="$EP" || U2="$URL"
+            echo "=== $c"
+            ./t "$U2" $START $CONNS $CHUNK $WARM 2>&1 | sed -E 's#/(movie|series)/[^ ]*#/\1/...#' | head -150
+            sleep 8
+          done
       - uses: actions/upload-artifact@v4
         with: { name: logs, path: "mpv-*.log" }
         if: false

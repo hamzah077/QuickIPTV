@@ -12,12 +12,15 @@ import Libmpv
 // الحل: نقسم الملف قطع صغيرة ونحملها بعدة اتصالات مع بعض، ونحمل آخر الملف (الفهرس) من أول لحظة،
 // وصفحة الفيلم تجهزه قبل ما تضغط تشغيل (prewarm). النتيجة بالاختبار: ٣٫٢ ث بدل ٩٫٩ (وأقل مع التجهيز المسبق)
 final class ParallelStream: @unchecked Sendable {
-    static let chunk = 512 * 1024          // نص ميقا لكل قطعة
+    nonisolated(unsafe) static var chunk = 512 * 1024          // نص ميقا لكل قطعة
     static let ahead = 8                   // كم قطعة نحمل مقدما من مكان القراءة
     static let tailChunks = 10             // آخر ٥ ميقا (فهرس MP4 / MKV) من أول لحظة
     // أقصى اتصالات مع بعض: ٤ (٨ اشتغلت بالاختبار بس بعد كذا تجربة ورا بعض السيرفر صار يرد 401 مؤقتا — حماية من الضغط)
-    static let maxParallel = 4
+    nonisolated(unsafe) static var maxParallel = 4
     static let keep = 160                  // أقصى قطع بالذاكرة (~٨٠ ميقا)
+
+    /// تتبع (اختبار السرعة فقط): كل طلب قطعة متى بدأ ومتى خلص
+    nonisolated(unsafe) static var trace: ((String) -> Void)?
 
     let url: URL
     private(set) var size: Int64 = -1
@@ -95,6 +98,7 @@ final class ParallelStream: @unchecked Sendable {
             }.resume()
             sem.wait()
             let total = box.total, final = box.final
+            Self.trace?("open size=\(box.total) final=\(box.final?.host ?? "-")")
             cond.lock()
             if total > 0 {
                 size = total; finalURL = final; openState = 2
@@ -122,6 +126,7 @@ final class ParallelStream: @unchecked Sendable {
         if pos >= size { return 0 }
         let idx = pos / Int64(Self.chunk)
         pump()
+        if chunks[idx] == nil { Self.trace?("read WAIT chunk \(idx) (pos \(pos))") }
         while chunks[idx] == nil && !cancelled {
             if (failures[idx] ?? 0) >= 4 { return -1 }
             if inflight[idx] == nil {
@@ -149,6 +154,7 @@ final class ParallelStream: @unchecked Sendable {
 
     func seek(_ to: Int64) -> Int64 {
         cond.lock(); defer { cond.unlock() }
+        Self.trace?("seek \(to) (chunk \(to / Int64(Self.chunk)))")
         guard to >= 0, size < 0 || to <= size else { return -1 }
         pos = to
         pump()
@@ -197,6 +203,7 @@ final class ParallelStream: @unchecked Sendable {
             self.cond.lock()
             if self.inflight[idx] === box.task { self.inflight[idx] = nil }
             let code = (res as? HTTPURLResponse)?.statusCode ?? 0
+            Self.trace?("fetch \(idx) done code=\(code) bytes=\(data?.count ?? 0)\(err.map { " err=\($0.localizedDescription)" } ?? "")")
             if let data, code == 206, data.count == Int(b - a + 1) {
                 self.store(idx, data)
                 self.failures[idx] = nil
@@ -211,6 +218,7 @@ final class ParallelStream: @unchecked Sendable {
         }
         box.task = t
         inflight[idx] = t
+        Self.trace?("fetch \(idx) start (inflight \(inflight.count))")
         t.resume()
     }
 
