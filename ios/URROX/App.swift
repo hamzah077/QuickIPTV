@@ -168,6 +168,16 @@ struct RootView: View {
 
     var body: some View {
         Group {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-uiDemo") { DemoDetailsShell() } else { realRoot }
+            #else
+            realRoot
+            #endif
+        }
+    }
+
+    @ViewBuilder private var realRoot: some View {
+        Group {
             if model.current == nil {
                 LoginView()
             } else if model.updFull {
@@ -212,3 +222,37 @@ enum AppLang {
 
 /// آيباد؟ (الآيفون الكبير بالعرض يعتبره النظام "عريض" مثل الآيباد — بس نبغاه يبقى بشكل الآيفون)
 let isPad = UIDevice.current.userInterfaceIdiom == .pad
+
+
+#if DEBUG
+/// تجربة حركة فتح/إغلاق صفحة الفيلم على المحاكي (تشتغل بس مع -uiDemo بنسخة Debug)
+struct DemoDetailsShell: View {
+    @State private var nav = DetailsNav.shared
+    private let rect = CGRect(x: 16, y: 330, width: 112, height: 160)
+    private let vod = Vod(id: "1", name: "Supergirl - 4K", icon: "https://picsum.photos/id/1011/500/710",
+                          categoryId: "1", ext: "mp4", rating: "8", isSeries: false, added: 0)
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Theme.bg.ignoresSafeArea()
+            Poster(url: vod.icon, radius: 12)
+                .frame(width: rect.width, height: rect.height)
+                .offset(x: rect.minX, y: rect.minY)
+                .ignoresSafeArea()
+            if let it = nav.item {
+                DetailsOverlay(item: it)
+                    .id(it.id)
+                    .transition(it.source.map { ZoomFrom.transition($0) } ?? .opacity)
+                    .zIndex(2)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(3))
+            DetailsNav.open(vod, from: rect)
+            try? await Task.sleep(for: .seconds(3))
+            DetailsNav.close()
+            try? await Task.sleep(for: .seconds(2))
+            DetailsNav.open(vod, from: rect)
+        }
+    }
+}
+#endif

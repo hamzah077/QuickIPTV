@@ -1,0 +1,60 @@
+name: sim-record
+# تسجيل فيديو من محاكي الآيفون لحركة معينة (نسخة Debug مع -uiDemo) — للفحص فقط
+on:
+  workflow_dispatch:
+    inputs:
+      args: { required: true, default: "-uiDemo" }
+      seconds: { required: true, default: "14" }
+jobs:
+  record:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+      - name: Generate project
+        run: |
+          brew install xcodegen >/dev/null && cd ios && xcodegen
+          python3 - <<'PY'
+          import re
+          p = 'URROX.xcodeproj/project.pbxproj'
+          s = open(p).read()
+          def fix(m):
+              line = re.sub(r'(lastKnownFileType|explicitFileType) = [^;]+; ', '', m.group(0))
+              return line.replace('isa = PBXFileReference; ', 'isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; ')
+          open(p, 'w').write(re.sub(r'[^\n]*isa = PBXFileReference;[^\n]*path = AppIcon\.icon;[^\n]*', fix, s))
+          PY
+      - name: Pick simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          c=[(k,x) for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"]]
+          c.sort(key=lambda t:t[0]); print(c[-1][1]["udid"]); print(c[-1][1]["name"], c[-1][0], file=sys.stderr)')
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot $UDID || true
+      - name: Build (simulator, Debug)
+        run: |
+          cd ios
+          xcodebuild -project URROX.xcodeproj -scheme URROX -configuration Debug -sdk iphonesimulator \
+            -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -30
+          exit ${PIPESTATUS[0]}
+      - name: Record
+        run: |
+          APP=$(find ios/build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
+          xcrun simctl bootstatus $UDID -b
+          xcrun simctl install $UDID "$APP"
+          xcrun simctl status_bar $UDID override --time "9:41" || true
+          xcrun simctl io $UDID recordVideo --codec h264 --force rec.mp4 &
+          REC=$!
+          sleep 1
+          xcrun simctl launch $UDID com.urrox.player ${{ inputs.args }}
+          sleep ${{ inputs.seconds }}
+          kill -INT $REC; wait $REC || true
+          ls -lh rec.mp4
+      - uses: actions/upload-artifact@v4
+        with: { name: rec, path: rec.mp4 }
