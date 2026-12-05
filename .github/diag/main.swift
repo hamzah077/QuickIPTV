@@ -8,6 +8,8 @@ let start = a[2]                                     // none | ثواني
 let conns = Int(a[3]) ?? 4
 let chunkKB = Int(a[4]) ?? 512
 let warm = a.count > 5 && a[5] == "warm"
+let steady = a.count > 6 ? Int(a[6]) ?? 4 : 4
+ParallelStream.steadyParallel = steady
 ParallelStream.maxParallel = conns
 ParallelStream.chunk = chunkKB * 1024
 let t0 = Date()
@@ -49,3 +51,4 @@ while Date().timeIntervalSince(tl) < 40 {
 }
 if playing < 0 { print("RESULT conns=\(conns) start=\(start): NOT PLAYING after 40s") }
 mpv_terminate_destroy(m)
+Thread.sleep(forTimeInterval: 1.5)   // حفظ أول/آخر الملف بالجهاز
