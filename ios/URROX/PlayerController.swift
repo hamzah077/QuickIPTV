@@ -301,7 +301,7 @@ final class PlayerController {
         let kind = r.type == "live" ? "مباشر" : r.type == "movie" ? "فيلم" : "حلقة"
         let eng = engine == .mpv ? "MPV" : "آبل"
         Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, eng, kind)
-        Self.lastDetail = engine == .mpv ? mpv.lastDetail : 
+        Self.lastDetail = engine == .mpv ? mpv.lastDetail : ""
         if !r.url.isFileURL && Self.enginePref == "auto" {
             Self.remember(r, engine); Self.learn(r, engine, secs: secs)
         }
