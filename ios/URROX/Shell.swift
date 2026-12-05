@@ -81,7 +81,7 @@ struct PhoneShell: View {
                             removal: .opacity.combined(with: .scale(scale: 0.97)))))
                 }
             }
-            .ignoresSafeArea()
+            .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .zIndex(2)
             // (السحب كله داخل PanelHost: إصبعك يتحرك = هي بس اللي تنرسم، مو الأقسام كلها — بدون لاج)
             if panelOn {

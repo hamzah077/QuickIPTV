@@ -255,7 +255,7 @@ struct DemoDetailsShell: View {
                         .transition(it.source.map { ZoomFrom.transition($0) } ?? .opacity)
                 }
             }
-            .ignoresSafeArea()
+            .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .zIndex(2)
         }
         .task {
