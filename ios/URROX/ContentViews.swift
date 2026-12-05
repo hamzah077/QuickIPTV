@@ -410,7 +410,8 @@ struct LiveView: View {
     /// «متابعة»: القناة شغالة (مصغرة) = تكبر صفحتها بدون ما تعيد الاتصال، غير كذا تشتغل
     private func open(_ ch: Channel) {
         if pc.isLive, pc.req?.key == "live:\(ch.id)" {
-            pc.openSource = LiveOpen.source?.pressPoint(width: 90); LiveOpen.source = nil
+            pc.openSource = (TouchPoint.recent.map { CGRect(origin: $0, size: .zero) } ?? LiveOpen.source)?.pressPoint(width: 90)
+            LiveOpen.source = nil
             current = ch
             withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
         } else { play(ch, list: model.channels.filter { $0.categoryId == ch.categoryId }) }
@@ -495,7 +496,8 @@ struct LiveView: View {
         pc.queue = nil
         pc.channels = list ?? visible
         if PlayerController.phone {
-            let src = LiveOpen.source
+            // من مكان إصبعك بالضبط (لو ما فيه لمسة قريبة: من نص شعار القناة)
+            let src = TouchPoint.recent.map { CGRect(origin: $0, size: .zero) } ?? LiveOpen.source
             LiveOpen.source = nil
             if let src, pc.watchLive == nil || pc.mini {
                 // من شعار القناة: صفحة التشغيل تكبر منه (وترجع له لما تسكر).

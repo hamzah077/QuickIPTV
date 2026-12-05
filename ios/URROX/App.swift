@@ -118,6 +118,14 @@ enum Orientation {
 
 /// البداية: تسجيل الدخول أو التطبيق
 /// الكيبورد يختفي لما تضغط أي شي غير خانة الكتابة (الضغطة نفسها تشتغل عادي)
+/// آخر مكان لمسته بالشاشة (إحداثيات النافذة = نفس إحداثيات SwiftUI العامة)
+enum TouchPoint {
+    nonisolated(unsafe) static var last: CGPoint?
+    nonisolated(unsafe) static var at = Date.distantPast
+    /// مكان آخر لمسة لو كانت قبل شوي (ثانية)
+    static var recent: CGPoint? { Date().timeIntervalSince(at) < 1.2 ? last : nil }
+}
+
 final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
     static let shared = KeyboardDismisser()
     private var installed = Set<ObjectIdentifier>()
@@ -141,6 +149,8 @@ final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
     // ضغطة داخل خانة الكتابة (أو زر المسح اللي فيها) = ما نسكر
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if touch.window !== g.view { return false }        // ضغطة على الكيبورد نفسه = لا
+        // مكان إصبعك (المشغل يكبر منه) — يتسجل أول ما تلمس، قبل ما ينفذ أي زر
+        TouchPoint.last = touch.location(in: g.view); TouchPoint.at = Date()
         var v = touch.view
         while let cur = v {
             if cur is UITextField || cur is UITextView || cur is UISearchBar { return false }
