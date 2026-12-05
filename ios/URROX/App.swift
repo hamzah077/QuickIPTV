@@ -72,7 +72,14 @@ enum Orientation {
 
     /// يفتح اللف بس لما الجوال يكون عمودي فعلا (عشان ما يرجع يدخل ملء الشاشة لحاله بعد التصغير)
     @MainActor
-    static func unlockWhenPortrait() { unlockWhen { $0 == .portrait } }
+    static func unlockWhenPortrait() {
+        // بعد زر قلب الشاشة: «اتجاه الجوال» ما ينوثق (يطلع عمودي وهو أفقي) — كان يفتح اللف على طول
+        // ويرجع الصفحة أفقي لحظة بعد ما تطلع من الفيلم. نستنى لفة فعلية بدل
+        if forced { forced = false; unlockOnTurn(toLandscape: false); return }
+        unlockWhen { $0 == .portrait }
+    }
+    /// المستخدم لف الشاشة بالزر (مو بالجوال) خلال هالتشغيل
+    @MainActor static var forced = false
 
     /// يفتح اللف بس لما الجوال يكون أفقي فعلا (ضغطت تكبير وأنت ماسكه عمودي: يبقى أفقي لين تلفه بنفسك)
     @MainActor

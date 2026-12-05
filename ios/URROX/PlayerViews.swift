@@ -1054,6 +1054,7 @@ struct PlayerOverlay: View {
     private func toggleRotation() {
         let toLandscape = vsize == .regular
         Orientation.set(toLandscape ? .landscapeRight : .portrait)
+        Orientation.forced = true
         // نفتح اللف بعد ما تخلص اللفة (ثانية): وقت اللفة الجوال يرسل إن اتجاهه تغير = كان ينفتح على طول
         // ويرجع للاتجاه اللي ماسكه فيه (عمودي يرجع أفقي) — الحين يبقى لين تلف الجوال بنفسك لنفس الاتجاه
         Task { @MainActor in
