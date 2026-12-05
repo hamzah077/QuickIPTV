@@ -141,6 +141,14 @@ final class MPVEngine {
         for (k, v) in MPVOptions.common { opt(k, v) }
         guard mpv_initialize(m) >= 0 else { mpv_terminate_destroy(m); mpv = nil; mark(nil); return false }
         MPVStreamProtocol.register(m)            // urrox:// = التحميل المتوازي (أفلام وحلقات)
+        // الحالة توصلنا من MPV بنفسه (على خيطه) — الواجهة ما تسأل وتنتظر أبدا.
+        // (قبل: سؤال كل ربع ثانية من الخيط الرئيسي = يتعلق ثواني لما MPV مشغول بالفتح/تجهيز العرض)
+        mpv_observe_property(m, 1, "time-pos", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(m, 2, "duration", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(m, 3, "pause", MPV_FORMAT_FLAG)
+        mpv_observe_property(m, 4, "paused-for-cache", MPV_FORMAT_FLAG)
+        mpv_observe_property(m, 5, "seeking", MPV_FORMAT_FLAG)
+        mpv_observe_property(m, 6, "track-list/count", MPV_FORMAT_INT64)
         mpv_set_wakeup_callback(m, mpvWakeup, Unmanaged.passUnretained(self).toOpaque())
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.set("vid", "no") }            // يمنع الشاشة السودا لما ترجع
@@ -157,6 +165,12 @@ final class MPVEngine {
             guard let self else { return }
             while let m = self.mpv, let e = mpv_wait_event(m, 0), e.pointee.event_id != MPV_EVENT_NONE {
                 let id = e.pointee.event_id
+                if id == MPV_EVENT_PROPERTY_CHANGE, let d = e.pointee.data {
+                    let p = d.assumingMemoryBound(to: mpv_event_property.self).pointee
+                    self.state.apply(p, reply: e.pointee.reply_userdata)
+                    // الصوت والترجمة تغيرت (الملف انفتح): نقراها هنا (خيط MPV — ما يعلق الواجهة)
+                    if e.pointee.reply_userdata == 6 { self.state.setTracks(self.readTracks(m)) }
+                }
                 if id == MPV_EVENT_FILE_LOADED {
                     let now = Date()
                     DispatchQueue.main.async { MainActor.assumeIsolated { self.loadedAt = now.timeIntervalSince(self.t0); self.loadedDate = now } }
@@ -199,6 +213,7 @@ final class MPVEngine {
         guard setup() else { return false }
         mark("فتح الفيديو")
         t0 = Date(); loadedAt = nil; restarted = false; lastDetail = ""
+        state.reset()
         loadDate = t0; loadedDate = nil; restartDate = nil
         showVideo(false)                                  // آخر صورة من الفيلم اللي قبل ما تطلع — نخفي لين أول صورة جديدة
         set("pause", "no")
@@ -219,23 +234,32 @@ final class MPVEngine {
     func seek(_ t: Double) { command("seek", [String(format: "%.2f", t), "absolute"]) }
     func setSpeed(_ r: Float) { set("speed", String(format: "%.2f", r)) }
 
-    var time: Double { double("time-pos") }
-    var duration: Double { double("duration") }
-    var paused: Bool { flag("pause") }
-    var waiting: Bool { flag("paused-for-cache") || flag("seeking") }
+    /// الحالة (آخر قيم وصلت من MPV — بدون انتظار)
+    nonisolated let state = MPVState()
+    var time: Double { state.time }
+    var duration: Double { state.duration }
+    var paused: Bool { state.paused }
+    var waiting: Bool { state.waiting }
 
     // MARK: الصوت والترجمة
-    struct Track { let id: String; let name: String; let audio: Bool }
-    func tracks() -> [Track] {
-        let n = Int(double("track-list/count"))
+    struct Track: Sendable { let id: String; let name: String; let audio: Bool }
+    func tracks() -> [Track] { state.tracks }
+    /// تنادى من خيط أحداث MPV بس (القراءة هنا تنتظر MPV — مسموح على خيطه)
+    nonisolated private func readTracks(_ m: OpaquePointer) -> [Track] {
+        func str(_ name: String) -> String? {
+            guard let c = mpv_get_property_string(m, name) else { return nil }
+            defer { mpv_free(c) }
+            return String(cString: c)
+        }
+        let n = Int(str("track-list/count") ?? "0") ?? 0
         guard n > 0 else { return [] }
         var out: [Track] = []
         for i in 0..<n {
-            let type = string("track-list/\(i)/type") ?? ""
+            let type = str("track-list/\(i)/type") ?? ""
             guard type == "audio" || type == "sub" else { continue }
-            let id = string("track-list/\(i)/id") ?? ""
-            let title = string("track-list/\(i)/title") ?? ""
-            let lang = string("track-list/\(i)/lang") ?? ""
+            let id = str("track-list/\(i)/id") ?? ""
+            let title = str("track-list/\(i)/title") ?? ""
+            let lang = str("track-list/\(i)/lang") ?? ""
             let name = [title, lang.uppercased()].filter { !$0.isEmpty }.joined(separator: " · ")
             out.append(Track(id: id, name: name.isEmpty ? "#\(id)" : name, audio: type == "audio"))
         }
@@ -249,24 +273,13 @@ final class MPVEngine {
         guard let m = mpv else { return }
         mpv_set_option_string(m, name, value)
     }
+    /// تغيير بدون انتظار (MPV ياخذ نسخة من القيمة على طول، وينفذ بالترتيب مع الأوامر)
     private func set(_ name: String, _ value: String) {
         guard let m = mpv else { return }
-        mpv_set_property_string(m, name, value)
-    }
-    private func double(_ name: String) -> Double {
-        guard let m = mpv else { return 0 }
-        var v = Double()
-        return mpv_get_property(m, name, MPV_FORMAT_DOUBLE, &v) >= 0 && v.isFinite ? v : 0
-    }
-    private func flag(_ name: String) -> Bool {
-        guard let m = mpv else { return false }
-        var v = Int32()
-        return mpv_get_property(m, name, MPV_FORMAT_FLAG, &v) >= 0 && v != 0
-    }
-    private func string(_ name: String) -> String? {
-        guard let m = mpv, let c = mpv_get_property_string(m, name) else { return nil }
-        defer { mpv_free(c) }
-        return String(cString: c)
+        let c = strdup(value)
+        var p: UnsafeMutablePointer<CChar>? = c
+        mpv_set_property_async(m, 0, name, MPV_FORMAT_STRING, &p)
+        free(c)
     }
     private func command(_ name: String, _ args: [String]) {
         guard let m = mpv else { return }
@@ -274,5 +287,38 @@ final class MPVEngine {
         cargs.append(nil)
         defer { for p in cargs where p != nil { free(UnsafeMutablePointer(mutating: p)) } }
         mpv_command_async(m, 0, &cargs)
+    }
+}
+
+/// آخر حالة وصلت من MPV (يكتبها خيط أحداث MPV، وتقراها الواجهة بدون انتظار)
+final class MPVState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _time = 0.0, _duration = 0.0
+    private var _paused = false, _cache = false, _seeking = false
+    private var _tracks: [MPVEngine.Track] = []
+
+    var time: Double { lock.withLock { _time } }
+    var duration: Double { lock.withLock { _duration } }
+    var paused: Bool { lock.withLock { _paused } }
+    var waiting: Bool { lock.withLock { _cache || _seeking } }
+    var tracks: [MPVEngine.Track] { lock.withLock { _tracks } }
+
+    func reset() { lock.withLock { _time = 0; _duration = 0; _cache = false; _seeking = false; _tracks = [] } }
+    func setTracks(_ t: [MPVEngine.Track]) { lock.withLock { _tracks = t } }
+
+    func apply(_ p: mpv_event_property, reply: UInt64) {
+        let has = p.format != MPV_FORMAT_NONE && p.data != nil
+        let dbl: Double = has && p.format == MPV_FORMAT_DOUBLE ? p.data!.load(as: Double.self) : 0
+        let flg: Bool = has && p.format == MPV_FORMAT_FLAG ? p.data!.load(as: Int32.self) != 0 : false
+        lock.withLock {
+            switch reply {
+            case 1: _time = dbl.isFinite ? dbl : 0
+            case 2: _duration = dbl.isFinite ? dbl : 0
+            case 3: _paused = flg
+            case 4: _cache = flg
+            case 5: _seeking = flg
+            default: break
+            }
+        }
     }
 }
