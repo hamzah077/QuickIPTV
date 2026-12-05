@@ -1158,9 +1158,11 @@ struct FullscreenPlayer: View {
                                 : CGRect(x: 0, y: (H - W * 9 / 16) / 2, width: W, height: W * 9 / 16))
             // 0 = مكانه بالصفحة، 1 = يملى الشاشة — وأنت تسحب لفوق يتبع إصبعك
             let p = pc.fsDrag ?? (shown ? 1 : 0)
-            let cw = f.width + (fw - f.width) * p, ch = f.height + (fh - f.height) * p
+            // أسلوب Apple TV (الأفلام والحلقات): المشغل بملء الشاشة يطلع من تحت، ويقفل بالنزول لتحت
+            let slide = pc.appleFull && !pc.isLive && pc.fsDrag == nil
+            let cw = slide ? fw : f.width + (fw - f.width) * p, ch = slide ? fh : f.height + (fh - f.height) * p
             ZStack {
-                Color.black.opacity(min(1, p * 1.3))
+                Color.black.opacity(slide ? 0 : min(1, p * 1.3))
                 ZStack {
                     Color.black
                     VideoSurface(active: true)
@@ -1173,11 +1175,12 @@ struct FullscreenPlayer: View {
                 }
                 .frame(width: cw, height: ch)
                 // أسلوب Apple TV: يطلع من زر التشغيل بزواياه (كبسولة) ويرجع له ويذوب فيه
-                .clipShape(RoundedRectangle(cornerRadius: pc.appleFull ? (1 - p) * min(f.height / 2, 26) : 0, style: .continuous))
-                .opacity(pc.appleFull ? 0.2 + 0.8 * min(1, p * 2) : 1)
+                .clipShape(RoundedRectangle(cornerRadius: slide ? 0 : (pc.appleFull ? (1 - p) * min(f.height / 2, 26) : 0), style: .continuous))
+                .opacity(slide ? 1 : (pc.appleFull ? 0.2 + 0.8 * min(1, p * 2) : 1))
                 // اتجاه الصفحة (عربي يمين لليسار / إنجليزي يسار لليمين) يعكس اللفة — نثبتها يمين بالاثنين
                 .rotationEffect(.degrees(rot ? angle * p * (layoutDirection == .rightToLeft ? 1 : -1) : 0))
-                .position(x: f.midX + (W / 2 - f.midX) * p, y: f.midY + (H / 2 - f.midY) * p)
+                .position(x: slide ? W / 2 : f.midX + (W / 2 - f.midX) * p,
+                          y: slide ? H / 2 + (1 - p) * (H + 20) : f.midY + (H / 2 - f.midY) * p)
             }
         }
         .ignoresSafeArea()

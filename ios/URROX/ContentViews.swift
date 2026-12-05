@@ -2109,31 +2109,40 @@ struct ZoomFrom: ViewModifier {
         .modifier(active: ZoomFrom(rect: r, on: true), identity: ZoomFrom(rect: r, on: false))
     }
 
+    /// الطول للقص (أكبر من اللازم ما يضر)
+    private static var screenH: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).height
+    }
+
+    /// الحساب بـ visualEffect (يقرا مكان الصفحة بدون ما يغلفها).
+    /// قبل: GeometryReader يغلف الصفحة ويرتبها داخل المنطقة الآمنة وقت الحركة، وبعد ما تخلص تتمدد خلف الساعة
+    /// = الصورة والعنوان يقفزون لفوق آخر الحركة
     func body(content: Content) -> some View {
-        GeometryReader { g in
-            let full = g.frame(in: .global)
-            let W = max(full.width, 1), H = max(full.height, 1)
-            let s = min(max(rect.width / W, 0.05), 0.95)
-            // النقطة اللي تبقى مكانها: A + s·(0 − A) = الهدف ⇒ A = الهدف / (1 − s)
-            let ax = (rect.minX - full.minX) / (1 - s)
-            let ay = (rect.minY - full.minY) / (1 - s)
-            content
-                .environment(\.layoutDirection, dir)          // الصفحة نفسها بلغتها (عربي/إنجليزي)
-                .mask(alignment: .top) {
-                    // مسكر = بمقاس البوستر وزواياه، مفتوح = أكبر من الشاشة (ما يقص شي، حتى خلف الساعة)
-                    RoundedRectangle(cornerRadius: on ? 12 / s : 0, style: .continuous)
-                        .frame(height: on ? min(rect.height / s, H) : H + 2000)
-                        .offset(y: on ? 0 : -1000)
-                }
-                .scaleEffect(on ? s : 1, anchor: UnitPoint(x: ax / W, y: ay / H))
-                .opacity(on ? 0.3 : 1)
-        }
-        .environment(\.layoutDirection, .leftToRight)     // الحساب بالإحداثيات الفعلية للشاشة
+        let rect = rect, on = on, H0 = Self.screenH
+        let s0 = min(max(rect.width / max(UIScreen.main.bounds.width, 1), 0.05), 0.95)
+        return content
+            .environment(\.layoutDirection, dir)          // الصفحة نفسها بلغتها (عربي/إنجليزي)
+            .mask(alignment: .top) {
+                // مسكر = بمقاس البوستر وزواياه، مفتوح = أكبر من الشاشة (ما يقص شي، حتى خلف الساعة)
+                RoundedRectangle(cornerRadius: on ? 12 / s0 : 0, style: .continuous)
+                    .frame(height: on ? min(rect.height / s0, H0) : H0 + 2000)
+                    .offset(y: on ? 0 : -1000)
+            }
+            .visualEffect { c, g in
+                let full = g.frame(in: .global)
+                let W = max(full.width, 1), H = max(full.height, 1)
+                let s = min(max(rect.width / W, 0.05), 0.95)
+                // النقطة اللي تبقى مكانها: A + s·(0 − A) = الهدف ⇒ A = الهدف / (1 − s)
+                let ax = (rect.minX - full.minX) / (1 - s)
+                let ay = (rect.minY - full.minY) / (1 - s)
+                return c.scaleEffect(on ? s : 1, anchor: UnitPoint(x: ax / W, y: ay / H))
+            }
+            .opacity(on ? 0.3 : 1)
+            .environment(\.layoutDirection, .leftToRight)     // الحساب بالإحداثيات الفعلية للشاشة
     }
 }
 
-
-/// الصفحة نفسها فوق الأقسام (الجوال)
 struct DetailsOverlay: View {
     let item: DetailsNav.Item
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
