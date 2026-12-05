@@ -335,8 +335,6 @@ extension CGRect {
 /// خلفية زر التشغيل (نفس روح أيقونة التطبيق): أبيض، وألوان قوس قزح هادية تذوب على الأطراف وتتحرك ببطء،
 /// ولمعة رفيعة فوق مثل الزجاج — النص يبقى أبيض والكتابة سودا واضحة
 struct HoloPill: View {
-    @State private var phase = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// نفس ألوان أيقونة التطبيق (مأخوذة من Apple TV) — من اليسار لليمين
     static let colors: [Color] = [
         Color(red: 0.54, green: 0.44, blue: 0.88), Color(red: 0.60, green: 0.50, blue: 0.94), Color(red: 0.54, green: 0.62, blue: 0.94),
@@ -345,26 +343,26 @@ struct HoloPill: View {
         Color(red: 0.93, green: 0.59, blue: 0.68)
     ]
 
+    /// فلات: أبيض، وألوان الأيقونة كاملة بزاوية اليسار تحت وتذوب بسرعة للأبيض (بدون ظل ولا حركة)
     var body: some View {
-        ZStack {
-            Capsule().fill(Color(white: 0.985))
-            // الألوان من اليسار لليمين، وتطلع من تحت (فوق أبيض) — نفس الأيقونة
-            Capsule()
-                .fill(LinearGradient(colors: Self.colors,
-                                     startPoint: UnitPoint(x: phase ? -0.25 : 0, y: 0.5),
-                                     endPoint: UnitPoint(x: phase ? 1 : 1.25, y: 0.5)))
-                .mask {
-                    Capsule().fill(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.38),
-                                                          .init(color: .black.opacity(0.9), location: 1)],
-                                                  startPoint: .top, endPoint: .bottom))
-                }
-            Capsule().strokeBorder(LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .top, endPoint: .center), lineWidth: 1.5)
-        }
-        .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
-        .allowsHitTesting(false)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 6).repeatForever(autoreverses: true)) { phase = true }
-        }
+        Capsule().fill(.white)
+            .overlay {
+                Capsule()
+                    .fill(LinearGradient(colors: Self.colors, startPoint: UnitPoint(x: 0, y: 0.5), endPoint: UnitPoint(x: 0.55, y: 0.5)))
+                    // بقعة الزاوية: يسار (تختفي قبل نص الزر) وتحت (فوق أبيض) — ذوبان قصير
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.3),
+                                               .init(color: .clear, location: 0.46)],
+                                       startPoint: UnitPoint(x: 0, y: 0.5), endPoint: UnitPoint(x: 1, y: 0.5))
+                    }
+                    .mask {
+                        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.12),
+                                               .init(color: .black, location: 0.5)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                    .clipShape(Capsule())
+            }
+            .environment(\.layoutDirection, .leftToRight)           // الألوان يسار دايما (حتى بالعربي)
+            .allowsHitTesting(false)
     }
 }
