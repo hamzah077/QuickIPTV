@@ -265,7 +265,6 @@ class DetailsActivity : Activity() {
 
     // ---------- التكبير مع الإصبع: تسحب المشغل لفوق = يكبر ويلف شوي شوي، وتتركه = يكمل أو يرجع ----------
     private class FsDrag(val box: View, val dim: View, val ty: Float, val scale: Float, val s0: Float)
-    private var fsDrag: FsDrag? = null
     private var fsAnim: android.animation.ValueAnimator? = null
 
     /** نجهز الحركة: الفيديو فوق كل شي وخلفية سودا وراه (بشفافية صفر) */
@@ -312,25 +311,6 @@ class DetailsActivity : Activity() {
                     animating = false
                     requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                     fsTimeout()
-                }
-            })
-            start()
-        }
-    }
-
-    /** ما وصل للحد: يرجع مكانه بنفس الحركة */
-    private fun fsCancel(g: FsDrag, from: Float) {
-        animating = true
-        fsAnim?.cancel()
-        fsAnim = android.animation.ValueAnimator.ofFloat(from, 0f).apply {
-            duration = (300 * from + 160).toLong()
-            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-            addUpdateListener { fsApply(g, it.animatedValue as Float) }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(a: android.animation.Animator) {
-                    animating = false
-                    resetBox(g.box)
-                    if (!fs && !landscape) setWindowOpaque(false)
                 }
             })
             start()
@@ -1737,14 +1717,6 @@ class DetailsActivity : Activity() {
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
     private fun boxH(): Float = (if (MiniDock.dockH > 0) MiniDock.dockH else dp(68)).toFloat()
-
-    /** أعلى المشغل الصغير (فوق الشريط السفلي مباشرة) — بإحداثيات الصفحة نفسها */
-    private fun miniTop(): Float {
-        val h = root.height.toFloat()
-        val loc = IntArray(2); stage?.getLocationOnScreen(loc)
-        val navTop = if (MiniDock.navTop > 0) MiniDock.navTop.toFloat() - loc[1] else h - dp(58) - inB
-        return navTop - boxH()
-    }
 
     /** مكان النافذة العائمة بإحداثيات الصفحة: (x, y, العرض) */
     private fun floatTarget(): Triple<Float, Float, Float> {

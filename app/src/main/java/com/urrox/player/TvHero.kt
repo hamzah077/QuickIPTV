@@ -23,7 +23,6 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
     )
     private class Info(val plot: String, val meta: String, val backdrop: String)
 
-
     private var featured: Item? = null
     private var shown: Item? = null
     var rows = false
@@ -116,8 +115,8 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
     /** الصفحة رجعت تنعرض: الخلفية ترجع. */
     fun restore() { (shown ?: featured)?.let { apply(it, force = true) } }
 
-    /** true = التحديد بالصفوف (الإعلان مختصر بدون أزرار). */
     /**
+     * true = التحديد بالصفوف (الإعلان مختصر بدون أزرار).
      * (ج) وأنت بالصفوف: الإعلان يصغر (الاسم + سطر التفاصيل بس) والصفوف تاخذ مساحة أكبر.
      * ترجع للإعلان: يكبر مرة ثانية بالقصة والأزرار. [list] القائمة نفسها ما تدخل بالحركة (أنعم).
      */

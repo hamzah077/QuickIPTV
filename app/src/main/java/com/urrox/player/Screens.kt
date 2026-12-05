@@ -1826,7 +1826,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 addView(a.icon(c.icon, 0xFFE6E8EB.toInt(), 20), lp(a.dp(20), a.dp(20)).apply { marginEnd = a.dp(12) })
                 addView(a.text(c.title, 15f, C.TEXT).apply { maxLines = 1 }, lp(0, WRAP, 1f))
                 // الكلاسيكي/نتفلكس: تحديد الثيم نفسه (والقسم المختار يبقى مبين وأنت بالتفاصيل)
-                if (!Glass.on) { background = a.focusBg(radius = if (nfx) 4 else 12); isActivated = i == catIdx }
+                if (!Glass.on) { background = a.focusBg(radius = 12); isActivated = i == catIdx }
                 setOnFocusChangeListener { cv, has ->
                     if (has) {
                         cslReal.strong = true; detSl?.hide()
@@ -1896,7 +1896,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         var n = 0
         for (r in c.rows()) {
             if (n++ > 0) det.addView(thinLine())
-            r.background = if (Glass.on) null else a.focusBg(radius = if (nfx) 4 else 12)
+            r.background = if (Glass.on) null else a.focusBg(radius = 12)
             if (r.isFocusable) {
                 r.id = View.generateViewId()
                 if (firstId == View.NO_ID) firstId = r.id
@@ -1912,10 +1912,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         rtlAll(det)
     }
 
-    private val nfx get() = !Glass.on && Store.tvTheme == "netflix"
-    /** لوح الكلاسيكي (رمادي غامق) / نتفلكس (أسود بزوايا صغيرة) */
-    private fun themePane(r: Float) = if (nfx) rounded(0xF2141414.toInt(), a.dpf(6f), 0x26FFFFFF, a.dp(1))
-        else rounded(0xF21C1F25.toInt(), a.dpf(r), 0x1AFFFFFF, a.dp(1))
+    /** لوح الكلاسيكي (رمادي غامق) */
+    private fun themePane(r: Float) = rounded(0xF21C1F25.toInt(), a.dpf(r), 0x1AFFFFFF, a.dp(1))
 
     /** يحدث الصفحة ويبقي التحديد على نفس الخيار (ما يطلع منها) */
     private fun refreshKeep() {
@@ -1987,19 +1985,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 d.dismiss()
                 Store.autoUpdateDays = days[w]
                 onShow(); first?.requestFocus()
-            }.show()
-    }
-
-    private fun glassName(l: Int) = when (l) { 0 -> "واضح جدا"; 2 -> "ملون"; else -> "افتراضي" }
-
-    /** شفافية الزجاج (مثل سلايدر iOS 27) — الواجهة تنبني من جديد بالمستوى الجديد. */
-    private fun chooseGlassLevel() {
-        val opts = arrayOf("واضح جدا", "افتراضي", "ملون (أوضح للقراءة)")
-        AlertDialog.Builder(a, dialogTheme)
-            .setTitle("شفافية الزجاج")
-            .setSingleChoiceItems(opts, Store.glassLevel.coerceIn(0, 2)) { d, w ->
-                d.dismiss()
-                if (w != Store.glassLevel) { Store.glassLevel = w; a.recreate() }
             }.show()
     }
 

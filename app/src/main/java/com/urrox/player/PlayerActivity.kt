@@ -631,13 +631,3 @@ class PlayerActivity : Activity() {
         super.onDestroy()
     }
 }
-
-/** خلفية زر بلون معين مع إطار أبيض لما يتركز عليه بالريموت. */
-object StateListFocus {
-    fun make(ctx: Context, color: Int): android.graphics.drawable.Drawable =
-        android.graphics.drawable.StateListDrawable().apply {
-            val r = ctx.dpf(9f)
-            addState(intArrayOf(android.R.attr.state_focused), rounded(color, r, 0xFFFFFFFF.toInt(), ctx.dp(2)))
-            addState(intArrayOf(), rounded(color, r))
-        }
-}

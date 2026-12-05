@@ -461,7 +461,7 @@ object Store {
         val k = accKey("epgMap3")
         epgMapCache?.takeIf { it.first == k }?.let { return it.second }
         dropOldEpg()
-        val o = JSONObject(p.getString(k, "{}"))
+        val o = JSONObject(p.getString(k, "{}") ?: "{}")
         val m = HashMap<String, String>()
         o.keys().forEach { m[it] = o.optString(it) }
         epgMapCache = k to m

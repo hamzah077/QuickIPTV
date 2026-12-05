@@ -1,6 +1,5 @@
 package com.urrox.player
 
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -411,10 +410,6 @@ class Xtream(val acc: Account, private val cacheDir: File) {
         }
         return info to out
     }
-
-    private fun b64(s: String): String = try {
-        String(Base64.decode(s, Base64.DEFAULT), Charsets.UTF_8).trim()
-    } catch (e: Exception) { s }
 
     // ---------- روابط التشغيل ----------
     private val up get() = "${enc(acc.username)}/${enc(acc.password)}"
