@@ -156,7 +156,7 @@ final class MPVEngine {
 
     // MARK: التشغيل
 
-    /// يفتح الرابط من [start] ثانية. false = ما قدر يتجهز (نرجع لـ VLC)
+    /// يفتح الرابط من [start] ثانية. false = ما قدر يتجهز
     func load(_ url: URL, start: Double) -> Bool {
         guard setup() else { return false }
         mark("فتح الفيديو")

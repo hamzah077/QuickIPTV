@@ -12,11 +12,8 @@ options:
     iOS: "17.0"
   developmentLanguage: ar
 packages:
-  # VLCKit: يشغّل كل الصيغ (MKV، AVI، TS…) اللي مشغّل آبل ما يدعمها
-  VLCKitSPM:
-    url: https://github.com/koombea/vlckit-spm
-    from: 3.6.0
-  # MPV (FFmpeg): يفتح سيرفرات IPTV أسرع — يتختار من الإعدادات «محرك التشغيل» (نسخة LGPL)
+  # VLCKit معطّل: فيه FFmpeg 4.4 قديم يتعارض مع FFmpeg 8 حق MPV (يطيّح التطبيق) — MPV صار بداله
+  # MPV (FFmpeg): يشغّل كل الصيغ (MKV، AVI، TS…) اللي مشغّل آبل ما يدعمها، ويفتح سيرفرات IPTV أسرع (نسخة LGPL)
   MPVKit:
     url: https://github.com/mpvkit/MPVKit
     exactVersion: 1.0.0
@@ -33,7 +30,6 @@ targets:
     sources:
       - path: URROX
     dependencies:
-      - package: VLCKitSPM
       - package: MPVKit
         product: MPVKit
     settings:
