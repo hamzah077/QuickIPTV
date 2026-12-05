@@ -158,10 +158,12 @@ final class MPVEngine {
             while let m = self.mpv, let e = mpv_wait_event(m, 0), e.pointee.event_id != MPV_EVENT_NONE {
                 let id = e.pointee.event_id
                 if id == MPV_EVENT_FILE_LOADED {
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self.loadedAt = Date().timeIntervalSince(self.t0) } }
+                    let now = Date()
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.loadedAt = now.timeIntervalSince(self.t0); self.loadedDate = now } }
                 }
                 if id == MPV_EVENT_PLAYBACK_RESTART {
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self.firstFrame() } }
+                    let now = Date()
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.firstFrame(now) } }
                 }
                 if e.pointee.event_id == MPV_EVENT_END_FILE, let d = e.pointee.data {
                     let reason = d.assumingMemoryBound(to: mpv_event_end_file.self).pointee.reason
@@ -177,11 +179,17 @@ final class MPVEngine {
 
     // MARK: التشغيل
 
-    private func firstFrame() {
+    /// أوقات الفتح الفعلية (من خيط MPV نفسه — مو وقت ما وصل الخبر للواجهة)
+    private(set) var loadDate: Date?
+    private(set) var loadedDate: Date?
+    private(set) var restartDate: Date?
+
+    private func firstFrame(_ at: Date) {
         guard !restarted else { return }
         restarted = true
+        restartDate = at
         showVideo(true)
-        let total = Date().timeIntervalSince(t0)
+        let total = at.timeIntervalSince(t0)
         // كم مرة اتصل بالسيرفر (من سجل MPV): كل اتصال ~ وقت رد السيرفر
         var opens = 0
         if let txt = try? String(contentsOfFile: Self.logPath, encoding: .utf8) {
@@ -197,6 +205,7 @@ final class MPVEngine {
         guard setup() else { return false }
         mark("فتح الفيديو")
         t0 = Date(); loadedAt = nil; restarted = false; lastDetail = ""
+        loadDate = t0; loadedDate = nil; restartDate = nil
         showVideo(false)                                  // آخر صورة من الفيلم اللي قبل ما تطلع — نخفي لين أول صورة جديدة
         command("print-text", ["loadfile-mark"])         // علامة بالسجل: نعد الاتصالات من هنا
         set("pause", "no")

@@ -5,11 +5,14 @@ on:
     inputs:
       args: { description: "مجموعات تشغيل مفصولة بـ ;", required: true, default: "-uiDemo" }
       seconds: { description: "ثواني لكل مجموعة", required: true, default: "6" }
+      mask: { description: "كلمات تنخفي من السجل", required: false, default: "" }
 jobs:
   record:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
+      - name: mask
+        run: for w in ${{ inputs.mask }}; do echo "::add-mask::$w"; done
       - uses: actions/checkout@v4
       - name: Xcode
         run: |
@@ -57,10 +60,12 @@ jobs:
           IFS=';' read -ra SETS <<< "${{ inputs.args }}"
           for A in "${SETS[@]}"; do
             echo "== run: $A at $(date +%s)"
-            xcrun simctl launch --terminate-running-process $UDID com.urrox.player $A
+            xcrun simctl launch --terminate-running-process --stdout=$PWD/app_out.txt --stderr=$PWD/app_err.txt $UDID com.urrox.player $A
             sleep ${{ inputs.seconds }}
           done
           kill -INT $REC; wait $REC || true
+          echo "--- app output ---"
+          cat app_out.txt app_err.txt 2>/dev/null | grep -E "DEMO|TIMELINE|Fatal|fatal|error" | sed -E 's#/(movie|series)/[^ ]*#/\1/...#' | head -60 || true
           ls -lh rec.mp4
       - name: Export (small video as base64 in the log)
         run: |

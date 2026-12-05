@@ -216,6 +216,7 @@ final class PlayerController {
         engine = .mpv
         userPaused = false
         lastMpvT = -1; mpvTracksLoaded = false
+        lastTick = nil; maxTickGap = 0
         mpv.onEnd = { [weak self] error in
             guard let self, self.engine == .mpv else { return }
             if error {
@@ -243,8 +244,15 @@ final class PlayerController {
         if engine == .mpv { mpv.stop() }
     }
 
+    /// أطول وقت بين نبضتين (الواجهة معلقة؟) — من بداية التشغيل لين يبدأ
+    @ObservationIgnored private var lastTick: Date?
+    @ObservationIgnored private var maxTickGap: Double = 0
+
     private func mpvTick() {
         guard engine == .mpv else { return }
+        let now = Date()
+        if startAt != nil, let l = lastTick { maxTickGap = max(maxTickGap, now.timeIntervalSince(l)) }
+        lastTick = now
         let t = mpv.time
         if t > 0, seekTarget == nil, t != position { position = t }
         let d = mpv.duration
@@ -305,7 +313,15 @@ final class PlayerController {
         let kind = r.type == "live" ? "مباشر" : r.type == "movie" ? "فيلم" : "حلقة"
         let eng = engine == .mpv ? "MPV" : "آبل"
         Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, eng, kind)
-        Self.lastDetail = engine == .mpv ? mpv.lastDetail : ""
+        if engine == .mpv {
+            // وين راح الوقت (من الضغط): MPV بدأ يفتح · الملف انفتح · أول صورة · بدأ يمشي — وأطول تعليق للواجهة
+            func at(_ d: Date?) -> String { d.map { String(format: "%.1f", $0.timeIntervalSince(t0)) } ?? "—" }
+            Self.lastDetail = "فتح MPV \(at(mpv.loadDate)) · الملف \(at(mpv.loadedDate)) · أول صورة \(at(mpv.restartDate)) · بدأ \(String(format: "%.1f", secs))"
+                + String(format: " · تعليق %.1f", maxTickGap)
+            #if DEBUG
+            print("TIMELINE \(Self.lastStart) | \(Self.lastDetail)")
+            #endif
+        } else { Self.lastDetail = "" }
         if !r.url.isFileURL && Self.enginePref == "auto" {
             Self.remember(r, engine); Self.learn(r, engine, secs: secs)
         }

@@ -171,6 +171,7 @@ struct RootView: View {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-uiDemo") { DemoDetailsShell() }
             else if ProcessInfo.processInfo.arguments.contains("-uiDemoPlayer") { DemoPlayerShell() }
+            else if DebugFlags.value("-vodURL") != nil { DemoVodShell() }
             else { realRoot }
             #else
             realRoot
@@ -232,6 +233,40 @@ enum DebugFlags {
     static func on(_ name: String) -> Bool {
         let a = ProcessInfo.processInfo.arguments
         return zip(a, a.dropFirst()).contains { $0.0 == "-v" && $0.1 == name }
+    }
+    static func value(_ key: String) -> String? {
+        let a = ProcessInfo.processInfo.arguments
+        return zip(a, a.dropFirst()).first { $0.0 == key }?.1
+    }
+}
+
+/// تجربة سرعة التشغيل الحقيقية (نفس طريق زر «تشغيل»): -vodURL <رابط> -vodStart <ثواني> -vodType movie|episode
+struct DemoVodShell: View {
+    @Environment(PlayerController.self) private var pc
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            if pc.fullscreen { FullscreenPlayer().zIndex(10) }
+        }
+        .task {
+            UserDefaults.standard.set("auto", forKey: "enginePref")
+            for round in 0..<2 {
+                try? await Task.sleep(for: .seconds(2))
+                guard let u = URL(string: DebugFlags.value("-vodURL") ?? "") else { return }
+                let start = Double(DebugFlags.value("-vodStart") ?? "0") ?? 0
+                let type = DebugFlags.value("-vodType") ?? "movie"
+                print("DEMO round \(round) play")
+                pc.play(PlayRequest(url: u, key: "\(type):demo", title: "Demo", sub: "", type: type, start: start))
+                pc.inlineFrame = .zero
+                pc.appleFull = true
+                pc.autoFullscreen = true
+                pc.fullscreen = true
+                try? await Task.sleep(for: .seconds(18))
+                print("DEMO round \(round) result: \(PlayerController.lastStart) | \(PlayerController.lastDetail)")
+                NotificationCenter.default.post(name: .init("demoExitPlayer"), object: nil)
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
     }
 }
 
