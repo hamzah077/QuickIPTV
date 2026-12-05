@@ -83,8 +83,8 @@ struct PhoneShell: View {
                     // تطلع من تحت، وتختفي (إغلاق/رجوع للمباشر) بتصغير خفيف وتلاشي — نفس الأندرويد
                     // المصغر يتسكر بتلاشي بس (بدون تكبير/تصغير)
                     // المباشر من شعار قناة: تكبر منه وترجع له (نفس صفحة الفيلم من البوستر)
-                    .transition(reduceMotion || pc.mini ? .opacity : (pc.openSource.map { ZoomFrom.transition($0) }
-                        ?? .asymmetric(insertion: .move(edge: .bottom), removal: .scale(scale: 0.85).combined(with: .opacity))))
+                    // أسلوب Apple TV (المباشر كذلك): تطلع من تحت وتنزل لتحت وقت الإغلاق
+                    .transition(reduceMotion || pc.mini ? .opacity : .move(edge: .bottom))
                     .zIndex(5)
             }
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }

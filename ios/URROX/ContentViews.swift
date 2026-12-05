@@ -776,6 +776,8 @@ struct DetailsView: View {
     var autoplayKey: String? = nil
     /// داخل صفحة التشغيل (الجوال): المشغل فوق تابع للصفحة نفسها، هنا التفاصيل والحلقات بس
     var inPanel = false
+    /// الجوال (الصفحة فوق كل شي): زر الرجوع حقها — بدون شريط تنقل النظام
+    var onBack: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     // بدون قيم أولية: تتعين مرة وحدة في init (SDK 27 خلى @State ماكرو)
@@ -826,8 +828,8 @@ struct DetailsView: View {
     /// التفاصيل اللي تحملت: صفحة التشغيل تفتح فيها على طول (بدون ما تنعاد وترمش)
     @MainActor static var cache: [String: (plot: String, meta: String, seasons: [Int: [Episode]], season: Int)] = [:]
 
-    init(vod: Vod, autoplayKey: String? = nil, inPanel: Bool = false) {
-        self.vod = vod; self.autoplayKey = autoplayKey; self.inPanel = inPanel
+    init(vod: Vod, autoplayKey: String? = nil, inPanel: Bool = false, onBack: (() -> Void)? = nil) {
+        self.vod = vod; self.autoplayKey = autoplayKey; self.inPanel = inPanel; self.onBack = onBack
         let c = Self.cache[vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)"]
         self.plot = c?.plot ?? ""; self.meta = c?.meta ?? ""
         self.seasons = c?.seasons ?? [:]; self.season = c?.season ?? 1
@@ -906,20 +908,44 @@ struct DetailsView: View {
         .background(Theme.bg)
         .ignoresSafeArea(.container, edges: .top)
         .overlay(alignment: .top) { TopFade().opacity(phoneScrolled ? 1 : 0) }        // مرّرت: ضباب يتلاشى فوق
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !trailerID.isEmpty {
-                    Button { showTrailer = true } label: { Image(systemName: "movieclapper") }
-                        .accessibilityLabel(String(localized: "الإعلان"))
-                }
-                if !vod.isSeries {
-                    DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)", size: 30)
-                }
-            }
-        }
+        // أزرار فوق (رجوع، الإعلان، تحميل) نرسمها بأنفسنا بدل شريط التنقل حق النظام:
+        // شريط النظام كان يغير المنطقة الآمنة بعد ما تخلص حركة الفتح = الصفحة تنط لفوق آخر الحركة
+        .overlay(alignment: .top) { phoneTopBar }
         .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
         // (كانت مجبورة ليلي — الحين تمشي مع الثيم: الصورة تذوب بلون الخلفية والكتابة بلون الثيم)
+    }
+
+    /// المسافة من فوق الشاشة (تحت الساعة) — ثابتة من النافذة، ما تتغير وقت الحركات
+    static var topInset: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return scene?.windows.first { $0.isKeyWindow }?.safeAreaInsets.top ?? 47
+    }
+
+    private var phoneTopBar: some View {
+        HStack(spacing: 10) {
+            if let onBack {
+                Button { onBack() } label: {
+                    Image(systemName: "chevron.backward").font(.body.weight(.semibold)).frame(width: Btn.regular, height: Btn.regular)
+                }
+                .glassCircle()
+                .accessibilityLabel("رجوع")
+            }
+            Spacer()
+            if !trailerID.isEmpty {
+                Button { showTrailer = true } label: {
+                    Image(systemName: "movieclapper").frame(width: Btn.regular, height: Btn.regular)
+                }
+                .glassCircle()
+                .accessibilityLabel(String(localized: "الإعلان"))
+            }
+            if !vod.isSeries {
+                DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)", size: Btn.regular).glassCircle()
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.top, Self.topInset)
+        .ignoresSafeArea(edges: .top)
     }
 
     /// زر التشغيل: لو فيه «وين وصلت» = ▶ وخط التقدم والوقت الباقي (زي Apple TV)، غير كذا «تشغيل»
@@ -2170,15 +2196,9 @@ struct DetailsOverlay: View {
         let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.45)
         let card = flying || pull > 0
 
-        NavigationStack {
-            DetailsView(vod: item.vod, autoplayKey: item.autoplayKey)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { close() } label: { Image(systemName: "chevron.backward").font(.body.weight(.semibold)) }
-                            .accessibilityLabel("رجوع")
-                    }
-                }
-        }
+        // بدون NavigationStack: شريط التنقل حق النظام كان يحسب المنطقة الآمنة بعد ما تخلص حركة الفتح
+        // = الصفحة تكبر وهي نازلة تحت بمقدار الساعة، وآخر الحركة تنط لفوق. الأزرار فوق نرسمها بأنفسنا
+        DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { close() })
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, dir)                  // الصفحة نفسها بلغتها (عربي/إنجليزي)
         // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة

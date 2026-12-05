@@ -1158,8 +1158,8 @@ struct FullscreenPlayer: View {
                                 : CGRect(x: 0, y: (H - W * 9 / 16) / 2, width: W, height: W * 9 / 16))
             // 0 = مكانه بالصفحة، 1 = يملى الشاشة — وأنت تسحب لفوق يتبع إصبعك
             let p = pc.fsDrag ?? (shown ? 1 : 0)
-            // أسلوب Apple TV (الأفلام والحلقات): المشغل بملء الشاشة يطلع من تحت، ويقفل بالنزول لتحت
-            let slide = pc.appleFull && !pc.isLive && pc.fsDrag == nil
+            // أسلوب Apple TV (الأفلام والحلقات والمباشر): المشغل بملء الشاشة يطلع من تحت، ويقفل بالنزول لتحت
+            let slide = pc.appleFull && pc.fsDrag == nil
             let cw = slide ? fw : f.width + (fw - f.width) * p, ch = slide ? fh : f.height + (fh - f.height) * p
             ZStack {
                 Color.black.opacity(slide ? 0 : min(1, p * 1.3))
