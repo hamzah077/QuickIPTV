@@ -1464,7 +1464,7 @@ private struct HeroFadeLayer<C: View>: View {
     let fade: HeroFade
     @ViewBuilder let content: () -> C
     var body: some View {
-        content().opacity(max(0.12, 1 - fade.v * 2.4))
+        content().opacity(Double(max(CGFloat(0.12), CGFloat(1) - fade.v * CGFloat(2.4))))
     }
 }
 
