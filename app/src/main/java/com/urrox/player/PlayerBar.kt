@@ -1559,7 +1559,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     }
     // تقص على حدودها (مع هامش للتكبير): الحلقات ما تطلع برا نافذة القائمة وهي تتمرر
     private val chipScroll = edgeScroll(chipRow).apply { setPadding(act.dp(8), act.dp(6), act.dp(8), act.dp(6)); clipToPadding = true; setTag(R.id.keep_clip, true) }
-    private val cardScroll = edgeScroll(cardRow).apply { setPadding(act.dp(16), act.dp(16), act.dp(16), act.dp(16)); clipToPadding = true; setTag(R.id.keep_clip, true) }
+    // الحلقات: الصف يتمرر لين طرف الشاشة (بدون حد داخلي يقص البطاقات) ومساحة فوق وتحت للتكبير
+    private val cardScroll = edgeScroll(cardRow).apply { setPaddingRelative(act.dp(48), act.dp(22), act.dp(48), act.dp(22)); clipToPadding = false }
     private val epsView = FrameLayout(act).apply {
         setBackgroundColor(0xE0000000.toInt())
         visibility = View.GONE
@@ -1571,7 +1572,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             setPadding(act.dp(40), act.dp(36), act.dp(40), act.dp(20))
             addView(epsTitle, LinearLayout.LayoutParams(MATCH, WRAP).apply { marginStart = act.dp(8) })
             addView(chipScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
-            addView(cardScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
+            addView(cardScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(4); marginStart = -act.dp(40); marginEnd = -act.dp(40) })
             addView(act.text("◀ ▶ للتنقل بين الحلقات  ·  ▲ المواسم  ·  رجوع = إغلاق القائمة", 12.5f, 0xFF8A8F98.toInt()).apply {
                 gravity = Gravity.CENTER
                 if (!act.isTv()) visibility = View.GONE          // الجوال: لمس (بدون تعليمات الريموت)
@@ -1647,7 +1648,15 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             val img = android.widget.ImageView(act).apply {
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                 background = rounded(0xFF2A2D33.toInt(), act.dpf(6f)); clipToOutline = true
-                load(e.image?.ifEmpty { null }) { size(400, 225) }
+                val iv = this
+                load(e.image?.ifEmpty { null }) {
+                    size(400, 225)
+                    listener(onSuccess = { _, r ->
+                        val d = r.drawable
+                        // صورة طولية (بوستر المسلسل بدل صورة الحلقة): تنعرض كاملة بدل ما تنقص
+                        if (d.intrinsicHeight > d.intrinsicWidth) iv.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    })
+                }
             }
             val frame = FrameLayout(act).apply {
                 setPadding(act.dp(3), act.dp(3), act.dp(3), act.dp(3))
@@ -1669,7 +1678,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 }, LayoutParams(MATCH, act.dp(4), Gravity.BOTTOM).apply { setMargins(act.dp(3), 0, act.dp(3), act.dp(3)) })
             }
             val title = act.text(e.title, 15f, 0xFFFFFFFF.toInt(), bold = true).apply {
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                 setPadding(act.dp(3), act.dp(8), act.dp(3), 0)
             }
             val sub = act.text(e.sub, 12.5f, if (e.current) 0xFFE5484D.toInt() else 0xFFA8ADB5.toInt(), bold = e.current).apply {
@@ -1693,7 +1702,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 setOnClickListener { closeEpisodes(false); click() }
                 setOnFocusChangeListener { v, has ->
                     v.raiseOnFocus(has)
-                    v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).setDuration(140).start()
+                    v.animate().scaleX(if (has) 1.08f else 1f).scaleY(if (has) 1.08f else 1f).setDuration(160)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                    if (!Glass.on) frame.animate().translationZ(if (has) act.dpf(12f) else 0f).setDuration(160).start()
                     plot.animate().alpha(if (has && e.plot.isNotBlank()) 1f else 0f).setDuration(160).start()
                 }
             }

@@ -1027,11 +1027,26 @@ class DetailsActivity : Activity() {
                 else intArrayOf(bg or 0xFF000000.toInt(), bg or 0xE6000000.toInt(), bg))
         }, FrameLayout.LayoutParams(MATCH, (resources.displayMetrics.heightPixels * 0.6f).toInt(), Gravity.BOTTOM))
 
-        // فوق: معلومات العمل + الأزرار (حواف آمنة 48/27)
+        // فوق: البوستر (يمين) + معلومات العمل والأزرار جنبه (حواف آمنة 48/27)
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPaddingRelative(inR + dp(48), inT + dp(27), 0, 0)
+        }
+        val posterV = FrameLayout(this).apply {
+            background = rounded(C.SURFACE2, dpf(12f)); clipToOutline = true
+            elevation = dpf(14f)
+            foreground = rounded(android.graphics.Color.TRANSPARENT, dpf(12f), 0x2EFFFFFF, dp(1))      // خط رفيع يفصله عن الخلفية
+            addView(ImageView(this@DetailsActivity).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                load(icon.ifEmpty { null }) { size(360, 540) }
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            if (icon.isEmpty()) visibility = View.GONE
+        }
+        head.addView(posterV, lp(dp(127), dp(190)).apply { marginEnd = dp(24) })
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPaddingRelative(inR + dp(48), inT + dp(27), 0, 0)
         }
         hero.addView(text(kicker, 13f, C.MUTED, lines = 1))
         hero.addView(text(name, 28f, C.TEXT, bold = true, lines = 1).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, dp(4), 0, dp(6)) })
@@ -1042,7 +1057,8 @@ class DetailsActivity : Activity() {
         }
         hero.addView(heroPlotT)
         hero.addView(tvActions(), lp(WRAP, WRAP).apply { topMargin = dp(16) })
-        root.addView(hero, FrameLayout.LayoutParams((sw * 0.58f).toInt(), WRAP, Gravity.TOP or Gravity.RIGHT))      // الكلام يمين (عربي)
+        head.addView(hero, lp(0, WRAP, 1f))
+        root.addView(head, FrameLayout.LayoutParams((sw * 0.74f).toInt(), WRAP, Gravity.TOP or Gravity.RIGHT))      // البوستر والكلام يمين (عربي)
 
         // تحت: مثبت بأسفل الشاشة
         val bottom = LinearLayout(this).apply {
@@ -1065,19 +1081,23 @@ class DetailsActivity : Activity() {
         // لو تداخلوا نقلل سطور القصة، بعدها نخفيها، بعدها نخفي السطر الصغير اللي فوق الاسم
         val kickerV = hero.getChildAt(0)
         val fit = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (hero.height == 0 || bottom.height == 0) return@OnLayoutChangeListener
+            if (head.height == 0 || bottom.height == 0) return@OnLayoutChangeListener
             val gap = dp(12)
-            if (hero.bottom + gap <= bottom.top) return@OnLayoutChangeListener
+            if (head.bottom + gap <= bottom.top) return@OnLayoutChangeListener
             val plotV = heroPlotT
             when {
                 plotV != null && plotV.visibility == View.VISIBLE && plotV.maxLines > 1 -> plotV.maxLines = plotV.maxLines - 1
                 plotV != null && plotV.visibility == View.VISIBLE -> plotV.visibility = View.GONE
                 kickerV.visibility == View.VISIBLE -> kickerV.visibility = View.GONE
+                // شاشة قصيرة جدا: البوستر يصغر (ما يركب على الحلقات)
+                posterV.visibility == View.VISIBLE && posterV.layoutParams.height > dp(120) -> posterV.layoutParams = (posterV.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (height - dp(24)).coerceAtLeast(dp(120)); width = height * 2 / 3
+                }
                 else -> return@OnLayoutChangeListener
             }
-            hero.post { hero.requestLayout() }
+            head.post { head.requestLayout() }
         }
-        hero.addOnLayoutChangeListener(fit); bottom.addOnLayoutChangeListener(fit)
+        head.addOnLayoutChangeListener(fit); bottom.addOnLayoutChangeListener(fit)
     }
 
     /** الفيلم: أفلام من نفس التصنيف (زي "مشابهة" بنتفليكس) */
