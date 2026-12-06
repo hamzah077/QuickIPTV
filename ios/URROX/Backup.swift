@@ -19,7 +19,7 @@ struct BackupView: View {
             SwiftUI.Section {
                 LabeledContent("سجل المشاهدة", value: String(localized: "\(model.history.count) عنصر"))
                 LabeledContent("المفضلة", value: String(localized: "\(model.favs.count) عنصر"))
-                Toggle("مع بيانات الحساب", isOn: $withAccount)
+                Toggle("مع بيانات الحساب", isOn: $withAccount).tint(.green)
             }
             SwiftUI.Section {
                 if let u = exportURL {

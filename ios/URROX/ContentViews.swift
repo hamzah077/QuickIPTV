@@ -2644,7 +2644,7 @@ struct SettingsView: View {
                     // الضغط يفتح الحساب للتعديل — التبديل بالسحب لليمين أو الضغط المطول
                     Button { viewing = a } label: {
                         HStack {
-                            Label(a.name, systemImage: "person.crop.circle")
+                            Label { Text(verbatim: a.name) } icon: { SettingsIcon(sym: "person.fill", color: .purple) }
                             Spacer()
                             if a.id == model.currentId { Image(systemName: "checkmark").foregroundStyle(.green).accessibilityLabel("الحساب الحالي") }
                             Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
@@ -2667,14 +2667,18 @@ struct SettingsView: View {
                         Button(role: .destructive) { model.removeAccount(a) } label: { Label("حذف", systemImage: "trash") }
                     }
                 }
-                Button { adding = true } label: { Label("إضافة حساب", systemImage: "person.badge.plus") }
+                Button { adding = true } label: { SettingsLabel("إضافة حساب", "plus", .green) }
+                    .foregroundStyle(.primary)
             }
-            SwiftUI.Section {
-                NavigationLink { DownloadsView() } label: { Label("التحميلات", systemImage: "arrow.down.circle") }
-                NavigationLink { HistoryView() } label: { Label("سجل المشاهدة", systemImage: "clock.arrow.circlepath") }
-                NavigationLink { BackupView() } label: { Label("النسخة الاحتياطية", systemImage: "externaldrive.badge.icloud") }
-                NavigationLink { EpgSettingsView() } label: { Label("دليل البرامج", systemImage: "list.bullet.rectangle") }
-                Button { model.popupUpdate() } label: { Label("تحديث القوائم", systemImage: "arrow.clockwise") }
+            SwiftUI.Section("المكتبة") {
+                NavigationLink { DownloadsView() } label: { SettingsLabel("التحميلات", "arrow.down", .blue) }
+                NavigationLink { HistoryView() } label: { SettingsLabel("سجل المشاهدة", "clock.arrow.circlepath", .orange) }
+                NavigationLink { BackupView() } label: { SettingsLabel("النسخة الاحتياطية", "externaldrive.fill", .green) }
+            }
+            SwiftUI.Section("القوائم") {
+                NavigationLink { EpgSettingsView() } label: { SettingsLabel("دليل البرامج", "list.bullet.rectangle.fill", .teal) }
+                Button { model.popupUpdate() } label: { SettingsLabel("تحديث القوائم", "arrow.clockwise", .indigo) }
+                    .foregroundStyle(.primary)
                 Picker(selection: Bindable(model).autoUpdateDays) {
                     Text("إيقاف").tag(0)
                     Text("كل يوم").tag(1)
@@ -2682,18 +2686,19 @@ struct SettingsView: View {
                     Text("كل 3 أيام").tag(3)
                     Text("كل أسبوع").tag(7)
                     Text("كل شهر").tag(30)
-                } label: { Label("التحديث التلقائي للقوائم", systemImage: "clock.arrow.2.circlepath") }
+                } label: { SettingsLabel("التحديث التلقائي للقوائم", "clock.arrow.2.circlepath", .indigo) }
             }
             SyncSettingsSection()
             SwiftUI.Section {
-                Toggle(isOn: $heroTrailer) { Label("تشغيل الإعلان في الواجهة", systemImage: "film") }
-            }
-            SwiftUI.Section {
+                Toggle(isOn: $heroTrailer) { SettingsLabel("تشغيل الإعلان في الواجهة", "film.fill", .pink) }
+                    .tint(.green)
                 // محرك التشغيل: تلقائي (آبل ثم MPV ويتعلم الأسرع)، أو MPV لكل شي
                 Picker(selection: $enginePref) {
                     Text("تلقائي").tag("auto")
                     Text(verbatim: "MPV").tag("mpv")
-                } label: { Label("محرك التشغيل", systemImage: "play.rectangle") }
+                } label: { SettingsLabel("محرك التشغيل", "play.fill", .red) }
+            } header: {
+                Text("التشغيل")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("MPV أسرع بفتح أغلب سيرفرات IPTV. «تلقائي» يبدأ بمشغل آبل (يدعم صورة داخل صورة) ويتحول لـ MPV لو احتاج.")
@@ -2705,17 +2710,17 @@ struct SettingsView: View {
                     }
                 }
             }
-            SwiftUI.Section {
+            SwiftUI.Section("المظهر واللغة") {
                 Picker(selection: $appearance) {
-                    Text(verbatim: "Auto").tag("auto")
+                    Text("تلقائي").tag("auto")
                     Text("فاتح").tag("light")
                     Text("ليلي").tag("dark")
-                } label: { Label("المظهر", systemImage: "circle.lefthalf.filled") }
+                } label: { SettingsLabel("المظهر", "circle.lefthalf.filled", .gray) }
                 Picker(selection: $appLang) {
-                    Text(verbatim: "Auto").tag("auto")
+                    Text("تلقائي").tag("auto")
                     Text(verbatim: "العربية").tag("ar")
                     Text(verbatim: "English").tag("en")
-                } label: { Label("اللغة", systemImage: "globe") }
+                } label: { SettingsLabel("اللغة", "globe", .blue) }
                 .onChange(of: appLang) { _, v in AppLang.set(v); langChanged = true }
             }
             SwiftUI.Section {
@@ -2749,6 +2754,31 @@ struct SettingsView: View {
     }
 }
 
+
+/// أيقونة الإعدادات: رمز أبيض داخل مربع ملون بزوايا (زي إعدادات الآيفون)
+struct SettingsIcon: View {
+    let sym: String
+    let color: Color
+    var body: some View {
+        Image(systemName: sym)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 29, height: 29)
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// سطر بالإعدادات: الأيقونة الملونة والعنوان
+struct SettingsLabel: View {
+    let title: LocalizedStringKey
+    let sym: String
+    let color: Color
+    init(_ title: LocalizedStringKey, _ sym: String, _ color: Color) { self.title = title; self.sym = sym; self.color = color }
+    var body: some View {
+        Label { Text(title).foregroundStyle(.primary) } icon: { SettingsIcon(sym: sym, color: color) }
+    }
+}
 
 /// زر تشغيل زجاج (ليكويد جلاس) — نفس باقي الأزرار، ويناسب الفاتح والليلي
 struct PressGray: ButtonStyle {
