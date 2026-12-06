@@ -1042,7 +1042,7 @@ struct PhoneHomeTV: View {
             .frame(maxWidth: .infinity)
             .frame(height: hh)
             // قص من الجوانب وتحت بس — فوق مفتوح عشان الصورة لما تكبر وقت السحب تعبي الفراغ
-            .mask(alignment: .bottom) { Rectangle().frame(height: 20000) }
+            .clipShape(OpenTop())
             .accessibilityElement(children: .contain)
             // (كانت مجبورة ليلي = كتلة سودا تحت الصورة بالثيم الفاتح — الحين تذوب بلون الخلفية والكتابة بلون الثيم)
             // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
@@ -1403,6 +1403,13 @@ struct StretchHero<C: View>: View {
                     .frame(height: h, alignment: .bottom)
             }
     }
+}
+
+/// قص من الجوانب وتحت بس — فوق مفتوح (الصورة تكبر لفوق وقت السحب لتحت وتعبي الفراغ).
+/// قص بمسار (مو mask): الـ mask بطول ٢٠٠٠٠ كان يحتاج صورة مؤقتة أكبر من حد كرت الشاشة = الواجهة ما تنرسم
+/// (اختفت الكتابة والبيانات وتغيرت حركة الفتح)
+struct OpenTop: Shape {
+    func path(in r: CGRect) -> Path { Path(CGRect(x: r.minX, y: r.minY - 3000, width: r.width, height: r.height + 3000)) }
 }
 
 /// صورة الإعلان: وأنت تمرر لتحت تمشي بنص سرعة الصفحة وتغمق شوي — والتظليل ثابت فوقها (بدون حد)
