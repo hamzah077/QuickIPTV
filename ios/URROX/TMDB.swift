@@ -5,7 +5,7 @@ import Foundation
 enum TMDB {
     private static let key = "599a510a95f29db82d61797ac9b73b16"
     private static let base = "https://api.themoviedb.org/3"
-    private static let storeKey = "tmdbPosters"
+    private static let storeKey = "tmdbPosters2"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
     private static let lock = NSLock()
     /// "movie:123" → رابط البوستر ("" = ما لقينا)
     nonisolated(unsafe) private static var mem: [String: String] = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:]
@@ -38,23 +38,41 @@ enum TMDB {
         if Int(tid) ?? 0 > 0, let o = await get("/\(kind)/\(tid)", [:]) {
             path = o["poster_path"] as? String
         }
-        // ٢) بحث بالاسم والسنة
+        // ٢) بحث بالاسم والسنة — نختار اللي اسمه مطابق (مو أول نتيجة: «The Runner» كانت تجيب «The Maze Runner»)
+        var failed = false
         if path == nil {
             let (name, nameYear) = clean(vod.name)
             if !name.isEmpty {
                 let rel = info?.str(vod.isSeries ? "releaseDate" : "releasedate") ?? ""
                 let year = nameYear ?? (rel.count >= 4 ? String(rel.prefix(4)) : nil)
-                var q = ["query": name]
-                if let year { q[vod.isSeries ? "first_air_date_year" : "year"] = year }
-                var hit = await get("/search/\(kind)", q)
-                if ((hit?["results"] as? [Any])?.isEmpty ?? true), year != nil { hit = await get("/search/\(kind)", ["query": name]) }
-                let first = (hit?["results"] as? [[String: Any]])?.first { ($0["poster_path"] as? String)?.isEmpty == false }
-                path = first?["poster_path"] as? String
+                let hit = await get("/search/\(kind)", ["query": name])
+                if hit == nil { failed = true }
+                let results = (hit?["results"] as? [[String: Any]] ?? []).filter { ($0["poster_path"] as? String)?.isEmpty == false }
+                path = best(results, name: name, year: year, series: vod.isSeries)?["poster_path"] as? String
             }
         }
+        if path == nil && failed { return nil }          // النت فشل: ما نحفظ شي (نعيد المرة الجاية)
         let url = path.map { "https://image.tmdb.org/t/p/original" + $0 } ?? ""
         save(k, url)
         return url.isEmpty ? nil : url
+    }
+
+    /// أحسن نتيجة: الاسم مطابق والسنة مطابقة ← الاسم مطابق ← اسم قريب (فيه الاسم) — غير كذا ولا شي
+    private static func best(_ rs: [[String: Any]], name: String, year: String?, series: Bool) -> [String: Any]? {
+        func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let q = norm(name)
+        func titles(_ r: [String: Any]) -> [String] {
+            (series ? ["name", "original_name"] : ["title", "original_title"]).compactMap { r[$0] as? String }.map(norm)
+        }
+        func yr(_ r: [String: Any]) -> String { String(((r[series ? "first_air_date" : "release_date"] as? String) ?? "").prefix(4)) }
+        let exact = rs.filter { titles($0).contains(q) }
+        if let y = year, let r = exact.first(where: { yr($0) == y }) { return r }
+        if !exact.isEmpty {
+            // بدون سنة: الأحدث من المطابقين (أغلب الأفلام بالقوائم جديدة)
+            return exact.max { yr($0) < yr($1) }
+        }
+        if let y = year, let r = rs.first(where: { yr($0) == y && titles($0).contains { $0.contains(q) || q.contains($0) } }) { return r }
+        return nil
     }
 
     private static func get(_ p: String, _ q: [String: String]) async -> [String: Any]? {

@@ -938,7 +938,7 @@ struct PhoneHomeTV: View {
             let ci = cv.id.isEmpty ? nil : Self.heroInfo[Self.infoKey(cv)]
             let ct = cv.id.isEmpty ? nil : Self.tmdbHero[Self.infoKey(cv)]
             out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"),
-                               image: CachedImage.hiRes(ct ?? (ci?.poster).flatMap { $0.isEmpty ? nil : $0 } ?? h.image),
+                               image: ct == nil ? "" : CachedImage.hiRes((ct?.isEmpty == false ? ct : nil) ?? (ci?.poster).flatMap { $0.isEmpty ? nil : $0 } ?? h.image),
                                vod: cv, autoplayKey: h.key, favKey: nil,
                                progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil,
                                left: h.dur > 0 && !h.finished ? max(0, h.dur - h.pos) : nil,
@@ -954,10 +954,12 @@ struct PhoneHomeTV: View {
             var image = v.icon, plot = ""
             // الأفلام/المسلسلات (أسلوب Apple TV): الصورة العريضة والسنة والتصنيف والمدة والقصة لو وصلت
             // الرئيسية كذلك: القصة والسنة والتصنيف والمدة والتقييم (الصورة تبقى البوستر)
-            if kind == .all, let t = Self.tmdbHero[Self.infoKey(v)] { image = t }        // الرئيسية: TMDB أول
+            // الرئيسية: البوستر من موقع TMDB مباشرة؛ ما خلص البحث = لا صورة (خلفية غامقة)، ما لقى = صورة السيرفر
+            let tm = Self.tmdbHero[Self.infoKey(v)]
+            if kind == .all { image = tm.map { $0.isEmpty ? v.icon : $0 } ?? "" }
             if let i = Self.heroInfo[Self.infoKey(v)] {
                 if kind != .all, !i.backdrop.isEmpty { image = i.backdrop }
-                else if kind == .all, Self.tmdbHero[Self.infoKey(v)] == nil, !i.poster.isEmpty { image = i.poster }      // غير كذا الأكبر من السيرفر
+                else if kind == .all, tm == "", !i.poster.isEmpty { image = i.poster }      // TMDB ما لقى: الأكبر من السيرفر
                 if !i.meta.isEmpty { meta = i.meta }
                 plot = i.plot
             }
@@ -1014,14 +1016,17 @@ struct PhoneHomeTV: View {
         // بوسترات الإعلان من TMDB مباشرة (الرئيسية): ما تنتظر تفاصيل السيرفر
         .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")") {
             guard kind == .all else { return }
-            for f in features where !f.vod.id.isEmpty {
+            let all = features
+            // بالترتيب (الأول أول): رابط البوستر من TMDB، وبعده تحميل الصورة نفسها بمقاس الإعلان (لما تقلب تطلع على طول)
+            let px = max(UIScreen.main.bounds.width, isPad ? 580 : max(520, Self.screenH * 0.74)) * UIScreen.main.scale * 1.6
+            for f in all where !f.vod.id.isEmpty {
                 if Task.isCancelled { return }
                 let k = Self.infoKey(f.vod)
-                if Self.tmdbHero[k] != nil { continue }
-                if let p = await TMDB.poster(f.vod) {
-                    Self.tmdbHero[k] = p
-                    withAnimation(.easeOut(duration: 0.25)) { infoTick += 1 }
-                }
+                if let t = Self.tmdbHero[k], !t.isEmpty { continue }
+                let p = await TMDB.poster(f.vod) ?? ""          // ما لقى (أو النت فشل) = صورة السيرفر
+                if !p.isEmpty, let u = URL(string: p) { _ = await ImageStore.shared.load(u, px: px) }      // الصورة جاهزة قبل ما تنعرض
+                Self.tmdbHero[k] = p
+                withAnimation(.easeOut(duration: 0.25)) { infoTick += 1 }
             }
         }
         // روابط التريلرات للإعلان كله بالخلفية (واحد ورا الثاني): لما يثبت الإعلان يكون رابطه جاهز — يبدأ على طول بدل ما ينتظر رد السيرفر
@@ -1091,7 +1096,7 @@ struct PhoneHomeTV: View {
                     LazyHStack(spacing: 0) {
                         ForEach(0..<f.count, id: \.self) { i in
                             // التريلر داخل صورة الإعلان نفسها (ورا التظليل والكتابة والأزرار — ما يغطي شي) وبنفس مقاسها بالضبط
-                            ParallaxPoster(url: f[i].image, kenBurns: true, h: hh, fallback: CachedImage.hiRes(f[i].vod.icon.isEmpty ? f[i].image : f[i].vod.icon),      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
+                            ParallaxPoster(url: f[i].image, kenBurns: true, h: hh, fallback: kind == .all ? nil : CachedImage.hiRes(f[i].vod.icon.isEmpty ? f[i].image : f[i].vod.icon),      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
                                            trailer: i == trailerPage && i == cur ? trailerID : nil, trailerShown: trailerPlaying,
                                            onTrailerPlaying: { withAnimation(.easeOut(duration: 0.35)) { trailerPlaying = true } },
                                            onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },

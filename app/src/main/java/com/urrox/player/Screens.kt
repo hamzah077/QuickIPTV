@@ -635,15 +635,19 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             }
             showText(0)
             heroTrailers(pager, trailerSlot, items, h)
-            // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
+            // البوستر الكبير من موقع TMDB مباشرة (ما ينتظر السيرفر ولا يعرض صورته قبل): بالترتيب، الأول أول،
+            // والصورة نفسها تتحمل قبل ما تنعرض (لما تقلب تطلع على طول). ما لقى = "" = صورة السيرفر
             a.scope.launch {
                 TMDB.init(a)
                 for ((i, x) in items.withIndex()) {
                     if (x.tId.isEmpty() || !pager.isAttachedToWindow) continue
                     val key = (if (x.tSeries) "series:" else "movie:") + x.tId
-                    if (heroPoster.containsKey(key)) continue
-                    val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() } ?: continue
-                    heroPoster[key] = tm; pager.adapter?.notifyItemChanged(i)
+                    if (!heroPoster[key].isNullOrEmpty()) continue
+                    val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() }.orEmpty()
+                    if (tm.isNotEmpty()) runCatching {
+                        coil.Coil.imageLoader(a).execute(coil.request.ImageRequest.Builder(a).data(tm).size(1080, 1620).build())
+                    }
+                    if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; pager.adapter?.notifyItemChanged(i) }
                 }
             }
             // القصة والتفاصيل (نفس الآيفون): تنجاب بالخلفية واحد ورا الثاني، واللي معروض يتحدث أول ما توصل تفاصيله
@@ -658,12 +662,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     if (info.length() == 0) continue
                     heroInfo[key] = heroMeta(info, x.tSeries) to info.optString("plot").ifEmpty { info.optString("description") }.trim().takeIf { it != "null" }.orEmpty()
                     if (!trailerIds.containsKey(key)) trailerIds[key] = DetailsExtra.youtubeId(info.optString("youtube_trailer").ifEmpty { info.optString("trailer") })
-                    // ما وصل بوستر TMDB (بالاسم): برقم TMDB من السيرفر، غير كذا الأكبر من السيرفر
-                    if (!heroPoster.containsKey(key)) {
+                    // TMDB ما لقى بالاسم (""): برقم TMDB من السيرفر، غير كذا الأكبر من السيرفر
+                    if (heroPoster[key] == "") {
                         TMDB.init(a)
                         val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, info) }.getOrNull() }
                         (tm ?: listOf("cover_big", "movie_image", "cover").map { info.optString(it).trim() }.firstOrNull { it.startsWith("http") }?.let { hiRes(it) })?.let { u ->
-                            if (u != x.image && !heroPoster.containsKey(key)) { heroPoster[key] = u; pager.adapter?.notifyItemChanged(i) }
+                            if (heroPoster[key] == "") { heroPoster[key] = u; pager.adapter?.notifyItemChanged(i) }
                         }
                     }
                     if (i == shown) showText(i, force = true)
@@ -906,12 +910,15 @@ setTimeout(function(){if(!started)URROX.ended();},14000);
     private fun heroPage(f: FrameLayout, x: HeroItem) {
         f.removeAllViews()
         // الصورة داخل حاوية: الحاوية تكبر مع السحب (heroFx)، والصورة نفسها تقرب بهدوء وهي معروضة (زي Apple TV) لين يطلع التريلر
-        val big = heroPoster[(if (x.tSeries) "series:" else "movie:") + x.tId]?.takeIf { x.tId.isNotEmpty() }
+        val big = if (x.tId.isEmpty()) "" else heroPoster[(if (x.tSeries) "series:" else "movie:") + x.tId]
         val img = ImageView(a).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            // البوستر الأكبر لو وصل (بأعلى جودة)، وصورة القائمة مكانه لين يتحمل
-            if (big != null) load(big) { size(1080, 1620); crossfade(250) }       // تلاشي خفيف وسريع
-            else load(hiRes(x.image).ifEmpty { null }) { size(720, 1080) }
+            // بوستر الموقع (TMDB) — لين يوصل: خلفية غامقة (ما تطلع صورة السيرفر وبعدين تتبدل). ما لقى ("") = صورة السيرفر
+            when {
+                big == null -> {}
+                big.isNotEmpty() -> load(big) { size(1080, 1620); crossfade(250) }       // تلاشي خفيف وسريع
+                else -> load(hiRes(x.image).ifEmpty { null }) { size(720, 1080); crossfade(250) }
+            }
         }
         f.addView(FrameLayout(a).apply { clipChildren = true; addView(img, FrameLayout.LayoutParams(MATCH, MATCH)) }, FrameLayout.LayoutParams(MATCH, MATCH))
         img.scaleX = 1f; img.scaleY = 1f

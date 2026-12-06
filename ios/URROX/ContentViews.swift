@@ -796,6 +796,11 @@ struct DetailsView: View {
     @State private var bigPoster = ""
     /// البوستر من TMDB مباشرة (ما ينتظر السيرفر) — له الأولوية
     @State private var tmdbPoster = ""
+    /** البحث بـ TMDB خلص وما لقى (أو النت فشل): بعدها بس نعرض صورة السيرفر */
+    @State private var tmdbDone = false
+    /// كم انسحبت الصفحة لتحت وهي بأولها (تكبير صورة الواجهة) — iOS 18+
+    @State private var overPull: CGFloat = 0
+    private var over: CGFloat { DetailsNav.shared.closing ? 0 : overPull }
     /// تفاصيل الفيلم/المسلسل ما وصلت من السيرفر: سطر «إعادة المحاولة» مكان القصة
     @State private var infoFailed = false
     @MainActor static var extraCache: [String: DetailsExtra] = [:]
@@ -916,6 +921,7 @@ struct DetailsView: View {
         }
         .scrollIndicators(.hidden)
         .sharedScroll(key, restore: false)
+        .modifier(OverPull(value: $overPull))
         .background(Theme.bg)
         .ignoresSafeArea(.container, edges: .top)
         // أزرار فوق (رجوع، تحميل ومشاركة) نرسمها بأنفسنا بدل شريط التنقل حق النظام:
@@ -1066,7 +1072,8 @@ struct DetailsView: View {
     }
 
     private func heroArt(_ W: CGFloat) -> some View {
-        let url = CachedImage.hiRes(!tmdbPoster.isEmpty ? tmdbPoster : (bigPoster.isEmpty ? vod.icon : bigPoster))
+        // البوستر من موقع TMDB مباشرة — صورة السيرفر بس لو TMDB ما لقى (أو طول)
+        let url = !tmdbPoster.isEmpty ? tmdbPoster : (tmdbDone ? CachedImage.hiRes(bigPoster.isEmpty ? vod.icon : bigPoster) : "")
         return ZStack(alignment: .top) {
             // تحت: نفس الصورة مغبشة وغامقة (لون الصورة يكمل خلف الكتابة)
             Poster(url: vod.icon, radius: 0)
@@ -1077,10 +1084,10 @@ struct DetailsView: View {
                 .overlay { GeometryReader { g in
                     // بوستر القائمة تحت، والأكبر (من التفاصيل) فوقه أول ما يتحمل — بدون رمادي بينهم
                     ZStack {
-                        Poster(url: CachedImage.hiRes(vod.icon), radius: 0)
-                        // يتبدل بتلاشي خفيف وسريع
-                        if url != CachedImage.hiRes(vod.icon) { Poster(url: url, radius: 0, placeholder: false).id(url).transition(.opacity) }
+                        // يطلع بتلاشي خفيف وسريع (وقبله خلفية غامقة — ما تطلع صورة السيرفر وبعدين تتبدل)
+                        if !url.isEmpty { Poster(url: url, radius: 0, placeholder: false).id(url).transition(.opacity) }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .animation(.easeOut(duration: 0.25), value: url)
                     .parallaxScroll(height: g.size.height)
                 } }
@@ -1094,11 +1101,11 @@ struct DetailsView: View {
         }
         // سحبت لتحت وأنت بأول الصفحة: الصورة تكبر من تحت لفوق بنفس مسافة السحب
         // (ما يبان آخرها فوق ولا فراغ — زي Apple TV). المسافة من التمرير نفسه (مو الشاشة) = ما تتأثر بحركات الصفحة
-        // (من مكانها بالشاشة: بإطار التمرير كانت تبدأ نازلة بمسافة الساعة فوق = الصورة مكبرة وهي واقفة — «البوستر قريب»)
-        .visualEffect { c, p in
-            let y = max(0, p.frame(in: .global).minY)
+        // المسافة = كم انسحبت الصفحة لتحت فعلا (من التمرير نفسه) — صفر وهي واقفة، وصفر وقت سحبة الإغلاق
+        // (قبل: من مكانها بالشاشة = الصورة تكبر وهي واقفة، وتكبر جدا وقت سحبة الإغلاق)
+        .visualEffect { [over] c, p in
             let h = max(p.size.height, 1)
-            return c.scaleEffect((h + y) / h, anchor: .bottom)
+            return c.scaleEffect((h + over) / h, anchor: .bottom)
         }
         .allowsHitTesting(false)
     }
@@ -1786,7 +1793,9 @@ struct DetailsView: View {
         didLoad = true
         infoFailed = false
         // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
-        if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod) { tmdbPoster = p } } }
+        if tmdbPoster.isEmpty && !tmdbDone {
+            Task { if let p = await TMDB.poster(vod) { tmdbPoster = p }; tmdbDone = true }
+        }
         if loaded {
             if !vod.isSeries, let r = movieRequest() { ParallelStream.prewarm(r.url) }
             if vod.isSeries, let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
@@ -1850,6 +1859,18 @@ struct DetailsView: View {
                 else if let e = seasons.values.flatMap({ $0 }).first(where: { "ep:\($0.id)" == k }) { playEpisode(e) }
             } else { playMovie() }
         }
+    }
+}
+
+/// كم انسحب التمرير لتحت عن أوله (السحب وأنت فوق) — iOS 18+ (قبله: صفر)
+struct OverPull: ViewModifier {
+    @Binding var value: CGFloat
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)).rounded() }) { _, v in
+                if v != value { value = v }
+            }
+        } else { content }
     }
 }
 
@@ -2336,6 +2357,8 @@ struct HistoryDestination: View {
     var item: Item?
     /// صفحة التفاصيل متمررة لفوق؟ (ما يعيد رسم شي — يقراه السحب بس)
     @ObservationIgnored var atTop = true
+    /// سحبة الإغلاق شغالة (صورة الواجهة ما تكبر وقتها)
+    var closing = false
 
     @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil) {
         Keyboard.hide()                     // فتحت الفيلم من البحث: الكيبورد ينزل
@@ -2609,10 +2632,12 @@ struct DetailsOverlay: View {
                         // أقل حساسية: سحبة واضحة لتحت (٣٠ نقطة ومستقيمة) قبل ما تبدأ الصفحة تتحرك
                         guard dy > 30, abs(dy) > abs(d.translation.width) * 2, header, DetailsNav.shared.atTop else { return }
                         pulling = true
+                        DetailsNav.shared.closing = true
                     }
                     pull = max(0, dy - 30)
                 }
                 .onEnded { d in
+                    DetailsNav.shared.closing = false
                     guard !flying else { return }
                     if pulling {
                         pulling = false

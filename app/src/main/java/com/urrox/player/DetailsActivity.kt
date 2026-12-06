@@ -174,7 +174,7 @@ class DetailsActivity : Activity() {
         TMDB.init(this)
         scope.launch {
             val tm = withContext(Bg.io) { runCatching { TMDB.poster(id, series, name, null) }.getOrNull() }
-            if (tm != null) setBigPoster(tm)
+            setBigPoster(tm ?: tmdbHiRes(icon))          // ما لقى: صورة السيرفر
         }
         if (Session.api == null) Store.current?.let { Session.open(this, it) }
         val api = Session.api ?: return finish()
@@ -216,7 +216,7 @@ class DetailsActivity : Activity() {
             render()
             pendingPlay?.let { pendingPlay = null; playEpisode(it) }
             // ما لقى بالاسم: برقم TMDB من السيرفر
-            if (bigPoster.isEmpty()) {
+            if (bigPoster.isEmpty() || bigPoster == tmdbHiRes(icon)) {
                 val tm = withContext(Bg.io) { runCatching { TMDB.poster(id, series, name, rawInfo) }.getOrNull() }
                 if (tm != null) setBigPoster(tm)
             }
@@ -766,7 +766,7 @@ class DetailsActivity : Activity() {
     private fun poster() = ImageView(this).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         background = rounded(C.SURFACE2, dpf(10f)); clipToOutline = true
-        load(bigPoster.ifEmpty { icon }.ifEmpty { null }) { size(540, 810) }
+        if (bigPoster.isNotEmpty()) load(bigPoster) { size(540, 810) }
         bigImgs += this
     }
 
@@ -811,7 +811,8 @@ class DetailsActivity : Activity() {
         // فوق: الصورة واضحة وتذوب من تحت
         hero.addView(FadeImage(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            load(bigPoster.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(1080, 1620) }
+            // بوستر الموقع (TMDB) مباشرة — صورة السيرفر بس لو ما لقى
+            if (bigPoster.isNotEmpty()) load(bigPoster) { size(1080, 1620) }
         }.also { heroArt += it; bigImgs += it }, FrameLayout.LayoutParams(MATCH, imgH))
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,

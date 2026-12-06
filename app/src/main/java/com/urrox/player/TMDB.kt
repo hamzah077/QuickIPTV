@@ -17,7 +17,7 @@ object TMDB {
     private val mem = HashMap<String, String>()
     private var prefs: android.content.SharedPreferences? = null
 
-    fun init(ctx: Context) { if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("tmdb", Context.MODE_PRIVATE) }
+    fun init(ctx: Context) { if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("tmdb2", Context.MODE_PRIVATE) }
 
     /** رابط البوستر بأعلى جودة، أو null لو ما لقينا */
     @Synchronized
@@ -37,24 +37,38 @@ object TMDB {
         }
         var path: String? = null
         if ((tid.toIntOrNull() ?: 0) > 0) path = get("/$kind/$tid", emptyMap())?.optString("poster_path")?.takeIf { it.startsWith("/") }
+        // بحث بالاسم — نختار اللي اسمه مطابق (مو أول نتيجة: «The Runner» كانت تجيب «The Maze Runner»)
+        var failed = false
         if (path == null) {
             val (n, nameYear) = clean(name)
             if (n.isNotEmpty()) {
                 val rel = info?.optString(if (series) "releaseDate" else "releasedate").orEmpty()
                 val year = nameYear ?: rel.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
-                val q = HashMap<String, String>().apply { put("query", n); if (year != null) put(if (series) "first_air_date_year" else "year", year) }
-                var res = get("/search/$kind", q)?.optJSONArray("results")
-                if ((res == null || res.length() == 0) && year != null) res = get("/search/$kind", mapOf("query" to n))?.optJSONArray("results")
-                if (res != null) for (i in 0 until res.length()) {
-                    val p = res.optJSONObject(i)?.optString("poster_path").orEmpty()
-                    if (p.startsWith("/")) { path = p; break }
-                }
+                val res = get("/search/$kind", mapOf("query" to n))
+                if (res == null) failed = true
+                val arr = res?.optJSONArray("results")
+                val list = (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }.filter { it.optString("poster_path").startsWith("/") }
+                path = best(list, n, year, series)?.optString("poster_path")
             }
         }
+        if (path == null && failed) return null          // النت فشل: ما نحفظ شي (نعيد المرة الجاية)
         val url = path?.let { "https://image.tmdb.org/t/p/original$it" }.orEmpty()
         mem[k] = url
         prefs?.edit()?.putString(k, url)?.apply()
         return url.ifEmpty { null }
+    }
+
+    /** أحسن نتيجة: الاسم مطابق والسنة مطابقة ← الاسم مطابق (الأحدث) ← اسم قريب بنفس السنة — غير كذا ولا شي */
+    private fun best(rs: List<JSONObject>, name: String, year: String?, series: Boolean): JSONObject? {
+        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val q = norm(name)
+        fun titles(r: JSONObject) = (if (series) listOf("name", "original_name") else listOf("title", "original_title")).map { norm(r.optString(it)) }
+        fun yr(r: JSONObject) = r.optString(if (series) "first_air_date" else "release_date").take(4)
+        val exact = rs.filter { q in titles(it) }
+        if (year != null) exact.firstOrNull { yr(it) == year }?.let { return it }
+        if (exact.isNotEmpty()) return exact.maxByOrNull { yr(it) }
+        if (year != null) return rs.firstOrNull { r -> yr(r) == year && titles(r).any { t -> t.isNotEmpty() && (t.contains(q) || q.contains(t)) } }
+        return null
     }
 
     private fun get(p: String, q: Map<String, String>): JSONObject? = runCatching {
