@@ -5,7 +5,7 @@ import Foundation
 enum TMDB {
     private static let key = "599a510a95f29db82d61797ac9b73b16"
     private static let base = "https://api.themoviedb.org/3"
-    private static let storeKey = "tmdbPosters3"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
+    private static let storeKey = "tmdbPosters4"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
     private static let lock = NSLock()
     /// "movie:123" → رابط البوستر ("" = ما لقينا)
     nonisolated(unsafe) private static var mem: [String: String] = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:]
@@ -42,34 +42,24 @@ enum TMDB {
         let tid = (info?.str("tmdb_id")).flatMap { $0.isEmpty ? nil : $0 } ?? info?.str("tmdb") ?? ""
         if let c = cached(k) {
             if !c.isEmpty { return c }
-            // البحث بالاسم ما لقى — بس فيه رقم TMDB من السيرفر: نجرب فيه
-            guard Int(tid) ?? 0 > 0, let o = await get("/\(kind)/\(tid)", [:]), let p = o["poster_path"] as? String, !p.isEmpty else { return nil }
-            let url = "https://image.tmdb.org/t/p/original" + p
-            save(k, url)
-            return url
+            // ما لقى قبل — بس الحين فيه رقم TMDB من السيرفر: نجرب فيه
+            guard Int(tid) ?? 0 > 0 else { return nil }
         }
+        guard let id = await tmdbID(vod, info: info) else { return nil }        // النت فشل: ما نحفظ شي
+        if id <= 0 { save(k, ""); return nil }
         var path: String?
-        // ١) رقم TMDB من السيرفر
-        if Int(tid) ?? 0 > 0, let o = await get("/\(kind)/\(tid)", [:]) {
-            path = o["poster_path"] as? String
+        // ١) بوستر بدون كتابة (بدون لغة) — الأعلى تقييم. ما يتلخبط مع شعار الاسم
+        if let o = await get("/\(kind)/\(id)/images", ["include_image_language": "null,en"]) {
+            let ps = (o["posters"] as? [[String: Any]] ?? []).filter { !(($0["file_path"] as? String) ?? "").isEmpty }
+            func votes(_ p: [String: Any]) -> Double { p["vote_average"] as? Double ?? 0 }
+            path = ps.filter { ($0["iso_639_1"] as? String) == nil }.max { votes($0) < votes($1) }?["file_path"] as? String
         }
-        // ٢) بحث بالاسم والسنة — نختار اللي اسمه مطابق (مو أول نتيجة: «The Runner» كانت تجيب «The Maze Runner»)
-        var failed = false
-        if path == nil {
-            let (name, nameYear) = clean(vod.name)
-            if !name.isEmpty {
-                let rel = info?.str(vod.isSeries ? "releaseDate" : "releasedate") ?? ""
-                let year = nameYear ?? (rel.count >= 4 ? String(rel.prefix(4)) : nil)
-                let hit = await get("/search/\(kind)", ["query": name])
-                if hit == nil { failed = true }
-                let results = (hit?["results"] as? [[String: Any]] ?? []).filter { ($0["poster_path"] as? String)?.isEmpty == false }
-                path = best(results, name: name, year: year, series: vod.isSeries)?["poster_path"] as? String
-            }
-        }
-        if path == nil && failed { return nil }          // النت فشل: ما نحفظ شي (نعيد المرة الجاية)
-        let url = path.map { "https://image.tmdb.org/t/p/original" + $0 } ?? ""
+        // ٢) البوستر الرئيسي (فيه الاسم)
+        if path == nil, let o = await get("/\(kind)/\(id)", [:]) { path = o["poster_path"] as? String }
+        guard let path, !path.isEmpty else { return nil }
+        let url = "https://image.tmdb.org/t/p/original" + path
         save(k, url)
-        return url.isEmpty ? nil : url
+        return url
     }
 
     /// رقم الفيلم/المسلسل بـ TMDB (من السيرفر، غير كذا بحث بالاسم والسنة) — 0 = ما لقى، nil = النت فشل

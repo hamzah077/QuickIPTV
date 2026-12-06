@@ -17,7 +17,7 @@ object TMDB {
     private val mem = HashMap<String, String>()
     private var prefs: android.content.SharedPreferences? = null
 
-    fun init(ctx: Context) { if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("tmdb3", Context.MODE_PRIVATE) }
+    fun init(ctx: Context) { if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("tmdb4", Context.MODE_PRIVATE) }
 
     /** رابط البوستر المحفوظ من قبل (بدون نت) — الصفحة تبدأ تحمل الصورة على طول */
     fun cachedPoster(id: String, series: Boolean): String? {
@@ -29,42 +29,29 @@ object TMDB {
     fun preview(url: String) = url.replace("/t/p/original/", "/t/p/w780/")
 
     /** رابط البوستر بأعلى جودة، أو null لو ما لقينا */
-    @Synchronized
     fun poster(id: String, series: Boolean, name: String, info: JSONObject?): String? {
         val k = (if (series) "series:" else "movie:") + id
         val kind = if (series) "tv" else "movie"
         val tid = info?.optString("tmdb_id")?.takeIf { it.isNotBlank() && it != "null" } ?: info?.optString("tmdb").orEmpty()
-        (mem[k] ?: prefs?.getString(k, null))?.let { c ->
+        synchronized(this) { mem[k] ?: prefs?.getString(k, null) }?.let { c ->
             mem[k] = c
             if (c.isNotEmpty()) return c
-            // البحث بالاسم ما لقى — بس فيه رقم TMDB من السيرفر: نجرب فيه
+            // ما لقى قبل — بس الحين فيه رقم TMDB من السيرفر: نجرب فيه
             if ((tid.toIntOrNull() ?: 0) <= 0) return null
-            val p = get("/$kind/$tid", emptyMap())?.optString("poster_path")?.takeIf { it.startsWith("/") } ?: return null
-            val url = "https://image.tmdb.org/t/p/original$p"
-            mem[k] = url; prefs?.edit()?.putString(k, url)?.apply()
-            return url
         }
-        var path: String? = null
-        if ((tid.toIntOrNull() ?: 0) > 0) path = get("/$kind/$tid", emptyMap())?.optString("poster_path")?.takeIf { it.startsWith("/") }
-        // بحث بالاسم — نختار اللي اسمه مطابق (مو أول نتيجة: «The Runner» كانت تجيب «The Maze Runner»)
-        var failed = false
-        if (path == null) {
-            val (n, nameYear) = clean(name)
-            if (n.isNotEmpty()) {
-                val rel = info?.optString(if (series) "releaseDate" else "releasedate").orEmpty()
-                val year = nameYear ?: rel.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
-                val res = get("/search/$kind", mapOf("query" to n))
-                if (res == null) failed = true
-                val arr = res?.optJSONArray("results")
-                val list = (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }.filter { it.optString("poster_path").startsWith("/") }
-                path = best(list, n, year, series)?.optString("poster_path")
-            }
+        val tmId = tmdbId(id, series, name, info) ?: return null          // النت فشل: ما نحفظ شي
+        if (tmId <= 0) { save(k, ""); return null }
+        // ١) بوستر بدون كتابة (بدون لغة) — الأعلى تقييم. ما يتلخبط مع شعار الاسم
+        var path: String? = get("/$kind/$tmId/images", mapOf("include_image_language" to "null,en"))?.optJSONArray("posters")?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .filter { it.isNull("iso_639_1") && it.optString("file_path").startsWith("/") }
+                .maxByOrNull { it.optDouble("vote_average", 0.0) }?.optString("file_path")
         }
-        if (path == null && failed) return null          // النت فشل: ما نحفظ شي (نعيد المرة الجاية)
-        val url = path?.let { "https://image.tmdb.org/t/p/original$it" }.orEmpty()
-        mem[k] = url
-        prefs?.edit()?.putString(k, url)?.apply()
-        return url.ifEmpty { null }
+        // ٢) البوستر الرئيسي (فيه الاسم)
+        if (path == null) path = get("/$kind/$tmId", emptyMap())?.optString("poster_path")?.takeIf { it.startsWith("/") }
+        val url = path?.let { "https://image.tmdb.org/t/p/original$it" } ?: return null
+        save(k, url)
+        return url
     }
 
     /** رقم الفيلم/المسلسل بـ TMDB (من السيرفر، غير كذا بحث بالاسم والسنة) — 0 = ما لقى، null = النت فشل */
