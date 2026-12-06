@@ -1053,7 +1053,8 @@ struct DetailsView: View {
         }
         .frame(width: W)
         .background(alignment: .top) { heroArt(W) }
-        .clipped()
+        // قص من الجوانب وتحت بس — فوق مفتوح عشان الصورة لما تكبر وقت السحب لتحت تغطي الفراغ فوق
+        .mask(alignment: .bottom) { Rectangle().frame(height: 20000) }
         .environment(\.colorScheme, .dark)
     }
 
@@ -1072,6 +1073,13 @@ struct DetailsView: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .clear, location: 0.12),
                                    .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.35), location: 1)],
                            startPoint: .top, endPoint: .bottom)
+        }
+        // سحبت لتحت وأنت بأول الصفحة: الصورة تكبر من تحت لفوق بنفس مسافة السحب
+        // (ما يبان آخرها فوق ولا فراغ — زي Apple TV). المسافة من التمرير نفسه (مو الشاشة) = ما تتأثر بحركات الصفحة
+        .visualEffect { c, p in
+            let y = max(0, p.frame(in: .scrollView).minY)
+            let h = max(p.size.height, 1)
+            return c.scaleEffect((h + y) / h, anchor: .bottom)
         }
         .allowsHitTesting(false)
     }

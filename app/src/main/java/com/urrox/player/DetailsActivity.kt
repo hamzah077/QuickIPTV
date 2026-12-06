@@ -520,6 +520,7 @@ class DetailsActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        stretchTouch(ev)
         if (!pullAllowed()) return super.dispatchTouchEvent(ev)
         when (ev.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> {
@@ -587,6 +588,7 @@ class DetailsActivity : Activity() {
 
     /** عمودي: صورة كبيرة فوق ثم كل شي تحت بعض. */
     private fun renderTall() {
+        heroView = null; heroArt.clear(); heroTop.clear(); stretchAmt = 0f
         val heroH = resources.displayMetrics.widthPixels * 9 / 16 + inT
         val head = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val mv = miniBox ?: handedBox
@@ -636,7 +638,7 @@ class DetailsActivity : Activity() {
             // الجوال (أسلوب Apple TV): «الموسم N ⌄» وتحته الحلقات بطاقات بصف يتمرر بالعرض
             // تغيير الموسم يعيد البناء: الصفحة تبقى بنفس مكانها (ما ترجع لفوق)
             val keepY = phoneScroll?.scrollY ?: 0
-            val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+            val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; if (apple) overScrollMode = View.OVER_SCROLL_NEVER }
             phoneScroll = sc
             if (keepY > 0) sc.post { sc.scrollTo(0, keepY) }
             head.setPadding(0, 0, 0, inB + dp(40))
@@ -661,7 +663,7 @@ class DetailsActivity : Activity() {
             root.addView(episodeList().apply { setPadding(inL, 0, inR, inB + dp(20)) },
                 FrameLayout.LayoutParams(MATCH, MATCH).apply { if (fixed) topMargin = heroH })
         } else {
-            val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+            val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; if (apple) overScrollMode = View.OVER_SCROLL_NEVER }
             phoneScroll = sc
             head.setPadding(0, 0, 0, inB + dp(40))
             // أسلوب Apple TV: الإعلانات، ذات صلة، طاقم العمل، حول، معلومات، اللغات
@@ -773,22 +775,23 @@ class DetailsActivity : Activity() {
         val W = resources.displayMetrics.widthPixels
         val imgH = (W * 1.5f).toInt()
         val hero = FrameLayout(this)
+        heroView = hero; heroArt.clear(); heroTop.clear()
         // تحت: نفس الصورة مغبشة وغامقة (صورة صغيرة مكبرة = تغبيش، وأندرويد 12+ تغبيش حقيقي)
         hero.addView(ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             load(icon.ifEmpty { null }) { size(40, 60) }
             if (android.os.Build.VERSION.SDK_INT >= 31) setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(30f), dpf(30f), android.graphics.Shader.TileMode.CLAMP))
-        }, FrameLayout.LayoutParams(MATCH, MATCH))
-        hero.addView(View(this).apply { setBackgroundColor(0x73000000) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, MATCH))
+        hero.addView(View(this).apply { setBackgroundColor(0x73000000) }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, MATCH))
         // فوق: الصورة واضحة وتذوب من تحت
         hero.addView(FadeImage(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             load(icon.ifEmpty { null }) { size(720, 1080) }
-        }, FrameLayout.LayoutParams(MATCH, imgH))
+        }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, imgH))
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(0x4D000000, 0, 0, 0, 0x59000000))
-        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, MATCH))
 
         // تحت: الاسم ← النوع والتصنيفات ← تشغيل + ✓ ← القصة ← السنة والمدة والشارات
         val bottom = LinearLayout(this).apply {
@@ -850,7 +853,7 @@ class DetailsActivity : Activity() {
         hero.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP).apply { topMargin = imgH - dp(250) })
 
         // فوق: رجوع (البداية) — وكبسولة زجاج فيها التحميل والمشاركة (النهاية)
-        hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
+        hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) }.also { heroTop += it },
             FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(16) + maxOf(inL, inR) })
         val tools = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -873,11 +876,63 @@ class DetailsActivity : Activity() {
             tools.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", 46) { downloadSeason() }.apply { background = focusBg(normal = 0, radius = 23); tag = "dlseason" })
         }
         tools.addView(glassCircle(R.drawable.ic_share, "مشاركة", 46) { share() }.apply { background = focusBg(normal = 0, radius = 23); tag = "share" })
+        heroTop += tools
         hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(46), Gravity.TOP or Gravity.END).apply {
             topMargin = inT + dp(6); marginEnd = dp(16) + maxOf(inL, inR)
         })
         if (!series) hero.post { refreshDl() }
         return hero
+    }
+
+    // ---------- السحب لتحت وأنت بأول الصفحة: الصفحة تنزل والصورة تكبر من تحت لفوق (ما يبان آخرها فوق) ----------
+    private var heroView: View? = null
+    private val heroArt = mutableListOf<View>()
+    private val heroTop = mutableListOf<View>()
+    private var stretchCand = false
+    private var stretching = false
+    private var stretchDownY = 0f
+    private var stretchAmt = 0f
+    private var stretchAnim: android.animation.ValueAnimator? = null
+
+    private fun applyStretch(d: Float) {
+        stretchAmt = d
+        val h = heroView ?: return
+        (h.parent as? View)?.translationY = d               // الصفحة كلها تنزل
+        heroTop.forEach { it.translationY = -d }               // الأزرار فوق تبقى مكانها
+        heroArt.forEach { v ->
+            val hh = v.height.coerceAtLeast(1).toFloat()
+            v.pivotX = v.width / 2f; v.pivotY = hh
+            val sc = (hh + d) / hh
+            v.scaleX = sc; v.scaleY = sc
+        }
+    }
+
+    /** يتابع اللمس بس (ما ياخذه من التمرير) — من البوستر نفسه السحبة للإغلاق، من تحته تكبير الصورة */
+    private fun stretchTouch(ev: android.view.MotionEvent) {
+        if (isTv() || wide || heroView?.isAttachedToWindow != true) return
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                stretchAnim?.cancel(); if (stretchAmt != 0f) applyStretch(0f)
+                stretchCand = (phoneScroll?.scrollY ?: 0) <= 0 && !pulling &&
+                    (!pullAllowed() || ev.rawY >= resources.displayMetrics.widthPixels * 1.5f - dp(60))
+                stretching = false; stretchDownY = ev.rawY
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (pulling) { if (stretchAmt != 0f) applyStretch(0f); stretching = false; return }
+                val dy = ev.rawY - stretchDownY
+                if (!stretching && stretchCand && (phoneScroll?.scrollY ?: 0) <= 0 && dy > dp(6)) { stretching = true; stretchDownY = ev.rawY }
+                if (stretching) applyStretch(maxOf(0f, ev.rawY - stretchDownY) * 0.5f)
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> if (stretching || stretchAmt != 0f) {
+                stretching = false
+                val from = stretchAmt
+                stretchAnim = android.animation.ValueAnimator.ofFloat(from, 0f).apply {
+                    duration = 320; interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+                    addUpdateListener { applyStretch(it.animatedValue as Float) }
+                    start()
+                }
+            }
+        }
     }
 
     private fun share() {
