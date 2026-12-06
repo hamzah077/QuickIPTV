@@ -60,7 +60,7 @@
             android:name=".TrailerActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize"
             android:exported="false"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="user"
             android:theme="@style/PlayerTheme" />
 
         <service

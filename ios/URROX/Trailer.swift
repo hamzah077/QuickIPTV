@@ -22,11 +22,14 @@ struct TrailerPlayer: View {
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        // التريلر دايما بالعرض (الآيفون والآيباد) — ولما يتقفل يرجع زي ما كان
-        .onAppear { Orientation.set(.landscape) }
+        // التريلر يمشي مع اتجاه الجوال (نفس المشغل): عمودي يفتح عمودي، أفقي يفتح أفقي، وتلفه يلف معك
+        .onAppear { Orientation.unlock() }
+        // ولما يتقفل وهو أفقي: الآيفون يرجع عمودي (الصفحات عمودي) ويفتح اللف لما تلف الجوال عمودي
         .onDisappear {
-            if UIDevice.current.userInterfaceIdiom == .phone { Orientation.set(.portrait); Orientation.unlockWhenPortrait() }
-            else { Orientation.unlock() }
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+                if scene?.interfaceOrientation.isLandscape == true { Orientation.set(.portrait); Orientation.unlockWhenPortrait() }
+            } else { Orientation.unlock() }
         }
     }
 
