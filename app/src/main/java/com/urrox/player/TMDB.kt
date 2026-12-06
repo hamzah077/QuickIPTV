@@ -75,6 +75,12 @@ object TMDB {
         return r
     }
 
+    /** خلفية TMDB المحفوظة من قبل (بدون نت): null = ما ندري بعد، "" = ما فيه */
+    fun cachedBackdrop(id: String, series: Boolean): String? {
+        val k = "bd:" + (if (series) "series:" else "movie:") + id
+        return synchronized(this) { mem[k] ?: prefs?.getString(k, null) }
+    }
+
     /** صورة خلفية عريضة بدون كتابة (للتلفزيون) — null = ما فيه (أو النت فشل). تنادى من خيط خلفي */
     fun backdrop(id: String, series: Boolean, name: String, info: JSONObject?): String? {
         val k = "bd:" + (if (series) "series:" else "movie:") + id

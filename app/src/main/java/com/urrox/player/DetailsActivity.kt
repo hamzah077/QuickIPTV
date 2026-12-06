@@ -196,12 +196,17 @@ class DetailsActivity : Activity() {
         // محفوظ من قبل: يبدأ يتحمل على طول (قبل: يستنى البحث = البوستر يطلع فجأة متأخر)
         TMDB.cachedPoster(id, series)?.let { setBigPoster(it) }
         logoUrl = TMDB.cachedLogo(id, series)
-        // العرض (جوال/تابلت): خلفية عريضة بدون كتابة من TMDB
-        if (!isTv()) scope.launch {
-            val b = withContext(Bg.io) { runCatching { TMDB.backdrop(id, series, name, null) }.getOrNull() } ?: return@launch
-            backdrop = b
+        // خلفية عريضة بدون كتابة من TMDB على طول (العرض بالجوال/التابلت، والتلفزيون)
+        if (isTv()) TMDB.cachedBackdrop(id, series)?.let { c -> tvBdDone = true; if (c.isNotEmpty()) backdrop = c }
+        scope.launch {
+            val b = withContext(Bg.io) { runCatching { TMDB.backdrop(id, series, name, null) }.getOrNull() }
+            if (b != null) backdrop = b
+            if (isTv()) { tvBdDone = true; tvBg?.let { loadTvBg(it) }; return@launch }
+            b ?: return@launch
             wideBgs.forEach { v -> v.load(b) { size(1280, 720); crossfade(250) } }
         }
+        // التلفزيون: الموقع تأخر = صورة السيرفر (ما تبقى الشاشة فاضية)
+        if (isTv()) scope.launch { delay(1500); if (!tvBdDone) { tvBdDone = true; tvBg?.let { loadTvBg(it) } } }
         scope.launch {
             if (logoUrl == null) {
                 logoUrl = withContext(Bg.io) { runCatching { TMDB.logo(id, series, name, null) }.getOrNull() } ?: ""
@@ -1450,8 +1455,27 @@ class DetailsActivity : Activity() {
      * وتحت مثبت بأسفل الشاشة: المسلسل = المواسم وصف الحلقات، الفيلم = أفلام مشابهة.
      * (الجزء اللي تحت مثبت بأسفل الشاشة عشان يبان دايما مهما طال الكلام فوق)
      */
+    /** التلفزيون: الصورة الكبيرة ورا الصفحة — من الموقع (TMDB) أول، وما نعرض صورة السيرفر وبعدين نبدلها */
+    private var tvBdDone = false
+    private var tvBg: ImageView? = null
+    private var tvBgUrl: String? = null
+    private fun loadTvBg(iv: ImageView) {
+        val u = (if (backdrop.contains("image.tmdb.org")) backdrop else if (tvBdDone) backdrop.ifEmpty { icon } else "").ifEmpty { null } ?: return
+        if (u == tvBgUrl && iv.drawable != null) return
+        tvBgUrl = u
+        iv.load(u) {
+            size(1280, 720); crossfade(250)
+            if (Glass.on) listener(onSuccess = { _, r ->
+                Glass.setBackdrop(r.drawable)                       // زجاج البطاقة يعرض اللي وراه
+                // الأجهزة الأقدم (بدون بلر حي): نحط النسخة المموهة نفسها
+                if (android.os.Build.VERSION.SDK_INT < 31) Glass.blurred?.let { b -> iv.post { iv.setImageBitmap(b) } }
+            })
+        }
+    }
+
     private fun renderTvSeries() {
         val sw = resources.displayMetrics.widthPixels
+        tvBgUrl = null
         root.addView(ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.6f
             if (Glass.on) {
@@ -1461,15 +1485,8 @@ class DetailsActivity : Activity() {
                 if (android.os.Build.VERSION.SDK_INT >= 31)
                     setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(MainActivity.BACK_BLUR), dpf(MainActivity.BACK_BLUR), android.graphics.Shader.TileMode.CLAMP))
             }
-            val iv = this
-            load(backdrop.ifEmpty { icon }.ifEmpty { null }) {
-                size(1280, 720)
-                if (Glass.on) listener(onSuccess = { _, r ->
-                    Glass.setBackdrop(r.drawable)                       // زجاج البطاقة يعرض اللي وراه
-                    // الأجهزة الأقدم (بدون بلر حي): نحط النسخة المموهة نفسها
-                    if (android.os.Build.VERSION.SDK_INT < 31) Glass.blurred?.let { b -> iv.post { iv.setImageBitmap(b) } }
-                })
-            }
+            tvBg = this
+            loadTvBg(this)
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         val bg = C.BG and 0x00FFFFFF
         // تظليل: غامق من جهة الكلام (يمين) ومن تحت عشان الكتابة تنقرى فوق أي صورة
@@ -1494,11 +1511,11 @@ class DetailsActivity : Activity() {
             background = rounded(C.SURFACE2, dpf(12f)); clipToOutline = true
             elevation = dpf(14f)
             foreground = rounded(android.graphics.Color.TRANSPARENT, dpf(12f), 0x2EFFFFFF, dp(1))      // خط رفيع يفصله عن الخلفية
+            // بوستر الموقع (TMDB) مباشرة — يوصل بعدين = يتعبى بمكانه (setBigPoster)؛ ما لقى = صورة السيرفر
             addView(ImageView(this@DetailsActivity).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                load(icon.ifEmpty { null }) { size(360, 540) }
-            }, FrameLayout.LayoutParams(MATCH, MATCH))
-            if (icon.isEmpty()) visibility = View.GONE
+                if (bigPoster.isNotEmpty()) load(TMDB.preview(bigPoster)) { size(360, 540); crossfade(200) }
+            }.also { blurImgs += it }, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         head.addView(posterV, lp(dp(127), dp(190)).apply { marginEnd = dp(24) })
         val hero = LinearLayout(this).apply {
@@ -1506,7 +1523,17 @@ class DetailsActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         hero.addView(text(kicker, 13f, C.MUTED, lines = 1))
-        hero.addView(text(name, 28f, C.TEXT, bold = true, lines = 1).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, dp(4), 0, dp(6)) })
+        // الاسم: شعاره من الموقع (TMDB) — ما فيه = كتابة، ما ندري بعد = ننتظر (ما يطلع مكتوب وبعدين يتبدل)
+        val lg = logoUrl
+        if (!lg.isNullOrEmpty()) hero.addView(ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_END; layoutDirection = View.LAYOUT_DIRECTION_LTR
+            contentDescription = name
+            load(lg) { size(900, 300); crossfade(160) }
+        }, lp(MATCH, dp(72)).apply { topMargin = dp(4); bottomMargin = dp(8) })
+        else hero.addView(text(name, 28f, C.TEXT, bold = true, lines = 1).apply {
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, dp(4), 0, dp(6))
+            if (lg == null) alpha = 0f
+        })
         heroEpT = text("", 15f, C.TEXT, bold = true, lines = 1).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
         hero.addView(heroEpT)
         heroPlotT = text(if (loaded) plot else "", 14f, C.TEXT2, lines = if (series) 2 else 3).apply {

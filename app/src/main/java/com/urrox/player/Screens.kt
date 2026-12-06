@@ -460,6 +460,13 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         refresh()
     }
 
+    /** طلعت من الرئيسية: الإعلان (والتيزر وصوته) يوقف ويختفي على طول، والتجهيز يوقف */
+    override fun onHide() {
+        heroBox?.onHide()
+        heroStop?.invoke()
+    }
+    private var heroStop: (() -> Unit)? = null
+
     override fun onShow() {
         heroBox?.restore()        // رجعت للرئيسية: صورة الخلفية ترجع
         refresh()
@@ -804,6 +811,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             slot.removeAllViews()
             runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
         }
+        heroStop = { stop() }          // يبدأ من جديد بس والرئيسية قدامك (ok)
         fun ok() = Store.heroTrailer && pager.isAttachedToWindow && a.current == "home" && a.hasWindowFocus() &&
             pager.scrollState == RecyclerView.SCROLL_STATE_IDLE
         lateinit var arm: Runnable

@@ -297,6 +297,8 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
 
     /** نعيد بناء الصفوف بس لو المفضلة تغيرت (غير كذا الصفحة تبقى زي ما هي: نفس المكان ونفس الصور). */
     private var builtFavs: List<String>? = null
+    override fun onHide() { hero?.onHide() }        // طلعت من الصفحة: الإعلان وكل شي فيها يوقف على طول
+
     override fun onShow() {
         hero?.restore()
         if (all.isNotEmpty() && Store.favs(kind) != builtFavs) buildShelves()

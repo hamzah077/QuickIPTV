@@ -135,6 +135,13 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
     }
     fun featuredKey(): String? = featured?.key
 
+    /** طلعت من الصفحة: كل شي يوقف على طول (تبديل الصورة المؤجل، طلب التفاصيل، التجهيز المسبق) */
+    fun onHide() {
+        view.removeCallbacks(bdRun); pendingBd = null
+        infoJob?.cancel(); prefetchJob?.cancel()
+        a.tvTrailer?.clear()
+    }
+
     /** الصفحة رجعت تنعرض: الخلفية ترجع. */
     fun restore() { (shown ?: featured)?.let { apply(it, force = true) } }
 
@@ -190,18 +197,29 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         else -> null
     }
 
+    /**
+     * الاسم: شعاره من الموقع (TMDB) على طول — ما يطلع الاسم المكتوب وبعدين يتبدل.
+     * ما نعرف بعد = ننتظر (الاسم مخفي، مكانه محجوز) لين يوصل؛ ما فيه شعار (أو تأخر ١٫٢ ثانية) = الاسم المكتوب.
+     */
+    private var titleWait = false
     private fun showLogo(item: Item) {
-        logo.visibility = View.GONE; title.visibility = View.VISIBLE
+        title.animate().cancel()
+        logo.visibility = View.GONE; title.visibility = View.VISIBLE; title.alpha = 1f; titleWait = false
         if (item.infoId.isEmpty() || item.vod == null && item.hist == null) return
         fun put(l: String?) {
-            if (shown !== item || l.isNullOrEmpty()) return
-            logo.load(l) { size(900, 300); crossfade(200) }
+            if (shown !== item || !titleWait && logo.visibility == View.VISIBLE) return
+            titleWait = false
+            if (l.isNullOrEmpty()) { title.animate().cancel(); title.animate().alpha(1f).setDuration(180).start(); return }
+            logo.load(l) { size(900, 300); crossfade(160)
+                listener(onError = { _, _ -> if (shown === item) { logo.visibility = View.GONE; title.visibility = View.VISIBLE; title.alpha = 1f } }) }
             logo.visibility = View.VISIBLE; title.visibility = View.GONE
         }
         TMDB.init(a)
         val c = TMDB.cachedLogo(item.infoId, item.infoSeries)
-        if (c != null) put(c)
-        else Thread { val l = runCatching { TMDB.logo(item.infoId, item.infoSeries, item.vod?.name ?: item.title, null) }.getOrNull(); logo.post { put(l) } }.start()
+        if (c != null) { put(c); return }
+        titleWait = true; title.alpha = 0f
+        logo.postDelayed({ if (shown === item && titleWait) { titleWait = false; title.animate().alpha(1f).setDuration(180).start() } }, 1200)
+        Thread { val l = runCatching { TMDB.logo(item.infoId, item.infoSeries, item.vod?.name ?: item.title, null) }.getOrNull(); logo.post { put(l) } }.start()
     }
     private fun ck(it: Item) = (if (it.infoSeries) "s:" else "m:") + it.infoId
 
@@ -212,11 +230,28 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         title.text = shortTitle(item.title)
         if (changed || force) showLogo(item)
         // يتبدل بتلاشي سريع (بدون ما يتغير مقاسه)
-        if (changed) for (v in listOf<View>(title, meta)) { v.animate().cancel(); v.alpha = 0.15f; v.animate().alpha(1f).setDuration(180).start() }
+        if (changed) for (v in if (titleWait || logo.visibility == View.VISIBLE) listOf<View>(meta) else listOf<View>(title, meta)) { v.animate().cancel(); v.alpha = 0.15f; v.animate().alpha(1f).setDuration(180).start() }
         val cached = if (item.infoId.isNotEmpty()) infoCache[ck(item)] else null
         meta.text = listOf(item.meta, cached?.meta.orEmpty()).filter { it.isNotBlank() }.joinToString(SEP)
         plot.text = item.plot.ifBlank { cached?.plot.orEmpty() }
-        (cached?.backdrop?.takeIf { it.isNotBlank() } ?: item.image.takeIf { it.isNotBlank() })?.let { if (force) { if (a.current == screenKey) a.setBackdrop(it) } else backdropSoon(it) }
+        // الصورة الكبيرة من الموقع (TMDB) مباشرة: المحفوظة على طول، وغير كذا ننتظرها (تبقى اللي قبل) — صورة السيرفر بس لو ما فيه
+        TMDB.init(a)
+        val tmBd = if (item.infoId.isEmpty()) null else TMDB.cachedBackdrop(item.infoId, item.infoSeries)
+        val bdNow = when {
+            !tmBd.isNullOrEmpty() -> tmBd
+            item.infoId.isEmpty() -> item.image
+            tmBd == "" || cached != null -> cached?.backdrop?.takeIf { it.isNotBlank() } ?: item.image
+            else -> null                                   // ما ندري بعد: ننتظر الموقع
+        }
+        bdNow?.takeIf { it.isNotBlank() }?.let { if (force) { if (a.current == screenKey) a.setBackdrop(it) } else backdropSoon(it) }
+        if (bdNow == null) {
+            val nm = item.vod?.name ?: item.title
+            a.scope.launch {
+                val u = withContext(Bg.io) { runCatching { TMDB.backdrop(item.infoId, item.infoSeries, nm, null) }.getOrNull() }
+                if (shown !== item || a.current != screenKey) return@launch
+                (u ?: infoCache[ck(item)]?.backdrop?.takeIf { it.isNotBlank() } ?: item.image.takeIf { it.isNotBlank() })?.let { backdropSoon(it) }
+            }
+        }
         // إعلانه بالخلفية: يعد ٢٫٥ ثانية من الحين (لو تحرك قبلها يبدأ العد للجديد)
         a.tvTrailer?.cue(screenKey, cached?.yt)
         infoJob?.cancel()
@@ -229,8 +264,8 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
             if (shown !== item) return@launch
             meta.text = listOf(item.meta, inf.meta).filter { it.isNotBlank() }.joinToString(SEP)
             if (item.plot.isBlank()) plot.text = inf.plot
-            if (inf.backdrop.isNotBlank()) backdropSoon(inf.backdrop)
-            a.tvTrailer?.cue(screenKey, inf.yt)
+            if (inf.backdrop.isNotBlank() && a.current == screenKey) backdropSoon(inf.backdrop)
+            if (a.current == screenKey) a.tvTrailer?.cue(screenKey, inf.yt)
         }
     }
 
@@ -264,6 +299,8 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
             val loader = coil.Coil.imageLoader(a)
             for (it in near) {
                 val k = ck(it)
+                withContext(Bg.io) { runCatching { TMDB.logo(it.infoId, it.infoSeries, it.vod?.name ?: it.title, null) } }.getOrNull()
+                    ?.takeIf { l -> l.isNotEmpty() }?.let { l -> loader.enqueue(coil.request.ImageRequest.Builder(a).data(l).size(900, 300).build()) }
                 val inf = infoCache[k] ?: withContext(Bg.io) { runCatching { fetch(it.infoId, it.infoSeries) }.getOrNull() }?.also { inf -> infoCache[k] = inf } ?: continue
                 (inf.backdrop.ifBlank { it.image }).takeIf { u -> u.isNotBlank() }?.let { u ->
                     loader.enqueue(coil.request.ImageRequest.Builder(a).data(u).size(1280, 720).build())
