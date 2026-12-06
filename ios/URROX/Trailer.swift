@@ -155,8 +155,8 @@ struct HeroTrailer: UIViewRepresentable {
 <body><div id="p"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var player, seeked=false;
-function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
+var player, seeked=false, started=false;
+function post(s){if(s==='playing')started=true;window.webkit.messageHandlers.urrox.postMessage(s);}
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
@@ -169,7 +169,7 @@ function onYouTubeIframeAPIReady(){
               if(e.data===0)post('ended');},
             onError:function(e){post('failed');}}});
 }
-setTimeout(function(){if(!player||!player.getPlayerState||player.getPlayerState()!==1)post('failed');},12000);
+setTimeout(function(){if(!started)post('failed');},12000);
 </script></body></html>
 """ }
 }
