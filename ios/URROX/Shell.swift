@@ -1024,7 +1024,7 @@ struct PhoneHomeTV: View {
                 let k = Self.infoKey(f.vod)
                 // شعار الاسم (يتحمل مع البوستر عشان يطلع على طول)
                 if TMDB.cachedLogo(f.vod) == nil, let l = await TMDB.logo(f.vod), let u = URL(string: l) {
-                    _ = await ImageStore.shared.load(u, px: TitleLogo.px)
+                    _ = await ImageStore.shared.load(u, px: TitleLogo<EmptyView>.px)
                 }
                 if let t = Self.tmdbHero[k], !t.isEmpty { continue }
                 let p = await TMDB.poster(f.vod) ?? ""          // ما لقى (أو النت فشل) = صورة السيرفر
