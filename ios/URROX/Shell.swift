@@ -871,6 +871,8 @@ struct PhoneHomeTV: View {
     /// الإعلان ثبت ٤ ثواني: تريلره يشتغل مكانه بدون صوت (يطفى من الإعدادات)
     @AppStorage("heroTrailer") private var heroTrailerOn = true
     @State private var trailerID: String?
+    /// التريلر لأي صفحة بالضبط (ما يطلع على الصفحة اللي قبلها/بعدها وقت التقليب)
+    @State private var trailerPage = -1
     @State private var trailerPlaying = false
     /// كود يوتيوب لكل فيلم/مسلسل (فاضي = ما له تريلر) — طلب واحد للسيرفر لكل عنصر
     @MainActor static var trailerIDs: [String: String] = [:]
@@ -1029,7 +1031,7 @@ struct PhoneHomeTV: View {
                         ForEach(0..<f.count, id: \.self) { i in
                             // التريلر داخل صورة الإعلان نفسها (ورا التظليل والكتابة والأزرار — ما يغطي شي) وبنفس مقاسها بالضبط
                             ParallaxPoster(url: f[i].image, kenBurns: kind != .all, h: hh,
-                                           trailer: i == cur ? trailerID : nil, trailerShown: trailerPlaying,
+                                           trailer: i == trailerPage && i == cur ? trailerID : nil, trailerShown: trailerPlaying,
                                            onTrailerPlaying: { withAnimation(.easeInOut(duration: 1.2)) { trailerPlaying = true } },
                                            onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },
                                            onTrailerEnd: { trailerEnded(count: f.count) })
@@ -1074,13 +1076,14 @@ struct PhoneHomeTV: View {
             // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
             // وقبلها: أول ما يثبت = يتحمل تريلره ويطلع مكانه أول ما يبدأ يعرض (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
             .task(id: "\(page)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)") {
-                if trailerID != nil { withAnimation(.easeOut(duration: 0.3)) { trailerID = nil; trailerPlaying = false } }
+                if trailerID != nil { withAnimation(.easeOut(duration: 0.3)) { trailerID = nil; trailerPlaying = false; trailerPage = -1 } }
                 if heroTrailerOn, DetailsNav.shared.item == nil, phase == .active, pc.req == nil {
                     try? await Task.sleep(for: .milliseconds(300))        // (بس لين يستقر التقليب)
                     if Task.isCancelled { return }
-                    let id = await trailerFor(f[min(page, f.count - 1)].vod)
-                    if Task.isCancelled { return }
-                    if !id.isEmpty { trailerPlaying = false; trailerID = id; return }
+                    let at = min(page, f.count - 1)
+                    let id = await trailerFor(f[at].vod)
+                    if Task.isCancelled || at != min(page, f.count - 1) { return }
+                    if !id.isEmpty { trailerPlaying = false; trailerPage = at; trailerID = id; return }
                 }
                 guard f.count > 1 else { return }
                 // يتقلب بس والرئيسية قدامك (مو والصفحة مفتوحة فوقها ولا والتطبيق بالخلفية)
@@ -1232,6 +1235,7 @@ struct PhoneHomeTV: View {
         withAnimation(.easeInOut(duration: 0.5)) {
             trailerPlaying = false
             trailerID = nil
+            trailerPage = -1
             if count > 1 { page = (page + 1) % count }
         }
     }
@@ -1501,6 +1505,7 @@ struct ParallaxPoster: View {
             .overlay {
                 if let t = trailer {
                     HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd, onHide: onTrailerHide)
+                        .id(t)          // فيديو ثاني = مشغل جديد (ما يكمل القديم بنفس المكان)
                         .opacity(trailerShown ? 1 : 0)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
