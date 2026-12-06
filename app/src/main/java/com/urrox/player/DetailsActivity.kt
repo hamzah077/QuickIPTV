@@ -287,7 +287,7 @@ class DetailsActivity : Activity() {
     private fun prepareOpen(cover: View) {
         TMDB.init(this)
         val loader = coil.Coil.imageLoader(this)
-        fun pre(u: String, w: Int, h: Int) = loader.execute(coil.request.ImageRequest.Builder(this).data(u).size(w, h).build())
+        suspend fun pre(u: String, w: Int, h: Int) = loader.execute(coil.request.ImageRequest.Builder(this).data(u).size(w, h).build())
         scope.launch {
             withTimeoutOrNull(1500) {
                 val p = async(Bg.io) { TMDB.poster(id, series, name, null)?.let { pre(TMDB.preview(it), 1080, 1620) } }

@@ -11,4 +11,9 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile
-        run: chmod +x gradlew && ./gradlew --no-daemon :app:compileReleaseKotlin :app:mergeReleaseResources 2>&1 | grep -E "^e:|^w:.*(Screens|PlayerActivity)|error|BUILD" | head -60
+        # يفشل فعلا لو فيه خطأ (قبل: الفلترة كانت تخفي فشل البناء)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:compileReleaseKotlin :app:mergeReleaseResources > check.log 2>&1 && RC=0 || RC=$?
+          grep -E "^e:|error|BUILD" check.log | head -60
+          exit $RC
