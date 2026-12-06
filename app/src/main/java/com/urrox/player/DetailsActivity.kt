@@ -196,6 +196,12 @@ class DetailsActivity : Activity() {
         // محفوظ من قبل: يبدأ يتحمل على طول (قبل: يستنى البحث = البوستر يطلع فجأة متأخر)
         TMDB.cachedPoster(id, series)?.let { setBigPoster(it) }
         logoUrl = TMDB.cachedLogo(id, series)
+        // العرض (جوال/تابلت): خلفية عريضة بدون كتابة من TMDB
+        if (!isTv()) scope.launch {
+            val b = withContext(Bg.io) { runCatching { TMDB.backdrop(id, series, name, null) }.getOrNull() } ?: return@launch
+            backdrop = b
+            wideBgs.forEach { v -> v.load(b) { size(1280, 720); crossfade(250) } }
+        }
         scope.launch {
             if (logoUrl == null) {
                 logoUrl = withContext(Bg.io) { runCatching { TMDB.logo(id, series, name, null) }.getOrNull() } ?: ""
@@ -223,7 +229,8 @@ class DetailsActivity : Activity() {
                     val (info, s) = withContext(Dispatchers.IO) { api.seriesInfo(id) }
                     plot = info.optString("plot")
                     trailer = info.optString("youtube_trailer")
-                    backdrop = info.optJSONArray("backdrop_path")?.optString(0).orEmpty()
+                    // خلفية TMDB اللي بدون كتابة (لو وصلت قبل) لها الأولوية
+                    if (!backdrop.contains("/t/p/w1280/")) backdrop = info.optJSONArray("backdrop_path")?.optString(0).orEmpty()
                     if (isTv()) withContext(Bg.io) { runCatching { TMDB.backdrop(id, series, name, info) }.getOrNull() }?.let { backdrop = it }
                     kicker = meta(info.optString("releaseDate").take(4), info.optString("genre"), info.optString("rating"))
                     setInfo(info.optString("releaseDate"), info.optString("genre"), info.optString("rating"))
@@ -778,7 +785,99 @@ class DetailsActivity : Activity() {
 
     /** أفقي/تلفزيون: عمودين بدون ما تحتاج تسحب عشان توصل للأزرار. */
     private fun renderWide() {
-        if (isTv()) { renderTvSeries(); return }      // التلفزيون (الثيمين): فيلم ومسلسل بنفس الصفحة الكبيرة      // نتفلكس/جلاس: فيلم ومسلسل بشكل نتفلكس — الكلاسيكي: الفيلم بالشكل القديم
+        if (isTv()) { renderTvSeries(); return }
+        renderLandscape()
+    }
+
+    /** خلفيات صفحة الأفقي (تتبدل لما توصل خلفية TMDB اللي بدون كتابة) */
+    private val wideBgs = mutableListOf<ImageView>()
+
+    /**
+     * الجوال والتابلت بالعرض (Material 3 — صفحة وحدة تتمرر): خلفية عريضة بدون كتابة بعرض الشاشة والتيزر فيها،
+     * وعلى اليمين اسم الفيلم بتصميمه والتصنيفات والأزرار والقصة فوق تظليل ذايب. تحتها: الحلقات (المسلسل) والأقسام.
+     */
+    private fun renderLandscape() {
+        heroView = null; heroArt.clear(); heroTop.clear(); stretchAmt = 0f; wideBgs.clear()
+        val W = resources.displayMetrics.widthPixels
+        val H = resources.displayMetrics.heightPixels
+        val heroH = (H * (if (series) 0.72f else 0.92f)).toInt()
+        val keepY = phoneScroll?.scrollY ?: 0
+        val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        phoneScroll = sc
+        if (keepY > 0) sc.post { sc.scrollTo(0, keepY) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, inB + dp(32)) }
+
+        val hero = FrameLayout(this)
+        hero.addView(ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            load(backdrop.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(1280, 720); crossfade(250) }
+        }.also { wideBgs += it }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // التيزر فوق الصورة (يطلع بتلاشي أول ما يبدأ يعرض)
+        (teaserSlot.parent as? ViewGroup)?.removeView(teaserSlot)
+        hero.addView(teaserSlot, FrameLayout.LayoutParams(MATCH, MATCH))
+        hero.post { startTeaser() }
+        // تظليل: جهة الكتابة (يمين) غامقة وتذوب، وتحت تذوب بلون الصفحة
+        val bg = C.BG and 0x00FFFFFF
+        hero.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
+                intArrayOf(bg or 0xF2000000.toInt(), bg or 0x99000000.toInt(), bg or 0x00000000))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        hero.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(C.BG, bg or 0x00000000))
+        }, FrameLayout.LayoutParams(MATCH, heroH / 3, Gravity.BOTTOM))
+        hero.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x59000000, 0x00000000))
+        }, FrameLayout.LayoutParams(MATCH, dp(90), Gravity.TOP))
+
+        // الكتابة (يمين): الاسم بتصميمه ← التصنيفات ← الأزرار ← القصة
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.START
+            setPaddingRelative(dp(24) + maxOf(inL, inR), inT + dp(56), 0, dp(16))
+        }
+        val logo = logoUrl
+        val tw = (W * 0.4f).toInt()
+        if (!logo.isNullOrEmpty()) {
+            info.addView(ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                load(logo) { size(1000, 400); crossfade(250) }
+            }, lp(tw.coerceAtMost(dp(360)), dp(90)))
+        } else info.addView(text(name, 30f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            setShadowLayer(dpf(10f), 0f, dpf(2f), 0x66000000)
+            if (logo == null) alpha = 0f          // ينتظر الشعار (أول مرة بس)
+        }, lp(tw, WRAP))
+        val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
+        info.addView(text(top, 14f, 0xE6FFFFFF.toInt()), lp(tw, WRAP).apply { topMargin = dp(8) })
+        info.addView(actions(compact = true), lp(tw.coerceAtMost(dp(380)), WRAP).apply { topMargin = dp(14) })
+        info.addView(plotView(), lp(tw, WRAP))
+        hero.addView(info, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply { topMargin = inT + dp(8); marginEnd = dp(12) + maxOf(inL, inR) })
+        col.addView(hero, lp(MATCH, heroH))
+
+        val side = dp(24) + maxOf(inL, inR)
+        if (series) {
+            col.addView(seasonPicker(), lp(WRAP, WRAP).apply { setMargins(side, dp(4), side, dp(6)) })
+            if (!loaded) col.addView(loadingView())
+            episodes.header = null
+            col.addView(episodeList().apply {
+                setPadding(side - dp(6), 0, side - dp(6), 0); isNestedScrollingEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+            }, lp(MATCH, WRAP))
+        }
+        col.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(side, 0, side, 0)
+            appleSections(this)
+        }, lp(MATCH, WRAP))
+        sc.addView(col)
+        root.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    /** (الشكل القديم للعرض — ما يستخدم) */
+    @Suppress("unused")
+    private fun oldRenderWide() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(inL + dp(12), inT + dp(10), inR + dp(12), 0)
@@ -1331,7 +1430,7 @@ class DetailsActivity : Activity() {
     // التلفزيون (المسلسل): خلفية المسلسل تملى الشاشة، العنوان والأزرار فوق، وتحت المواسم وصف حلقات أفقي
     private val tvCards get() = series && isTv()
     /** الجوال عمودي (أسلوب Apple TV): الحلقات بطاقات بصف يتمرر بالعرض */
-    private val phoneCards get() = series && !isTv() && !wide
+    private val phoneCards get() = series && !isTv()
     private val cards get() = tvCards || phoneCards
     private var epFocusedOnce = false
     private var heroEpT: TextView? = null

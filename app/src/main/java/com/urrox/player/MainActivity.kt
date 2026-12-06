@@ -113,6 +113,10 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** الشريط الجانبي (Material 3): لون الحاويات الثابتة، وكبسولة المختار، ولون غير المختار */
+        private const val RAIL_BG = 0xFF1C1C1E.toInt()
+        private const val RAIL_INDICATOR = 0xFF3A3A3F.toInt()
+        private const val RAIL_MUTED = 0xFFC4C6CC.toInt()
         private const val REQ_AVATAR = 7731
         private const val REQ_BACKUP = 7732
         private const val REQ_VOICE = 7733
@@ -361,7 +365,8 @@ class MainActivity : Activity() {
         arrangePhone()
         // مكان الشريط السفلي: النافذة العائمة تكون فوقه (بالعرض الشريط على الجنب = النافذة لين تحت)
         nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val loc = IntArray(2); v.getLocationOnScreen(loc); MiniDock.navTop = loc[1]
+            val loc = IntArray(2); v.getLocationOnScreen(loc)
+            MiniDock.navTop = if (landscape) resources.displayMetrics.heightPixels - navInsetB else loc[1]      // بالعرض الشريط على الجنب = النافذة لين تحت
             placeDock(false)
             screens[current]?.view?.let { padForPill(it) }
         }
@@ -383,8 +388,8 @@ class MainActivity : Activity() {
             val h = window.decorView.height
             val kb = h > 0 && h - r.bottom > h * 0.18f
             val vis = if (kb) View.GONE else View.VISIBLE
-            val pv = pillBox ?: nav
-            if (pv.visibility != vis) pv.visibility = vis
+            val pv = if (landscape) null else (pillBox ?: nav)
+            if (pv != null && pv.visibility != vis) pv.visibility = vis
         }
         // النافذة العائمة (زي يوتيوب) فوق كل شي
         val shell = FrameLayout(this)
@@ -957,7 +962,7 @@ class MainActivity : Activity() {
     }
 
     /** مسافة الكبسولة: آخر شي بالقوائم ما يتغطى وراها (والمحتوى يكمل يتمرر من تحتها) */
-    private fun pillSpace(): Int = if (tv) 0 else nav.height + navInsetB + dp(18)
+    private fun pillSpace(): Int = if (tv || landscape) 0 else nav.height + navInsetB + dp(18)
     private val basePad = java.util.WeakHashMap<View, Int>()
 
     fun padForPill(v: View) {
@@ -987,6 +992,8 @@ class MainActivity : Activity() {
         root.removeAllViews()
         (content.parent as? android.view.ViewGroup)?.removeView(content)
         (nav.parent as? android.view.ViewGroup)?.removeView(nav)
+        (pillBox?.parent as? android.view.ViewGroup)?.removeView(pillBox)
+        if (landscape) { arrangeRail(root); return }
         root.orientation = LinearLayout.VERTICAL
         nav.orientation = LinearLayout.HORIZONTAL
         nav.gravity = Gravity.CENTER
@@ -1049,12 +1056,48 @@ class MainActivity : Activity() {
             b.layoutParams = tabLp()
             // بالعرض: الأيقونة وجنبها الاسم (زي iOS) — بالطول: الاسم تحت
             (b as? LinearLayout)?.orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            b.findViewWithTag<android.widget.ImageView>("ic")?.let { ic -> ic.layoutParams = lp(dp(22), dp(22)); ic.setPadding(0, 0, 0, 0); ic.background = null }
             b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
                 t.layoutParams = if (landscape) lp(WRAP, WRAP).apply { marginStart = dp(6) } else lp(MATCH, WRAP)
                 t.setPadding(0, if (landscape) 0 else dp(2), 0, 0)
                 t.textSize = if (landscape) 11f else 9.5f
             }
         }
+        tintTabs()
+        nav.requestApplyInsets()
+        nav.post { screens[current]?.view?.let { padForPill(it) } }
+    }
+
+    /**
+     * العرض (جوال وتابلت) — Material 3 Navigation rail: شريط جانبي بعرض 80dp (يمين — عربي)، لونه لون الحاويات الثابتة،
+     * كل قسم أيقونة واسمه تحتها، والمختار خلف أيقونته كبسولة 56×32. والمحتوى صفحة وحدة جنبه.
+     */
+    private fun arrangeRail(root: LinearLayout) {
+        root.orientation = LinearLayout.HORIZONTAL           // عربي: أول عنصر يمين = الشريط
+        nav.orientation = LinearLayout.VERTICAL
+        nav.gravity = Gravity.CENTER
+        nav.background = android.graphics.drawable.ColorDrawable(RAIL_BG)
+        nav.elevation = 0f
+        nav.setPadding(0, dp(12), 0, navInsetB + dp(12))
+        navButtons.values.forEach { b ->
+            b.layoutParams = LinearLayout.LayoutParams(dp(80), WRAP).apply { setMargins(0, dp(6), 0, dp(6)) }
+            b.minimumHeight = dp(56)
+            (b as? LinearLayout)?.orientation = LinearLayout.VERTICAL
+            b.findViewWithTag<android.widget.ImageView>("ic")?.let { ic ->
+                ic.layoutParams = lp(dp(56), dp(32))
+                ic.setPadding(dp(16), dp(4), dp(16), dp(4))
+            }
+            b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
+                t.layoutParams = lp(MATCH, WRAP)
+                t.setPadding(dp(2), dp(4), dp(2), 0)
+                t.textSize = 12f
+            }
+        }
+        root.addView(nav, LinearLayout.LayoutParams(dp(80), MATCH))
+        val stage = phoneStage ?: FrameLayout(this).also { phoneStage = it }
+        stage.removeAllViews()
+        stage.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(stage, lp(0, MATCH, 1f))
         tintTabs()
         nav.requestApplyInsets()
         nav.post { screens[current]?.view?.let { padForPill(it) } }
@@ -1072,7 +1115,16 @@ class MainActivity : Activity() {
             val col = if (on) C.ACCENT else 0xFFC9CCD2.toInt()
             b.findViewWithTag<android.widget.ImageView>("ic")?.imageTintList = android.content.res.ColorStateList.valueOf(col)
             b.findViewWithTag<android.widget.TextView>("tx")?.setTextColor(col)
-            b.background = if (on) rounded(0x26FFFFFF, dpf(24f)) else focusBg(radius = 24, selected = 0)
+            if (landscape) {
+                // الشريط الجانبي: الكبسولة خلف الأيقونة بس (Material 3)
+                val icv = b.findViewWithTag<android.widget.ImageView>("ic")
+                icv?.imageTintList = android.content.res.ColorStateList.valueOf(if (on) 0xFFFFFFFF.toInt() else RAIL_MUTED)
+                icv?.background = if (on) rounded(RAIL_INDICATOR, dpf(16f)) else null
+                b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
+                    t.setTextColor(if (on) 0xFFFFFFFF.toInt() else RAIL_MUTED); t.typeface = if (on) Fonts.bold else Fonts.regular
+                }
+                b.background = focusBg(radius = 16, selected = 0)
+            } else b.background = if (on) rounded(0x26FFFFFF, dpf(24f)) else focusBg(radius = 24, selected = 0)
         }
     }
 

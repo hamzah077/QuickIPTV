@@ -289,6 +289,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         val heroInfo = HashMap<String, Pair<String, String>>()
         /** البوستر الأكبر من تفاصيل السيرفر (غالبا TMDB — بأعلى جودة) */
         val heroPoster = HashMap<String, String>()
+        /** العرض: خلفية الإعلان العريضة بدون كتابة (TMDB) — "" = ما فيه (صورة السيرفر) */
+        val heroBackdrop = HashMap<String, String>()
         /** صور TMDB: المقاس الأصلي بدل الصغير (w185/w500…) — غير كذا نفس الرابط */
         fun hiRes(u: String): String = tmdbHiRes(u)
         /** متصفح مجهز مسبقا (يبقى بالذاكرة: محرك الويب وسكربت يوتيوب جاهزين للتريلر) */
@@ -632,7 +634,9 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                         .withEndAction { textLayer.removeView(old) }.start()
                 }
                 val v2 = heroText(items[i]).apply { alpha = 0f; if (!same) translationY = a.dpf(10f) }
-                textLayer.addView(v2, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+                // العرض: الكتابة بالجهة اليمين (نص الشاشة تقريبا)، بالطول: بعرض الشاشة
+                textLayer.addView(v2, if (a.landscape) FrameLayout.LayoutParams((a.resources.displayMetrics.widthPixels * 0.46f).toInt(), WRAP, Gravity.BOTTOM or Gravity.START)
+                    else FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
                 // إعلان جديد: يطلع بعد ما يختفي القديم ويرتفع شوي. نفس الإعلان (وصلت تفاصيله): تلاشي متداخل هادي
                 v2.animate().alpha(1f).translationY(0f).setStartDelay(if (same) 0 else 180).setDuration(if (same) 450 else 380)
                     .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
@@ -662,12 +666,19 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                                     runCatching { loader.execute(coil.request.ImageRequest.Builder(a).data(l).size(lw, lh).build()) }
                                 }
                             }
+                            if (heroBackdrop[key].isNullOrEmpty()) {
+                                val bd = withContext(Bg.io) { runCatching { TMDB.backdrop(x.tId, x.tSeries, x.title, null) }.getOrNull() }.orEmpty()
+                                if (bd.isNotEmpty() && a.landscape) runCatching {
+                                    loader.execute(coil.request.ImageRequest.Builder(a).data(bd).size(1280, 720).build())
+                                }
+                                if (heroBackdrop[key].isNullOrEmpty()) { heroBackdrop[key] = bd; if (a.landscape) pager.adapter?.notifyItemChanged(i) }
+                            }
                             if (heroPoster[key].isNullOrEmpty()) {
                                 val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() }.orEmpty()
                                 if (tm.isNotEmpty()) runCatching {
                                     loader.execute(coil.request.ImageRequest.Builder(a).data(tm).size(1080, 1620).build())
                                 }
-                                if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; pager.adapter?.notifyItemChanged(i) }
+                                if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; if (!a.landscape) pager.adapter?.notifyItemChanged(i) }
                             }
                             logo.await()
                         } finally { gate.release() }
@@ -905,18 +916,21 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun heroPage(f: FrameLayout, x: HeroItem) {
         f.removeAllViews()
         // الصورة داخل حاوية: الحاوية تكبر مع السحب (heroFx)، والصورة نفسها تقرب بهدوء وهي معروضة (زي Apple TV) لين يطلع التريلر
-        val big = if (x.tId.isEmpty()) "" else heroPoster[(if (x.tSeries) "series:" else "movie:") + x.tId]
+        val wide = a.landscape
+        // العرض: خلفية عريضة بدون كتابة (TMDB) — بالطول: البوستر
+        val big = if (x.tId.isEmpty()) "" else (if (wide) heroBackdrop else heroPoster)[(if (x.tSeries) "series:" else "movie:") + x.tId]
         val img = ImageView(a).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             // بوستر الموقع (TMDB) — لين يوصل: خلفية غامقة (ما تطلع صورة السيرفر وبعدين تتبدل). ما لقى ("") = صورة السيرفر
             when {
                 big == null -> {}
-                big.isNotEmpty() -> load(big) { size(1080, 1620); crossfade(250) }       // تلاشي خفيف وسريع
+                big.isNotEmpty() -> load(big) { if (wide) size(1280, 720) else size(1080, 1620); crossfade(250) }       // تلاشي خفيف وسريع
                 else -> load(hiRes(x.image).ifEmpty { null }) { size(720, 1080); crossfade(250) }
             }
         }
         // بلر ذايب ورا الاسم (زي Apple TV): نفس الصورة مغبشة من نص الإعلان لتحت — الاسم المكتوب بالبوستر ما يتلخبط مع الشعار
         val blur = BlurFadeImage(a, 0.5f, 0.74f).apply {
+            if (wide) visibility = View.GONE          // العرض: التظليل من الجنب بداله
             when {
                 big == null -> {}
                 big.isNotEmpty() -> load(big) { size(540, 810) }
@@ -932,6 +946,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             v.scaleX = 1f; v.scaleY = 1f
             v.animate().scaleX(1.1f).scaleY(1.1f).setDuration(9000).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
+        // العرض: جهة الكتابة (يمين) غامقة وتذوب للجهة الثانية
+        if (wide) f.addView(View(a).apply {
+            val bg = C.BG and 0x00FFFFFF
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
+                intArrayOf(bg or 0xE6000000.toInt(), bg or 0x80000000.toInt(), bg or 0x00000000))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
         // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
         f.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
@@ -957,25 +977,28 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     private fun heroText(x: HeroItem): View {
-        val colm = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(a.dp(24), 0, a.dp(24), a.dp(30)) }
-        colm.addView(a.text(x.kicker, 12.5f, 0xCCFFFFFF.toInt(), bold = true).apply { gravity = Gravity.CENTER })
+        // العرض (جوال/تابلت): الكتابة يمين فوق التظليل الذايب — بالطول: بالنص
+        val wide = a.landscape
+        val g = if (wide) Gravity.START else Gravity.CENTER
+        val colm = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL; setPadding(a.dp(24), 0, a.dp(24), a.dp(30)) }
+        colm.addView(a.text(x.kicker, 12.5f, 0xCCFFFFFF.toInt(), bold = true).apply { gravity = g })
         // اسم الفيلم بتصميمه (شعار TMDB) — وإذا ما فيه = كتابة
         val tv = a.text(x.title, 25f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
-            gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, a.dp(4), 0, a.dp(8))
+            gravity = g; textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, a.dp(4), 0, a.dp(8))
             setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x80000000.toInt())
         }
-        colm.addView(TitleArt.view(a, x.tId, x.tSeries, x.title, tv, a.dp(280), a.dp(90)), lp(MATCH, WRAP).apply { bottomMargin = a.dp(6) })
+        colm.addView(TitleArt.view(a, x.tId, x.tSeries, x.title, tv, a.dp(280), a.dp(90), start = wide), lp(MATCH, WRAP).apply { bottomMargin = a.dp(6) })
         heroInfo[(if (x.tSeries) "series:" else "movie:") + x.tId]?.takeIf { x.tId.isNotEmpty() }?.let { (meta, plot) ->
-            if (meta.isNotEmpty()) colm.addView(a.text(meta, 12.5f, 0xB3FFFFFF.toInt()).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
+            if (meta.isNotEmpty()) colm.addView(a.text(meta, 12.5f, 0xB3FFFFFF.toInt()).apply { gravity = g }, lp(MATCH, WRAP))
             if (plot.isNotEmpty()) colm.addView(a.text(plot, 13f, 0x99FFFFFF.toInt(), lines = 2).apply {
-                gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                gravity = g; textAlignment = if (wide) View.TEXT_ALIGNMENT_VIEW_START else View.TEXT_ALIGNMENT_CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                 setLineSpacing(0f, 1.15f)
             }, lp(MATCH, WRAP).apply { topMargin = a.dp(6) })
             colm.addView(View(a), lp(1, a.dp(12)))
         }
         val inBtn = x.progress != null && x.left != null
         if (!inBtn) x.progress?.let { p -> colm.addView(progressLine(p, 0xFFFFFFFF.toInt()), lp(a.dp(160), a.dp(4)).apply { bottomMargin = a.dp(10) }) }
-        val btns = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val btns = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = g }
         // زر أبيض كبسولة: متابعة / عرض
         btns.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER

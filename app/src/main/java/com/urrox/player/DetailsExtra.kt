@@ -113,21 +113,22 @@ class BlurFadeImage(ctx: Context, private val from: Float, private val to: Float
 
 /** اسم الفيلم/المسلسل بتصميمه (شعار TMDB، صورة شفافة) — وإذا ما فيه = الكتابة [text] نفسها */
 object TitleArt {
-    fun view(ctx: Context, id: String, series: Boolean, name: String, text: android.widget.TextView, w: Int, h: Int): View {
+    fun view(ctx: Context, id: String, series: Boolean, name: String, text: android.widget.TextView, w: Int, h: Int, start: Boolean = false): View {
         val box = android.widget.FrameLayout(ctx)
-        box.addView(text, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER))
+        val gv = if (start) android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL else android.view.Gravity.CENTER
+        box.addView(text, android.widget.FrameLayout.LayoutParams(-1, -2, gv))
         if (id.isEmpty()) return box
         fun show(l: String) {
             if (l.isEmpty()) { text.animate().alpha(1f).setDuration(200).start(); return }
             val iv = ImageView(ctx).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = name
+                scaleType = if (start) ImageView.ScaleType.FIT_END else ImageView.ScaleType.FIT_CENTER; contentDescription = name
                 load(l) {
                     size(w * 2, h * 2); crossfade(300)
                     listener(onError = { _, _ -> visibility = View.GONE; text.visibility = View.VISIBLE; text.alpha = 1f })
                 }
             }
             text.visibility = View.GONE
-            box.addView(iv, android.widget.FrameLayout.LayoutParams(w, h, android.view.Gravity.CENTER))
+            box.addView(iv, android.widget.FrameLayout.LayoutParams(w, h, gv))
         }
         TMDB.init(ctx)
         val c = TMDB.cachedLogo(id, series)
