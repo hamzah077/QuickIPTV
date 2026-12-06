@@ -812,6 +812,8 @@ struct DetailsView: View {
     @AppStorage("heroTrailer") private var heroTrailerOn = true
     /// شعار اسم الفيلم من TMDB (نفس تصميم الاسم بالفيلم): nil = ينتظر، "" = ما فيه (الاسم كتابة)
     @State private var logoURL: String?
+    /// الصفحة تفتح غامقة لين يتحمل المهم (البوستر وشعار الاسم) وبعدها تطلع كلها مرة وحدة (زي Apple TV) — بحد أقصى ١٫٥ ث
+    @State private var ready = false
     /// التريلر (يوتيوب) من بيانات السيرفر
     @State private var trailer = ""
     @State private var showTrailer = false
@@ -927,6 +929,8 @@ struct DetailsView: View {
         .scrollIndicators(.hidden)
         .sharedScroll(key, restore: false)
         .modifier(OverPull(value: $overPull))
+        .opacity(ready ? 1 : 0)
+        .task { await prepareOpen() }
         .background(Theme.bg)
         .ignoresSafeArea(.container, edges: .top)
         // أزرار فوق (رجوع، تحميل ومشاركة) نرسمها بأنفسنا بدل شريط التنقل حق النظام:
@@ -939,6 +943,29 @@ struct DetailsView: View {
         }
         #endif
         }
+    }
+
+    /// يجهز المهم قبل ما تطلع الصفحة: البوستر الكبير (النسخة السريعة) وشعار الاسم — جاهزين بالذاكرة = يطلعون مع الصفحة بدون رمشة
+    private func prepareOpen() async {
+        if ready { return }
+        let W = Self.screenW, sc = UIScreen.main.scale
+        // الاثنين بالتوازي، وننتظرهم لين ١٫٥ ث بس (اللي ما خلص يكمل تحميل ويطلع لما يوصل)
+        let poster = Task { () -> Void in
+            guard let p = await TMDB.poster(vod), let u = CachedImage.imageURL(TMDB.preview(p)) else { return }
+            _ = await ImageStore.shared.load(u, px: W * 1.5 * sc * 1.6)
+        }
+        let logo = Task { () -> Void in
+            guard let l = await TMDB.logo(vod), !l.isEmpty, let u = CachedImage.imageURL(l) else { return }
+            _ = await ImageStore.shared.load(u, px: max(min(W * 0.72, 320), 100) * sc)
+        }
+        let waitBoth = Task { await poster.value; await logo.value }
+        let start = Date()
+        let finished = DoneFlag()
+        Task { await waitBoth.value; finished.v = true }
+        while !finished.v, Date().timeIntervalSince(start) < 1.5, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        withAnimation(.easeOut(duration: 0.35)) { ready = true }
     }
 
     /// المسافة من فوق الشاشة (تحت الساعة) — ثابتة من النافذة، ما تتغير وقت الحركات
@@ -2458,6 +2485,9 @@ struct DetailsLink<L: View>: View {
 
 /// مكان البوستر على الشاشة — كلاس عادي (مو مراقب): تغيّره مع التمرير ما يرسم شي من جديد
 final class FrameBox { var rect: CGRect? = nil }
+
+/// علامة «خلص» بسيطة بين مهمتين (تجهيز صفحة الفيلم)
+final class DoneFlag: @unchecked Sendable { var v = false }
 
 /// تشغيل مباشر بدون صفحة الفلم (زر «تشغيل/متابعة» بالإعلان الكبير): المشغل يكبر من مكان إصبعك ويرجع له
 @MainActor enum DirectPlay {

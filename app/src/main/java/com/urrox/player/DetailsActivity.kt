@@ -31,6 +31,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -137,6 +138,12 @@ class DetailsActivity : Activity() {
             stage!!.addView(snapView, FrameLayout.LayoutParams(MATCH, MATCH))
             stage!!.addView(shade, FrameLayout.LayoutParams(MATCH, MATCH))
             stage!!.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+            // تفتح غامقة لين يتحمل المهم (البوستر وشعار الاسم) وبعدها تطلع كلها مرة وحدة (زي Apple TV)
+            if (intent.getStringExtra("autoKey") == null && VodHandoff.player == null) {
+                val cover = View(this).apply { setBackgroundColor(C.BG); isClickable = false }
+                stage!!.addView(cover, FrameLayout.LayoutParams(MATCH, MATCH))
+                prepareOpen(cover)
+            }
             morphTitle = text("", 13.5f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
             morphSub = text("", 11.5f, C.MUTED).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
             morphInfo = LinearLayout(this).apply {
@@ -268,6 +275,23 @@ class DetailsActivity : Activity() {
         teaserWeb = HeroTeaser.start(this, teaserSlot, teaserIds) { stopTeaser(); teaserIds = "" }
     }
     private fun stopTeaser() { HeroTeaser.stop(teaserWeb); teaserWeb = null }
+
+    /** يجهز البوستر الكبير (النسخة السريعة) وشعار الاسم بالذاكرة — بحد أقصى ١٫٥ ث — وبعدها تطلع الصفحة */
+    private fun prepareOpen(cover: View) {
+        TMDB.init(this)
+        val loader = coil.Coil.imageLoader(this)
+        fun pre(u: String, w: Int, h: Int) = loader.execute(coil.request.ImageRequest.Builder(this).data(u).size(w, h).build())
+        scope.launch {
+            withTimeoutOrNull(1500) {
+                val p = async(Bg.io) { TMDB.poster(id, series, name, null)?.let { pre(TMDB.preview(it), 1080, 1620) } }
+                val l = async(Bg.io) { TMDB.logo(id, series, name, null)?.takeIf { it.isNotEmpty() }?.let { pre(it, 1000, 400) } }
+                p.await(); l.await()
+            }
+            // الشعار وصل: الصفحة تنبني فيه (بدل الاسم المخفي)
+            TMDB.cachedLogo(id, series)?.let { if (logoUrl == null) { logoUrl = it; render() } }
+            cover.animate().alpha(0f).setDuration(350).withEndAction { (cover.parent as? ViewGroup)?.removeView(cover) }.start()
+        }
+    }
 
     private var pendingPlay: Episode? = null
     /** التريلر (يوتيوب) من بيانات السيرفر — فاضي = ما فيه */
