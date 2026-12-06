@@ -812,6 +812,8 @@ struct DetailsView: View {
     @AppStorage("heroTrailer") private var heroTrailerOn = true
     /// شعار اسم الفيلم من TMDB (نفس تصميم الاسم بالفيلم): nil = ينتظر، "" = ما فيه (الاسم كتابة)
     @State private var logoURL: String?
+    /// الآيباد: خلفية TMDB العريضة بدون كتابة — nil = ينتظر، "" = ما فيه
+    @State private var padBackdrop: String?
     /// الصفحة تفتح غامقة لين يتحمل المهم (البوستر وشعار الاسم) وبعدها تطلع كلها مرة وحدة (زي Apple TV) — بحد أقصى ١٫٥ ث
     @State private var ready = false
     /// التريلر (يوتيوب) من بيانات السيرفر
@@ -860,7 +862,7 @@ struct DetailsView: View {
 
     /// الجوال: التشغيل يفتح صفحة التشغيل فوق كل شي (تنسحب لتحت وتصير مشغل صغير)، وهالصفحة تسكر تحتها
     private func openWatch() {
-        guard PlayerController.phone, !inPanel else { return }
+        guard PlayerController.phone || isPad, !inPanel else { return }
         // أسلوب Apple TV: المشغل بملء الشاشة فوق الصفحة (والصفحة تبقى تحته)
         var t0 = Transaction(); t0.disablesAnimations = true
         withTransaction(t0) { pc.watchLive = nil; pc.watchVod = nil; pc.mini = false }
@@ -880,7 +882,8 @@ struct DetailsView: View {
 
     var body: some View {
         Group {
-            if PlayerController.phone && !inPanel { phoneBody } else { classicBody }
+            // الآيباد بنفس تصميم الآيفون (أسلوب Apple TV) — بإعلان عريض
+            if (PlayerController.phone || isPad) && !inPanel { phoneBody } else { classicBody }
         }
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -911,7 +914,7 @@ struct DetailsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
-                phoneHero
+                if isPad { padHero } else { phoneHero }
                 VStack(alignment: .leading, spacing: 34) {
                     if vod.isSeries { episodes }
                     trailerShelf.id("trailers")
@@ -951,6 +954,12 @@ struct DetailsView: View {
         let W = Self.screenW, sc = UIScreen.main.scale
         // الاثنين بالتوازي، وننتظرهم لين ١٫٥ ث بس (اللي ما خلص يكمل تحميل ويطلع لما يوصل)
         let poster = Task { () -> Void in
+            if isPad {
+                // الآيباد: الخلفية العريضة بمقاس الإعلان
+                guard let b = await TMDB.backdrop(vod), let u = CachedImage.imageURL(b) else { return }
+                _ = await ImageStore.shared.load(u, px: W * sc * 1.6)
+                return
+            }
             guard let p = await TMDB.poster(vod), let u = CachedImage.imageURL(TMDB.preview(p)) else { return }
             _ = await ImageStore.shared.load(u, px: W * 1.5 * sc * 1.6)
         }
@@ -1047,6 +1056,105 @@ struct DetailsView: View {
 
     /// الواجهة: الصورة بعرض الشاشة فوق (ورا الساعة)، وتحتها نفس الصورة مغبشة وغامقة تكمل لين آخر سطر المعلومات —
     /// بعدها حد مستقيم والصفحة سوداء (زي Apple TV بالضبط). الكتابة فوقها بيضاء دايم
+    /// الآيباد (زي Apple TV): خلفية عريضة بدون كتابة بعرض الصفحة والتيزر فيها، والاسم بتصميمه والأزرار والقصة تحت بالبداية
+    private var padHero: some View {
+        let W = Self.screenW
+        let H = min(W * 0.56, PhoneHomeTV.screenH * 0.82)
+        return ZStack(alignment: .bottomLeading) {
+            padArt
+            VStack(alignment: .leading, spacing: 12) {
+                padTitleArt
+                Text(phoneTopMeta).font(.body).foregroundStyle(.white.opacity(0.9))
+                HStack(spacing: 14) {
+                    Button { startPrimary() } label: {
+                        playPillLabel
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 26)
+                            .frame(minWidth: 200).frame(height: 52)
+                            .background { HoloPill() }
+                            .contentShape(Capsule())
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
+                    }
+                    .buttonStyle(PressCard(scale: 0.95))
+                    .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
+                    Button { model.toggleFav(key) } label: {
+                        Image(systemName: model.isFav(key) ? "checkmark" : "plus")
+                            .font(.title2.weight(.semibold)).foregroundStyle(.white)
+                            .frame(width: 52, height: 52)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .glassCircle()
+                    .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
+                }
+                .padding(.top, 4)
+                VStack(alignment: .leading, spacing: 10) {
+                    phonePlot
+                    phoneInfoRow
+                }
+                .padding(.top, 2)
+            }
+            .frame(maxWidth: 500, alignment: .leading)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 44).padding(.bottom, 30)
+        }
+        .frame(width: W, height: H)
+        .task(id: "teaser|\(heroTrailerOn)|\(pc.req == nil)") {
+            if teaser != nil { withAnimation(.easeOut(duration: 0.3)) { teaser = nil; teaserShown = false } }
+            guard heroTrailerOn, pc.req == nil else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            if Task.isCancelled { return }
+            let ids = await TMDB.trailerList(vod, info: nil, server: trailer, teaserFirst: true)
+            if Task.isCancelled || ids.isEmpty || pc.req != nil { return }
+            teaserShown = false; teaser = ids
+        }
+        .clipShape(OpenTop())
+        .environment(\.colorScheme, .dark)
+    }
+
+    /// الآيباد: اسم الفيلم بتصميمه بالبداية (وإذا ما فيه = كتابة)
+    @ViewBuilder private var padTitleArt: some View {
+        let logo = logoURL ?? TMDB.cachedLogo(vod)
+        if let logo, !logo.isEmpty {
+            Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false, align: .leading)
+                .frame(width: 360, height: 110)
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
+                .accessibilityLabel(vod.name)
+                .transition(.opacity)
+        } else {
+            Text(vod.name).font(.system(size: 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
+                .opacity(logo == nil ? 0 : 1)
+        }
+    }
+
+    /// الآيباد: الخلفية العريضة (TMDB بدون كتابة ← خلفية السيرفر ← البوستر) والتيزر فوقها، وتظليل من جهة الكتابة ومن تحت
+    private var padArt: some View {
+        let bd = padBackdrop ?? TMDB.cachedBackdrop(vod) ?? ""
+        let url = !bd.isEmpty ? bd : (padBackdrop == nil ? "" : (backdropURL.isEmpty ? CachedImage.hiRes(vod.icon) : backdropURL))
+        return ZStack {
+            Theme.bg
+            if !url.isEmpty { Poster(url: url, radius: 0, placeholder: false).id(url).transition(.opacity) }
+            if let t = teaser {
+                HeroTrailer(videoID: t,
+                            onPlaying: { withAnimation(.easeOut(duration: 0.35)) { teaserShown = true } },
+                            onEnd: { withAnimation(.easeInOut(duration: 0.5)) { teaserShown = false; teaser = nil } },
+                            onHide: { withAnimation(.easeOut(duration: 0.2)) { teaserShown = false } },
+                            muted: HeroSound.shared.muted)
+                    .id(t)
+                    .opacity(teaserShown ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            LinearGradient(stops: [.init(color: .black.opacity(0.8), location: 0), .init(color: .black.opacity(0.4), location: 0.35),
+                                   .init(color: .clear, location: 0.62)], startPoint: .leading, endPoint: .trailing)
+                .flipsForRightToLeftLayoutDirection(true)
+            LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18),
+                                   .init(color: .clear, location: 0.6), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+        }
+        .animation(.easeOut(duration: 0.3), value: url)
+        .allowsHitTesting(false)
+    }
+
     private var phoneHero: some View {
         let W = Self.screenW
         return VStack(spacing: 0) {
@@ -1250,7 +1358,7 @@ struct DetailsView: View {
 
     @ViewBuilder private var trailerShelf: some View {
         if !trailerID.isEmpty {
-            let w = Self.screenW * 0.63
+            let w = isPad ? 340 : Self.screenW * 0.63
             VStack(alignment: .leading, spacing: 12) {
                 header(String(localized: "الإعلانات"))
                 Button { showTrailer = true } label: {
@@ -1282,7 +1390,7 @@ struct DetailsView: View {
     @ViewBuilder private var castShelf: some View {
         let people: [(String, String)] = extra.directors.map { ($0, String(localized: "مخرج")) } + extra.cast.map { ($0, String(localized: "تمثيل")) }
         if !people.isEmpty {
-            let d = Self.screenW * 0.265
+            let d = isPad ? 120 : Self.screenW * 0.265
             VStack(alignment: .leading, spacing: 12) {
                 header(String(localized: "طاقم العمل"), chevron: false)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1598,8 +1706,8 @@ struct DetailsView: View {
 
     @ViewBuilder private var similarShelf: some View {
         let sim = similar
-        if PlayerController.phone && !inPanel, !sim.isEmpty {
-            let w = Self.screenW * 0.265
+        if (PlayerController.phone || isPad) && !inPanel, !sim.isEmpty {
+            let w = isPad ? 150 : Self.screenW * 0.265
             VStack(alignment: .leading, spacing: 12) {
                 header(String(localized: "ذات صلة"))
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1877,6 +1985,7 @@ struct DetailsView: View {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
         infoFailed = false
+        if isPad, padBackdrop == nil { Task { let b = await TMDB.backdrop(vod) ?? ""; withAnimation(.easeOut(duration: 0.3)) { padBackdrop = b } } }
         // شعار اسم الفيلم من TMDB
         if logoURL == nil { Task { let l = await TMDB.logo(vod) ?? ""; withAnimation(.easeOut(duration: 0.25)) { logoURL = l } } }
         // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
@@ -2475,14 +2584,11 @@ struct DetailsLink<L: View>: View {
     @ViewBuilder let label: () -> L
 
     var body: some View {
-        if isPad {
-            NavigationLink { DetailsView(vod: vod, autoplayKey: autoplayKey) } label: { label() }
-        } else {
-            Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect) } label: { label() }
-                .buttonStyle(.plain)
-                // مكان البوستر ينحفظ بدون ما يعيد رسم الرابط (التمرير ما يصير فيه لاق)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
-        }
+        // الآيفون والآيباد: نفس الحركة (الصفحة تكبر من البوستر، أسلوب Apple TV)
+        Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect) } label: { label() }
+            .buttonStyle(.plain)
+            // مكان البوستر ينحفظ بدون ما يعيد رسم الرابط (التمرير ما يصير فيه لاق)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
     }
     @State private var box = FrameBox()
 }
@@ -2705,7 +2811,8 @@ struct DetailsOverlay: View {
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
         // مكان الصفحة: بس لما تكون بمقاسها الكامل — وقت التكبير يتغير كل فريم، وكل تغيير يعيد بناء الصفحة كاملة (= تقطيع)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
-            if !flying, abs(r.width - Self.screen.width) < 2, r != frame { frame = r }
+            // (الآيباد: الصفحة بعرض المحتوى — جنب القائمة الجانبية لو مفتوحة)
+            if !flying, abs(r.width - Self.screen.width) < 2 || (isPad && zoomP >= 1), r != frame { frame = r }
         }
         .onAppear {
             guard item.source != nil, !reduceMotion, zoomP < 1 else { return }

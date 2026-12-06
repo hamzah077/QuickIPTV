@@ -98,13 +98,15 @@ struct Poster: View {
     var contentMode: ContentMode = .fill
     /// false = شفاف لين تتحمل (طبقة فوق صورة ثانية: ما يطلع رمادي بينهم)
     var placeholder = true
+    /// مكان الصورة داخل الإطار (fit): بالنص، أو بالبداية (شعار الاسم بالآيباد)
+    var align: Alignment = .center
 
     var body: some View {
         // Color.clear ياخذ مقاس الإطار بالضبط، والصورة تتعبى داخله وتنقص — ما تطلع برا حدودها
         Color.clear
             .overlay {
                 GeometryReader { g in
-                    CachedImage(url: url, size: g.size, contentMode: contentMode, placeholder: placeholder)
+                    CachedImage(url: url, size: g.size, contentMode: contentMode, placeholder: placeholder, align: align)
                 }
                 // الصورة المعباة تطلع برا الإطار (مقصوصة بالشكل بس): كانت تسرق اللمس من البوستر اللي جنبها
                 .allowsHitTesting(false)
@@ -267,6 +269,7 @@ struct CachedImage: View {
     let size: CGSize
     var contentMode: ContentMode = .fill
     var placeholder = true
+    var align: Alignment = .center
     @Environment(\.displayScale) private var scale
     @State private var img: UIImage?
     @State private var imgKey = ""                      // الخلايا تنعاد تستخدم: لازم نعرف الصورة لأي رابط
@@ -278,7 +281,7 @@ struct CachedImage: View {
         ZStack {
             if let img = (imgKey == key ? img : nil) ?? ImageStore.shared.cached(key) {
                 Image(uiImage: img).resizable().aspectRatio(contentMode: contentMode)
-                    .frame(width: size.width, height: size.height)
+                    .frame(width: size.width, height: size.height, alignment: align)
             } else if placeholder {
                 Theme.surface
             } else {

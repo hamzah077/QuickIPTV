@@ -251,9 +251,15 @@ private struct PadTabs: View {
         // بدون مجموعات — الأقسام اللي داخل مجموعة ما تطلع بالشريط اللي فوق
         TabView(selection: $sel) {
             ForEach(Self.order) { s in
-                Tab(s.title, systemImage: s.icon, value: Item.section(s)) { NavigationStack { s.screen }.tint(Color.primary) }
+                Tab(s.title, systemImage: s.icon, value: Item.section(s)) {
+                    NavigationStack { Self.page(s) }.tint(Color.primary).overlay { PadDetailsHost(owner: s) }
+                }
             }
-            Tab(value: Item.search, role: .search) { NavigationStack { SearchView() }.tint(Color.primary) }
+            Tab(value: Item.search, role: .search) { NavigationStack { SearchView() }.tint(Color.primary).overlay { PadDetailsHost(owner: .search) } }
+        }
+        // صفحة الفيلم تنفتح بالتبويب اللي أنت فيه
+        .onChange(of: sel, initial: true) { _, v in
+            if case .section(let s) = v { DetailsNav.currentTab = s } else { DetailsNav.currentTab = .search }
         }
         .tabViewStyle(.sidebarAdaptable)
         // المختار بالقائمة والشريط: أزرق النظام (واضح بالليلي والفاتح) — الصفحات نفسها ترجع للونها
@@ -262,6 +268,36 @@ private struct PadTabs: View {
             Text(verbatim: "URROX").font(.title2.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading)
         }
         .tabViewSidebarBottomBar { SidebarNowPlaying() }
+    }
+
+    /// الرئيسية والأفلام والمسلسلات بنفس تصميم الآيفون (أسلوب Apple TV: إعلان عريض كبير + رفوف)
+    @ViewBuilder private static func page(_ s: AppSection) -> some View {
+        switch s {
+        case .home: PhoneHomeTV().toolbar(.hidden, for: .navigationBar)
+        case .movies: PhoneHomeTV(kind: .movies).toolbar(.hidden, for: .navigationBar)
+        case .series: PhoneHomeTV(kind: .series).toolbar(.hidden, for: .navigationBar)
+        default: s.screen
+        }
+    }
+}
+
+/// الآيباد: صفحة الفيلم/المسلسل فوق محتوى التبويب (نفس الآيفون — تكبر من البوستر وترجع له)
+@available(iOS 18.0, *)
+private struct PadDetailsHost: View {
+    let owner: AppSection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let nav = DetailsNav.shared
+    var body: some View {
+        ZStack {
+            if let it = nav.item, it.tab == owner {
+                DetailsOverlay(item: it)
+                    .id(it.id)
+                    .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.94)),
+                        removal: .opacity.combined(with: .scale(scale: 0.97)))))
+            }
+        }
+        .ignoresSafeArea(.container, edges: .vertical)
     }
 }
 
@@ -891,6 +927,13 @@ struct PhoneHomeTV: View {
     /// كود يوتيوب لكل فيلم/مسلسل (فاضي = ما له تريلر) — طلب واحد للسيرفر لكل عنصر
     @MainActor static var trailerIDs: [String: String] = [:]
 
+    /// الآيباد (زي Apple TV): الإعلان عريض ياخذ أغلب الشاشة
+    static var padHeroH: CGFloat { min(PhoneHomeTV.screenW * 0.62, screenH * 0.8) }
+    static var screenW: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).width
+    }
+
     /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
     fileprivate struct Feature: Identifiable {
         let id: String
@@ -961,6 +1004,7 @@ struct PhoneHomeTV: View {
             image = tm.map { $0.isEmpty ? v.icon : $0 } ?? ""
             if let i = Self.heroInfo[Self.infoKey(v)] {
                 if tm == "", !i.poster.isEmpty { image = i.poster }      // TMDB ما لقى: الأكبر من السيرفر
+                if tm == "", isPad, !i.backdrop.isEmpty { image = i.backdrop }       // الآيباد: خلفية السيرفر العريضة
                 if !i.meta.isEmpty { meta = i.meta }
                 plot = i.plot
             }
@@ -998,6 +1042,14 @@ struct PhoneHomeTV: View {
                     }
                 hero
                     .overlay(alignment: .top) { if let onProfile { homeHeader(onProfile) } }
+                    // الآيباد: زر الصوت تحت الشريط اللي فوق (يطلع لما يشتغل التريلر)
+                    .overlay(alignment: .topTrailing) {
+                        if isPad && trailerPlaying {
+                            HeroMuteButton(size: 44).padding(.trailing, 28).padding(.top, Self.topInset + 64)
+                                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.25), value: trailerPlaying)
                 if let e = model.error, model.movies.isEmpty {
                     Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 12)
                 }
@@ -1018,7 +1070,7 @@ struct PhoneHomeTV: View {
         .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")") {
             let all = features
             // بالترتيب (الأول أول): رابط البوستر من TMDB، وبعده تحميل الصورة نفسها بمقاس الإعلان (لما تقلب تطلع على طول)
-            let px = max(UIScreen.main.bounds.width, isPad ? 580 : max(520, Self.screenH * 0.74)) * UIScreen.main.scale * 1.6
+            let px = max(UIScreen.main.bounds.width, isPad ? Self.padHeroH : max(520, Self.screenH * 0.74)) * UIScreen.main.scale * 1.6
             for f in all where !f.vod.id.isEmpty {
                 if Task.isCancelled { return }
                 let k = Self.infoKey(f.vod)
@@ -1027,7 +1079,8 @@ struct PhoneHomeTV: View {
                     _ = await ImageStore.shared.load(u, px: TitleLogo<EmptyView>.px)
                 }
                 if let t = Self.tmdbHero[k], !t.isEmpty { continue }
-                let p = await TMDB.poster(f.vod) ?? ""          // ما لقى (أو النت فشل) = صورة السيرفر
+                // الآيباد (عريض زي Apple TV): خلفية عريضة بدون كتابة — الآيفون: البوستر
+                let p = (isPad ? await TMDB.backdrop(f.vod) : await TMDB.poster(f.vod)) ?? ""          // ما لقى (أو النت فشل) = صورة السيرفر
                 if !p.isEmpty, let u = URL(string: p) { _ = await ImageStore.shared.load(u, px: px) }      // الصورة جاهزة قبل ما تنعرض
                 Self.tmdbHero[k] = p
                 withAnimation(.easeOut(duration: 0.25)) { infoTick += 1 }
@@ -1091,12 +1144,12 @@ struct PhoneHomeTV: View {
             Color.clear.frame(height: 120)
         } else {
             // سحبت لتحت وأنت فوق: الصورة تكبر من تحت لفوق وتعبي الفراغ (الكتابة والأزرار بنفس مقاسها) — زي Apple TV
-            StretchHero(h: isPad ? 580 : max(520, Self.screenH * 0.74), url: f[min(page, f.count - 1)].image) {
+            StretchHero(h: isPad ? Self.padHeroH : max(520, Self.screenH * 0.74), url: f[min(page, f.count - 1)].image) {
             // أسلوب Apple TV: الإعلان ما ينسحب مع البطاقة — الصورة تذوب للي بعدها بمكانها،
             // والعنوان والأزرار والشرح يختفون بسرعة ويطلعون الجديدين بنفس المكان
             let cur = min(page, f.count - 1)
             let x = f[cur]
-            let hh = isPad ? 580 : max(520, Self.screenH * 0.74)
+            let hh = isPad ? Self.padHeroH : max(520, Self.screenH * 0.74)
             ZStack(alignment: .bottom) {
                 // الصور: تنسحب مع إصبعك (وتتقلب لحالها بنفس الانسحاب)
                 ScrollView(.horizontal) {
@@ -1175,16 +1228,16 @@ struct PhoneHomeTV: View {
 
     /// كتابة الإعلان وأزراره (تذوب وتطلع بمكانها لما يتغير الإعلان)
     private func heroText(_ x: Feature) -> some View {
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: isPad ? .bottomLeading : .bottom) {
             Color.clear
-            VStack(spacing: 7) {
+            VStack(alignment: isPad ? .leading : .center, spacing: 7) {
                 // الكتابة ما تاخذ اللمس: السحب عليها يقلب الإعلان (الأزرار بس تنضغط)
-                VStack(spacing: 7) {
+                VStack(alignment: isPad ? .leading : .center, spacing: 7) {
                     Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
                     // اسم الفيلم بتصميمه (شعار TMDB) — وإذا ما فيه = كتابة
-                    TitleLogo(vod: x.vod, title: x.title) {
+                    TitleLogo(vod: x.vod, title: x.title, alignLeading: isPad) {
                         Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
-                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+                            .multilineTextAlignment(isPad ? .leading : .center).lineLimit(2).minimumScaleFactor(0.5)
                             .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
                     }
                     if !x.meta.isEmpty {
@@ -1192,7 +1245,7 @@ struct PhoneHomeTV: View {
                     }
                     if !x.plot.isEmpty {
                         Text(x.plot).font(.footnote).foregroundStyle(.primary.opacity(0.6))
-                            .multilineTextAlignment(.center).lineLimit(2)
+                            .multilineTextAlignment(isPad ? .leading : .center).lineLimit(2)
                             .transition(.opacity)
                     }
                 }
@@ -1211,7 +1264,8 @@ struct PhoneHomeTV: View {
                 }
                 .padding(.top, 4)
             }
-            .padding(.horizontal, 24).padding(.bottom, 36)
+            .frame(maxWidth: isPad ? 460 : .infinity, alignment: isPad ? .leading : .center)
+            .padding(.horizontal, isPad ? 44 : 24).padding(.bottom, isPad ? 48 : 36)
         }
         .frame(maxWidth: .infinity)
     }
@@ -1626,7 +1680,15 @@ struct ParallaxPoster: View {
             .clipped()
             .parallaxScroll(height: h)
             // بلر ذايب ورا الاسم (زي Apple TV): الاسم المكتوب بالبوستر نفسه يغبش وما يتلخبط مع الشعار
-            .overlay { TitleBlur(from: 0.5, to: 0.74).allowsHitTesting(false) }
+            .overlay {
+                if isPad {
+                    // الآيباد: جهة الكتابة غامقة وتذوب للجهة الثانية (زي Apple TV)
+                    LinearGradient(stops: [.init(color: .black.opacity(0.75), location: 0), .init(color: .black.opacity(0.35), location: 0.35),
+                                           .init(color: .clear, location: 0.6)], startPoint: .leading, endPoint: .trailing)
+                        .flipsForRightToLeftLayoutDirection(true)
+                        .allowsHitTesting(false)
+                } else { TitleBlur(from: 0.5, to: 0.74).allowsHitTesting(false) }
+            }
             .overlay { HeroShade(gray: trailer != nil && trailerShown).allowsHitTesting(false) }
             // وقت السحب لتحت (وأنت فوق): الصورة وتظليلها يكبرون من تحت لفوق بنفس مسافة السحب ويعبون الفراغ،
             // ولما ترجع يصغرون بنفس الطريق (صورة وحدة = بدون تبديل ولا نطة)
@@ -1768,6 +1830,7 @@ struct TitleLogo<F: View>: View {
     let title: String
     var maxW: CGFloat = 300
     var h: CGFloat = 96
+    var alignLeading = false
     @ViewBuilder var fallback: () -> F
     @State private var logo: String?
     static var px: CGFloat { 300 * 3 }
@@ -1776,7 +1839,7 @@ struct TitleLogo<F: View>: View {
         let l = logo ?? TMDB.cachedLogo(vod)
         Group {
             if let l, !l.isEmpty {
-                Poster(url: l, radius: 0, contentMode: .fit, placeholder: false)
+                Poster(url: l, radius: 0, contentMode: .fit, placeholder: false, align: alignLeading ? .leading : .center)
                     .frame(width: maxW, height: h)
                     .shadow(color: .black.opacity(0.35), radius: 10, y: 2)
                     .accessibilityLabel(title)
@@ -1792,3 +1855,4 @@ struct TitleLogo<F: View>: View {
         }
     }
 }
+
