@@ -919,8 +919,9 @@ struct PhoneHomeTV: View {
                 .filter { !$0.isEmpty }.joined(separator: " · ")
             var image = v.icon, plot = ""
             // الأفلام/المسلسلات (أسلوب Apple TV): الصورة العريضة والسنة والتصنيف والمدة والقصة لو وصلت
-            if kind != .all, let i = Self.heroInfo[Self.infoKey(v)] {
-                if !i.backdrop.isEmpty { image = i.backdrop }
+            // الرئيسية كذلك: القصة والسنة والتصنيف والمدة والتقييم (الصورة تبقى البوستر)
+            if let i = Self.heroInfo[Self.infoKey(v)] {
+                if kind != .all, !i.backdrop.isEmpty { image = i.backdrop }
                 if !i.meta.isEmpty { meta = i.meta }
                 plot = i.plot
             }
@@ -1282,11 +1283,15 @@ struct PhoneHomeTV: View {
 
     /// الإعلان (الأفلام/المسلسلات): يجيب الصورة العريضة والتفاصيل لكل عنصر مرة وحدة
     private func loadHeroInfo() async {
-        guard kind != .all, let api = model.api else { return }
+        guard let api = model.api else { return }
         for f in features where f.id.hasPrefix("v:") {
             let v = f.vod, k = Self.infoKey(v)
             if Self.heroInfo[k] != nil { continue }
             var i = HeroInfo()
+            func stars(_ info: [String: Any]) -> String {
+                let r = Double(info.str("rating")) ?? 0
+                return r > 0 ? String(format: "★ %.1f", r) : ""
+            }
             func genres(_ info: [String: Any]) -> String {
                 info.str("genre").components(separatedBy: CharacterSet(charactersIn: ",/"))
                     .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(2).joined(separator: "، ")
@@ -1296,13 +1301,13 @@ struct PhoneHomeTV: View {
                 i.backdrop = DetailsView.firstBackdrop(r.info)
                 i.plot = r.info.str("plot")
                 Self.trailerIDs[k] = Self.youtubeID(r.info.str("youtube_trailer"))
-                i.meta = [String(r.info.str("releaseDate").prefix(4)), genres(r.info)].filter { !$0.isEmpty }.joined(separator: " · ")
+                i.meta = [String(r.info.str("releaseDate").prefix(4)), genres(r.info), stars(r.info)].filter { !$0.isEmpty }.joined(separator: " · ")
             } else {
                 guard let info = try? await api.vodInfo(v.id) else { continue }
                 i.backdrop = DetailsView.firstBackdrop(info)
                 i.plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
                 Self.trailerIDs[k] = Self.youtubeID(info.str("youtube_trailer"))
-                i.meta = [String(info.str("releasedate").prefix(4)), genres(info), DetailsView.shortDuration(info.str("duration"))]
+                i.meta = [String(info.str("releasedate").prefix(4)), genres(info), DetailsView.shortDuration(info.str("duration")), stars(info)]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
             }
             if Task.isCancelled { return }

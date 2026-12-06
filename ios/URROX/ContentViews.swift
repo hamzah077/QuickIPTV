@@ -1091,16 +1091,7 @@ struct DetailsView: View {
 
     /// القصة بسطرين، و«المزيد» كبسولة بآخر السطر الثاني (زي Apple TV)
     @ViewBuilder private var phonePlot: some View {
-        if plot.isEmpty && infoFailed {
-            Button {
-                infoFailed = false; didLoad = false; loaded = false
-                Task { await load() }
-            } label: {
-                Label("تعذر تحميل التفاصيل — إعادة المحاولة", systemImage: "arrow.clockwise")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-            }
-            .buttonStyle(.plain)
-        } else if !plot.isEmpty {
+        if !plot.isEmpty {
             if plotOpen || plot.count <= 90 {
                 Text(plot).font(.body).foregroundStyle(.white.opacity(0.88))
                     .onTapGesture { withAnimation(.snappy) { plotOpen = false } }
