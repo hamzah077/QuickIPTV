@@ -635,6 +635,17 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             }
             showText(0)
             heroTrailers(pager, trailerSlot, items, h)
+            // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
+            a.scope.launch {
+                TMDB.init(a)
+                for ((i, x) in items.withIndex()) {
+                    if (x.tId.isEmpty() || !pager.isAttachedToWindow) continue
+                    val key = (if (x.tSeries) "series:" else "movie:") + x.tId
+                    if (heroPoster.containsKey(key)) continue
+                    val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() } ?: continue
+                    heroPoster[key] = tm; pager.adapter?.notifyItemChanged(i)
+                }
+            }
             // القصة والتفاصيل (نفس الآيفون): تنجاب بالخلفية واحد ورا الثاني، واللي معروض يتحدث أول ما توصل تفاصيله
             a.scope.launch {
                 for ((i, x) in items.withIndex()) {
@@ -647,11 +658,13 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     if (info.length() == 0) continue
                     heroInfo[key] = heroMeta(info, x.tSeries) to info.optString("plot").ifEmpty { info.optString("description") }.trim().takeIf { it != "null" }.orEmpty()
                     if (!trailerIds.containsKey(key)) trailerIds[key] = DetailsExtra.youtubeId(info.optString("youtube_trailer").ifEmpty { info.optString("trailer") })
-                    // البوستر بجودة عالية: من TMDB، غير كذا الأكبر من السيرفر — بدل صورة القائمة
-                    TMDB.init(a)
-                    val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, info) }.getOrNull() }
-                    (tm ?: listOf("cover_big", "movie_image", "cover").map { info.optString(it).trim() }.firstOrNull { it.startsWith("http") }?.let { hiRes(it) })?.let { u ->
-                        if (u != x.image) { heroPoster[key] = u; pager.adapter?.notifyItemChanged(i) }
+                    // ما وصل بوستر TMDB (بالاسم): برقم TMDB من السيرفر، غير كذا الأكبر من السيرفر
+                    if (!heroPoster.containsKey(key)) {
+                        TMDB.init(a)
+                        val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, info) }.getOrNull() }
+                        (tm ?: listOf("cover_big", "movie_image", "cover").map { info.optString(it).trim() }.firstOrNull { it.startsWith("http") }?.let { hiRes(it) })?.let { u ->
+                            if (u != x.image && !heroPoster.containsKey(key)) { heroPoster[key] = u; pager.adapter?.notifyItemChanged(i) }
+                        }
                     }
                     if (i == shown) showText(i, force = true)
                 }
@@ -897,7 +910,7 @@ setTimeout(function(){if(!started)URROX.ended();},14000);
         val img = ImageView(a).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             // البوستر الأكبر لو وصل (بأعلى جودة)، وصورة القائمة مكانه لين يتحمل
-            if (big != null) load(big) { size(1080, 1620); placeholderMemoryCacheKey(x.image.ifEmpty { null }) }
+            if (big != null) load(big) { size(1080, 1620); crossfade(250) }       // تلاشي خفيف وسريع
             else load(hiRes(x.image).ifEmpty { null }) { size(720, 1080) }
         }
         f.addView(FrameLayout(a).apply { clipChildren = true; addView(img, FrameLayout.LayoutParams(MATCH, MATCH)) }, FrameLayout.LayoutParams(MATCH, MATCH))

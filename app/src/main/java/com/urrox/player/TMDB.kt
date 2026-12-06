@@ -23,10 +23,19 @@ object TMDB {
     @Synchronized
     fun poster(id: String, series: Boolean, name: String, info: JSONObject?): String? {
         val k = (if (series) "series:" else "movie:") + id
-        (mem[k] ?: prefs?.getString(k, null))?.let { mem[k] = it; return it.ifEmpty { null } }
         val kind = if (series) "tv" else "movie"
-        var path: String? = null
         val tid = info?.optString("tmdb_id")?.takeIf { it.isNotBlank() && it != "null" } ?: info?.optString("tmdb").orEmpty()
+        (mem[k] ?: prefs?.getString(k, null))?.let { c ->
+            mem[k] = c
+            if (c.isNotEmpty()) return c
+            // البحث بالاسم ما لقى — بس فيه رقم TMDB من السيرفر: نجرب فيه
+            if ((tid.toIntOrNull() ?: 0) <= 0) return null
+            val p = get("/$kind/$tid", emptyMap())?.optString("poster_path")?.takeIf { it.startsWith("/") } ?: return null
+            val url = "https://image.tmdb.org/t/p/original$p"
+            mem[k] = url; prefs?.edit()?.putString(k, url)?.apply()
+            return url
+        }
+        var path: String? = null
         if ((tid.toIntOrNull() ?: 0) > 0) path = get("/$kind/$tid", emptyMap())?.optString("poster_path")?.takeIf { it.startsWith("/") }
         if (path == null) {
             val (n, nameYear) = clean(name)

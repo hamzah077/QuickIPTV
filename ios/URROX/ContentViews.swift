@@ -794,6 +794,8 @@ struct DetailsView: View {
     @State private var aboutOpen = false
     /// البوستر الأكبر من تفاصيل السيرفر (صورة الواجهة فوق) — فاضي = بوستر القائمة
     @State private var bigPoster = ""
+    /// البوستر من TMDB مباشرة (ما ينتظر السيرفر) — له الأولوية
+    @State private var tmdbPoster = ""
     /// تفاصيل الفيلم/المسلسل ما وصلت من السيرفر: سطر «إعادة المحاولة» مكان القصة
     @State private var infoFailed = false
     @MainActor static var extraCache: [String: DetailsExtra] = [:]
@@ -1064,7 +1066,7 @@ struct DetailsView: View {
     }
 
     private func heroArt(_ W: CGFloat) -> some View {
-        let url = CachedImage.hiRes(bigPoster.isEmpty ? vod.icon : bigPoster)
+        let url = CachedImage.hiRes(!tmdbPoster.isEmpty ? tmdbPoster : (bigPoster.isEmpty ? vod.icon : bigPoster))
         return ZStack(alignment: .top) {
             // تحت: نفس الصورة مغبشة وغامقة (لون الصورة يكمل خلف الكتابة)
             Poster(url: vod.icon, radius: 0)
@@ -1076,8 +1078,10 @@ struct DetailsView: View {
                     // بوستر القائمة تحت، والأكبر (من التفاصيل) فوقه أول ما يتحمل — بدون رمادي بينهم
                     ZStack {
                         Poster(url: CachedImage.hiRes(vod.icon), radius: 0)
-                        if url != CachedImage.hiRes(vod.icon) { Poster(url: url, radius: 0, placeholder: false) }
+                        // يتبدل بتلاشي خفيف وسريع
+                        if url != CachedImage.hiRes(vod.icon) { Poster(url: url, radius: 0, placeholder: false).id(url).transition(.opacity) }
                     }
+                    .animation(.easeOut(duration: 0.25), value: url)
                     .parallaxScroll(height: g.size.height)
                 } }
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.97)],
@@ -1780,6 +1784,8 @@ struct DetailsView: View {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
         infoFailed = false
+        // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
+        if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod) { tmdbPoster = p } } }
         if loaded {
             if !vod.isSeries, let r = movieRequest() { ParallelStream.prewarm(r.url) }
             if vod.isSeries, let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
@@ -1796,7 +1802,7 @@ struct DetailsView: View {
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
                 bigPoster = PhoneHomeTV.bigPoster(info)
-                Task { if let p = await TMDB.poster(vod, info: info) { bigPoster = p } }      // جودة عالية من TMDB
+                if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod, info: info) { tmdbPoster = p } } }      // ما لقى بالاسم: برقم TMDB من السيرفر
                 trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
                 backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
                 meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
@@ -1811,7 +1817,7 @@ struct DetailsView: View {
             await settleOpen()
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
             bigPoster = PhoneHomeTV.bigPoster(info)
-            Task { if let p = await TMDB.poster(vod, info: info) { bigPoster = p } }          // جودة عالية من TMDB
+            if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod, info: info) { tmdbPoster = p } } }          // ما لقى بالاسم: برقم TMDB من السيرفر
             trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
             backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]

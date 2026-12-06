@@ -921,6 +921,8 @@ struct PhoneHomeTV: View {
         return ""
     }
     @MainActor static var heroInfo: [String: HeroInfo] = [:]
+    /// بوسترات الإعلان من TMDB مباشرة (ما تنتظر السيرفر) — لها الأولوية بالرئيسية
+    @MainActor static var tmdbHero: [String: String] = [:]
     /// يتغير لما توصل تفاصيل جديدة (عشان الإعلان ينرسم فيها)
     @State private var infoTick = 0
     /// كل التصنيفات اللي فيها محتوى (كبسولات «التصنيفات»)
@@ -934,8 +936,9 @@ struct PhoneHomeTV: View {
             // «تابع من حيث توقفت» كذلك: القصة والتفاصيل مكانها (نفس باقي الإعلانات)
             let cv = HistoryDestination.vod(h)
             let ci = cv.id.isEmpty ? nil : Self.heroInfo[Self.infoKey(cv)]
+            let ct = cv.id.isEmpty ? nil : Self.tmdbHero[Self.infoKey(cv)]
             out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"),
-                               image: CachedImage.hiRes((ci?.poster).flatMap { $0.isEmpty ? nil : $0 } ?? h.image),
+                               image: CachedImage.hiRes(ct ?? (ci?.poster).flatMap { $0.isEmpty ? nil : $0 } ?? h.image),
                                vod: cv, autoplayKey: h.key, favKey: nil,
                                progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil,
                                left: h.dur > 0 && !h.finished ? max(0, h.dur - h.pos) : nil,
@@ -951,9 +954,10 @@ struct PhoneHomeTV: View {
             var image = v.icon, plot = ""
             // الأفلام/المسلسلات (أسلوب Apple TV): الصورة العريضة والسنة والتصنيف والمدة والقصة لو وصلت
             // الرئيسية كذلك: القصة والسنة والتصنيف والمدة والتقييم (الصورة تبقى البوستر)
+            if kind == .all, let t = Self.tmdbHero[Self.infoKey(v)] { image = t }        // الرئيسية: TMDB أول
             if let i = Self.heroInfo[Self.infoKey(v)] {
                 if kind != .all, !i.backdrop.isEmpty { image = i.backdrop }
-                else if kind == .all, !i.poster.isEmpty { image = i.poster }      // الرئيسية: البوستر الأكبر من التفاصيل
+                else if kind == .all, Self.tmdbHero[Self.infoKey(v)] == nil, !i.poster.isEmpty { image = i.poster }      // غير كذا الأكبر من السيرفر
                 if !i.meta.isEmpty { meta = i.meta }
                 plot = i.plot
             }
@@ -1007,6 +1011,19 @@ struct PhoneHomeTV: View {
         .task(id: "\(kind)|\(model.movies.count)|\(model.seriesList.count)|\(model.movieCats.count)|\(model.seriesCats.count)") { buildCatRows() }
         .onChange(of: rankKey, initial: true) { top = topWatched }
         .task(id: "\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")") { await loadHeroInfo() }
+        // بوسترات الإعلان من TMDB مباشرة (الرئيسية): ما تنتظر تفاصيل السيرفر
+        .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")") {
+            guard kind == .all else { return }
+            for f in features where !f.vod.id.isEmpty {
+                if Task.isCancelled { return }
+                let k = Self.infoKey(f.vod)
+                if Self.tmdbHero[k] != nil { continue }
+                if let p = await TMDB.poster(f.vod) {
+                    Self.tmdbHero[k] = p
+                    withAnimation(.easeOut(duration: 0.25)) { infoTick += 1 }
+                }
+            }
+        }
         // روابط التريلرات للإعلان كله بالخلفية (واحد ورا الثاني): لما يثبت الإعلان يكون رابطه جاهز — يبدأ على طول بدل ما ينتظر رد السيرفر
         .task(id: "trailers|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(heroTrailerOn)") {
             guard heroTrailerOn else { return }
@@ -1367,8 +1384,7 @@ struct PhoneHomeTV: View {
                 i.meta = [String(info.str("releasedate").prefix(4)), genres(info), DetailsView.shortDuration(info.str("duration")), stars(info)]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
             }
-            // بوستر بجودة عالية من TMDB (لو ما لقينا: الأكبر من السيرفر)
-            if let p = await TMDB.poster(v, info: raw) { i.poster = p }
+            _ = raw
             if Task.isCancelled { return }
             Self.heroInfo[k] = i
             withAnimation(.easeInOut(duration: 0.3)) { infoTick += 1 }
@@ -1573,8 +1589,11 @@ struct ParallaxPoster: View {
         let hh = max(h, 1)
         return ZStack {
             if let fb = fallback, fb != url { Poster(url: fb, radius: 0) }
+            // يتبدل (لما يوصل بوستر أحسن) بتلاشي خفيف وسريع
             Poster(url: url, radius: 0, placeholder: fallback == nil || fallback == url)
+                .id(url).transition(.opacity)
         }
+        .animation(.easeOut(duration: 0.25), value: url)
             .scaleEffect(kenBurns && zoom ? 1.1 : 1)
             .onAppear {
                 guard kenBurns, !reduceMotion else { return }

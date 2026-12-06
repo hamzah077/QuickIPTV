@@ -23,11 +23,18 @@ enum TMDB {
     /// رابط البوستر بأعلى جودة (أو nil لو ما لقينا) — [info] تفاصيل السيرفر (للرقم والسنة) لو موجودة
     static func poster(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
         let k = (vod.isSeries ? "series:" : "movie:") + vod.id
-        if let c = cached(k) { return c.isEmpty ? nil : c }
         let kind = vod.isSeries ? "tv" : "movie"
+        let tid = (info?.str("tmdb_id")).flatMap { $0.isEmpty ? nil : $0 } ?? info?.str("tmdb") ?? ""
+        if let c = cached(k) {
+            if !c.isEmpty { return c }
+            // البحث بالاسم ما لقى — بس فيه رقم TMDB من السيرفر: نجرب فيه
+            guard Int(tid) ?? 0 > 0, let o = await get("/\(kind)/\(tid)", [:]), let p = o["poster_path"] as? String, !p.isEmpty else { return nil }
+            let url = "https://image.tmdb.org/t/p/original" + p
+            save(k, url)
+            return url
+        }
         var path: String?
         // ١) رقم TMDB من السيرفر
-        let tid = (info?.str("tmdb_id")).flatMap { $0.isEmpty ? nil : $0 } ?? info?.str("tmdb") ?? ""
         if Int(tid) ?? 0 > 0, let o = await get("/\(kind)/\(tid)", [:]) {
             path = o["poster_path"] as? String
         }

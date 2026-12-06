@@ -72,6 +72,12 @@ class DetailsActivity : Activity() {
     private var bigPoster = ""
     private val bigImgs = mutableListOf<ImageView>()
     private var rawInfo: org.json.JSONObject? = null
+    /** بوستر TMDB وصل: يتبدل بمكانه بتلاشي خفيف وسريع (بدون إعادة بناء الصفحة) */
+    private fun setBigPoster(u: String) {
+        if (u == bigPoster) return
+        bigPoster = u
+        bigImgs.forEach { v -> v.load(u) { size(1080, 1620); crossfade(250) } }
+    }
     private var backdrop = ""
     private var plotOpen = false
     private var seasons: Map<Int, List<Episode>> = emptyMap()
@@ -164,6 +170,12 @@ class DetailsActivity : Activity() {
             }
         }
 
+        // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
+        TMDB.init(this)
+        scope.launch {
+            val tm = withContext(Bg.io) { runCatching { TMDB.poster(id, series, name, null) }.getOrNull() }
+            if (tm != null) setBigPoster(tm)
+        }
         if (Session.api == null) Store.current?.let { Session.open(this, it) }
         val api = Session.api ?: return finish()
         // "متابعة المشاهدة" من الرئيسية: يشتغل على طول من نفس المكان (عمودي = المشغل الصغير)
@@ -203,12 +215,10 @@ class DetailsActivity : Activity() {
             loaded = true
             render()
             pendingPlay?.let { pendingPlay = null; playEpisode(it) }
-            // بوستر بجودة عالية من TMDB: يتبدل بمكانه (بدون إعادة بناء الصفحة)
-            TMDB.init(this@DetailsActivity)
-            val tm = withContext(Bg.io) { runCatching { TMDB.poster(id, series, name, rawInfo) }.getOrNull() }
-            if (tm != null && tm != bigPoster) {
-                bigPoster = tm
-                bigImgs.forEach { v -> v.load(tm) { size(1080, 1620); crossfade(true) } }
+            // ما لقى بالاسم: برقم TMDB من السيرفر
+            if (bigPoster.isEmpty()) {
+                val tm = withContext(Bg.io) { runCatching { TMDB.poster(id, series, name, rawInfo) }.getOrNull() }
+                if (tm != null) setBigPoster(tm)
             }
         }
     }
