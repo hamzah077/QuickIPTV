@@ -792,6 +792,8 @@ struct DetailsView: View {
     /// تفاصيل إضافية من السيرفر (طاقم العمل، البلد، الجودة، الصوت…) — أقسام أسفل الصفحة (زي Apple TV)
     @State private var extra = DetailsExtra()
     @State private var aboutOpen = false
+    /// تفاصيل الفيلم/المسلسل ما وصلت من السيرفر: سطر «إعادة المحاولة» مكان القصة
+    @State private var infoFailed = false
     @MainActor static var extraCache: [String: DetailsExtra] = [:]
     /// مكان زر التشغيل على الشاشة: المشغل يكبر منه ويرجع له لما تسكره
     @State private var heroBox = FrameBox()
@@ -1089,7 +1091,16 @@ struct DetailsView: View {
 
     /// القصة بسطرين، و«المزيد» كبسولة بآخر السطر الثاني (زي Apple TV)
     @ViewBuilder private var phonePlot: some View {
-        if !plot.isEmpty {
+        if plot.isEmpty && infoFailed {
+            Button {
+                infoFailed = false; didLoad = false; loaded = false
+                Task { await load() }
+            } label: {
+                Label("تعذر تحميل التفاصيل — إعادة المحاولة", systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+            }
+            .buttonStyle(.plain)
+        } else if !plot.isEmpty {
             if plotOpen || plot.count <= 90 {
                 Text(plot).font(.body).foregroundStyle(.white.opacity(0.88))
                     .onTapGesture { withAnimation(.snappy) { plotOpen = false } }
@@ -1768,14 +1779,19 @@ struct DetailsView: View {
         }
         guard let api = model.api, !didLoad else { return }
         didLoad = true
-        // الفيلم: نجهز التشغيل من الحين (حجم الملف + أوله + آخره) — تضغط تشغيل ويبدأ على طول
-        if !vod.isSeries, let r = movieRequest() { ParallelStream.prewarm(r.url) }
+        infoFailed = false
         if loaded {
+            if !vod.isSeries, let r = movieRequest() { ParallelStream.prewarm(r.url) }
             if vod.isSeries, let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
             if resumeFrozen == nil { resumeFrozen = currentResume }; autoplay(); return
         }          // من الذاكرة (فتحت الصفحة قبل شوي): بدون تحميل ثاني
+        // الفيلم: تجهيز التشغيل (حجم الملف + أوله + آخره) بعد ما توصل التفاصيل — مو معها:
+        // اتصالات التجهيز مع طلب التفاصيل بنفس اللحظة على سيرفر بطيء = طلب التفاصيل يفشل (تختفي القصة والتقييم)
+        defer { if !vod.isSeries, let r = movieRequest() { ParallelStream.prewarm(r.url) } }
         if vod.isSeries {
-            if let res = try? await api.seriesInfo(vod.id) {
+            let res = try? await api.seriesInfo(vod.id)
+            if res == nil || (res?.info.isEmpty ?? true) { infoFailed = true }
+            if let res {
                 await settleOpen()
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
@@ -1789,7 +1805,7 @@ struct DetailsView: View {
                 // الحلقة اللي بتكملها: نجهز تشغيلها من الحين
                 if let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
             }
-        } else if let info = try? await api.vodInfo(vod.id) {
+        } else if let info = try? await api.vodInfo(vod.id), !info.isEmpty {
             await settleOpen()
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
             trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
@@ -1799,6 +1815,8 @@ struct DetailsView: View {
             setInfo(info, year: info.str("releasedate"))
             duration = Self.shortDuration(info.str("duration"))
             Self.infoCache[key]?.duration = duration
+        } else {
+            infoFailed = true
         }
         loaded = true
         if !plot.isEmpty || !meta.isEmpty || !seasons.isEmpty { saveCache() }

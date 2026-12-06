@@ -3478,6 +3478,16 @@
           }
         }
       }
+    },
+    "تعذر تحميل التفاصيل — إعادة المحاولة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load details — Try again"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
