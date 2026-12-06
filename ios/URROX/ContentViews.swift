@@ -820,6 +820,8 @@ struct DetailsView: View {
     @State private var ready = false
     /// من TMDB (زي Apple TV): الطاقم بصورهم، حلقات كل موسم بصورها ووصفها، كل الإعلانات، والسلسلة
     @State private var tmCast: [TMDBPerson] = []
+    /// القصة من TMDB بلغة التطبيق (لها الأولوية على قصة السيرفر)
+    @State private var tmPlot: String?
     @State private var tmSeasons: [Int: [Int: TMDBEpisode]] = [:]
     @State private var tmVideos: [TMDBVideo] = []
     @State private var tmCollection: TMDBCollection?
@@ -2095,8 +2097,12 @@ struct DetailsView: View {
             async let c = TMDB.credits(vod)
             async let v = TMDB.videos(vod)
             async let col = TMDB.collection(vod)
-            let (cc, vv, co) = await (c, v, col)
-            withAnimation(.easeOut(duration: 0.25)) { tmCast = cc; tmVideos = vv; tmCollection = co }
+            async let ov = TMDB.overview(vod)
+            let (cc, vv, co, o) = await (c, v, col, ov)
+            withAnimation(.easeOut(duration: 0.25)) {
+                tmCast = cc; tmVideos = vv; tmCollection = co
+                if let o { tmPlot = o; plot = o }
+            }
         }
         if isPad, padBackdrop == nil { Task { let b = await TMDB.backdrop(vod) ?? ""; withAnimation(.easeOut(duration: 0.3)) { padBackdrop = b } } }
         // شعار اسم الفيلم من TMDB
@@ -2120,6 +2126,7 @@ struct DetailsView: View {
                 await settleOpen()
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
+                if let t = tmPlot { plot = t }      // القصة بلغة التطبيق (TMDB) لها الأولوية
                 bigPoster = PhoneHomeTV.bigPoster(info)
                 if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod, info: info) { tmdbPoster = p } } }      // ما لقى بالاسم: برقم TMDB من السيرفر
                 let srvTrailer = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
@@ -2136,6 +2143,7 @@ struct DetailsView: View {
         } else if let info = try? await api.vodInfo(vod.id), !info.isEmpty {
             await settleOpen()
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
+            if let t = tmPlot { plot = t }      // القصة بلغة التطبيق (TMDB) لها الأولوية
             bigPoster = PhoneHomeTV.bigPoster(info)
             if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod, info: info) { tmdbPoster = p } } }          // ما لقى بالاسم: برقم TMDB من السيرفر
             let srvTrailer = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")

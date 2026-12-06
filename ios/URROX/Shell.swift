@@ -1453,6 +1453,7 @@ struct PhoneHomeTV: View {
                 i.backdrop = DetailsView.firstBackdrop(r.info)
                 i.poster = Self.bigPoster(r.info)
                 i.plot = r.info.str("plot")
+                if let o = await TMDB.overview(v) { i.plot = o }      // القصة بلغة التطبيق (TMDB)
                 i.meta = [String(r.info.str("releaseDate").prefix(4)), genres(r.info), stars(r.info)].filter { !$0.isEmpty }.joined(separator: " · ")
             } else {
                 guard let info = try? await api.vodInfo(v.id) else { continue }
@@ -1460,6 +1461,7 @@ struct PhoneHomeTV: View {
                 i.backdrop = DetailsView.firstBackdrop(info)
                 i.poster = Self.bigPoster(info)
                 i.plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
+                if let o = await TMDB.overview(v) { i.plot = o }      // القصة بلغة التطبيق (TMDB)
                 i.meta = [String(info.str("releasedate").prefix(4)), genres(info), DetailsView.shortDuration(info.str("duration")), stars(info)]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
             }

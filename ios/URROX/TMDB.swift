@@ -241,6 +241,18 @@ extension TMDB {
     private static func xSet(_ k: String, _ v: Any) { xLock.lock(); xMem[k] = v; xLock.unlock() }
     private static func vk(_ vod: Vod) -> String { (vod.isSeries ? "series:" : "movie:") + vod.id }
 
+    /// القصة بلغة التطبيق: عربي (لو موجودة بالعربي) أو إنجليزي — nil = ما فيه (تبقى قصة السيرفر)
+    static func overview(_ vod: Vod) async -> String? {
+        let ar = AppLang.isArabic
+        let k = "ov:\(ar ? "ar" : "en"):" + vk(vod)
+        if let c: String = xGet(k) { return c.isEmpty ? nil : c }
+        guard let id = await tmdbID(vod, info: nil), id > 0,
+              let o = await get("/\(vod.isSeries ? "tv" : "movie")/\(id)", [:], lang: ar ? "ar" : "en-US") else { return nil }
+        let t = (o["overview"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        xSet(k, t)
+        return t.isEmpty ? nil : t
+    }
+
     /// الطاقم: المخرج أول، وبعده الممثلين (بالترتيب) — صورة كل واحد (لو موجودة) واسم الشخصية
     static func credits(_ vod: Vod) async -> [TMDBPerson] {
         let k = "cr:" + vk(vod)
@@ -265,12 +277,14 @@ extension TMDB {
 
     /// حلقات موسم: صورة لقطة، والوصف (عربي لو موجود، غير كذا إنجليزي)، والاسم والمدة وتاريخ العرض — بالرقم
     static func season(_ vod: Vod, _ n: Int) async -> [Int: TMDBEpisode] {
-        let k = "se:\(n):" + vk(vod)
+        let arabic = AppLang.isArabic
+        let k = "se:\(n):\(arabic):" + vk(vod)
         if let c: [Int: TMDBEpisode] = xGet(k) { return c }
         guard vod.isSeries, let id = await tmdbID(vod, info: nil), id > 0 else { return [:] }
-        async let ar = get("/tv/\(id)/season/\(n)", [:], lang: "ar")
-        async let en = get("/tv/\(id)/season/\(n)", [:])
-        let (a, e) = await (ar, en)
+        // وصف الحلقة بلغة التطبيق: العربي (لو موجود) — التطبيق إنجليزي = إنجليزي بس
+        let arTask = Task { () -> [String: Any]? in arabic ? await get("/tv/\(id)/season/\(n)", [:], lang: "ar") : nil }
+        let e = await get("/tv/\(id)/season/\(n)", [:])
+        let a = await arTask.value
         var arMap: [Int: [String: Any]] = [:]
         for x in (a?["episodes"] as? [[String: Any]] ?? []) { if let num = x["episode_number"] as? Int { arMap[num] = x } }
         var out: [Int: TMDBEpisode] = [:]

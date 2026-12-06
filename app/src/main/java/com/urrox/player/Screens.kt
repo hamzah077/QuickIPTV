@@ -704,7 +704,10 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                         runCatching { Session.api?.let { api -> if (x.tSeries) api.seriesInfo(x.tId).first else api.vodInfo(x.tId) } }.getOrNull()
                     } ?: continue
                     if (info.length() == 0) continue
-                    heroInfo[key] = heroMeta(info, x.tSeries) to info.optString("plot").ifEmpty { info.optString("description") }.trim().takeIf { it != "null" }.orEmpty()
+                    // القصة بالعربي من TMDB (لو موجودة) — غير كذا قصة السيرفر
+                    TMDB.init(a)
+                    val ar = withContext(Bg.io) { runCatching { TMDB.overview(x.tId, x.tSeries, x.title) }.getOrNull() }
+                    heroInfo[key] = heroMeta(info, x.tSeries) to (ar ?: info.optString("plot").ifEmpty { info.optString("description") }.trim().takeIf { it != "null" }.orEmpty())
                     // TMDB ما لقى بالاسم (""): برقم TMDB من السيرفر، غير كذا الأكبر من السيرفر
                     if (heroPoster[key] == "") {
                         TMDB.init(a)

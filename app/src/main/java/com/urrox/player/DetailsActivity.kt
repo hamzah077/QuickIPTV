@@ -234,6 +234,7 @@ class DetailsActivity : Activity() {
                 if (series) {
                     val (info, s) = withContext(Dispatchers.IO) { api.seriesInfo(id) }
                     plot = info.optString("plot")
+                    tmPlot?.let { plot = it }      // القصة بالعربي (TMDB) لها الأولوية
                     trailer = info.optString("youtube_trailer")
                     // خلفية TMDB اللي بدون كتابة (لو وصلت قبل) لها الأولوية
                     if (!backdrop.contains("/t/p/w1280/")) backdrop = info.optJSONArray("backdrop_path")?.optString(0).orEmpty()
@@ -252,6 +253,7 @@ class DetailsActivity : Activity() {
                 } else {
                     val info = withContext(Dispatchers.IO) { api.vodInfo(id) }
                     plot = info.optString("plot").ifEmpty { info.optString("description") }
+                    tmPlot?.let { plot = it }      // القصة بالعربي (TMDB) لها الأولوية
                     trailer = info.optString("youtube_trailer").ifEmpty { info.optString("trailer") }
                     kicker = meta(info.optString("releasedate").take(4), info.optString("genre"), info.optString("rating"), info.optString("duration"))
                     setInfo(info.optString("releasedate"), info.optString("genre"), info.optString("rating"), info.optString("duration"))
@@ -312,6 +314,8 @@ class DetailsActivity : Activity() {
 
     // ---------- من TMDB (زي Apple TV): الطاقم بصورهم، الحلقات بصورها ووصفها، كل الإعلانات، والسلسلة ----------
     private var tmCast: List<TMDB.Person> = emptyList()
+    /** القصة بالعربي من TMDB (لها الأولوية على قصة السيرفر) */
+    private var tmPlot: String? = null
     private var tmVideos: List<TMDB.Video> = emptyList()
     private var tmCollection: TMDB.Collection? = null
     private val tmSeasons = HashMap<Int, Map<Int, TMDB.Ep>>()
@@ -320,6 +324,10 @@ class DetailsActivity : Activity() {
     private fun loadTmdbExtras() {
         TMDB.init(this)
         scope.launch {
+            launch {
+                val o = withContext(Bg.io) { runCatching { TMDB.overview(id, series, name) }.getOrNull() } ?: return@launch
+                tmPlot = o; plot = o; if (loaded) render()
+            }
             val r = withContext(Bg.io) {
                 Triple(runCatching { TMDB.credits(id, series, name) }.getOrDefault(emptyList()),
                     runCatching { TMDB.videos(id, series, name) }.getOrDefault(emptyList()),

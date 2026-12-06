@@ -107,6 +107,18 @@ object TMDB {
     private val xMem = HashMap<String, Any>()
     private fun vk(id: String, series: Boolean) = (if (series) "series:" else "movie:") + id
 
+    /** القصة بالعربي (لغة التطبيق) لو موجودة — null = ما فيه (تبقى قصة السيرفر). تنادى من خيط خلفي */
+    fun overview(id: String, series: Boolean, name: String): String? {
+        val k = "ov:ar:" + vk(id, series)
+        synchronized(xMem) { (xMem[k] as? String) }?.let { return it.ifEmpty { null } }
+        val tm = tmdbId(id, series, name, null) ?: return null
+        if (tm <= 0) return null
+        val o = get("/${if (series) "tv" else "movie"}/$tm", emptyMap(), lang = "ar") ?: return null
+        val t = o.optString("overview").takeIf { it != "null" }.orEmpty().trim()
+        synchronized(xMem) { xMem[k] = t }
+        return t.ifEmpty { null }
+    }
+
     /** الطاقم: المخرج أول، وبعده الممثلين — صورة كل واحد واسم الشخصية. تنادى من خيط خلفي */
     fun credits(id: String, series: Boolean, name: String): List<Person> {
         val k = "cr:" + vk(id, series)

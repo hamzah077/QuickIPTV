@@ -313,7 +313,9 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val api = Session.api ?: return null
         val o = if (series) api.seriesInfo(id).first else api.vodInfo(id)
         fun s(k: String) = o.optString(k).takeIf { it != "null" }.orEmpty()
-        val pl = s("plot").ifBlank { s("description") }
+        // القصة بالعربي من TMDB (لو موجودة) — غير كذا قصة السيرفر
+        TMDB.init(a)
+        val pl = runCatching { TMDB.overview(id, series, s("name").ifBlank { s("title") }) }.getOrNull() ?: s("plot").ifBlank { s("description") }
         val year = (if (series) s("releaseDate") else s("releasedate")).take(4)
         val genre = s("genre").split(',', '/').firstOrNull()?.trim().orEmpty()
         val dur = if (series) "" else s("duration").take(5)
