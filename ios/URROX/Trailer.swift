@@ -112,7 +112,11 @@ struct HeroTrailer: UIViewRepresentable {
     /// وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
     var onHide: () -> Void = {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPlaying: onPlaying, onEnd: onEnd, onHide: onHide) }
+    func makeCoordinator() -> Coordinator { Coordinator(videoID: videoID, onPlaying: onPlaying, onEnd: onEnd, onHide: onHide) }
+
+    /// مشغل يوتيوب بنسخة الكمبيوتر: بدون أزرار فوق الفيديو (نسخة الجوال تحط زر إيقاف بالنص أول ما يبدأ،
+    /// وما نقدر نضغط داخل يوتيوب من التطبيق — الآيفون يمنع اللمس الوهمي داخل صفحات المواقع الثانية)
+    static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 
     /// تجهيز مسبق: أول متصفح بالتطبيق ياخذ وقت (تشغيل محرك الويب + تحميل سكربت يوتيوب) — نسويه مرة وحدة بالخلفية
     /// قبل ما يثبت الإعلان، فلما يجي وقت التريلر يبدأ أسرع
@@ -120,6 +124,7 @@ struct HeroTrailer: UIViewRepresentable {
     @MainActor static func prewarm() {
         guard warm == nil else { return }
         let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        w.customUserAgent = desktopUA
         w.loadHTMLString("<html><head><script src=\"https://www.youtube.com/iframe_api\"></script></head><body></body></html>",
                          baseURL: URL(string: "https://urrox.app/"))
         warm = w
@@ -139,6 +144,8 @@ struct HeroTrailer: UIViewRepresentable {
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.isUserInteractionEnabled = false
         w.clipsToBounds = true
+        w.customUserAgent = Self.desktopUA
+        context.coordinator.web = w
         w.loadHTMLString(Self.html(videoID), baseURL: URL(string: "https://urrox.app/"))
         return w
     }
@@ -151,12 +158,15 @@ struct HeroTrailer: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
+        let videoID: String
         let onPlaying: () -> Void
         let onEnd: () -> Void
         let onHide: () -> Void
+        weak var web: WKWebView?
         private var done = false
-        init(onPlaying: @escaping () -> Void, onEnd: @escaping () -> Void, onHide: @escaping () -> Void) {
-            self.onPlaying = onPlaying; self.onEnd = onEnd; self.onHide = onHide
+        private var desktop = true
+        init(videoID: String, onPlaying: @escaping () -> Void, onEnd: @escaping () -> Void, onHide: @escaping () -> Void) {
+            self.videoID = videoID; self.onPlaying = onPlaying; self.onEnd = onEnd; self.onHide = onHide
         }
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let s = message.body as? String else { return }
@@ -165,6 +175,11 @@ struct HeroTrailer: UIViewRepresentable {
                 switch s {
                 case "playing": self.onPlaying()
                 case "hide": self.onHide()
+                case "failed" where self.desktop:
+                    // نسخة الكمبيوتر ما اشتغلت على هالجهاز: نرجع لمشغل الجوال (أحسن من ما يطلع تريلر)
+                    self.desktop = false
+                    self.web?.customUserAgent = nil
+                    self.web?.loadHTMLString(HeroTrailer.html(self.videoID), baseURL: URL(string: "https://urrox.app/"))
                 default: self.done = true; self.onEnd()
                 }
             }

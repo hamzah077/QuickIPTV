@@ -284,6 +284,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         val trailerIds = HashMap<String, String>()
         /** متصفح مجهز مسبقا (يبقى بالذاكرة: محرك الويب وسكربت يوتيوب جاهزين للتريلر) */
         @android.annotation.SuppressLint("StaticFieldLeak") var warmWeb: android.webkit.WebView? = null
+        const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
     // التلفزيون: مسافة كبيرة تحت عشان آخر صف يقدر يطلع لفوق (كل صف تنزل له يصير أول الشاشة — نمط نتفلكس)
     private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(6), 0, a.dp(if (a.nf) 220 else 24)); clipChildren = false }
@@ -745,6 +746,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         if (Store.heroTrailer && warmWeb == null) runCatching {
             warmWeb = android.webkit.WebView(a.applicationContext).apply {
                 settings.javaScriptEnabled = true
+                settings.userAgentString = DESKTOP_UA
                 loadDataWithBaseURL("https://urrox.app/", "<html><head><script src=\"https://www.youtube.com/iframe_api\"></script></head><body></body></html>", "text/html", "utf-8", null)
             }
         }
@@ -798,6 +800,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         w.settings.javaScriptEnabled = true
         w.settings.domStorageEnabled = true
         w.settings.mediaPlaybackRequiresUserGesture = false
+        // مشغل يوتيوب بنسخة الكمبيوتر: بدون زر الإيقاف اللي يطلع بالنص بنسخة الجوال
+        w.settings.userAgentString = DESKTOP_UA
         w.webChromeClient = android.webkit.WebChromeClient()
         w.webViewClient = android.webkit.WebViewClient()
         w.alpha = 0f
