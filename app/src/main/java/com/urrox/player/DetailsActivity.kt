@@ -524,7 +524,8 @@ class DetailsActivity : Activity() {
         when (ev.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> {
                 pullDownY = ev.rawY; pullDownX = ev.rawX; pulling = false
-                pullCandidate = (phoneScroll?.scrollY ?: 0) <= 0
+                // من البوستر فوق بس، والصفحة بأولها (نفس الآيفون)
+                pullCandidate = (phoneScroll?.scrollY ?: 0) <= 0 && ev.rawY < resources.displayMetrics.widthPixels * 1.5f - dp(60)
                 pullVel?.recycle(); pullVel = android.view.VelocityTracker.obtain()
             }
         }
