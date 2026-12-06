@@ -174,18 +174,22 @@ var player, started=false, shown=false, timer=null;
 function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
 function want(){
   if(timer)return;
-  timer=setTimeout(function(){timer=null;if(player.getPlayerState()===1){started=true;shown=true;post('playing');}},2000);
+  var t0=player.getCurrentTime();
+  timer=setInterval(function(){
+    if(player.getPlayerState()!==1){clearInterval(timer);timer=null;return;}
+    if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;post('playing');}
+  },80);
 }
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
-    events:{onReady:function(e){e.target.mute();e.target.playVideo();},
+    events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){
               if(e.data===1){want();return;}
-              if(timer){clearTimeout(timer);timer=null;}
+              if(timer){clearInterval(timer);timer=null;}
               if(e.data===0){post('ended');return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;post('hide');}
-              if(e.data===2)player.playVideo();},
+              if(e.data===2)setTimeout(function(){player.playVideo();},300);},
             onError:function(e){post('failed');}}});
 }
 setTimeout(function(){if(!started)post('failed');},14000);

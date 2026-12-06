@@ -778,7 +778,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         w.alpha = 0f
         var done = false
         w.addJavascriptInterface(object {
-            @android.webkit.JavascriptInterface fun playing() { w.post { if (trailerWeb === w) w.animate().alpha(1f).setDuration(1200).start() } }
+            @android.webkit.JavascriptInterface fun playing() { w.post { if (trailerWeb === w) w.animate().alpha(1f).setDuration(350).start() } }
             // وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
             @android.webkit.JavascriptInterface fun hide() { w.post { if (trailerWeb === w) w.animate().alpha(0f).setDuration(200).start() } }
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && trailerWeb === w) { done = true; onEnd() } } }
@@ -808,18 +808,22 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 var player, started=false, shown=false, timer=null;
 function want(){
   if(timer)return;
-  timer=setTimeout(function(){timer=null;if(player.getPlayerState()===1){started=true;shown=true;URROX.playing();}},2000);
+  var t0=player.getCurrentTime();
+  timer=setInterval(function(){
+    if(player.getPlayerState()!==1){clearInterval(timer);timer=null;return;}
+    if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;URROX.playing();}
+  },80);
 }
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:'$id',host:'https://www.youtube.com',
-    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,origin:'https://urrox.app'},
-    events:{onReady:function(e){e.target.mute();e.target.playVideo();},
+    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
+    events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){
               if(e.data===1){want();return;}
-              if(timer){clearTimeout(timer);timer=null;}
+              if(timer){clearInterval(timer);timer=null;}
               if(e.data===0){URROX.ended();return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;URROX.hide();}
-              if(e.data===2)player.playVideo();},
+              if(e.data===2)setTimeout(function(){player.playVideo();},300);},
             onError:function(e){URROX.ended();}}});
 }
 setTimeout(function(){if(!started)URROX.ended();},14000);
