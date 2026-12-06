@@ -105,17 +105,17 @@ extension HistoryItem {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         key = try c.decode(String.self, forKey: .key)
-        type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? nil ?? ""
-        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil ?? ""
-        sub = (try? c.decodeIfPresent(String.self, forKey: .sub)) ?? nil ?? ""
-        image = (try? c.decodeIfPresent(String.self, forKey: .image)) ?? nil ?? ""
-        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? nil ?? ""
-        seriesId = (try? c.decodeIfPresent(String.self, forKey: .seriesId)) ?? nil ?? ""
-        pos = (try? c.decodeIfPresent(Double.self, forKey: .pos)) ?? nil ?? 0
-        dur = (try? c.decodeIfPresent(Double.self, forKey: .dur)) ?? nil ?? 0
-        ts = (try? c.decodeIfPresent(Date.self, forKey: .ts)) ?? nil ?? Date()
-        season = (try? c.decodeIfPresent(Int.self, forKey: .season)) ?? nil ?? 0
-        epNum = (try? c.decodeIfPresent(Int.self, forKey: .epNum)) ?? nil ?? 0
+        type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? ""
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        sub = (try? c.decodeIfPresent(String.self, forKey: .sub)) ?? ""
+        image = (try? c.decodeIfPresent(String.self, forKey: .image)) ?? ""
+        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? ""
+        seriesId = (try? c.decodeIfPresent(String.self, forKey: .seriesId)) ?? ""
+        pos = (try? c.decodeIfPresent(Double.self, forKey: .pos)) ?? 0
+        dur = (try? c.decodeIfPresent(Double.self, forKey: .dur)) ?? 0
+        ts = (try? c.decodeIfPresent(Date.self, forKey: .ts)) ?? Date()
+        season = (try? c.decodeIfPresent(Int.self, forKey: .season)) ?? 0
+        epNum = (try? c.decodeIfPresent(Int.self, forKey: .epNum)) ?? 0
     }
 }
 
@@ -123,13 +123,15 @@ extension HistoryBackup {
     private enum K: String, CodingKey { case app, version, created, account, history, favs, settings, server, username, password }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
-        app = (try? c.decodeIfPresent(String.self, forKey: .app)) ?? nil ?? "URROX"
+        app = (try? c.decodeIfPresent(String.self, forKey: .app)) ?? "URROX"
         guard app == "URROX" else { throw DecodingError.dataCorruptedError(forKey: .app, in: c, debugDescription: "not URROX") }
-        version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? nil ?? 1
-        created = (try? c.decodeIfPresent(Date.self, forKey: .created)) ?? nil
-            ?? ((try? c.decodeIfPresent(Double.self, forKey: .created)) ?? nil).map { Date(timeIntervalSince1970: $0 > 1e11 ? $0 / 1000 : $0) }
-            ?? Date()
-        account = (try? c.decodeIfPresent(String.self, forKey: .account)) ?? nil ?? ""
+        version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
+        let d1: Date? = try? c.decodeIfPresent(Date.self, forKey: .created)
+        let n1: Double? = try? c.decodeIfPresent(Double.self, forKey: .created)
+        if let d1 { created = d1 }
+        else if let n1 { created = Date(timeIntervalSince1970: n1 > 1e11 ? n1 / 1000 : n1) }
+        else { created = Date() }
+        account = (try? c.decodeIfPresent(String.self, forKey: .account)) ?? ""
         // عنصر سجل خربان ما يرفض النسخة كلها: نتخطاه
         if var arr = try? c.nestedUnkeyedContainer(forKey: .history) {
             var out: [HistoryItem] = []
@@ -139,11 +141,11 @@ extension HistoryBackup {
             }
             history = out
         } else { history = [] }
-        favs = (try? c.decodeIfPresent([String].self, forKey: .favs)) ?? nil
-        settings = (try? c.decodeIfPresent([String: String].self, forKey: .settings)) ?? nil
-        server = (try? c.decodeIfPresent(String.self, forKey: .server)) ?? nil
-        username = (try? c.decodeIfPresent(String.self, forKey: .username)) ?? nil
-        password = (try? c.decodeIfPresent(String.self, forKey: .password)) ?? nil
+        favs = (try? c.decodeIfPresent([String].self, forKey: .favs))
+        settings = (try? c.decodeIfPresent([String: String].self, forKey: .settings))
+        server = (try? c.decodeIfPresent(String.self, forKey: .server))
+        username = (try? c.decodeIfPresent(String.self, forKey: .username))
+        password = (try? c.decodeIfPresent(String.self, forKey: .password))
         // نسخة الأندرويد (prefs) ما تنقرا هنا — تروح لـ fromAndroid
         if history.isEmpty && favs == nil && server == nil && username == nil { throw DecodingError.dataCorruptedError(forKey: .history, in: c, debugDescription: "empty") }
     }
