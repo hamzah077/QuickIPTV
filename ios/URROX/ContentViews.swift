@@ -2404,49 +2404,51 @@ final class FrameBox { var rect: CGRect? = nil }
     static var episodes: [String: CGRect] = [:]
 }
 
-/// حركة البوستر ← الصفحة: الصفحة كاملة تتصغر وتنقص بمقاس البوستر ومكانه، وتكبر لين تعبي الشاشة
-/// (مقياس واحد + نقطة ارتكاز محسوبة = بدون إزاحة، فما تتأثر بالعربي/الإنجليزي)
-/// فتح صفحة الفيلم من البوستر: الصفحة كاملة بمقاس البوستر ومكانه (ومقصوصة بشكله) وتكبر لين تعبي الشاشة.
-/// Animatable: SwiftUI يعطينا التقدم بكل فريم ونحسب منه المقياس والقص والشفافية — حركة وحدة ناعمة لين آخرها
+/// فتح صفحة الفيلم من البوستر بأسلوب تطبيق Apple TV (محلل فريم فريم من تسجيل التطبيق نفسه):
+/// ١) بطاقة بلون الخلفية تكبر من البوستر لين تعبي الشاشة (~٠٫٣ ث)، وصورة البوستر داخلها تذوب للأسود
+/// ٢) بعدها محتوى الصفحة يظهر بتلاشي بمكانه (بدون تكبير ولا إزاحة)
+/// الصفحة نفسها ما تتصغر ولا تنقص أبدا = ما فيه إعادة ترتيب ولا نطة؛ اللي يتحرك بس مستطيل وصورة.
+/// Animatable: تقدم واحد خطي بكل فريم، ونحسب منه المرحلتين بمنحنياتها
 struct ZoomIn: ViewModifier, Animatable {
-    /// مدة الفتح (بيانات السيرفر تنحط بعدها)
-    static let duration = 0.5
     var p: Double
     let rect: CGRect
     let screen: CGSize
-    /// صورة البوستر اللي ضغطته: فوق الصفحة بنفس مكانه، تكبر معها وتتلاشى (تكشف الصفحة تحتها)
     var poster: String = ""
     var animatableData: Double {
         get { p }
         set { p = newValue }
     }
+    /// المدة كاملة، ونصيب التكبير منها
+    static let duration = 0.72
+    static let split = 0.42
+
     func body(content: Content) -> some View {
         let W = max(screen.width, 1), H = max(screen.height, 1)
-        let s0 = min(max(rect.width / W, 0.05), 0.95)
-        let s = s0 + (1 - s0) * p
-        // النقطة اللي تبقى مكانها: A + s0·(0 − A) = مكان البوستر ⇒ A = المكان / (1 − s0)
-        let ax = rect.minX / (1 - s0), ay = rect.minY / (1 - s0)
-        let h0 = min(rect.height / s0, H)
-        // البوستر يغطي الصفحة أول، ويتلاشى بأول ٦٠٪ من الحركة
-        let fade = max(0, 1 - p / 0.6)
+        let t = min(1, p / Self.split)
+        let e = 1 - pow(1 - t, 3)                                // يبدأ سريع ويهدى لين يوقف (زي Apple)
+        let f = max(0, min(1, (p - Self.split * 0.85) / (1 - Self.split * 0.85)))
+        let fade = f * f * (3 - 2 * f)
+        let x = rect.minX * (1 - e), y = rect.minY * (1 - e)
+        let w = rect.width + (W - rect.width) * e, h = rect.height + (H - rect.height) * e
+        let r = 12 + 28 * e
         content
-            .overlay(alignment: .top) {
-                if p < 1, !poster.isEmpty {
-                    CachedImage(url: poster, size: rect.size)
-                        .frame(width: W, height: h0)
-                        .clipped()
-                        .opacity(fade)
-                        .allowsHitTesting(false)
+            .opacity(p >= 1 ? 1 : fade)
+            .background(alignment: .topLeading) {
+                if p < 1 {
+                    ZStack {
+                        Theme.bg
+                        if !poster.isEmpty {
+                            CachedImage(url: poster, size: rect.size)
+                                .frame(width: w, height: h)
+                                .opacity(1 - min(1, t / 0.7))
+                        }
+                    }
+                    .frame(width: w, height: h)
+                    .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
+                    .offset(x: x, y: y)
+                    .allowsHitTesting(false)
                 }
             }
-            .mask(alignment: .top) {
-                // بمقاس البوستر وزواياه ← أكبر من الشاشة (ما يقص شي)
-                RoundedRectangle(cornerRadius: (12 / s0) * (1 - p), style: .continuous)
-                    .frame(height: h0 + (H + 2000 - h0) * p)
-                    .offset(y: -1000 * p)
-            }
-            .scaleEffect(s, anchor: UnitPoint(x: ax / W, y: ay / H))
-            // (قبل: الصفحة تبدأ شفافة ٣٠٪ = البوستر الأصلي تحتها يبان ويبقى مكانه وهي تكبر)
     }
 }
 
@@ -2556,8 +2558,8 @@ struct DetailsOverlay: View {
         }
         .onAppear {
             guard item.source != nil, !reduceMotion, zoomP < 1 else { return }
-            // منحنى ناعم: يتسارع بهدوء ويهدى بهدوء (الصفحة كاملة تكبر من البوستر)
-            withAnimation(.timingCurve(0.25, 0.1, 0.1, 1, duration: ZoomIn.duration)) { zoomP = 1 }
+            // تقدم خطي، والمنحنيات محسوبة داخل ZoomIn لكل مرحلة (تكبير البطاقة ثم ظهور المحتوى)
+            withAnimation(.linear(duration: ZoomIn.duration)) { zoomP = 1 }
         }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .init("demoCloseDetails"))) { _ in close() }
