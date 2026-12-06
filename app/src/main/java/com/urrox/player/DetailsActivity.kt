@@ -66,6 +66,8 @@ class DetailsActivity : Activity() {
         }
     }
     private var plot = ""
+    /** بيانات إضافية (طاقم العمل، البلد، الجودة، الصوت…) — أقسام أسفل صفحة الجوال (زي Apple TV) */
+    private var extra = DetailsExtra()
     private var backdrop = ""
     private var plotOpen = false
     private var seasons: Map<Int, List<Episode>> = emptyMap()
@@ -174,6 +176,7 @@ class DetailsActivity : Activity() {
                     backdrop = info.optJSONArray("backdrop_path")?.optString(0).orEmpty()
                     kicker = meta(info.optString("releaseDate").take(4), info.optString("genre"), info.optString("rating"))
                     setInfo(info.optString("releaseDate"), info.optString("genre"), info.optString("rating"))
+                    extra = DetailsExtra(info)
                     seasons = s
                     season = seriesResume()?.first?.season ?: s.keys.firstOrNull() ?: 1
                     // شغال من "متابعة المشاهدة": نجهز الحلقة السابقة/التالية وتعلم المقدمة والتتر
@@ -188,6 +191,7 @@ class DetailsActivity : Activity() {
                     trailer = info.optString("youtube_trailer").ifEmpty { info.optString("trailer") }
                     kicker = meta(info.optString("releasedate").take(4), info.optString("genre"), info.optString("rating"), info.optString("duration"))
                     setInfo(info.optString("releasedate"), info.optString("genre"), info.optString("rating"), info.optString("duration"))
+                    extra = DetailsExtra(info)
                 }
             } catch (e: Exception) {
                 plot = e.message ?: "تعذر تحميل التفاصيل"
@@ -609,7 +613,7 @@ class DetailsActivity : Activity() {
             }
         } else if (!isTv()) {
             // أسلوب Apple TV: صورة طويلة بعرض الشاشة (ورا الساعة) وفوقها من تحت الاسم والأزرار
-            head.addView(appleHero(), lp(MATCH, (resources.displayMetrics.widthPixels * 1.42f).toInt()))
+            head.addView(appleHero(), lp(MATCH, WRAP))
         } else {
             val hero = FrameLayout(this)
             hero.addView(ImageView(this).apply {
@@ -624,9 +628,8 @@ class DetailsActivity : Activity() {
             head.addView(hero, lp(MATCH, heroH))
         }
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16) + inL, dp(if (fixed) 14 else 2), dp(16) + inR, dp(6)) }
-        if (!fixed && !isTv()) appleInfo(body)          // الصورة فوقها الاسم والأزرار: هنا القصة والسنة والمدة بس
-        else info(body, big = true, center = !isTv())        // وهو شغال (المشغل فوق): الاسم والأزرار هنا
-        head.addView(body)
+        val apple = !fixed && !isTv()           // الجوال (أسلوب Apple TV): كل شي فوق على الصورة
+        if (!apple) { info(body, big = true, center = !isTv()); head.addView(body) }        // وهو شغال (المشغل فوق): الاسم والأزرار هنا
 
         if (series && phoneCards) {
             // الجوال (أسلوب Apple TV): «الموسم N ⌄» وتحته الحلقات بطاقات بصف يتمرر بالعرض
@@ -635,12 +638,16 @@ class DetailsActivity : Activity() {
             val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
             phoneScroll = sc
             if (keepY > 0) sc.post { sc.scrollTo(0, keepY) }
-            head.setPadding(0, 0, 0, inB + dp(24))
+            head.setPadding(0, 0, 0, inB + dp(40))
             head.addView(seasonPicker(), lp(WRAP, WRAP).apply { setMargins(dp(16) + inL, dp(14), dp(16) + inR, dp(6)) })
             if (!loaded) head.addView(loadingView())
             episodes.header = null
             head.addView(episodeList().apply {
                 setPadding(dp(10) + inL, 0, dp(10) + inR, 0); isNestedScrollingEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+            }, lp(MATCH, WRAP))
+            if (apple) head.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16) + inL, dp(4), dp(16) + inR, 0)
+                appleSections(this)
             }, lp(MATCH, WRAP))
             sc.addView(head)
             root.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH).apply { if (fixed) topMargin = heroH })
@@ -655,9 +662,13 @@ class DetailsActivity : Activity() {
         } else {
             val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
             phoneScroll = sc
-            head.setPadding(0, 0, 0, inB + dp(24))
-            // أسلوب Apple TV: أفلام مشابهة (من نفس التصنيف) تحت الفيلم
-            if (!isTv()) head.addView(LinearLayout(this).apply {
+            head.setPadding(0, 0, 0, inB + dp(40))
+            // أسلوب Apple TV: الإعلانات، ذات صلة، طاقم العمل، حول، معلومات، اللغات
+            if (apple) head.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16) + inL, 0, dp(16) + inR, 0)
+                appleSections(this)
+            }, lp(MATCH, WRAP))
+            else if (!isTv()) head.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(16) + inL, dp(18), inR, 0)
                 similarRow(this)
             }, lp(MATCH, WRAP))
@@ -752,69 +763,51 @@ class DetailsActivity : Activity() {
         (getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
     }
 
+    /**
+     * نسخة من صفحة الفيلم في تطبيق Apple TV (نفس الآيفون):
+     * الصورة بعرض الشاشة فوق (ورا الساعة) وتذوب في نسخة مغبشة غامقة منها تكمل لين آخر سطر المعلومات، بعدها حد مستقيم.
+     * عليها: الاسم والتصنيفات وزر تشغيل أبيض و✓، والقصة بسطرين و«المزيد»، والسنة والمدة والشارات.
+     */
     private fun appleHero(): View {
+        val W = resources.displayMetrics.widthPixels
+        val imgH = (W * 1.5f).toInt()
         val hero = FrameLayout(this)
+        // تحت: نفس الصورة مغبشة وغامقة (صورة صغيرة مكبرة = تغبيش، وأندرويد 12+ تغبيش حقيقي)
         hero.addView(ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            load(icon.ifEmpty { null }) { size(720, 1020) }
+            load(icon.ifEmpty { null }) { size(40, 60) }
+            if (android.os.Build.VERSION.SDK_INT >= 31) setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(30f), dpf(30f), android.graphics.Shader.TileMode.CLAMP))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
-        // ظل خفيف فوق (الساعة والأزرار تبان) والصورة تذوب بلون الصفحة من تحت (بدون حد)
+        hero.addView(View(this).apply { setBackgroundColor(0x73000000) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // فوق: الصورة واضحة وتذوب من تحت
+        hero.addView(FadeImage(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            load(icon.ifEmpty { null }) { size(720, 1080) }
+        }, FrameLayout.LayoutParams(MATCH, imgH))
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x59000000, 0, 0, 0, (C.BG and 0x00FFFFFF) or 0xD9000000.toInt(), C.BG))
+                intArrayOf(0x4D000000, 0, 0, 0, 0x59000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
-        // فوق: رجوع (البداية) — والإعلان والتحميل (النهاية) بأزرار زجاج
-        hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 22) },
-            FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(12) + maxOf(inL, inR) })
-        val tools = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(0x59202024, dpf(22f)); setPadding(dp(4), 0, dp(4), 0)
-        }
-        if (trailer.isNotBlank()) tools.addView(glassCircle(R.drawable.ic_play, "الإعلان", 44) { openTrailer() }.apply { background = focusBg(normal = 0, radius = 22); tag = "trailer" })
-        if (!series) {
-            // التحميل: أيقونة وتحتها النسبة (نفس الزر اللي تحدثه حالة التحميل)
-            val dl = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
-                setPadding(dp(10), 0, dp(10), 0); minimumHeight = dp(44)
-                background = focusBg(normal = 0, radius = 22); tag = "dl"
-                addView(icon(R.drawable.ic_download, 0xFFFFFFFF.toInt(), 20))
-                addView(text("", 12f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(dp(4), 0, 0, 0) })
-                setOnClickListener { movieDlClick() }
-                contentDescription = "تحميل"
-            }
-            dlBtn = dl
-            tools.addView(dl, lp(WRAP, dp(44)))
-        } else if (seasons.isNotEmpty()) {
-            tools.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", 44) { downloadSeason() }.apply { background = focusBg(normal = 0, radius = 22); tag = "dlseason" })
-        }
-        if (tools.childCount > 0) hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(44), Gravity.TOP or Gravity.END).apply {
-            topMargin = inT + dp(6); marginEnd = dp(12) + maxOf(inL, inR)
-        })
-        if (!series) hero.post { refreshDl() }
 
-        // تحت: (وين وصلت) ← الاسم ← النوع والتصنيفات ← تشغيل + ＋
+        // تحت: الاسم ← النوع والتصنيفات ← تشغيل + ✓ ← القصة ← السنة والمدة والشارات
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22) + inL, 0, dp(22) + inR, dp(10))
+            setPadding(inL, 0, inR, dp(18))
         }
-        val resumeLabel = if (series) seriesResume()?.second?.takeIf { it != "تشغيل" && it != "لا توجد حلقات" }
-            else Store.resumePoint("movie:$id").takeIf { it > 0 }?.let { "متابعة · ${fmtTime(it)}" }
-        if (series && resumeLabel != null) bottom.addView(text(resumeLabel, 12f, 0xFFFFFFFF.toInt(), bold = true).apply {
-            setPadding(dp(10), dp(4), dp(10), dp(4)); background = rounded(0x73000000, dpf(12f))
-        }, lp(WRAP, WRAP).apply { bottomMargin = dp(8) })
-        bottom.addView(text(name, 32f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+        bottom.addView(text(name, 34f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
             gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-            setShadowLayer(dpf(10f), 0f, dpf(2f), 0x73000000)
+            setShadowLayer(dpf(12f), 0f, dpf(2f), 0x59000000)
             ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(12), 0, dp(12), 0)
         }, lp(MATCH, WRAP))
         val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
-        bottom.addView(text(top, 14f, 0xD9FFFFFF.toInt()).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+        bottom.addView(text(top, 15f, 0xE6FFFFFF.toInt()).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val play = if (!series) {
             val key = "movie:$id"
             val resume = Store.resumePoint(key)
-            button(if (resume > 0) "متابعة · ${fmtTime(resume)}" else "تشغيل", R.drawable.ic_play, primary = true) {
+            button(if (resume > 0) "متابعة" else "تشغيل", R.drawable.ic_play, primary = true) {
                 Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", resume, "movie") }
             }.apply {
                 tag = "primary"
@@ -826,61 +819,245 @@ class DetailsActivity : Activity() {
             button(r?.second ?: (if (loaded) "لا توجد حلقات" else "تشغيل"), R.drawable.ic_play, primary = true) { r?.first?.let { playEpisode(it) } }
                 .apply { tag = "primary" }
         }
-        play.minimumHeight = dp(50); play.setPadding(dp(26), dp(12), dp(26), dp(12))
+        play.minimumHeight = dp(54); play.setPadding(dp(26), dp(12), dp(26), dp(12))
+        (play.getChildAt(play.childCount - 1) as? android.widget.TextView)?.textSize = 17f
         // وين وصلت (زي Apple TV): ▶ وخط تقدم صغير والوقت الباقي داخل الزر
         run {
             val hk = if (series) seriesResume()?.first?.let { "ep:${it.id}" } else "movie:$id"
             val h = hk?.let { k -> Store.history().firstOrNull { it.key == k } }
             if (h != null && h.dur > 0 && h.pos > 30 && h.pos < h.dur - 60) {
                 play.layoutDirection = View.LAYOUT_DIRECTION_LTR
-                (play.getChildAt(play.childCount - 1) as? android.widget.TextView)?.text = fmtTime(h.dur - h.pos)
-                val bar = FrameLayout(this).apply { background = rounded(0x33000000, dpf(2f)) }
-                bar.addView(View(this).apply { background = rounded(C.PRIMARY_TEXT, dpf(2f)) },
-                    FrameLayout.LayoutParams((dp(40) * (h.pos.toFloat() / h.dur)).toInt().coerceAtLeast(dp(3)), MATCH))
-                play.addView(bar, play.childCount - 1, lp(dp(40), dp(4)).apply { marginEnd = dp(8) })
+                val left = (h.dur - h.pos) / 60
+                (play.getChildAt(play.childCount - 1) as? android.widget.TextView)?.text = if (left >= 60) "${left / 60}س ${left % 60}د" else "${maxOf(1, left)}د"
+                val bar = FrameLayout(this).apply { background = rounded(0x33000000, dpf(2.5f)) }
+                bar.addView(View(this).apply { background = rounded(0xFF000000.toInt(), dpf(2.5f)) },
+                    FrameLayout.LayoutParams((dp(56) * (h.pos.toFloat() / h.dur)).toInt().coerceAtLeast(dp(5)), MATCH))
+                play.addView(bar, play.childCount - 1, lp(dp(56), dp(5)).apply { marginEnd = dp(10) })
             }
         }
-        row.addView(play, lp(WRAP, WRAP).apply { marginEnd = dp(12) })
-        play.minimumWidth = dp(190)
+        play.minimumWidth = (W * 0.43f).toInt()
+        row.addView(play, lp(WRAP, WRAP).apply { marginEnd = dp(18) })
         val kind = if (series) "series" else "movie"
         val fav = Store.isFav(kind, id)
-        row.addView(glassCircle(if (fav) R.drawable.ic_check else R.drawable.ic_plus, if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", 50) {
+        row.addView(glassCircle(if (fav) R.drawable.ic_check else R.drawable.ic_plus, if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", 54) {
             Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render()
-        }.apply { tag = "fav" }, lp(dp(50), dp(50)))
-        bottom.addView(row, lp(WRAP, WRAP).apply { topMargin = dp(14) })
-        hero.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        }.apply { tag = "fav" }, lp(dp(54), dp(54)))
+        bottom.addView(row, lp(WRAP, WRAP).apply { topMargin = dp(18) })
+        val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), 0) }
+        appleInfo(infoCol)
+        bottom.addView(infoCol, lp(MATCH, WRAP))
+        hero.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP).apply { topMargin = imgH - dp(250) })
+
+        // فوق: رجوع (البداية) — وكبسولة زجاج فيها التحميل والمشاركة (النهاية)
+        hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(16) + maxOf(inL, inR) })
+        val tools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(0x59202024, dpf(23f)); setPadding(dp(3), 0, dp(3), 0)
+        }
+        if (!series) {
+            // التحميل: أيقونة وجنبها النسبة (نفس الزر اللي تحدثه حالة التحميل)
+            val dl = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+                setPadding(dp(11), 0, dp(11), 0); minimumHeight = dp(46)
+                background = focusBg(normal = 0, radius = 23); tag = "dl"
+                addView(icon(R.drawable.ic_download, 0xFFFFFFFF.toInt(), 22))
+                addView(text("", 12f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(dp(4), 0, 0, 0) })
+                setOnClickListener { movieDlClick() }
+                contentDescription = "تحميل"
+            }
+            dlBtn = dl
+            tools.addView(dl, lp(WRAP, dp(46)))
+        } else if (seasons.isNotEmpty()) {
+            tools.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", 46) { downloadSeason() }.apply { background = focusBg(normal = 0, radius = 23); tag = "dlseason" })
+        }
+        tools.addView(glassCircle(R.drawable.ic_share, "مشاركة", 46) { share() }.apply { background = focusBg(normal = 0, radius = 23); tag = "share" })
+        hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(46), Gravity.TOP or Gravity.END).apply {
+            topMargin = inT + dp(6); marginEnd = dp(16) + maxOf(inL, inR)
+        })
+        if (!series) hero.post { refreshDl() }
         return hero
     }
 
-    /** تحت الصورة: القصة بسطرين و«المزيد» بآخرها، وسطر السنة والمدة والتقييم */
+    private fun share() {
+        runCatching {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, name), "مشاركة"))
+        }
+    }
+
+    /** على الصورة: القصة بسطرين و«المزيد» بآخرها، وسطر السنة والمدة والشارات */
     private fun appleInfo(col: LinearLayout) {
         if (loaded && plot.isNotBlank()) {
             val box = FrameLayout(this)
-            val pv = text(plot, 14f, 0xC7FFFFFF.toInt(), lines = if (plotOpen) 40 else 2).apply {
-                setLineSpacing(0f, 1.25f); textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            val pv = text(plot, 16f, 0xE0FFFFFF.toInt(), lines = if (plotOpen) 40 else 2).apply {
+                setLineSpacing(0f, 1.2f); textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
             box.addView(pv, FrameLayout.LayoutParams(MATCH, WRAP))
-            if (plot.length > 110) {
-                val more = text(if (plotOpen) "أقل" else "المزيد", 12f, 0xFFFFFFFF.toInt(), bold = true).apply {
-                    setPadding(dp(10), dp(3), dp(10), dp(3)); background = rounded(0x2EFFFFFF, dpf(12f))
+            if (plot.length > 90) {
+                val more = text(if (plotOpen) "أقل" else "المزيد", 14f, 0xE6FFFFFF.toInt(), bold = true).apply {
+                    setPadding(dp(10), dp(3), dp(10), dp(3)); background = rounded(0x29FFFFFF, dpf(14f))
                 }
-                if (!plotOpen) { pv.setPadding(0, 0, 0, 0); (pv.layoutParams as FrameLayout.LayoutParams).marginEnd = dp(62) }
+                if (!plotOpen) (pv.layoutParams as FrameLayout.LayoutParams).marginEnd = dp(70)
                 box.addView(more, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END))
                 box.isClickable = true
                 box.setOnClickListener { plotOpen = !plotOpen; render() }
             }
             col.addView(box, lp(MATCH, WRAP))
-        } else if (!loaded && !series) col.addView(loadingView())
+        } else if (!loaded) col.addView(loadingView())
         val bits = listOf(yearTxt, durTxt).filter { it.isNotEmpty() }
-        if (bits.isNotEmpty() || rateTxt.isNotEmpty()) {
+        fun badge(t: String, filled: Boolean = false) = text(t, 10.5f, if (filled) 0xFF000000.toInt() else 0xD9FFFFFF.toInt(), bold = true).apply {
+            setPadding(dp(5), dp(1), dp(5), dp(1))
+            background = if (filled) rounded(0xD9FFFFFF.toInt(), dpf(3f)) else rounded(0, dpf(3f), 0xB3FFFFFF.toInt(), dp(1))
+        }
+        val badges = listOf(extra.age to false, extra.quality to true, extra.channels to false, (if (rateTxt.isEmpty()) "" else "★ $rateTxt") to false)
+            .filter { it.first.isNotEmpty() }
+        if (bits.isNotEmpty() || badges.isNotEmpty()) {
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            if (bits.isNotEmpty()) r.addView(text(bits.joinToString(" · "), 13f, C.MUTED))
-            if (rateTxt.isNotEmpty()) r.addView(text("★ $rateTxt", 11f, C.MUTED, bold = true).apply {
-                setPadding(dp(5), dp(1), dp(5), dp(1)); background = rounded(0, dpf(3f), C.MUTED, dp(1))
-            }, lp(WRAP, WRAP).apply { marginStart = dp(8) })
+            if (bits.isNotEmpty()) r.addView(text(bits.joinToString(" · "), 15f, 0xCCFFFFFF.toInt()))
+            badges.forEach { (t, f) -> r.addView(badge(t, f), lp(WRAP, WRAP).apply { marginStart = dp(8) }) }
             col.addView(r, lp(MATCH, WRAP).apply { topMargin = dp(10) })
         }
+    }
+
+    // ---------- أقسام تحت الواجهة (زي Apple TV): الإعلانات، ذات صلة، طاقم العمل، حول، معلومات، اللغات ----------
+
+    private var aboutOpen = false
+
+    private fun appleSections(col: LinearLayout) {
+        val W = resources.displayMetrics.widthPixels
+        fun header(t: String, chevron: Boolean = true): View = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(text(t, 22f, C.TEXT, bold = true))
+            if (chevron) addView(icon(R.drawable.ic_chev_left, C.MUTED, 18), lp(dp(18), dp(18)).apply { marginStart = dp(4) })
+        }
+        fun add(h: View, body: View) {
+            col.addView(h, lp(WRAP, WRAP).apply { topMargin = dp(32) })
+            col.addView(body, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+        }
+        fun hRow(): Pair<HorizontalScrollView, LinearLayout> {
+            val inner = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val sc = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; addView(inner) }
+            return sc to inner
+        }
+
+        // الإعلانات
+        val yt = DetailsExtra.youtubeId(trailer)
+        if (yt.isNotEmpty()) {
+            val w = (W * 0.63f).toInt()
+            val card = FrameLayout(this).apply {
+                background = rounded(C.SURFACE2, dpf(14f)); clipToOutline = true
+                isClickable = true; isFocusable = true; contentDescription = "الإعلان"
+                setOnClickListener { openTrailer() }
+                pressScale(0.97f)
+            }
+            card.addView(ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                load("https://img.youtube.com/vi/$yt/hqdefault.jpg") { size(480, 340) }
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            card.addView(View(this).apply {
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0, 0, 0xBF000000.toInt()))
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(14), dp(14))
+                addView(text("إعلان $name", 16f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+                addView(text("▶ إعلان", 14f, 0xCCFFFFFF.toInt()), lp(WRAP, WRAP).apply { topMargin = dp(4) })
+            }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            val wrap = FrameLayout(this)
+            wrap.addView(card, FrameLayout.LayoutParams(w, (w * 0.7f).toInt(), Gravity.START))
+            add(header("الإعلانات"), wrap)
+        }
+
+        // ذات صلة: بوسترات كبيرة بدون أسماء
+        val (relSc, relRow) = hRow()
+        val relHead = header("ذات صلة")
+        relHead.visibility = View.GONE; relSc.visibility = View.GONE
+        add(relHead, relSc)
+        val myId = id; val isSeries = series
+        scope.launch {
+            val sim = withContext(Bg.io) {
+                runCatching {
+                    val all = Session.api?.vods(isSeries) ?: emptyList()
+                    val cat = all.firstOrNull { it.id == myId }?.categoryId ?: return@runCatching emptyList()
+                    all.asSequence().filter { it.categoryId == cat && it.id != myId }.take(20).toList()
+                }.getOrDefault(emptyList())
+            }
+            if (sim.isEmpty()) return@launch
+            val pw = (W * 0.265f).toInt()
+            sim.forEach { v ->
+                relRow.addView(ImageView(this@DetailsActivity).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = rounded(C.SURFACE2, dpf(10f)); clipToOutline = true
+                    load(v.icon.ifEmpty { null }) { size(300, 450) }
+                    contentDescription = v.name; isClickable = true; isFocusable = true
+                    pressScale(0.96f)
+                    setOnClickListener {
+                        startActivity(Intent(this@DetailsActivity, DetailsActivity::class.java)
+                            .putExtra("id", v.id).putExtra("series", v.isSeries).putExtra("name", v.name)
+                            .putExtra("icon", v.icon).putExtra("ext", v.ext))
+                    }
+                }, lp(pw, (pw * 1.5f).toInt()).apply { marginEnd = dp(12) })
+            }
+            relHead.visibility = View.VISIBLE; relSc.visibility = View.VISIBLE
+        }
+
+        // طاقم العمل: دوائر (أول حرفين) والاسم والدور تحت
+        val people = extra.directors.map { it to "مخرج" } + extra.cast.map { it to "تمثيل" }
+        if (people.isNotEmpty()) {
+            val d = (W * 0.265f).toInt()
+            val (sc, row) = hRow()
+            people.forEach { (n, role) ->
+                row.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                    addView(text(DetailsExtra.initials(n), 26f, C.MUTED, bold = true).apply {
+                        gravity = Gravity.CENTER; background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.SURFACE2)
+                        }
+                    }, lp(d, d))
+                    addView(text(n, 14f, C.TEXT).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }, lp(d, WRAP).apply { topMargin = dp(6) })
+                    addView(text(role, 13f, C.MUTED).apply { gravity = Gravity.CENTER }, lp(d, WRAP).apply { topMargin = dp(2) })
+                }, lp(d, WRAP).apply { marginEnd = dp(12) })
+            }
+            add(header("طاقم العمل", chevron = false), sc)
+        }
+
+        // حول: بطاقة رمادية فيها الاسم والتصنيفات والقصة
+        if (loaded && plot.isNotBlank()) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(18))
+                background = rounded(C.SURFACE2, dpf(14f)); isClickable = true
+                setOnClickListener { aboutOpen = !aboutOpen; render() }
+            }
+            card.addView(text(name, 19f, C.TEXT, bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+            if (extra.allGenres.isNotEmpty()) card.addView(text(extra.allGenres.uppercase(), 13f, C.MUTED, bold = true, lines = 2), lp(MATCH, WRAP).apply { topMargin = dp(4) })
+            card.addView(text(plot, 16f, C.MUTED, lines = if (aboutOpen) 60 else 4).apply {
+                setLineSpacing(0f, 1.2f); textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
+            if (!aboutOpen && plot.length > 160) card.addView(text("المزيد", 15f, C.TEXT, bold = true), lp(WRAP, WRAP).apply { gravity = Gravity.END; topMargin = dp(4) })
+            add(header("حول", chevron = false), card)
+        }
+
+        // معلومات / اللغات: عنوان وقيمة تحته
+        fun rows(title: String, list: List<Pair<String, String>>) {
+            val l = list.filter { it.second.isNotEmpty() }
+            if (l.isEmpty()) return
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            l.forEachIndexed { i, (k, v) ->
+                box.addView(text(k, 15f, C.TEXT), lp(MATCH, WRAP).apply { if (i > 0) topMargin = dp(18) })
+                box.addView(text(v, 15f, C.MUTED, lines = 6).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG }, lp(MATCH, WRAP).apply { topMargin = dp(3) })
+            }
+            add(header(title, chevron = false), box)
+        }
+        rows("معلومات", listOf(
+            "تاريخ الإصدار" to extra.released.ifEmpty { yearTxt },
+            "المدة" to durTxt,
+            "التصنيف العمري" to extra.age,
+            "بلد الإنتاج" to extra.country,
+            "المخرج" to extra.directors.joinToString("، "),
+            "التقييم" to (if (rateTxt.isEmpty()) "" else "★ $rateTxt / 10"),
+            "الجودة" to extra.video,
+        ))
+        rows("اللغات", listOf("الصوت الأصلي" to extra.language, "الصوت" to extra.audio))
     }
 
     private fun plotView(): View = text(if (loaded) plot else "", 13.5f, C.TEXT2, lines = if (plotOpen) 40 else 4).apply {
