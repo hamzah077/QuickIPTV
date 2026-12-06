@@ -1,0 +1,161 @@
+package com.urrox.player
+
+import android.annotation.SuppressLint
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+
+/**
+ * التلفزيون: إعلان الفيلم/المسلسل بالخلفية (نفس فكرة الآيفون والجوال).
+ * توقف على بوستر ٢٫٥ ثانية = إعلانه (يوتيوب) يطلع بهدوء مكان الصورة الكبيرة، بدون صوت،
+ * وكبسولة صغيرة «الإعلان · بدون صوت» فيها خط التقدم. أي ضغطة بالريموت = يختفي بهدوء ويوقف،
+ * وبعدها يرجع يعد من جديد (لو بقيت على نفس العمل).
+ * مشغل واحد بس بأي وقت (خفيف على الأجهزة الضعيفة)، ويطفى من الإعدادات («تريلر الإعلان»).
+ * [slot] = طبقة فوق الصورة الكبيرة وتحت التظليل والصفحة.
+ */
+class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
+    private var web: android.webkit.WebView? = null
+    private var cueKey: String? = null          // الشاشة اللي طلبت الإعلان (home/movies/series)
+    private var cueYt: String? = null           // كود يوتيوب للعمل المحدد الحين
+    private val start = Runnable { begin() }
+
+    private val chipBar = View(a).apply { background = rounded(0xE6FFFFFF.toInt(), a.dpf(1f)) }
+    private val chip = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        alpha = 0f
+        background = rounded(0x40FFFFFF, a.dpf(17f), 0x29FFFFFF, a.dp(1))
+        setPadding(a.dp(14), a.dp(7), a.dp(14), a.dp(7))
+        addView(LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(a.icon(R.drawable.ic_mute, 0xFFFFFFFF.toInt(), 15), LinearLayout.LayoutParams(a.dp(15), a.dp(15)))
+            addView(a.text("الإعلان · بدون صوت", 12.5f, 0xFFFFFFFF.toInt(), bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = a.dp(7) })
+        })
+        addView(FrameLayout(a).apply {
+            background = rounded(0x33FFFFFF, a.dpf(1f))
+            addView(chipBar, FrameLayout.LayoutParams(0, MATCH, Gravity.START))
+        }, LinearLayout.LayoutParams(MATCH, a.dp(2)).apply { topMargin = a.dp(5) })
+    }
+
+    init {
+        slot.addView(chip, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = a.dp(54); marginEnd = a.dp(48) })
+    }
+
+    /** العمل المحدد تغير: [yt] = كود إعلانه (null/فاضي = ما له — تبقى الصورة). */
+    fun cue(screenKey: String, yt: String?) {
+        stop()
+        cueKey = screenKey
+        cueYt = yt?.takeIf { it.isNotBlank() }
+        rearm()
+    }
+
+    /** يعيد العد (٢٫٥ ثانية) للعمل اللي واقف عليه. */
+    fun rearm() {
+        slot.removeCallbacks(start)
+        if (cueYt == null || web != null || !Store.heroTrailer) return
+        slot.postDelayed(start, 2500)
+    }
+
+    /** ضغطة بالريموت: الإعلان يختفي ويرجع يعد. */
+    fun poke() { if (web != null) stop(); rearm() }
+
+    /** طلعت من الشاشة / فتحت صفحة: يوقف وما يرجع إلا مع تحديد جديد. */
+    fun clear() { cueYt = null; cueKey = null; stop() }
+
+    fun stop() {
+        slot.removeCallbacks(start)
+        val w = web ?: return
+        web = null
+        chip.animate().cancel(); chip.animate().alpha(0f).setDuration(200).start()
+        w.animate().cancel()
+        w.animate().alpha(0f).setDuration(280).withEndAction {
+            slot.removeView(w)
+            runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
+        }.start()
+    }
+
+    private fun ok() = Store.heroTrailer && a.current == cueKey && a.hasWindowFocus() && !a.isFinishing
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun begin() {
+        val yt = cueYt ?: return
+        if (!ok() || web != null) return
+        val w = try { android.webkit.WebView(a) } catch (_: Throwable) { return }      // جهاز بدون متصفح: تبقى الصورة
+        web = w
+        w.isFocusable = false; w.isFocusableInTouchMode = false
+        w.isVerticalScrollBarEnabled = false; w.isHorizontalScrollBarEnabled = false
+        w.setBackgroundColor(0)
+        w.settings.javaScriptEnabled = true
+        w.settings.domStorageEnabled = true
+        w.settings.mediaPlaybackRequiresUserGesture = false
+        w.webChromeClient = android.webkit.WebChromeClient()
+        w.webViewClient = android.webkit.WebViewClient()
+        w.alpha = 0f
+        chipBar.layoutParams = (chipBar.layoutParams as FrameLayout.LayoutParams).apply { width = 0 }
+        var done = false
+        w.addJavascriptInterface(object {
+            // بدأ يعرض فعلا: يطلع بهدوء فوق الصورة
+            @android.webkit.JavascriptInterface fun playing() { w.post {
+                if (web !== w) return@post
+                w.animate().alpha(1f).setDuration(600).start()
+                chip.animate().alpha(1f).setDuration(400).start()
+            } }
+            // يحمّل/وقف: الصورة ترجع فوقه لين يرجع يعرض
+            @android.webkit.JavascriptInterface fun hide() { w.post { if (web === w) w.animate().alpha(0f).setDuration(200).start() } }
+            @android.webkit.JavascriptInterface fun prog(f: Float) { w.post {
+                if (web !== w) return@post
+                val pw = (chipBar.parent as? View)?.width ?: return@post
+                chipBar.layoutParams = (chipBar.layoutParams as FrameLayout.LayoutParams).apply { width = (pw * f.coerceIn(0f, 1f)).toInt() }
+            } }
+            // خلص (أو يوتيوب رفضه): ترجع الصورة
+            @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && web === w) { done = true; cueYt = null; stop() } } }
+        }, "URROX")
+        slot.addView(w, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+        w.loadDataWithBaseURL("https://urrox.app/", html(yt), "text/html", "utf-8", null)
+        // يراقب: طلعت من الشاشة أو انفتحت صفحة فوقها = يوقف
+        val watch = object : Runnable {
+            override fun run() {
+                if (web !== w) return
+                if (!ok()) { stop(); return }
+                w.postDelayed(this, 1000)
+            }
+        }
+        w.postDelayed(watch, 1000)
+    }
+
+    /** يوتيوب بدون صوت ولا أزرار، الفيديو يتعبى الشاشة كلها (الحواف تنقص: علامات يوتيوب برا) */
+    private fun html(id: String) = """
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
+#w{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;pointer-events:none}
+#p{position:absolute;left:50%;top:50%;height:120vh;width:max(213.4vh,120vw);transform:translate(-50%,-50%);pointer-events:none}</style></head>
+<body><div id="w"><div id="p"></div></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+var player, started=false, shown=false, timer=null, pt=null;
+function want(){
+  if(timer)return;
+  var t0=player.getCurrentTime();
+  timer=setInterval(function(){
+    if(player.getPlayerState()!==1){clearInterval(timer);timer=null;return;}
+    if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;URROX.playing();}
+  },80);
+}
+function onYouTubeIframeAPIReady(){
+  player=new YT.Player('p',{width:'100%',height:'100%',videoId:'$id',host:'https://www.youtube.com',
+    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
+    events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);
+              pt=setInterval(function(){try{var d=player.getDuration();if(d>0)URROX.prog(player.getCurrentTime()/d);}catch(x){}},500);},
+            onStateChange:function(e){
+              if(e.data===1){want();return;}
+              if(timer){clearInterval(timer);timer=null;}
+              if(e.data===0){URROX.ended();return;}
+              if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;URROX.hide();}
+              if(e.data===2)setTimeout(function(){player.playVideo();},300);},
+            onError:function(e){URROX.ended();}}});
+}
+setTimeout(function(){if(!started)URROX.ended();},15000);
+</script></body></html>
+"""
+}

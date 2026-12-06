@@ -1756,7 +1756,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() })
         if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
-        if (a.tv) add(autoPreviewRow()) else add(heroTrailerRow())
+        if (a.tv) { add(autoPreviewRow()); add(heroTrailerRow()) } else add(heroTrailerRow())
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
         syncRows().forEach { add(it) }
         add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم") {

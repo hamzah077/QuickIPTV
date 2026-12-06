@@ -215,6 +215,8 @@ class MainActivity : Activity() {
                 blurCb = cb; Glass.onBlurred = cb
                 Glass.setBackdrop(Glass.ambient())       // من أول لحظة: الزجاج يعكس الألوان اللي ورا
             }
+            // إعلان العمل المحدد بالخلفية (يطلع مكان الصورة بعد ما يطول الريموت عليه)
+            FrameLayout(this).also { s -> root.addView(s, FrameLayout.LayoutParams(MATCH, MATCH)); tvTrailer = TvTrailer(this, s) }
             val bg = C.BG and 0x00FFFFFF
             backdropScrim = FrameLayout(this).apply {
                 alpha = 0f
@@ -615,6 +617,9 @@ class MainActivity : Activity() {
     private var railOpen = false
     private var backdrop: ImageView? = null
     private var backdropScrim: View? = null
+    /** التلفزيون: إعلان الفيلم/المسلسل المحدد بالخلفية (null = الجوال). */
+    var tvTrailer: TvTrailer? = null
+        private set
     private var settingsDim: View? = null
 
     /** ليكود جلاس (التلفزيون): الإعدادات = آخر صورة تبقى مموهة وعليها تظليل غامق. */
@@ -1102,6 +1107,7 @@ class MainActivity : Activity() {
 
     fun show(key: String) {
         if (key == current) { screens[key]?.focusDefault(); return }
+        tvTrailer?.clear()
         leaving(current, key)
         screens[current]?.onHide()
         if (key == "live") MiniDock.undockLive()         // رجعت للمباشر: البث يرجع لشاشته
@@ -1317,6 +1323,8 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // أي ضغطة بالريموت: إعلان الخلفية يختفي بهدوء ويرجع يعد (لو بقيت على نفس العمل)
+        if (event.action == KeyEvent.ACTION_DOWN) tvTrailer?.poke()
         if (popupKey(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN && !tv && Store.uiMode == "auto" && !Store.tvAsked && event.keyCode in DPAD_KEYS) {
             Store.tvAsked = true
@@ -1569,6 +1577,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        tvTrailer?.rearm()          // رجعت من صفحة الفيلم/المشغل: يرجع يعد للعمل اللي واقف عليه
         if (clock?.visibility == View.VISIBLE) clockTick.run()       // رجع من النوم: الوقت يتحدث على طول
         window.decorView.post(reminderTick)
         resumeAppUpdate()          // رجع بعد ما عطى صلاحية التثبيت: نافذة التحديث ترجع
@@ -1606,6 +1615,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        tvTrailer?.stop()
         // فتحت فيديو/قناة/فيلم من البحث: الكيبورد ينزل (ما يبقى فوق الصفحة الجديدة ولا لما ترجع)
         currentFocus?.let { v ->
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
@@ -1624,6 +1634,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        tvTrailer?.clear()
         // الصفحة انقفلت (مثلا تغيير الثيم): ما نخلي الزجاج ماسك فيها (تسريب ذاكرة/رسم على صفحة ميتة)
         if (Glass.onBlurred === blurCb) Glass.onBlurred = null
         window.decorView.removeCallbacks(reminderTick)

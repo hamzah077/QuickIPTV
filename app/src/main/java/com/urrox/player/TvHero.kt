@@ -21,7 +21,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val key: String, val title: String, val meta: String, val plot: String, val image: String,
         val vod: Vod? = null, val hist: HistoryItem? = null, val infoId: String = "", val infoSeries: Boolean = false,
     )
-    private class Info(val plot: String, val meta: String, val backdrop: String)
+    private class Info(val plot: String, val meta: String, val backdrop: String, val yt: String = "")
 
     private var featured: Item? = null
     private var shown: Item? = null
@@ -196,6 +196,8 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         meta.text = listOf(item.meta, cached?.meta.orEmpty()).filter { it.isNotBlank() }.joinToString(SEP)
         plot.text = item.plot.ifBlank { cached?.plot.orEmpty() }
         (cached?.backdrop?.takeIf { it.isNotBlank() } ?: item.image.takeIf { it.isNotBlank() })?.let { if (force) { if (a.current == screenKey) a.setBackdrop(it) } else backdropSoon(it) }
+        // إعلانه بالخلفية: يعد ٢٫٥ ثانية من الحين (لو تحرك قبلها يبدأ العد للجديد)
+        a.tvTrailer?.cue(screenKey, cached?.yt)
         infoJob?.cancel()
         if (item.infoId.isEmpty() || cached != null) return
         infoJob = a.scope.launch {
@@ -207,6 +209,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
             meta.text = listOf(item.meta, inf.meta).filter { it.isNotBlank() }.joinToString(SEP)
             if (item.plot.isBlank()) plot.text = inf.plot
             if (inf.backdrop.isNotBlank()) backdropSoon(inf.backdrop)
+            a.tvTrailer?.cue(screenKey, inf.yt)
         }
     }
 
@@ -258,7 +261,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val dur = if (series) "" else s("duration").take(5)
         val m = listOf(year, genre, dur).filter { it.isNotBlank() }.joinToString(SEP)
         val bd = o.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it != "null" }.orEmpty().ifBlank { s("cover_big") }
-        return Info(pl, m, bd)
+        return Info(pl, m, bd, DetailsExtra.youtubeId(s("youtube_trailer").ifEmpty { s("trailer") }))
     }
 
     /** تشغيل/معلومات للعمل المميز. */
