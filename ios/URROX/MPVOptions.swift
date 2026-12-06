@@ -16,7 +16,9 @@ enum MPVOptions {
         ("demuxer-lavf-o", "fflags=+fastseek"),
         ("hr-seek", "no"),
         ("cache", "yes"),
-        ("cache-pause-initial", "yes"),
+        // يبدأ يعرض أول ما تجهز أول صورة (قبل: yes = بعد أول صورة يوقف ينتظر البفر —
+        // بجوالك: أول صورة ٥٫٢ ث وبدأ يمشي ١٥٫٣ ث = ١٠ ثواني انتظار بعد ما الفيلم جاهز)
+        ("cache-pause-initial", "no"),
         ("cache-pause-wait", "1"),
         ("cache-secs", "60"),
         ("demuxer-readahead-secs", "60"),
