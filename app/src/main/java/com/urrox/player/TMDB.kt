@@ -67,6 +67,51 @@ object TMDB {
         return url.ifEmpty { null }
     }
 
+    /** رقم الفيلم/المسلسل بـ TMDB (من السيرفر، غير كذا بحث بالاسم والسنة) — 0 = ما لقى، null = النت فشل */
+    private fun tmdbId(id: String, series: Boolean, name: String, info: JSONObject?): Int? {
+        val k = "id:" + (if (series) "series:" else "movie:") + id
+        val c = synchronized(this) { mem[k] ?: prefs?.getString(k, null) }
+        c?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+        val tid = info?.optString("tmdb_id")?.takeIf { it.isNotBlank() && it != "null" } ?: info?.optString("tmdb").orEmpty()
+        tid.toIntOrNull()?.takeIf { it > 0 }?.let { save(k, it.toString()); return it }
+        if (c != null) return c.toIntOrNull() ?: 0
+        val kind = if (series) "tv" else "movie"
+        val (n, nameYear) = clean(name)
+        if (n.isEmpty()) return 0
+        val rel = info?.optString(if (series) "releaseDate" else "releasedate").orEmpty()
+        val year = nameYear ?: rel.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+        val res = get("/search/$kind", mapOf("query" to n)) ?: return null
+        val arr = res.optJSONArray("results")
+        val list = (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }
+        val r = best(list, n, year, series)?.optInt("id") ?: 0
+        save(k, r.toString())
+        return r
+    }
+
+    /** شعار اسم الفيلم (نفس تصميم الاسم بالفيلم، صورة شفافة): null = ما ندري (ما انحفظ)، "" = ما فيه */
+    fun cachedLogo(id: String, series: Boolean): String? {
+        val k = "logo:" + (if (series) "series:" else "movie:") + id
+        return synchronized(this) { mem[k] ?: prefs?.getString(k, null) }
+    }
+    fun logo(id: String, series: Boolean, name: String, info: JSONObject?): String? {
+        val k = "logo:" + (if (series) "series:" else "movie:") + id
+        cachedLogo(id, series)?.let { return it }
+        val tmId = tmdbId(id, series, name, info) ?: return null
+        if (tmId <= 0) { save(k, ""); return "" }
+        val kind = if (series) "tv" else "movie"
+        val o = get("/$kind/$tmId/images", mapOf("include_image_language" to "en,ar,null")) ?: return null
+        val arr = o.optJSONArray("logos")
+        fun lang(l: JSONObject) = when (if (l.isNull("iso_639_1")) null else l.optString("iso_639_1")) { "en" -> 0; null -> 1; "ar" -> 2; else -> 3 }
+        val pick = (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }
+            .filter { it.optString("file_path").startsWith("/") }
+            .sortedWith(compareBy<JSONObject> { lang(it) }.thenByDescending { it.optDouble("vote_average", 0.0) })
+            .firstOrNull()
+        // الشعارات SVG تنطلب PNG بنفس الاسم
+        val url = pick?.let { "https://image.tmdb.org/t/p/w500" + it.optString("file_path").replace(".svg", ".png") }.orEmpty()
+        save(k, url)
+        return url
+    }
+
     /**
      * تريلرات يوتيوب الرسمية من TMDB (أكواد يوتيوب، الأحسن أول): تريلر رسمي ← تريلر ← تيزر رسمي ← تيزر، والأحدث أول.
      * فاضية = ما فيه. تنحفظ بالجهاز (طلب واحد لكل فيلم) — تنادى من خيط خلفي
@@ -79,19 +124,8 @@ object TMDB {
         val k = "yt2:" + (if (series) "series:" else "movie:") + id
         val kind = if (series) "tv" else "movie"
         synchronized(this) { (mem[k] ?: prefs?.getString(k, null)) }?.let { c -> mem[k] = c; return if (c.isEmpty()) emptyList() else order(c) }
-        val tid = info?.optString("tmdb_id")?.takeIf { it.isNotBlank() && it != "null" } ?: info?.optString("tmdb").orEmpty()
-        var tmId = tid.toIntOrNull() ?: 0
-        if (tmId <= 0) {
-            val (n, nameYear) = clean(name)
-            if (n.isEmpty()) return emptyList()
-            val rel = info?.optString(if (series) "releaseDate" else "releasedate").orEmpty()
-            val year = nameYear ?: rel.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
-            val res = get("/search/$kind", mapOf("query" to n)) ?: return emptyList()          // النت فشل: ما نحفظ
-            val arr = res.optJSONArray("results")
-            val list = (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }
-            tmId = best(list, n, year, series)?.optInt("id") ?: 0
-            if (tmId <= 0) { save(k, ""); return emptyList() }
-        }
+        val tmId = tmdbId(id, series, name, info) ?: return emptyList()          // النت فشل: ما نحفظ
+        if (tmId <= 0) { save(k, ""); return emptyList() }
         // كل اللغات (الإنجليزي والعربي وبدون لغة) — مو بس لغة الطلب
         val o = get("/$kind/$tmId/videos", mapOf("include_video_language" to "en,ar,null")) ?: return emptyList()
         val arr = o.optJSONArray("results")

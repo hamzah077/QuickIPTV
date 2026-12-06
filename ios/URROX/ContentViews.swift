@@ -806,6 +806,12 @@ struct DetailsView: View {
     @MainActor static var extraCache: [String: DetailsExtra] = [:]
     /// مكان زر التشغيل على الشاشة: المشغل يكبر منه ويرجع له لما تسكره
     @State private var heroBox = FrameBox()
+    /// التيزر ورا البوستر الكبير (أكواد يوتيوب: التيزر أول وبعده التريلر) — nil = ما يشتغل
+    @State private var teaser: String?
+    @State private var teaserShown = false
+    @AppStorage("heroTrailer") private var heroTrailerOn = true
+    /// شعار اسم الفيلم من TMDB (نفس تصميم الاسم بالفيلم): nil = ينتظر، "" = ما فيه (الاسم كتابة)
+    @State private var logoURL: String?
     /// التريلر (يوتيوب) من بيانات السيرفر
     @State private var trailer = ""
     @State private var showTrailer = false
@@ -1021,12 +1027,7 @@ struct DetailsView: View {
                         .padding(.horizontal, 10).padding(.vertical, 3)
                         .background(.black.opacity(0.3), in: Capsule())
                 }
-                Text(vod.name)
-                    .font(.system(size: 40, weight: .black))
-                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
-                    .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 16)
+                titleArt(W)
                 Text(phoneTopMeta).font(.body).foregroundStyle(.white.opacity(0.9))
                 HStack(spacing: 18) {
                     Button { startPrimary() } label: {
@@ -1065,9 +1066,40 @@ struct DetailsView: View {
         }
         .frame(width: W)
         .background(alignment: .top) { heroArt(W) }
+        // التيزر ورا البوستر الكبير (زي الرئيسية): يبدأ بعد ما تستقر الصفحة، ويوقف لو شغلت شي
+        .task(id: "teaser|\(heroTrailerOn)|\(pc.req == nil)") {
+            if teaser != nil { withAnimation(.easeOut(duration: 0.3)) { teaser = nil; teaserShown = false } }
+            guard heroTrailerOn, pc.req == nil else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            if Task.isCancelled { return }
+            let ids = await TMDB.trailerList(vod, info: nil, server: trailer, teaserFirst: true)
+            if Task.isCancelled || ids.isEmpty || pc.req != nil { return }
+            teaserShown = false; teaser = ids
+        }
         // قص من الجوانب وتحت بس — فوق مفتوح عشان الصورة لما تكبر وقت السحب لتحت تغطي الفراغ فوق
         .clipShape(OpenTop())
         .environment(\.colorScheme, .dark)
+    }
+
+    /// اسم الفيلم: شعاره من TMDB (نفس تصميمه بالفيلم) — وإذا ما فيه = كتابة
+    @ViewBuilder private func titleArt(_ W: CGFloat) -> some View {
+        let logo = logoURL ?? TMDB.cachedLogo(vod)
+        if let logo, !logo.isEmpty {
+            Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false)
+                .frame(width: min(W * 0.72, 320), height: 100)
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel(vod.name)
+                .transition(.opacity)
+        } else {
+            Text(vod.name)
+                .font(.system(size: 40, weight: .black))
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .opacity(logo == nil ? 0 : 1)          // ينتظر الشعار (أول مرة بس) — ما يطلع الاسم كتابة وبعدين يتبدل
+        }
     }
 
     private func heroArt(_ W: CGFloat) -> some View {
@@ -1094,6 +1126,17 @@ struct DetailsView: View {
                                 Poster(url: url, radius: 0, placeholder: false)
                             }
                             .id(url).transition(.opacity)
+                        }
+                        // التيزر ورا البوستر (التيزر أول، وإذا ما فيه = التريلر): يطلع بتلاشي هادي أول ما يبدأ يعرض
+                        if let t = teaser {
+                            HeroTrailer(videoID: t,
+                                        onPlaying: { withAnimation(.easeOut(duration: 0.35)) { teaserShown = true } },
+                                        onEnd: { withAnimation(.easeInOut(duration: 0.5)) { teaserShown = false; teaser = nil } },
+                                        onHide: { withAnimation(.easeOut(duration: 0.2)) { teaserShown = false } })
+                                .id(t)
+                                .opacity(teaserShown ? 1 : 0)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1801,6 +1844,8 @@ struct DetailsView: View {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
         infoFailed = false
+        // شعار اسم الفيلم من TMDB
+        if logoURL == nil { Task { let l = await TMDB.logo(vod) ?? ""; withAnimation(.easeOut(duration: 0.25)) { logoURL = l } } }
         // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
         if tmdbPoster.isEmpty && !tmdbDone {
             Task { if let p = await TMDB.poster(vod) { tmdbPoster = p }; tmdbDone = true }

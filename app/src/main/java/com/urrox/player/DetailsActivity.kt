@@ -186,6 +186,17 @@ class DetailsActivity : Activity() {
         TMDB.init(this)
         // محفوظ من قبل: يبدأ يتحمل على طول (قبل: يستنى البحث = البوستر يطلع فجأة متأخر)
         TMDB.cachedPoster(id, series)?.let { setBigPoster(it) }
+        logoUrl = TMDB.cachedLogo(id, series)
+        scope.launch {
+            if (logoUrl == null) {
+                logoUrl = withContext(Bg.io) { runCatching { TMDB.logo(id, series, name, null) }.getOrNull() } ?: ""
+                if (loaded) render()
+            }
+            // التيزر ورا البوستر الكبير: بعد ما تستقر الصفحة
+            delay(800)
+            teaserIds = withContext(Bg.io) { runCatching { TMDB.trailerList(id, series, name, null, teaserFirst = true) }.getOrNull() }.orEmpty()
+            startTeaser()
+        }
         scope.launch {
             val tm = withContext(Bg.io) { runCatching { TMDB.poster(id, series, name, null) }.getOrNull() }
             setBigPoster(tm ?: tmdbHiRes(icon))          // ما لقى: صورة السيرفر
@@ -240,6 +251,19 @@ class DetailsActivity : Activity() {
             }
         }
     }
+
+    /** التيزر ورا البوستر الكبير (زي الرئيسية): مكانه ثابت (ما ينبني من جديد مع الصفحة) */
+    private val teaserSlot by lazy { FrameLayout(this) }
+    private var teaserWeb: android.webkit.WebView? = null
+    /** أكواد يوتيوب (التيزر أول وبعده التريلر) — "" = ما فيه */
+    private var teaserIds = ""
+    /** شعار اسم الفيلم: null = ينتظر، "" = ما فيه */
+    private var logoUrl: String? = null
+    private fun startTeaser() {
+        if (!Store.heroTrailer || teaserIds.isEmpty() || teaserWeb != null || paused || mini != null || teaserSlot.parent == null) return
+        teaserWeb = HeroTeaser.start(this, teaserSlot, teaserIds) { stopTeaser(); teaserIds = "" }
+    }
+    private fun stopTeaser() { HeroTeaser.stop(teaserWeb); teaserWeb = null }
 
     private var pendingPlay: Episode? = null
     /** التريلر (يوتيوب) من بيانات السيرفر — فاضي = ما فيه */
@@ -834,6 +858,10 @@ class DetailsActivity : Activity() {
             // بوستر الموقع (TMDB) مباشرة — صورة السيرفر بس لو ما لقى
             if (bigPoster.isNotEmpty()) loadBig(bigPoster, 1080, 1620)
         }.also { heroArt += it; bigImgs += it }, FrameLayout.LayoutParams(MATCH, imgH))
+        // التيزر فوق الصورة (يطلع بتلاشي أول ما يبدأ يعرض)، وأسفله يذوب بالغامق
+        (teaserSlot.parent as? ViewGroup)?.removeView(teaserSlot)
+        hero.addView(teaserSlot.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, imgH))
+        hero.post { startTeaser() }
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(0x4D000000, 0, 0, 0x80000000.toInt(), 0xB8000000.toInt()))      // منطقة الكتابة أغمق
@@ -844,12 +872,22 @@ class DetailsActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(inL, 0, inR, dp(18))
         }
-        bottom.addView(text(name, 34f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+        // الاسم: شعاره من TMDB (نفس تصميمه بالفيلم) — وإذا ما فيه = كتابة
+        val logo = logoUrl
+        if (!logo.isNullOrEmpty()) {
+            bottom.addView(ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                contentDescription = name
+                load(logo) { size(1000, 400); crossfade(250) }
+            }, lp((W * 0.72f).toInt().coerceAtMost(dp(320)), dp(100)))
+        } else bottom.addView(text(name, 34f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
             gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             setShadowLayer(dpf(12f), 0f, dpf(2f), 0x59000000)
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(12), 0, dp(12), 0)
+            if (logo == null) alpha = 0f          // ينتظر الشعار (أول مرة بس) — ما يطلع كتابة وبعدين يتبدل
         }, lp(MATCH, WRAP))
         val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
         bottom.addView(text(top, 15f, 0xE6FFFFFF.toInt()).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
@@ -1741,6 +1779,7 @@ class DetailsActivity : Activity() {
 
     /** الجوال عمودي: يشتغل فوق مكان الصورة. أفقي/تلفزيون: ملء الشاشة مباشرة. */
     private fun play(url: String, key: String, title: String, sub: String, start: Long, type: String) {
+        stopTeaser()
         val r = VodReq(url, key, title, sub, type)
         clearBackJob?.cancel()
         if (MiniDock.active) MiniDock.stop()        // شي ثاني شغال بالمشغل الصغير؟ نقفله (السيرفر يسمح باتصال واحد غالبا)
@@ -2098,6 +2137,7 @@ class DetailsActivity : Activity() {
 
     /** تركت إصبعك وأنت تسحب المربع لفوق: كفاية (أو سحبة سريعة) = صفحة كاملة، وإلا يرجع مربع صغير. */
     private fun releaseDockDrag(t: Float, vel: Float) {
+        stopTeaser()
         MiniDock.onDragMove = null; MiniDock.onDragEnd = null
         setMorph(t)
         if (t < 0.7f || vel < -dp(900)) animateMorph(0f) else collapseToDock()
@@ -2195,6 +2235,7 @@ class DetailsActivity : Activity() {
         paused = true
         Downloads.removeListener(dlListener)
         saveMini(); mini?.playWhenReady = false
+        stopTeaser()
     }
 
     override fun onResume() {
@@ -2202,6 +2243,7 @@ class DetailsActivity : Activity() {
         Downloads.addListener(dlListener)
         val wasPaused = paused
         paused = false
+        teaserSlot.post { startTeaser() }
         // رجعنا من ملء الشاشة والجوال عمودي: نكمل من نفس المكان في المصغر
         // (لو الشاشة لسا أفقي لحظة الرجوع، نكمل أول ما ترجع عمودي)
         resumedAt = System.currentTimeMillis()

@@ -72,6 +72,48 @@ enum TMDB {
         return url.isEmpty ? nil : url
     }
 
+    /// رقم الفيلم/المسلسل بـ TMDB (من السيرفر، غير كذا بحث بالاسم والسنة) — 0 = ما لقى، nil = النت فشل
+    private static func tmdbID(_ vod: Vod, info: [String: Any]?) async -> Int? {
+        let k = "id:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        if let c = cached(k), let n = Int(c), n > 0 { return n }
+        let tid = (info?.str("tmdb_id")).flatMap { $0.isEmpty ? nil : $0 } ?? info?.str("tmdb") ?? ""
+        if let n = Int(tid), n > 0 { save(k, String(n)); return n }
+        if let c = cached(k) { return Int(c) ?? 0 }
+        let kind = vod.isSeries ? "tv" : "movie"
+        let (name, nameYear) = clean(vod.name)
+        guard !name.isEmpty else { return 0 }
+        let rel = info?.str(vod.isSeries ? "releaseDate" : "releasedate") ?? ""
+        let year = nameYear ?? (rel.count >= 4 ? String(rel.prefix(4)) : nil)
+        guard let hit = await get("/search/\(kind)", ["query": name]) else { return nil }
+        let n = best(hit["results"] as? [[String: Any]] ?? [], name: name, year: year, series: vod.isSeries)?["id"] as? Int ?? 0
+        save(k, String(n))
+        return n
+    }
+
+    /// شعار اسم الفيلم (نفس تصميم الاسم بالفيلم نفسه، صورة شفافة) — nil = ما فيه
+    static func cachedLogo(_ vod: Vod) -> String? { cached("logo:" + (vod.isSeries ? "series:" : "movie:") + vod.id) }
+    static func logo(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
+        let k = "logo:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        if let c = cached(k) { return c }
+        guard let id = await tmdbID(vod, info: info) else { return nil }
+        if id <= 0 { save(k, ""); return "" }
+        let kind = vod.isSeries ? "tv" : "movie"
+        guard let o = await get("/\(kind)/\(id)/images", ["include_image_language": "en,ar,null"]) else { return nil }
+        let logos = (o["logos"] as? [[String: Any]] ?? []).filter { !(($0["file_path"] as? String) ?? "").isEmpty }
+        func lang(_ l: [String: Any]) -> Int {
+            switch l["iso_639_1"] as? String { case "en": return 0; case nil: return 1; case "ar": return 2; default: return 3 }
+        }
+        let pick = logos.sorted {
+            let a = lang($0), b = lang($1)
+            if a != b { return a < b }
+            return ($0["vote_average"] as? Double ?? 0) > ($1["vote_average"] as? Double ?? 0)
+        }.first
+        // الشعارات SVG تنطلب PNG بنفس الاسم
+        let url = (pick?["file_path"] as? String).map { "https://image.tmdb.org/t/p/w500" + $0.replacingOccurrences(of: ".svg", with: ".png") } ?? ""
+        save(k, url)
+        return url
+    }
+
     /// تريلرات يوتيوب الرسمية من TMDB (أكواد يوتيوب، الأحسن أول): تريلر رسمي ← تريلر ← تيزر رسمي ← تيزر، والأحدث أول.
     /// [] = ما فيه. تنحفظ بالجهاز (طلب واحد لكل فيلم)
     /// teaserFirst: التيزر أول وبعده التريلر (اللي يشتغل ورا البوستر الكبير)
@@ -88,17 +130,8 @@ enum TMDB {
         let k = "yt2:" + (vod.isSeries ? "series:" : "movie:") + vod.id
         let kind = vod.isSeries ? "tv" : "movie"
         if let c = cached(k) { return c.isEmpty ? [] : order(c) }
-        let tid = (info?.str("tmdb_id")).flatMap { $0.isEmpty ? nil : $0 } ?? info?.str("tmdb") ?? ""
-        var id = Int(tid) ?? 0
-        if id <= 0 {
-            let (name, nameYear) = clean(vod.name)
-            guard !name.isEmpty else { return [] }
-            let rel = info?.str(vod.isSeries ? "releaseDate" : "releasedate") ?? ""
-            let year = nameYear ?? (rel.count >= 4 ? String(rel.prefix(4)) : nil)
-            guard let hit = await get("/search/\(kind)", ["query": name]) else { return [] }      // النت فشل: ما نحفظ
-            id = best(hit["results"] as? [[String: Any]] ?? [], name: name, year: year, series: vod.isSeries)?["id"] as? Int ?? 0
-            if id <= 0 { save(k, ""); return [] }
-        }
+        guard let id = await tmdbID(vod, info: info) else { return [] }       // النت فشل: ما نحفظ
+        if id <= 0 { save(k, ""); return [] }
         // كل اللغات (الإنجليزي والعربي وبدون لغة) — مو بس لغة الطلب
         guard let o = await get("/\(kind)/\(id)/videos", ["include_video_language": "en,ar,null"]) else { return [] }
         let vids = (o["results"] as? [[String: Any]] ?? []).filter {
