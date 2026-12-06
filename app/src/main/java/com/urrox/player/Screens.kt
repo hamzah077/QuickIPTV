@@ -282,6 +282,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private companion object {
         /** كود تريلر يوتيوب لكل فيلم/مسلسل (فاضي = ما له) — طلب واحد للسيرفر لكل عنصر */
         val trailerIds = HashMap<String, String>()
+        /** تفاصيل الإعلان (سطر السنة·التصنيف·المدة·التقييم، والقصة) لكل فيلم/مسلسل — طلب واحد لكل عنصر */
+        val heroInfo = HashMap<String, Pair<String, String>>()
         /** متصفح مجهز مسبقا (يبقى بالذاكرة: محرك الويب وسكربت يوتيوب جاهزين للتريلر) */
         @android.annotation.SuppressLint("StaticFieldLeak") var warmWeb: android.webkit.WebView? = null
     }
@@ -610,8 +612,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             val textLayer = FrameLayout(a)
             box.addView(textLayer, FrameLayout.LayoutParams(MATCH, h))
             var shown = -1
-            fun showText(i: Int) {
-                if (i == shown || i !in items.indices) return
+            fun showText(i: Int, force: Boolean = false) {
+                if ((i == shown && !force) || i !in items.indices) return
                 shown = i
                 for (k in 0 until textLayer.childCount) {
                     val old = textLayer.getChildAt(k)
@@ -624,6 +626,21 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             }
             showText(0)
             heroTrailers(pager, trailerSlot, items, h)
+            // القصة والتفاصيل (نفس الآيفون): تنجاب بالخلفية واحد ورا الثاني، واللي معروض يتحدث أول ما توصل تفاصيله
+            a.scope.launch {
+                for ((i, x) in items.withIndex()) {
+                    if (x.tId.isEmpty() || !pager.isAttachedToWindow) continue
+                    val key = (if (x.tSeries) "series:" else "movie:") + x.tId
+                    if (heroInfo.containsKey(key)) continue
+                    val info = withContext(Bg.io) {
+                        runCatching { Session.api?.let { api -> if (x.tSeries) api.seriesInfo(x.tId).first else api.vodInfo(x.tId) } }.getOrNull()
+                    } ?: continue
+                    if (info.length() == 0) continue
+                    heroInfo[key] = heroMeta(info, x.tSeries) to info.optString("plot").ifEmpty { info.optString("description") }.trim().takeIf { it != "null" }.orEmpty()
+                    if (!trailerIds.containsKey(key)) trailerIds[key] = DetailsExtra.youtubeId(info.optString("youtube_trailer").ifEmpty { info.optString("trailer") })
+                    if (i == shown) showText(i, force = true)
+                }
+            }
             pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                     val w = rv.width.takeIf { it > 0 } ?: return
@@ -746,21 +763,6 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             warmWeb = android.webkit.WebView(a.applicationContext).apply {
                 settings.javaScriptEnabled = true
                 loadDataWithBaseURL("https://urrox.app/", "<html><head><script src=\"https://www.youtube.com/iframe_api\"></script></head><body></body></html>", "text/html", "utf-8", null)
-            }
-        }
-        if (Store.heroTrailer) a.scope.launch {
-            for (x in items) {
-                if (x.tId.isEmpty() || !pager.isAttachedToWindow) continue
-                val key = (if (x.tSeries) "series:" else "movie:") + x.tId
-                if (trailerIds.containsKey(key)) continue
-                val yt = withContext(Bg.io) {
-                    runCatching {
-                        val api = Session.api ?: return@runCatching null
-                        val info = if (x.tSeries) api.seriesInfo(x.tId).first else api.vodInfo(x.tId)
-                        DetailsExtra.youtubeId(info.optString("youtube_trailer").ifEmpty { info.optString("trailer") })
-                    }.getOrNull()
-                } ?: continue
-                trailerIds[key] = yt
             }
         }
         // يوقف ويعيد العد: تحريك الإعلان، أو تطلع من الرئيسية/تفتح صفحة (تفقد التركيز)
@@ -892,6 +894,21 @@ setTimeout(function(){if(!started)URROX.ended();},14000);
     }
 
     /** كتابة الإعلان وأزراره (تتبدل بالتلاشي بمكانها لما يتغير الإعلان) */
+    /** السنة · التصنيف (أول اثنين) · المدة · ★التقييم — من بيانات السيرفر بس */
+    private fun heroMeta(i: org.json.JSONObject, series: Boolean): String {
+        fun str(k: String) = i.optString(k).trim().takeIf { it != "null" }.orEmpty()
+        val year = (if (series) str("releaseDate") else str("releasedate")).take(4)
+        val genres = str("genre").split(',', '/', '،').map { it.trim() }.filter { it.isNotEmpty() }.take(2).joinToString("، ")
+        val p = str("duration").split(':').mapNotNull { it.trim().toIntOrNull() }
+        val dur = when {
+            p.size >= 3 && p[0] > 0 -> "${p[0]}س ${p[1]}د"
+            p.size >= 3 && p[1] > 0 -> "${p[1]}د"
+            else -> ""
+        }
+        val r = str("rating").toDoubleOrNull()?.takeIf { it > 0 }?.let { "★ %.1f".format(java.util.Locale.US, it) }.orEmpty()
+        return listOf(year, genres, if (series) "" else dur, r).filter { it.isNotEmpty() }.joinToString(" · ")
+    }
+
     private fun heroText(x: HeroItem): View {
         val colm = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(a.dp(24), 0, a.dp(24), a.dp(30)) }
         colm.addView(a.text(x.kicker, 12.5f, 0xCCFFFFFF.toInt(), bold = true).apply { gravity = Gravity.CENTER })
@@ -899,6 +916,14 @@ setTimeout(function(){if(!started)URROX.ended();},14000);
             gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, a.dp(4), 0, a.dp(8))
             setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x80000000.toInt())
         }, lp(MATCH, WRAP))
+        heroInfo[(if (x.tSeries) "series:" else "movie:") + x.tId]?.takeIf { x.tId.isNotEmpty() }?.let { (meta, plot) ->
+            if (meta.isNotEmpty()) colm.addView(a.text(meta, 12.5f, 0xB3FFFFFF.toInt()).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
+            if (plot.isNotEmpty()) colm.addView(a.text(plot, 13f, 0x99FFFFFF.toInt(), lines = 2).apply {
+                gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                setLineSpacing(0f, 1.15f)
+            }, lp(MATCH, WRAP).apply { topMargin = a.dp(6) })
+            colm.addView(View(a), lp(1, a.dp(12)))
+        }
         x.progress?.let { p -> colm.addView(progressLine(p, 0xFFFFFFFF.toInt()), lp(a.dp(160), a.dp(4)).apply { bottomMargin = a.dp(10) }) }
         val btns = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         // زر أبيض كبسولة: متابعة / عرض
