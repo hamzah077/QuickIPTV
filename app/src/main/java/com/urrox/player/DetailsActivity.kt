@@ -784,7 +784,7 @@ class DetailsActivity : Activity() {
             load(icon.ifEmpty { null }) { size(40, 60) }
             if (android.os.Build.VERSION.SDK_INT >= 31) setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dpf(30f), dpf(30f), android.graphics.Shader.TileMode.CLAMP))
         }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, MATCH))
-        hero.addView(View(this).apply { setBackgroundColor(0x73000000) }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, MATCH))
+        hero.addView(View(this).apply { setBackgroundColor(0x99000000.toInt()) }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, MATCH))
         // فوق: الصورة واضحة وتذوب من تحت
         hero.addView(FadeImage(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -792,7 +792,7 @@ class DetailsActivity : Activity() {
         }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, imgH))
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x4D000000, 0, 0, 0, 0x59000000))
+                intArrayOf(0x4D000000, 0, 0, 0x80000000.toInt(), 0xB8000000.toInt()))      // منطقة الكتابة أغمق
         }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, MATCH))
 
         // تحت: الاسم ← النوع والتصنيفات ← تشغيل + ✓ ← القصة ← السنة والمدة والشارات

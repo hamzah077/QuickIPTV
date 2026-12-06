@@ -1014,7 +1014,8 @@ struct DetailsView: View {
                     .font(.system(size: 40, weight: .black))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
                     .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
-                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
                 Text(phoneTopMeta).font(.body).foregroundStyle(.white.opacity(0.9))
                 HStack(spacing: 18) {
                     Button { startPrimary() } label: {
@@ -1064,14 +1065,16 @@ struct DetailsView: View {
             // تحت: نفس الصورة مغبشة وغامقة (لون الصورة يكمل خلف الكتابة)
             Poster(url: vod.icon, radius: 0)
                 .blur(radius: 40, opaque: true)
-                .overlay(Color.black.opacity(0.45))
+                .overlay(Color.black.opacity(0.6))
             // فوق: الصورة واضحة وتذوب من تحت
             Color.clear.frame(width: W, height: W * 1.5)
                 .overlay { GeometryReader { g in Poster(url: url, radius: 0).parallaxScroll(height: g.size.height) } }
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.97)],
                                      startPoint: .top, endPoint: .bottom))
+            // منطقة الكتابة (الاسم والأزرار والقصة) أغمق = تنقرا أوضح
             LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .clear, location: 0.12),
-                                   .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.35), location: 1)],
+                                   .init(color: .clear, location: 0.38), .init(color: .black.opacity(0.5), location: 0.58),
+                                   .init(color: .black.opacity(0.72), location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
         // سحبت لتحت وأنت بأول الصفحة: الصورة تكبر من تحت لفوق بنفس مسافة السحب
