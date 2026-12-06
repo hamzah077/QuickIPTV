@@ -956,10 +956,11 @@ struct PhoneHomeTV: View {
             // الرئيسية كذلك: القصة والسنة والتصنيف والمدة والتقييم (الصورة تبقى البوستر)
             // الرئيسية: البوستر من موقع TMDB مباشرة؛ ما خلص البحث = لا صورة (خلفية غامقة)، ما لقى = صورة السيرفر
             let tm = Self.tmdbHero[Self.infoKey(v)]
-            if kind == .all { image = tm.map { $0.isEmpty ? v.icon : $0 } ?? "" }
+            // كل الصفحات (الرئيسية والأفلام والمسلسلات) بنفس الطريقة: بوستر طولي من TMDB (قبل: الأفلام/المسلسلات
+            // كانت تحط الصورة العريضة بمكان طولي = تكبر وتنقص جدا)
+            image = tm.map { $0.isEmpty ? v.icon : $0 } ?? ""
             if let i = Self.heroInfo[Self.infoKey(v)] {
-                if kind != .all, !i.backdrop.isEmpty { image = i.backdrop }
-                else if kind == .all, tm == "", !i.poster.isEmpty { image = i.poster }      // TMDB ما لقى: الأكبر من السيرفر
+                if tm == "", !i.poster.isEmpty { image = i.poster }      // TMDB ما لقى: الأكبر من السيرفر
                 if !i.meta.isEmpty { meta = i.meta }
                 plot = i.plot
             }
@@ -1015,7 +1016,6 @@ struct PhoneHomeTV: View {
         .task(id: "\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")") { await loadHeroInfo() }
         // بوسترات الإعلان من TMDB مباشرة (الرئيسية): ما تنتظر تفاصيل السيرفر
         .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")") {
-            guard kind == .all else { return }
             let all = features
             // بالترتيب (الأول أول): رابط البوستر من TMDB، وبعده تحميل الصورة نفسها بمقاس الإعلان (لما تقلب تطلع على طول)
             let px = max(UIScreen.main.bounds.width, isPad ? 580 : max(520, Self.screenH * 0.74)) * UIScreen.main.scale * 1.6
@@ -1096,7 +1096,7 @@ struct PhoneHomeTV: View {
                     LazyHStack(spacing: 0) {
                         ForEach(0..<f.count, id: \.self) { i in
                             // التريلر داخل صورة الإعلان نفسها (ورا التظليل والكتابة والأزرار — ما يغطي شي) وبنفس مقاسها بالضبط
-                            ParallaxPoster(url: f[i].image, kenBurns: true, h: hh, fallback: kind == .all ? nil : CachedImage.hiRes(f[i].vod.icon.isEmpty ? f[i].image : f[i].vod.icon),      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
+                            ParallaxPoster(url: f[i].image, kenBurns: true, h: hh, fallback: nil,      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
                                            trailer: i == trailerPage && i == cur ? trailerID : nil, trailerShown: trailerPlaying,
                                            onTrailerPlaying: { withAnimation(.easeOut(duration: 0.35)) { trailerPlaying = true } },
                                            onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },
