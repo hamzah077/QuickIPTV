@@ -1071,11 +1071,11 @@ struct PhoneHomeTV: View {
                 }
             }
             // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
-            // وقبلها: ثبت ثانيتين = يشتغل تريلره مكانه (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
+            // وقبلها: أول ما يثبت = يتحمل تريلره ويطلع مكانه أول ما يبدأ يعرض (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
             .task(id: "\(page)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)") {
                 if trailerID != nil { withAnimation(.easeOut(duration: 0.3)) { trailerID = nil; trailerPlaying = false } }
                 if heroTrailerOn, DetailsNav.shared.item == nil, phase == .active, pc.req == nil {
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await Task.sleep(for: .milliseconds(300))        // (بس لين يستقر التقليب)
                     if Task.isCancelled { return }
                     let id = await trailerFor(f[min(page, f.count - 1)].vod)
                     if Task.isCancelled { return }
@@ -1577,8 +1577,9 @@ struct TopFade: View {
 /// تظليل الإعلان: ظل خفيف فوق (الساعة تبان) ويذوب بلون الخلفية من تحت — نفسه بالصفحة وبالطبقة الممدودة
 struct HeroShade: View {
     var body: some View {
-        LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.2),
-                               .init(color: .clear, location: 0.42), .init(color: Theme.bg.opacity(0.88), location: 0.76),
+        // ظل أخف: فوق شوي (للعنوان والأزرار)، والصورة واضحة لين قريب الكتابة تحت
+        LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
+                               .init(color: .clear, location: 0.55), .init(color: Theme.bg.opacity(0.65), location: 0.82),
                                .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
     }
 }

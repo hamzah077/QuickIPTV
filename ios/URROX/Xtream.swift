@@ -104,8 +104,29 @@ final class Xtream: @unchecked Sendable {
         }.uniqued()
     }
 
+    // تفاصيل الفيلم/المسلسل: تنحفظ بالذاكرة (الإعلان بالرئيسية وتريلره وصفحة الفيلم يستخدمون نفس الرد —
+    // قبل: كل واحد يطلبها لحاله = طلبات زيادة على السيرفر، ولو رفض واحد منها تختفي القصة بصفحة الفيلم)
+    private static let infoLock = NSLock()
+    nonisolated(unsafe) private static var vodCache: [String: [String: Any]] = [:]
+    nonisolated(unsafe) private static var seriesCache: [String: (info: [String: Any], seasons: [Int: [Episode]])] = [:]
+    private func cacheKey(_ id: String) -> String { "\(base)|\(acc.username)|\(id)" }
+
     /// معلومات المسلسل + الحلقات مرتبة حسب الموسم
     func seriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
+        let k = cacheKey(id)
+        Self.infoLock.lock(); let hit = Self.seriesCache[k]; Self.infoLock.unlock()
+        if let hit { return hit }
+        var r: (info: [String: Any], seasons: [Int: [Episode]])
+        do { r = try await fetchSeriesInfo(id) } catch {
+            // السيرفر رفض/تأخر مرة: نعيد مرة وحدة بعد لحظة
+            try await Task.sleep(for: .milliseconds(800))
+            r = try await fetchSeriesInfo(id)
+        }
+        if !r.info.isEmpty || !r.seasons.isEmpty { Self.infoLock.lock(); Self.seriesCache[k] = r; Self.infoLock.unlock() }
+        return r
+    }
+
+    private func fetchSeriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
         guard let o = try await api("get_series_info", ["series_id": id]) as? [String: Any] else { return ([:], [:]) }
         let info = o["info"] as? [String: Any] ?? [:]
         var out: [Int: [Episode]] = [:]
@@ -129,6 +150,23 @@ final class Xtream: @unchecked Sendable {
     }
 
     func vodInfo(_ id: String) async throws -> [String: Any] {
+        let k = cacheKey(id)
+        Self.infoLock.lock(); let hit = Self.vodCache[k]; Self.infoLock.unlock()
+        if let hit { return hit }
+        var r: [String: Any]
+        do { r = try await fetchVodInfo(id) } catch {
+            try await Task.sleep(for: .milliseconds(800))
+            r = try await fetchVodInfo(id)
+        }
+        if r.isEmpty {          // رد فاضي (السيرفر مشغول؟): محاولة ثانية
+            try await Task.sleep(for: .milliseconds(800))
+            r = (try? await fetchVodInfo(id)) ?? [:]
+        }
+        if !r.isEmpty { Self.infoLock.lock(); Self.vodCache[k] = r; Self.infoLock.unlock() }
+        return r
+    }
+
+    private func fetchVodInfo(_ id: String) async throws -> [String: Any] {
         guard let o = try await api("get_vod_info", ["vod_id": id]) as? [String: Any] else { return [:] }
         return o["info"] as? [String: Any] ?? [:]
     }

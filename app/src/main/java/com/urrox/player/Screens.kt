@@ -739,7 +739,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             }
         }
         // يوقف ويعيد العد: تحريك الإعلان، أو تطلع من الرئيسية/تفتح صفحة (تفقد التركيز)
-        arm = Runnable { pager.removeCallbacks(start); if (trailerWeb == null) pager.postDelayed(start, 2000) }
+        arm = Runnable { pager.removeCallbacks(start); if (trailerWeb == null) pager.postDelayed(start, 300) }
         pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
                 if (st == RecyclerView.SCROLL_STATE_DRAGGING) { pager.removeCallbacks(start); stop() }
@@ -787,7 +787,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         // نفس تظليل الصورة (الكتابة تنقرا)
         slot.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x73000000, 0x00000000, 0x33000000, C.BG))
+                intArrayOf(0x40000000, 0x00000000, 0x00000000, (C.BG and 0x00FFFFFF) or 0xA6000000.toInt(), C.BG))
             alpha = 0f
             w.animate().setUpdateListener { _ -> alpha = w.alpha }
         }, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -828,7 +828,7 @@ setTimeout(function(){if(!started)URROX.ended();},12000);
         // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
         f.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x73000000, 0x00000000, 0x33000000, C.BG))
+                intArrayOf(0x40000000, 0x00000000, 0x00000000, (C.BG and 0x00FFFFFF) or 0xA6000000.toInt(), C.BG))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         f.setOnClickListener { x.open() }
     }
