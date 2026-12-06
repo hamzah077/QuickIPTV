@@ -889,9 +889,23 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 else -> load(hiRes(x.image).ifEmpty { null }) { size(720, 1080); crossfade(250) }
             }
         }
-        f.addView(FrameLayout(a).apply { clipChildren = true; addView(img, FrameLayout.LayoutParams(MATCH, MATCH)) }, FrameLayout.LayoutParams(MATCH, MATCH))
-        img.scaleX = 1f; img.scaleY = 1f
-        img.animate().scaleX(1.1f).scaleY(1.1f).setDuration(9000).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        // بلر ذايب ورا الاسم (زي Apple TV): نفس الصورة مغبشة من نص الإعلان لتحت — الاسم المكتوب بالبوستر ما يتلخبط مع الشعار
+        val blur = BlurFadeImage(a, 0.5f, 0.74f).apply {
+            when {
+                big == null -> {}
+                big.isNotEmpty() -> load(big) { size(540, 810) }
+                else -> load(hiRes(x.image).ifEmpty { null }) { size(360, 540) }
+            }
+        }
+        f.addView(FrameLayout(a).apply {
+            clipChildren = true
+            addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(blur, FrameLayout.LayoutParams(MATCH, MATCH))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        for (v in listOf(img, blur)) {
+            v.scaleX = 1f; v.scaleY = 1f
+            v.animate().scaleX(1.1f).scaleY(1.1f).setDuration(9000).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
         // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
         f.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
@@ -919,10 +933,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun heroText(x: HeroItem): View {
         val colm = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(a.dp(24), 0, a.dp(24), a.dp(30)) }
         colm.addView(a.text(x.kicker, 12.5f, 0xCCFFFFFF.toInt(), bold = true).apply { gravity = Gravity.CENTER })
-        colm.addView(a.text(x.title, 25f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+        // اسم الفيلم بتصميمه (شعار TMDB) — وإذا ما فيه = كتابة
+        val tv = a.text(x.title, 25f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
             gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, a.dp(4), 0, a.dp(8))
             setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x80000000.toInt())
-        }, lp(MATCH, WRAP))
+        }
+        colm.addView(TitleArt.view(a, x.tId, x.tSeries, x.title, tv, a.dp(280), a.dp(90)), lp(MATCH, WRAP).apply { bottomMargin = a.dp(6) })
         heroInfo[(if (x.tSeries) "series:" else "movie:") + x.tId]?.takeIf { x.tId.isNotEmpty() }?.let { (meta, plot) ->
             if (meta.isNotEmpty()) colm.addView(a.text(meta, 12.5f, 0xB3FFFFFF.toInt()).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
             if (plot.isNotEmpty()) colm.addView(a.text(plot, 13f, 0x99FFFFFF.toInt(), lines = 2).apply {

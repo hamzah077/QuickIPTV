@@ -7,7 +7,9 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
+import android.view.View
 import android.widget.ImageView
+import coil.load
 import org.json.JSONObject
 
 /** بيانات إضافية من get_vod_info / get_series_info (بس اللي يرسله السيرفر — ما نخترع شي) — نفس الآيفون */
@@ -80,5 +82,59 @@ class FadeImage(ctx: Context) : ImageView(ctx) {
         super.onDraw(c)
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
         c.restoreToCount(s)
+    }
+}
+
+
+/**
+ * بلر ذايب ورا اسم الفيلم (زي Apple TV): نفس الصورة مغبشة، تبدأ شفافة عند [from] وتكمل لين [to] (نسبة من فوق).
+ * الاسم المكتوب بالبوستر نفسه يغبش وما يتلخبط مع الشعار. (البلر: أندرويد ١٢+)
+ */
+class BlurFadeImage(ctx: Context, private val from: Float, private val to: Float) : ImageView(ctx) {
+    private val p = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    init {
+        scaleType = ScaleType.CENTER_CROP
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val r = 18f * ctx.resources.displayMetrics.density
+            setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+        } else visibility = GONE
+    }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(0, 0, -0x1, -0x1), floatArrayOf(0f, from, to, 1f), Shader.TileMode.CLAMP)
+    }
+    override fun onDraw(c: Canvas) {
+        val s = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        super.onDraw(c)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
+        c.restoreToCount(s)
+    }
+}
+
+/** اسم الفيلم/المسلسل بتصميمه (شعار TMDB، صورة شفافة) — وإذا ما فيه = الكتابة [text] نفسها */
+object TitleArt {
+    fun view(ctx: Context, id: String, series: Boolean, name: String, text: android.widget.TextView, w: Int, h: Int): View {
+        val box = android.widget.FrameLayout(ctx)
+        box.addView(text, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER))
+        if (id.isEmpty()) return box
+        fun show(l: String) {
+            if (l.isEmpty()) { text.animate().alpha(1f).setDuration(200).start(); return }
+            val iv = ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = name
+                load(l) {
+                    size(w * 2, h * 2); crossfade(250)
+                    listener(onError = { _, _ -> visibility = View.GONE; text.visibility = View.VISIBLE; text.alpha = 1f })
+                }
+            }
+            text.visibility = View.GONE
+            box.addView(iv, android.widget.FrameLayout.LayoutParams(w, h, android.view.Gravity.CENTER))
+        }
+        TMDB.init(ctx)
+        val c = TMDB.cachedLogo(id, series)
+        if (c != null) show(c) else {
+            text.alpha = 0f          // ينتظر الشعار (أول مرة بس) — ما تطلع كتابة وبعدين تتبدل
+            Thread { val l = runCatching { TMDB.logo(id, series, name, null) }.getOrNull() ?: ""; box.post { show(l) } }.start()
+        }
+        return box
     }
 }

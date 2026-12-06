@@ -1022,6 +1022,10 @@ struct PhoneHomeTV: View {
             for f in all where !f.vod.id.isEmpty {
                 if Task.isCancelled { return }
                 let k = Self.infoKey(f.vod)
+                // شعار الاسم (يتحمل مع البوستر عشان يطلع على طول)
+                if TMDB.cachedLogo(f.vod) == nil, let l = await TMDB.logo(f.vod), let u = URL(string: l) {
+                    _ = await ImageStore.shared.load(u, px: TitleLogo.px)
+                }
                 if let t = Self.tmdbHero[k], !t.isEmpty { continue }
                 let p = await TMDB.poster(f.vod) ?? ""          // ما لقى (أو النت فشل) = صورة السيرفر
                 if !p.isEmpty, let u = URL(string: p) { _ = await ImageStore.shared.load(u, px: px) }      // الصورة جاهزة قبل ما تنعرض
@@ -1174,9 +1178,12 @@ struct PhoneHomeTV: View {
                 // الكتابة ما تاخذ اللمس: السحب عليها يقلب الإعلان (الأزرار بس تنضغط)
                 VStack(spacing: 7) {
                     Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
-                    Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
-                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
-                        .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
+                    // اسم الفيلم بتصميمه (شعار TMDB) — وإذا ما فيه = كتابة
+                    TitleLogo(vod: x.vod, title: x.title) {
+                        Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
+                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+                            .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
+                    }
                     if !x.meta.isEmpty {
                         Text(x.meta).font(.caption).foregroundStyle(.primary.opacity(0.7))
                     }
@@ -1615,6 +1622,8 @@ struct ParallaxPoster: View {
             }
             .clipped()
             .parallaxScroll(height: h)
+            // بلر ذايب ورا الاسم (زي Apple TV): الاسم المكتوب بالبوستر نفسه يغبش وما يتلخبط مع الشعار
+            .overlay { TitleBlur(from: 0.5, to: 0.74).allowsHitTesting(false) }
             .overlay { HeroShade(gray: trailer != nil && trailerShown).allowsHitTesting(false) }
             // وقت السحب لتحت (وأنت فوق): الصورة وتظليلها يكبرون من تحت لفوق بنفس مسافة السحب ويعبون الفراغ،
             // ولما ترجع يصغرون بنفس الطريق (صورة وحدة = بدون تبديل ولا نطة)
@@ -1733,5 +1742,50 @@ extension AnyTransition {
         let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
         let h = (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).height
         return .offset(y: h + 60)
+    }
+}
+
+
+/// بلر ذايب (زي Apple TV): يبدأ من [from] (نسبة من فوق) شفاف، ويكمل لين [to] — يغطي التريلر بعد (بلر حقيقي لكل اللي وراه)
+struct TitleBlur: View {
+    var from: CGFloat
+    var to: CGFloat
+    var body: some View {
+        Rectangle().fill(.ultraThinMaterial)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: from), .init(color: .black, location: to)],
+                                 startPoint: .top, endPoint: .bottom))
+            .accessibilityHidden(true)
+    }
+}
+
+/// اسم الفيلم/المسلسل بتصميمه (شعار TMDB، صورة شفافة) — وإذا ما فيه = [fallback] (كتابة).
+/// أول مرة: ينتظر الشعار (مكانه فاضي لحظة) عشان ما يطلع كتابة وبعدين يتبدل
+struct TitleLogo<F: View>: View {
+    let vod: Vod
+    let title: String
+    var maxW: CGFloat = 300
+    var h: CGFloat = 96
+    @ViewBuilder var fallback: () -> F
+    @State private var logo: String?
+    static var px: CGFloat { 300 * 3 }
+
+    var body: some View {
+        let l = logo ?? TMDB.cachedLogo(vod)
+        Group {
+            if let l, !l.isEmpty {
+                Poster(url: l, radius: 0, contentMode: .fit, placeholder: false)
+                    .frame(width: maxW, height: h)
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 2)
+                    .accessibilityLabel(title)
+                    .transition(.opacity)
+            } else {
+                fallback().opacity(l == nil ? 0 : 1)
+            }
+        }
+        .task(id: vod.id) {
+            if let c = TMDB.cachedLogo(vod) { logo = c; return }
+            let r = await TMDB.logo(vod) ?? ""
+            withAnimation(.easeOut(duration: 0.25)) { logo = r }
+        }
     }
 }

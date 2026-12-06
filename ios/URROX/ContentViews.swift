@@ -1145,10 +1145,12 @@ struct DetailsView: View {
                 } }
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.97)],
                                      startPoint: .top, endPoint: .bottom))
+            // بلر ذايب ورا الاسم (زي Apple TV): الاسم المكتوب بالبوستر نفسه يغبش وما يتلخبط مع الشعار
+            TitleBlur(from: 0.4, to: 0.62)
             // منطقة الكتابة (الاسم والأزرار والقصة) أغمق = تنقرا أوضح
             LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .clear, location: 0.12),
-                                   .init(color: .clear, location: 0.38), .init(color: .black.opacity(0.5), location: 0.58),
-                                   .init(color: .black.opacity(0.72), location: 1)],
+                                   .init(color: .clear, location: 0.36), .init(color: .black.opacity(0.55), location: 0.58),
+                                   .init(color: .black.opacity(0.8), location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
         // سحبت لتحت وأنت بأول الصفحة: الصورة تكبر من تحت لفوق بنفس مسافة السحب

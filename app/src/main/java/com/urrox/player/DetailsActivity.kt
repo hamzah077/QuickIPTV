@@ -72,12 +72,14 @@ class DetailsActivity : Activity() {
     /** بوستر بجودة عالية (TMDB) للصور الكبيرة بالصفحة — فاضي = صورة القائمة */
     private var bigPoster = ""
     private val bigImgs = mutableListOf<ImageView>()
+    private val blurImgs = mutableListOf<ImageView>()
     private var rawInfo: org.json.JSONObject? = null
     /** بوستر TMDB وصل: يتبدل بمكانه بتلاشي خفيف وسريع (بدون إعادة بناء الصفحة) */
     private fun setBigPoster(u: String) {
         if (u == bigPoster) return
         bigPoster = u
         bigImgs.forEach { v -> v.loadBig(u, 1080, 1620) }
+        blurImgs.forEach { v -> v.load(TMDB.preview(u)) { size(540, 810) } }
     }
     /** TMDB: نسخة أصغر تطلع بسرعة، والأصلية (نفس الصورة بجودة أعلى) تركب فوقها بدون رمشة */
     private fun ImageView.loadBig(u: String, w: Int, h: Int) {
@@ -638,7 +640,7 @@ class DetailsActivity : Activity() {
     private var slotBack: View? = null
 
     private fun render() {
-        bigImgs.clear()
+        bigImgs.clear(); blurImgs.clear()
         val focusTag = root.findFocus()?.tag as? String
         epList?.adapter = null          // القائمة القديمة تفك ارتباطها قبل ما نبني الجديدة
         val keep = if (!wide && (miniBox ?: handedBox) != null) topSlot else null
@@ -858,6 +860,10 @@ class DetailsActivity : Activity() {
             // بوستر الموقع (TMDB) مباشرة — صورة السيرفر بس لو ما لقى
             if (bigPoster.isNotEmpty()) loadBig(bigPoster, 1080, 1620)
         }.also { heroArt += it; bigImgs += it }, FrameLayout.LayoutParams(MATCH, imgH))
+        // بلر ذايب ورا الاسم (زي Apple TV): الاسم المكتوب بالبوستر نفسه يغبش وما يتلخبط مع الشعار
+        hero.addView(BlurFadeImage(this, 0.55f, 0.85f).apply {
+            if (bigPoster.isNotEmpty()) load(TMDB.preview(bigPoster)) { size(540, 810) }
+        }.also { heroArt += it; blurImgs += it }, FrameLayout.LayoutParams(MATCH, imgH))
         // التيزر فوق الصورة (يطلع بتلاشي أول ما يبدأ يعرض)، وأسفله يذوب بالغامق
         (teaserSlot.parent as? ViewGroup)?.removeView(teaserSlot)
         hero.addView(teaserSlot.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, imgH))

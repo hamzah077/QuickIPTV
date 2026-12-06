@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import coil.load
 
 /**
  * التلفزيون — إعلان نتفلكس فوق الصفحة: اسم كبير، تفاصيل (سنة · تصنيف · مدة · تقييم)، قصة قصيرة،
@@ -87,10 +88,16 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         addView(play, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, a.dp(42)))
         addView(info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, a.dp(42)).apply { marginStart = a.dp(12) })
     }
+    /** اسم الفيلم بتصميمه (شعار TMDB) — يطلع بدل الكتابة لو موجود */
+    private val logo = android.widget.ImageView(a).apply {
+        scaleType = android.widget.ImageView.ScaleType.FIT_END; visibility = View.GONE
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+    }
     val view = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
         clipChildren = false; clipToPadding = false
         setPaddingRelative(a.dp(28), a.dp(22), 0, a.dp(8))
+        addView(logo, LinearLayout.LayoutParams((w * 0.6f).toInt(), a.dp(90)))
         addView(title, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(accent, LinearLayout.LayoutParams(a.dp(40), a.dp(3)).apply { topMargin = a.dp(6) })
         addView(meta, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -183,6 +190,19 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         else -> null
     }
 
+    private fun showLogo(item: Item) {
+        logo.visibility = View.GONE; title.visibility = View.VISIBLE
+        if (item.infoId.isEmpty() || item.vod == null && item.hist == null) return
+        fun put(l: String?) {
+            if (shown !== item || l.isNullOrEmpty()) return
+            logo.load(l) { size(900, 300); crossfade(200) }
+            logo.visibility = View.VISIBLE; title.visibility = View.GONE
+        }
+        TMDB.init(a)
+        val c = TMDB.cachedLogo(item.infoId, item.infoSeries)
+        if (c != null) put(c)
+        else Thread { val l = runCatching { TMDB.logo(item.infoId, item.infoSeries, item.vod?.name ?: item.title, null) }.getOrNull(); logo.post { put(l) } }.start()
+    }
     private fun ck(it: Item) = (if (it.infoSeries) "s:" else "m:") + it.infoId
 
     private fun apply(item: Item, force: Boolean = false) {
@@ -190,6 +210,7 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val changed = shown?.key != item.key
         shown = item
         title.text = shortTitle(item.title)
+        if (changed || force) showLogo(item)
         // يتبدل بتلاشي سريع (بدون ما يتغير مقاسه)
         if (changed) for (v in listOf<View>(title, meta)) { v.animate().cancel(); v.alpha = 0.15f; v.animate().alpha(1f).setDuration(180).start() }
         val cached = if (item.infoId.isNotEmpty()) infoCache[ck(item)] else null
