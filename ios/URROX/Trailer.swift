@@ -137,7 +137,12 @@ struct HeroTrailer: UIViewRepresentable {
         cfg.allowsPictureInPictureMediaPlayback = false
         cfg.userContentController.add(context.coordinator, name: "urrox")
         // وضع الكمبيوتر (مثل «طلب موقع سطح المكتب» بسفاري) + سكربت داخل مشغل يوتيوب نفسه يخفي أزراره
-        cfg.defaultWebpagePreferences.preferredContentMode = .desktop
+        #if DEBUG
+        let mobileTest = ProcessInfo.processInfo.arguments.contains("-trailerMobile")
+        #else
+        let mobileTest = false
+        #endif
+        cfg.defaultWebpagePreferences.preferredContentMode = mobileTest ? .mobile : .desktop
         cfg.userContentController.addUserScript(WKUserScript(source: Self.playerJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.isOpaque = false
@@ -147,7 +152,7 @@ struct HeroTrailer: UIViewRepresentable {
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.isUserInteractionEnabled = false
         w.clipsToBounds = true
-        w.customUserAgent = Self.desktopUA
+        if !mobileTest { w.customUserAgent = Self.desktopUA }
         context.coordinator.web = w
         w.loadHTMLString(Self.html(videoID), baseURL: URL(string: "https://urrox.app/"))
         return w
@@ -242,14 +247,15 @@ function onYouTubeIframeAPIReady(){
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){
+              window.webkit.messageHandlers.urrox.postMessage('diag:state '+e.data+' t='+(player.getCurrentTime?player.getCurrentTime().toFixed(1):''));
               if(e.data===1){want();return;}
               if(timer){clearInterval(timer);timer=null;}
               if(e.data===0){post('ended');return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;post('hide');}
               if(e.data===2)setTimeout(function(){player.playVideo();},300);},
-            onError:function(e){post('failed');}}});
+            onError:function(e){window.webkit.messageHandlers.urrox.postMessage('diag:error '+e.data);post('failed');}}});
 }
-setTimeout(function(){if(!started)post('failed');},14000);
+setTimeout(function(){if(!started){window.webkit.messageHandlers.urrox.postMessage('diag:timeout state='+(player&&player.getPlayerState?player.getPlayerState():'none'));post('failed');}},14000);
 </script></body></html>
 """ }
 }
