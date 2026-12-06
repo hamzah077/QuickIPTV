@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -623,36 +624,61 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             var shown = -1
             fun showText(i: Int, force: Boolean = false) {
                 if ((i == shown && !force) || i !in items.indices) return
+                val same = i == shown
                 shown = i
                 for (k in 0 until textLayer.childCount) {
                     val old = textLayer.getChildAt(k)
-                    old.animate().alpha(0f).setDuration(180).setInterpolator(android.view.animation.AccelerateInterpolator())
+                    old.animate().alpha(0f).setDuration(if (same) 450 else 180).setInterpolator(android.view.animation.AccelerateInterpolator())
                         .withEndAction { textLayer.removeView(old) }.start()
                 }
-                val v2 = heroText(items[i]).apply { alpha = 0f }
+                val v2 = heroText(items[i]).apply { alpha = 0f; if (!same) translationY = a.dpf(10f) }
                 textLayer.addView(v2, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
-                v2.animate().alpha(1f).setStartDelay(200).setDuration(350).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                // إعلان جديد: يطلع بعد ما يختفي القديم ويرتفع شوي. نفس الإعلان (وصلت تفاصيله): تلاشي متداخل هادي
+                v2.animate().alpha(1f).translationY(0f).setStartDelay(if (same) 0 else 180).setDuration(if (same) 450 else 380)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             }
             showText(0)
             heroTrailers(pager, trailerSlot, items, h)
             // البوستر الكبير من موقع TMDB مباشرة (ما ينتظر السيرفر ولا يعرض صورته قبل): بالترتيب، الأول أول،
             // والصورة نفسها تتحمل قبل ما تنعرض (لما تقلب تطلع على طول). ما لقى = "" = صورة السيرفر
+            // الترتيب: المعروض أول، وبعده الأقرب له (اللي بتقلب له) — كل شي يجهز قبل ما توصله
+            fun nearFirst(): List<Int> { val c = shown.coerceAtLeast(0); return items.indices.sortedBy { kotlin.math.abs(it - c) } }
+            // البوستر الكبير وشعار الاسم من TMDB (٣ مع بعض): الرابط وبعده الصورة نفسها بالذاكرة — لما تقلب تطلع على طول
+            // ما لقى البوستر = "" = صورة السيرفر
             a.scope.launch {
                 TMDB.init(a)
-                for ((i, x) in items.withIndex()) {
-                    if (x.tId.isEmpty() || !pager.isAttachedToWindow) continue
-                    val key = (if (x.tSeries) "series:" else "movie:") + x.tId
-                    if (!heroPoster[key].isNullOrEmpty()) continue
-                    val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() }.orEmpty()
-                    if (tm.isNotEmpty()) runCatching {
-                        coil.Coil.imageLoader(a).execute(coil.request.ImageRequest.Builder(a).data(tm).size(1080, 1620).build())
+                val loader = coil.Coil.imageLoader(a)
+                val gate = kotlinx.coroutines.sync.Semaphore(3)
+                val lw = a.dp(280) * 2; val lh = a.dp(90) * 2          // نفس مقاس الشعار بالإعلان (TitleArt)
+                nearFirst().map { i ->
+                    val x = items[i]
+                    launch {
+                        if (x.tId.isEmpty() || !pager.isAttachedToWindow) return@launch
+                        val key = (if (x.tSeries) "series:" else "movie:") + x.tId
+                        gate.acquire()
+                        try {
+                            val logo = async(Bg.io) {
+                                runCatching { TMDB.logo(x.tId, x.tSeries, x.title, null) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { l ->
+                                    runCatching { loader.execute(coil.request.ImageRequest.Builder(a).data(l).size(lw, lh).build()) }
+                                }
+                            }
+                            if (heroPoster[key].isNullOrEmpty()) {
+                                val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() }.orEmpty()
+                                if (tm.isNotEmpty()) runCatching {
+                                    loader.execute(coil.request.ImageRequest.Builder(a).data(tm).size(1080, 1620).build())
+                                }
+                                if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; pager.adapter?.notifyItemChanged(i) }
+                            }
+                            logo.await()
+                        } finally { gate.release() }
                     }
-                    if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; pager.adapter?.notifyItemChanged(i) }
                 }
             }
-            // القصة والتفاصيل (نفس الآيفون): تنجاب بالخلفية واحد ورا الثاني، واللي معروض يتحدث أول ما توصل تفاصيله
+            // القصة والتفاصيل (نفس الآيفون): من السيرفر واحد ورا الثاني (السيرفر يرفض الطلبات الكثيرة مع بعض) — الأقرب أول،
+            // واللي معروض يتحدث بتلاشي خفيف أول ما توصل تفاصيله
             a.scope.launch {
-                for ((i, x) in items.withIndex()) {
+                for (i in nearFirst()) {
+                    val x = items[i]
                     if (x.tId.isEmpty() || !pager.isAttachedToWindow) continue
                     val key = (if (x.tSeries) "series:" else "movie:") + x.tId
                     if (heroInfo.containsKey(key)) continue

@@ -122,7 +122,7 @@ object TitleArt {
             val iv = ImageView(ctx).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = name
                 load(l) {
-                    size(w * 2, h * 2); crossfade(250)
+                    size(w * 2, h * 2); crossfade(300)
                     listener(onError = { _, _ -> visibility = View.GONE; text.visibility = View.VISIBLE; text.alpha = 1f })
                 }
             }
