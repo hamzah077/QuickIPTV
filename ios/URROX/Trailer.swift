@@ -114,6 +114,17 @@ struct HeroTrailer: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(onPlaying: onPlaying, onEnd: onEnd, onHide: onHide) }
 
+    /// تجهيز مسبق: أول متصفح بالتطبيق ياخذ وقت (تشغيل محرك الويب + تحميل سكربت يوتيوب) — نسويه مرة وحدة بالخلفية
+    /// قبل ما يثبت الإعلان، فلما يجي وقت التريلر يبدأ أسرع
+    @MainActor private static var warm: WKWebView?
+    @MainActor static func prewarm() {
+        guard warm == nil else { return }
+        let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        w.loadHTMLString("<html><head><script src=\"https://www.youtube.com/iframe_api\"></script></head><body></body></html>",
+                         baseURL: URL(string: "https://urrox.app/"))
+        warm = w
+    }
+
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true

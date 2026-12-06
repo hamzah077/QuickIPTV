@@ -282,6 +282,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private companion object {
         /** كود تريلر يوتيوب لكل فيلم/مسلسل (فاضي = ما له) — طلب واحد للسيرفر لكل عنصر */
         val trailerIds = HashMap<String, String>()
+        /** متصفح مجهز مسبقا (يبقى بالذاكرة: محرك الويب وسكربت يوتيوب جاهزين للتريلر) */
+        @android.annotation.SuppressLint("StaticFieldLeak") var warmWeb: android.webkit.WebView? = null
     }
     // التلفزيون: مسافة كبيرة تحت عشان آخر صف يقدر يطلع لفوق (كل صف تنزل له يصير أول الشاشة — نمط نتفلكس)
     private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(6), 0, a.dp(if (a.nf) 220 else 24)); clipChildren = false }
@@ -736,6 +738,29 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     stop()
                     if (items.size > 1 && pager.isAttachedToWindow) pager.smoothScrollToPosition((cur().coerceAtLeast(0) + 1) % items.size)
                 }
+            }
+        }
+        // روابط التريلرات للإعلان كله بالخلفية (واحد ورا الثاني): لما يثبت الإعلان يكون رابطه جاهز — يبدأ على طول
+        // تجهيز مسبق: أول متصفح ياخذ وقت (محرك الويب + سكربت يوتيوب) — مرة وحدة بالخلفية قبل ما يثبت الإعلان
+        if (Store.heroTrailer && warmWeb == null) runCatching {
+            warmWeb = android.webkit.WebView(a.applicationContext).apply {
+                settings.javaScriptEnabled = true
+                loadDataWithBaseURL("https://urrox.app/", "<html><head><script src=\"https://www.youtube.com/iframe_api\"></script></head><body></body></html>", "text/html", "utf-8", null)
+            }
+        }
+        if (Store.heroTrailer) a.scope.launch {
+            for (x in items) {
+                if (x.tId.isEmpty() || !pager.isAttachedToWindow) continue
+                val key = (if (x.tSeries) "series:" else "movie:") + x.tId
+                if (trailerIds.containsKey(key)) continue
+                val yt = withContext(Bg.io) {
+                    runCatching {
+                        val api = Session.api ?: return@runCatching null
+                        val info = if (x.tSeries) api.seriesInfo(x.tId).first else api.vodInfo(x.tId)
+                        DetailsExtra.youtubeId(info.optString("youtube_trailer").ifEmpty { info.optString("trailer") })
+                    }.getOrNull()
+                } ?: continue
+                trailerIds[key] = yt
             }
         }
         // يوقف ويعيد العد: تحريك الإعلان، أو تطلع من الرئيسية/تفتح صفحة (تفقد التركيز)

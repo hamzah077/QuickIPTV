@@ -974,6 +974,17 @@ struct PhoneHomeTV: View {
         .task(id: "\(kind)|\(model.movies.count)|\(model.seriesList.count)|\(model.movieCats.count)|\(model.seriesCats.count)") { buildCatRows() }
         .onChange(of: rankKey, initial: true) { top = topWatched }
         .task(id: "\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")") { await loadHeroInfo() }
+        // روابط التريلرات للإعلان كله بالخلفية (واحد ورا الثاني): لما يثبت الإعلان يكون رابطه جاهز — يبدأ على طول بدل ما ينتظر رد السيرفر
+        .task(id: "trailers|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(heroTrailerOn)") {
+            guard heroTrailerOn else { return }
+            HeroTrailer.prewarm()
+            let all = features
+            let first = min(page, max(0, all.count - 1))
+            for i in all.indices.sorted(by: { abs($0 - first) < abs($1 - first) }) {
+                if Task.isCancelled { return }
+                _ = await trailerFor(all[i].vod)
+            }
+        }
     }
 
     static var screenH: CGFloat {
