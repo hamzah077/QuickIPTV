@@ -207,7 +207,12 @@ struct HeroTrailer: UIViewRepresentable {
       if (location.hostname.indexOf('youtube') < 0) return;
       try { Object.defineProperty(navigator, 'maxTouchPoints', { get: function(){ return 0; } }); } catch(e) {}
       try { delete window.ontouchstart; delete Document.prototype.ontouchstart; } catch(e) {}
-      var css = '.html5-video-player > :not(.html5-video-container){opacity:0!important;pointer-events:none!important}'
+      // كل شي بصفحة المشغل مخفي إلا الفيديو نفسه (أي زر/علامة يرسمها يوتيوب ما تبان)، وأزرار الفيديو حق النظام كذلك
+      var css = 'html,body,body *{visibility:hidden!important;background:transparent!important}'
+        + 'video{visibility:visible!important}'
+        + 'video::-webkit-media-controls,video::-webkit-media-controls-panel,video::-webkit-media-controls-start-playback-button,'
+        + 'video::-webkit-media-controls-overlay-play-button,video::-webkit-media-controls-play-button{display:none!important;-webkit-appearance:none!important;opacity:0!important}'
+        + '.html5-video-player > :not(.html5-video-container){opacity:0!important;pointer-events:none!important}'
         + '.ytp-pause-overlay,.ytp-bezel,.ytp-bezel-text-wrapper,.ytp-spinner,.ytp-large-play-button,.ytp-chrome-top,.ytp-chrome-bottom,'
         + '.ytp-gradient-top,.ytp-gradient-bottom,.ytp-watermark,.ytp-cued-thumbnail-overlay,.ytp-unmute,.ytp-mobile-a11y-hidden-seek-button,'
         + '.ytp-touch-mode .ytp-chrome-controls{display:none!important}';
