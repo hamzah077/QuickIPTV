@@ -67,6 +67,57 @@ object TMDB {
         return url.ifEmpty { null }
     }
 
+    /**
+     * تريلرات يوتيوب الرسمية من TMDB (أكواد يوتيوب، الأحسن أول): تريلر رسمي ← تريلر ← تيزر رسمي ← تيزر، والأحدث أول.
+     * فاضية = ما فيه. تنحفظ بالجهاز (طلب واحد لكل فيلم) — تنادى من خيط خلفي
+     */
+    fun trailers(id: String, series: Boolean, name: String, info: JSONObject?, teaserFirst: Boolean = false): List<String> {
+        // المحفوظ: "ترتيب:كود" (0 تريلر رسمي، 1 تريلر، 2 تيزر رسمي، 3 تيزر) — teaserFirst: التيزر أول (ورا البوستر الكبير)
+        fun order(c: String): List<String> = c.split(',').mapNotNull { e ->
+            val i = e.indexOf(':'); if (i <= 0) null else (e.substring(0, i).toIntOrNull() ?: 9) to e.substring(i + 1)
+        }.sortedBy { (r, _) -> if (teaserFirst) (if (r >= 2) r - 2 else r + 2) else r }.map { it.second }
+        val k = "yt2:" + (if (series) "series:" else "movie:") + id
+        val kind = if (series) "tv" else "movie"
+        synchronized(this) { (mem[k] ?: prefs?.getString(k, null)) }?.let { c -> mem[k] = c; return if (c.isEmpty()) emptyList() else order(c) }
+        val tid = info?.optString("tmdb_id")?.takeIf { it.isNotBlank() && it != "null" } ?: info?.optString("tmdb").orEmpty()
+        var tmId = tid.toIntOrNull() ?: 0
+        if (tmId <= 0) {
+            val (n, nameYear) = clean(name)
+            if (n.isEmpty()) return emptyList()
+            val rel = info?.optString(if (series) "releaseDate" else "releasedate").orEmpty()
+            val year = nameYear ?: rel.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+            val res = get("/search/$kind", mapOf("query" to n)) ?: return emptyList()          // النت فشل: ما نحفظ
+            val arr = res.optJSONArray("results")
+            val list = (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }
+            tmId = best(list, n, year, series)?.optInt("id") ?: 0
+            if (tmId <= 0) { save(k, ""); return emptyList() }
+        }
+        // كل اللغات (الإنجليزي والعربي وبدون لغة) — مو بس لغة الطلب
+        val o = get("/$kind/$tmId/videos", mapOf("include_video_language" to "en,ar,null")) ?: return emptyList()
+        val arr = o.optJSONArray("results")
+        fun rank(v: JSONObject): Int {
+            val off = v.optBoolean("official")
+            return when (v.optString("type")) { "Trailer" -> if (off) 0 else 1; "Teaser" -> if (off) 2 else 3; else -> 9 }
+        }
+        val ids = (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }
+            .filter { it.optString("site") == "YouTube" && it.optString("key").isNotBlank() && rank(it) < 9 }
+            .sortedWith(compareBy<JSONObject> { rank(it) }.thenByDescending { it.optString("published_at") })
+            .distinctBy { it.optString("key") }.take(8)
+            .joinToString(",") { "${rank(it)}:${it.optString("key")}" }
+        save(k, ids)
+        return if (ids.isEmpty()) emptyList() else order(ids)
+    }
+
+    /** قائمة التريلرات: TMDB أول، وبعدها تريلر السيرفر (لو مو مكرر) — أكواد مفصولة بفاصلة */
+    fun trailerList(id: String, series: Boolean, name: String, info: JSONObject?, teaserFirst: Boolean = false): String {
+        val ids = runCatching { trailers(id, series, name, info, teaserFirst) }.getOrDefault(emptyList()).toMutableList()
+        val s = DetailsExtra.youtubeId(info?.optString("youtube_trailer")?.ifEmpty { info.optString("trailer") }.orEmpty())
+        if (s.isNotEmpty() && s != "null" && s !in ids) ids += s
+        return ids.joinToString(",")
+    }
+
+    @Synchronized private fun save(k: String, v: String) { mem[k] = v; prefs?.edit()?.putString(k, v)?.apply() }
+
     /** أحسن نتيجة: الاسم مطابق والسنة مطابقة ← الاسم مطابق (الأحدث) ← اسم قريب بنفس السنة — غير كذا ولا شي */
     private fun best(rs: List<JSONObject>, name: String, year: String?, series: Boolean): JSONObject? {
         fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }

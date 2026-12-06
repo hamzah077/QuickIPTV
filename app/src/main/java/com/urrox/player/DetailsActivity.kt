@@ -31,6 +31,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * صفحة الفيلم / المسلسل.
@@ -225,6 +226,10 @@ class DetailsActivity : Activity() {
             } catch (e: Exception) {
                 plot = e.message ?: "تعذر تحميل التفاصيل"
             }
+            // التريلرات الرسمية من TMDB (أول)، وتريلر السيرفر بعدها — محفوظة من قبل = على طول
+            withTimeoutOrNull(1500) {
+                withContext(Bg.io) { runCatching { TMDB.trailerList(id, series, name, rawInfo) }.getOrNull() }
+            }?.takeIf { it.isNotEmpty() }?.let { trailer = it }
             loaded = true
             render()
             pendingPlay?.let { pendingPlay = null; playEpisode(it) }
@@ -239,10 +244,12 @@ class DetailsActivity : Activity() {
     private var pendingPlay: Episode? = null
     /** التريلر (يوتيوب) من بيانات السيرفر — فاضي = ما فيه */
     private var trailer = ""
+    /** التريلر الأول (الرسمي) — هو اللي يشتغل؛ ولو يوتيوب يمنع تضمينه يفتح بيوتيوب نفسه */
+    private val trailerFirst get() = trailer.split(',').first().trim()
 
     /** يفتح التريلر داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح) */
     private fun openTrailer() {
-        val t = trailer.trim()
+        val t = trailerFirst
         if (t.isNotEmpty()) TrailerActivity.open(this, t)
     }
 
@@ -1037,7 +1044,7 @@ class DetailsActivity : Activity() {
         }
 
         // الإعلانات
-        val yt = DetailsExtra.youtubeId(trailer)
+        val yt = DetailsExtra.youtubeId(trailerFirst)
         if (yt.isNotEmpty()) {
             val w = (W * 0.63f).toInt()
             val card = FrameLayout(this).apply {

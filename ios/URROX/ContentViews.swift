@@ -825,14 +825,13 @@ struct DetailsView: View {
     @MainActor static var trailers: [String: String] = [:]
     @MainActor static var backdrops: [String: String] = [:]
     private var backdropURL: String { backdrop.isEmpty ? (Self.backdrops[key] ?? "") : backdrop }
-    private var trailerID: String {
+    /// أكواد يوتيوب (الأحسن أول، مفصولة بفاصلة) — TMDB الرسمي أول وبعده السيرفر
+    private var trailerIDs: String {
         let t = (trailer.isEmpty ? (Self.trailers[key] ?? "") : trailer).trimmingCharacters(in: .whitespaces)
-        if t.isEmpty { return "" }
-        if let r = t.range(of: #"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{6,})"#, options: .regularExpression) {
-            let m = String(t[r]); return m.components(separatedBy: CharacterSet(charactersIn: "=/")).last ?? ""
-        }
-        return t.contains("/") ? "" : t
+        return t.components(separatedBy: ",").map { PhoneHomeTV.youtubeID($0) }.filter { !$0.isEmpty }.joined(separator: ",")
     }
+    /// التريلر الأول (الرسمي): هو اللي يشتغل بملء الشاشة — ولو يوتيوب يمنع تضمينه يفتح بيوتيوب نفسه
+    private var trailerID: String { trailerIDs.components(separatedBy: ",").first ?? "" }
 
     private var key: String { vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)" }
     /// المشغل داخل الصفحة: الآيباد بس (الجوال: صفحة التشغيل فوق تعرضه)
@@ -1823,7 +1822,8 @@ struct DetailsView: View {
                 plot = info.str("plot")
                 bigPoster = PhoneHomeTV.bigPoster(info)
                 if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod, info: info) { tmdbPoster = p } } }      // ما لقى بالاسم: برقم TMDB من السيرفر
-                trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
+                let srvTrailer = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
+                Task { let l = await TMDB.trailerList(vod, info: info, server: srvTrailer); if !l.isEmpty { trailer = l; Self.trailers[key] = l } }
                 backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
                 meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
@@ -1838,7 +1838,8 @@ struct DetailsView: View {
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
             bigPoster = PhoneHomeTV.bigPoster(info)
             if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod, info: info) { tmdbPoster = p } } }          // ما لقى بالاسم: برقم TMDB من السيرفر
-            trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
+            let srvTrailer = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
+            Task { let l = await TMDB.trailerList(vod, info: info, server: srvTrailer); if !l.isEmpty { trailer = l; Self.trailers[key] = l } }
             backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
                 .filter { !$0.isEmpty }.joined(separator: " · ")

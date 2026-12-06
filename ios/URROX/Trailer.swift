@@ -235,7 +235,11 @@ struct HeroTrailer: UIViewRepresentable {
 <body><div id="w"><div id="p"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var player, started=false, shown=false, timer=null;
+var player, started=false, shown=false, timer=null, guard=null;
+// أكثر من تريلر (الرسمي أول): لو يوتيوب منع تضمين واحد أو فشل، يجرب اللي بعده
+var ids='\(id)'.split(','), ix=0;
+function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;post('failed');}},14000); }
+function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
 // (أزرار يوتيوب مخفية من داخل المشغل نفسه — playerCSS — فالبوستر يختفي أول ما يمشي الفيديو)
 var HOLD=0.25;
 function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
@@ -248,7 +252,7 @@ function want(){
   },80);
 }
 function onYouTubeIframeAPIReady(){
-  player=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',host:'https://www.youtube.com',
+  player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){
@@ -258,9 +262,9 @@ function onYouTubeIframeAPIReady(){
               if(e.data===0){post('ended');return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;post('hide');}
               if(e.data===2)setTimeout(function(){player.playVideo();},300);},
-            onError:function(e){window.webkit.messageHandlers.urrox.postMessage('diag:error '+e.data);post('failed');}}});
+            onError:function(e){window.webkit.messageHandlers.urrox.postMessage('diag:error '+e.data);if(next())return;post('failed');}}});
 }
-setTimeout(function(){if(!started){window.webkit.messageHandlers.urrox.postMessage('diag:timeout state='+(player&&player.getPlayerState?player.getPlayerState():'none'));post('failed');}},14000);
+arm();
 </script></body></html>
 """ }
 }

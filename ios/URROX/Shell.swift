@@ -1330,17 +1330,17 @@ struct PhoneHomeTV: View {
     private func trailerFor(_ v: Vod) async -> String {
         let k = Self.infoKey(v)
         if let t = Self.trailerIDs[k] { return t }
-        if let t = DetailsView.trailers[k] { let id = Self.youtubeID(t); Self.trailerIDs[k] = id; return id }
-        guard let api = model.api else { return "" }
-        let raw: String
-        if v.isSeries {
-            guard let r = try? await api.seriesInfo(v.id) else { return "" }
-            raw = r.info.str("youtube_trailer")
-        } else {
-            guard let info = try? await api.vodInfo(v.id) else { return "" }
-            raw = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
+        // التريلرات الرسمية من TMDB أول، وتريلر السيرفر آخر واحد — أكواد مفصولة بفاصلة (الممنوع تضمينه يتخطاه للي بعده)
+        var info: [String: Any]?
+        var raw = ""
+        if let api = model.api {
+            if v.isSeries {
+                if let r = try? await api.seriesInfo(v.id) { info = r.info; raw = r.info.str("youtube_trailer") }
+            } else if let i = try? await api.vodInfo(v.id) {
+                info = i; raw = i.str("youtube_trailer").isEmpty ? i.str("trailer") : i.str("youtube_trailer")
+            }
         }
-        let id = Self.youtubeID(raw)
+        let id = await TMDB.trailerList(v, info: info, server: raw, teaserFirst: true)      // ورا البوستر الكبير: التيزر أول
         Self.trailerIDs[k] = id
         return id
     }
@@ -1377,7 +1377,6 @@ struct PhoneHomeTV: View {
                 i.backdrop = DetailsView.firstBackdrop(r.info)
                 i.poster = Self.bigPoster(r.info)
                 i.plot = r.info.str("plot")
-                Self.trailerIDs[k] = Self.youtubeID(r.info.str("youtube_trailer"))
                 i.meta = [String(r.info.str("releaseDate").prefix(4)), genres(r.info), stars(r.info)].filter { !$0.isEmpty }.joined(separator: " · ")
             } else {
                 guard let info = try? await api.vodInfo(v.id) else { continue }
@@ -1385,7 +1384,6 @@ struct PhoneHomeTV: View {
                 i.backdrop = DetailsView.firstBackdrop(info)
                 i.poster = Self.bigPoster(info)
                 i.plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
-                Self.trailerIDs[k] = Self.youtubeID(info.str("youtube_trailer"))
                 i.meta = [String(info.str("releasedate").prefix(4)), genres(info), DetailsView.shortDuration(info.str("duration")), stars(info)]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
             }

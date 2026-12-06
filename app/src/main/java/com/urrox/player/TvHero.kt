@@ -261,7 +261,10 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val dur = if (series) "" else s("duration").take(5)
         val m = listOf(year, genre, dur).filter { it.isNotBlank() }.joinToString(SEP)
         val bd = o.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it != "null" }.orEmpty().ifBlank { s("cover_big") }
-        return Info(pl, m, bd, DetailsExtra.youtubeId(s("youtube_trailer").ifEmpty { s("trailer") }))
+        // التريلرات الرسمية من TMDB أول، وتريلر السيرفر آخر واحد (الممنوع تضمينه يتخطاه للي بعده)
+        TMDB.init(a)
+        val yt = TMDB.trailerList(id, series, s("name").ifBlank { s("title") }.ifBlank { s("o_name") }, o, teaserFirst = true)
+        return Info(pl, m, bd, yt)
     }
 
     /** تشغيل/معلومات للعمل المميز. */

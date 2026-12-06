@@ -72,6 +72,79 @@ enum TMDB {
         return url.isEmpty ? nil : url
     }
 
+    /// تريلرات يوتيوب الرسمية من TMDB (أكواد يوتيوب، الأحسن أول): تريلر رسمي ← تريلر ← تيزر رسمي ← تيزر، والأحدث أول.
+    /// [] = ما فيه. تنحفظ بالجهاز (طلب واحد لكل فيلم)
+    /// teaserFirst: التيزر أول وبعده التريلر (اللي يشتغل ورا البوستر الكبير)
+    static func trailers(_ vod: Vod, info: [String: Any]? = nil, teaserFirst: Bool = false) async -> [String] {
+        // المحفوظ: "ترتيب:كود" (0 تريلر رسمي، 1 تريلر، 2 تيزر رسمي، 3 تيزر)
+        func order(_ c: String) -> [String] {
+            let es = c.components(separatedBy: ",").compactMap { e -> (Int, String)? in
+                let p = e.split(separator: ":", maxSplits: 1).map(String.init)
+                return p.count == 2 ? (Int(p[0]) ?? 9, p[1]) : nil
+            }
+            let w: (Int) -> Int = { r in teaserFirst ? (r >= 2 ? r - 2 : r + 2) : r }
+            return es.enumerated().sorted { (w($0.element.0), $0.offset) < (w($1.element.0), $1.offset) }.map(\.element.1)
+        }
+        let k = "yt2:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        let kind = vod.isSeries ? "tv" : "movie"
+        if let c = cached(k) { return c.isEmpty ? [] : order(c) }
+        let tid = (info?.str("tmdb_id")).flatMap { $0.isEmpty ? nil : $0 } ?? info?.str("tmdb") ?? ""
+        var id = Int(tid) ?? 0
+        if id <= 0 {
+            let (name, nameYear) = clean(vod.name)
+            guard !name.isEmpty else { return [] }
+            let rel = info?.str(vod.isSeries ? "releaseDate" : "releasedate") ?? ""
+            let year = nameYear ?? (rel.count >= 4 ? String(rel.prefix(4)) : nil)
+            guard let hit = await get("/search/\(kind)", ["query": name]) else { return [] }      // النت فشل: ما نحفظ
+            id = best(hit["results"] as? [[String: Any]] ?? [], name: name, year: year, series: vod.isSeries)?["id"] as? Int ?? 0
+            if id <= 0 { save(k, ""); return [] }
+        }
+        // كل اللغات (الإنجليزي والعربي وبدون لغة) — مو بس لغة الطلب
+        guard let o = await get("/\(kind)/\(id)/videos", ["include_video_language": "en,ar,null"]) else { return [] }
+        let vids = (o["results"] as? [[String: Any]] ?? []).filter {
+            ($0["site"] as? String) == "YouTube" && !(($0["key"] as? String) ?? "").isEmpty
+        }
+        func rank(_ v: [String: Any]) -> Int {
+            let t = v["type"] as? String ?? "", off = v["official"] as? Bool ?? false
+            switch t {
+            case "Trailer": return off ? 0 : 1
+            case "Teaser": return off ? 2 : 3
+            default: return 9
+            }
+        }
+        let list = vids.filter { rank($0) < 9 }
+            .sorted { a, b in
+                let ra = rank(a), rb = rank(b)
+                if ra != rb { return ra < rb }
+                return (a["published_at"] as? String ?? "") > (b["published_at"] as? String ?? "")
+            }
+        var seen = Set<String>()
+        let entries = list.compactMap { v -> String? in
+            guard let key = v["key"] as? String, seen.insert(key).inserted else { return nil }
+            return "\(rank(v)):\(key)"
+        }.prefix(8).joined(separator: ",")
+        save(k, entries)
+        return entries.isEmpty ? [] : order(entries)
+    }
+
+    /// كود يوتيوب من رابط أو كود مباشر
+    static func ytID(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return "" }
+        if let r = t.range(of: #"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{6,})"#, options: .regularExpression) {
+            return String(t[r]).components(separatedBy: CharacterSet(charactersIn: "=/")).last ?? ""
+        }
+        return t.contains("/") || t.contains(".") ? "" : t
+    }
+
+    /// قائمة التريلرات للعرض: TMDB أول، وبعدها تريلر السيرفر (لو مو مكرر) — أكواد مفصولة بفاصلة
+    static func trailerList(_ vod: Vod, info: [String: Any]?, server: String, teaserFirst: Bool = false) async -> String {
+        var ids = await trailers(vod, info: info, teaserFirst: teaserFirst)
+        let s = ytID(server)
+        if !s.isEmpty && !ids.contains(s) { ids.append(s) }
+        return ids.joined(separator: ",")
+    }
+
     /// أحسن نتيجة: الاسم مطابق والسنة مطابقة ← الاسم مطابق ← اسم قريب (فيه الاسم) — غير كذا ولا شي
     private static func best(_ rs: [[String: Any]], name: String, year: String?, series: Bool) -> [String: Any]? {
         func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
