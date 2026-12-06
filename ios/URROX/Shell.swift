@@ -896,7 +896,16 @@ struct PhoneHomeTV: View {
     }
 
     /// صفحة الأفلام/المسلسلات: صورة عريضة وتفاصيل الإعلان (من بيانات السيرفر — تنحفظ، ما تنطلب مرة ثانية)
-    struct HeroInfo { var backdrop = ""; var meta = ""; var plot = "" }
+    struct HeroInfo { var backdrop = ""; var meta = ""; var plot = ""; var poster = "" }
+
+    /// أكبر بوستر يرسله السيرفر بتفاصيل الفيلم/المسلسل (غالبا من TMDB — ينطلب بأعلى جودة عن طريق hiRes)
+    static func bigPoster(_ info: [String: Any]) -> String {
+        for k in ["cover_big", "movie_image", "cover"] {
+            let u = info.str(k).trimmingCharacters(in: .whitespaces)
+            if u.hasPrefix("http") { return u }
+        }
+        return ""
+    }
     @MainActor static var heroInfo: [String: HeroInfo] = [:]
     /// يتغير لما توصل تفاصيل جديدة (عشان الإعلان ينرسم فيها)
     @State private var infoTick = 0
@@ -911,7 +920,8 @@ struct PhoneHomeTV: View {
             // «تابع من حيث توقفت» كذلك: القصة والتفاصيل مكانها (نفس باقي الإعلانات)
             let cv = HistoryDestination.vod(h)
             let ci = cv.id.isEmpty ? nil : Self.heroInfo[Self.infoKey(cv)]
-            out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"), image: CachedImage.hiRes(h.image),
+            out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"),
+                               image: CachedImage.hiRes((ci?.poster).flatMap { $0.isEmpty ? nil : $0 } ?? h.image),
                                vod: cv, autoplayKey: h.key, favKey: nil,
                                progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil,
                                left: h.dur > 0 && !h.finished ? max(0, h.dur - h.pos) : nil,
@@ -929,6 +939,7 @@ struct PhoneHomeTV: View {
             // الرئيسية كذلك: القصة والسنة والتصنيف والمدة والتقييم (الصورة تبقى البوستر)
             if let i = Self.heroInfo[Self.infoKey(v)] {
                 if kind != .all, !i.backdrop.isEmpty { image = i.backdrop }
+                else if kind == .all, !i.poster.isEmpty { image = i.poster }      // الرئيسية: البوستر الأكبر من التفاصيل
                 if !i.meta.isEmpty { meta = i.meta }
                 plot = i.plot
             }
@@ -1049,7 +1060,7 @@ struct PhoneHomeTV: View {
                     LazyHStack(spacing: 0) {
                         ForEach(0..<f.count, id: \.self) { i in
                             // التريلر داخل صورة الإعلان نفسها (ورا التظليل والكتابة والأزرار — ما يغطي شي) وبنفس مقاسها بالضبط
-                            ParallaxPoster(url: f[i].image, kenBurns: true, h: hh,      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
+                            ParallaxPoster(url: f[i].image, kenBurns: true, h: hh, fallback: CachedImage.hiRes(f[i].vod.icon.isEmpty ? f[i].image : f[i].vod.icon),      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
                                            trailer: i == trailerPage && i == cur ? trailerID : nil, trailerShown: trailerPlaying,
                                            onTrailerPlaying: { withAnimation(.easeOut(duration: 0.35)) { trailerPlaying = true } },
                                            onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },
@@ -1326,12 +1337,14 @@ struct PhoneHomeTV: View {
             if v.isSeries {
                 guard let r = try? await api.seriesInfo(v.id) else { continue }
                 i.backdrop = DetailsView.firstBackdrop(r.info)
+                i.poster = Self.bigPoster(r.info)
                 i.plot = r.info.str("plot")
                 Self.trailerIDs[k] = Self.youtubeID(r.info.str("youtube_trailer"))
                 i.meta = [String(r.info.str("releaseDate").prefix(4)), genres(r.info), stars(r.info)].filter { !$0.isEmpty }.joined(separator: " · ")
             } else {
                 guard let info = try? await api.vodInfo(v.id) else { continue }
                 i.backdrop = DetailsView.firstBackdrop(info)
+                i.poster = Self.bigPoster(info)
                 i.plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
                 Self.trailerIDs[k] = Self.youtubeID(info.str("youtube_trailer"))
                 i.meta = [String(info.str("releasedate").prefix(4)), genres(info), DetailsView.shortDuration(info.str("duration")), stars(info)]
@@ -1526,6 +1539,8 @@ struct ParallaxPoster: View {
     /// الأفلام/المسلسلات: الصورة تكبر ببطء وهي معروضة (أسلوب Apple TV)
     var kenBurns = false
     let h: CGFloat
+    /// الصورة الأصلية (من القائمة): تحت الأكبر لين يتحمل — بدون رمادي وقت التبديل
+    var fallback: String? = nil
     /// تريلر الإعلان (يوتيوب): فوق الصورة وتحت تظليلها — يطلع بتلاشي هادي أول ما يبدأ يعرض
     var trailer: String? = nil
     var trailerShown = false
@@ -1537,7 +1552,10 @@ struct ParallaxPoster: View {
 
     var body: some View {
         let hh = max(h, 1)
-        return Poster(url: url, radius: 0)
+        return ZStack {
+            if let fb = fallback, fb != url { Poster(url: fb, radius: 0) }
+            Poster(url: url, radius: 0, placeholder: fallback == nil || fallback == url)
+        }
             .scaleEffect(kenBurns && zoom ? 1.1 : 1)
             .onAppear {
                 guard kenBurns, !reduceMotion else { return }

@@ -284,6 +284,10 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         val trailerIds = HashMap<String, String>()
         /** تفاصيل الإعلان (سطر السنة·التصنيف·المدة·التقييم، والقصة) لكل فيلم/مسلسل — طلب واحد لكل عنصر */
         val heroInfo = HashMap<String, Pair<String, String>>()
+        /** البوستر الأكبر من تفاصيل السيرفر (غالبا TMDB — بأعلى جودة) */
+        val heroPoster = HashMap<String, String>()
+        /** صور TMDB: المقاس الأصلي بدل الصغير (w185/w500…) — غير كذا نفس الرابط */
+        fun hiRes(u: String): String = Regex("/t/p/[^/]+/").let { r -> if (u.contains("image.tmdb.org/t/p/")) r.replaceFirst(u, "/t/p/original/") else u }
         /** متصفح مجهز مسبقا (يبقى بالذاكرة: محرك الويب وسكربت يوتيوب جاهزين للتريلر) */
         @android.annotation.SuppressLint("StaticFieldLeak") var warmWeb: android.webkit.WebView? = null
     }
@@ -641,6 +645,11 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     if (info.length() == 0) continue
                     heroInfo[key] = heroMeta(info, x.tSeries) to info.optString("plot").ifEmpty { info.optString("description") }.trim().takeIf { it != "null" }.orEmpty()
                     if (!trailerIds.containsKey(key)) trailerIds[key] = DetailsExtra.youtubeId(info.optString("youtube_trailer").ifEmpty { info.optString("trailer") })
+                    // البوستر الأكبر (أعلى جودة) بدل صورة القائمة
+                    listOf("cover_big", "movie_image", "cover").map { info.optString(it).trim() }.firstOrNull { it.startsWith("http") }?.let { big ->
+                        val u = hiRes(big)
+                        if (u != x.image) { heroPoster[key] = u; pager.adapter?.notifyItemChanged(i) }
+                    }
                     if (i == shown) showText(i, force = true)
                 }
             }
@@ -881,9 +890,12 @@ setTimeout(function(){if(!started)URROX.ended();},14000);
     private fun heroPage(f: FrameLayout, x: HeroItem) {
         f.removeAllViews()
         // الصورة داخل حاوية: الحاوية تكبر مع السحب (heroFx)، والصورة نفسها تقرب بهدوء وهي معروضة (زي Apple TV) لين يطلع التريلر
+        val big = heroPoster[(if (x.tSeries) "series:" else "movie:") + x.tId]?.takeIf { x.tId.isNotEmpty() }
         val img = ImageView(a).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            load(x.image.ifEmpty { null }) { size(720, 1080) }
+            // البوستر الأكبر لو وصل (بأعلى جودة)، وصورة القائمة مكانه لين يتحمل
+            if (big != null) load(big) { size(1080, 1620); placeholderMemoryCacheKey(x.image.ifEmpty { null }) }
+            else load(hiRes(x.image).ifEmpty { null }) { size(720, 1080) }
         }
         f.addView(FrameLayout(a).apply { clipChildren = true; addView(img, FrameLayout.LayoutParams(MATCH, MATCH)) }, FrameLayout.LayoutParams(MATCH, MATCH))
         img.scaleX = 1f; img.scaleY = 1f

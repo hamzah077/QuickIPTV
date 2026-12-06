@@ -792,6 +792,8 @@ struct DetailsView: View {
     /// تفاصيل إضافية من السيرفر (طاقم العمل، البلد، الجودة، الصوت…) — أقسام أسفل الصفحة (زي Apple TV)
     @State private var extra = DetailsExtra()
     @State private var aboutOpen = false
+    /// البوستر الأكبر من تفاصيل السيرفر (صورة الواجهة فوق) — فاضي = بوستر القائمة
+    @State private var bigPoster = ""
     /// تفاصيل الفيلم/المسلسل ما وصلت من السيرفر: سطر «إعادة المحاولة» مكان القصة
     @State private var infoFailed = false
     @MainActor static var extraCache: [String: DetailsExtra] = [:]
@@ -1062,7 +1064,7 @@ struct DetailsView: View {
     }
 
     private func heroArt(_ W: CGFloat) -> some View {
-        let url = CachedImage.hiRes(vod.icon)
+        let url = CachedImage.hiRes(bigPoster.isEmpty ? vod.icon : bigPoster)
         return ZStack(alignment: .top) {
             // تحت: نفس الصورة مغبشة وغامقة (لون الصورة يكمل خلف الكتابة)
             Poster(url: vod.icon, radius: 0)
@@ -1070,7 +1072,14 @@ struct DetailsView: View {
                 .overlay(Color.black.opacity(0.6))
             // فوق: الصورة واضحة وتذوب من تحت
             Color.clear.frame(width: W, height: W * 1.5)
-                .overlay { GeometryReader { g in Poster(url: url, radius: 0).parallaxScroll(height: g.size.height) } }
+                .overlay { GeometryReader { g in
+                    // بوستر القائمة تحت، والأكبر (من التفاصيل) فوقه أول ما يتحمل — بدون رمادي بينهم
+                    ZStack {
+                        Poster(url: CachedImage.hiRes(vod.icon), radius: 0)
+                        if url != CachedImage.hiRes(vod.icon) { Poster(url: url, radius: 0, placeholder: false) }
+                    }
+                    .parallaxScroll(height: g.size.height)
+                } }
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.97)],
                                      startPoint: .top, endPoint: .bottom))
             // منطقة الكتابة (الاسم والأزرار والقصة) أغمق = تنقرا أوضح
@@ -1786,6 +1795,7 @@ struct DetailsView: View {
                 await settleOpen()
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
+                bigPoster = PhoneHomeTV.bigPoster(info)
                 trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
                 backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
                 meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
@@ -1799,6 +1809,7 @@ struct DetailsView: View {
         } else if let info = try? await api.vodInfo(vod.id), !info.isEmpty {
             await settleOpen()
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
+            bigPoster = PhoneHomeTV.bigPoster(info)
             trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
             backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
