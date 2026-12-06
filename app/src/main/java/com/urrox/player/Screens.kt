@@ -284,7 +284,6 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         val trailerIds = HashMap<String, String>()
         /** متصفح مجهز مسبقا (يبقى بالذاكرة: محرك الويب وسكربت يوتيوب جاهزين للتريلر) */
         @android.annotation.SuppressLint("StaticFieldLeak") var warmWeb: android.webkit.WebView? = null
-        const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
     // التلفزيون: مسافة كبيرة تحت عشان آخر صف يقدر يطلع لفوق (كل صف تنزل له يصير أول الشاشة — نمط نتفلكس)
     private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(6), 0, a.dp(if (a.nf) 220 else 24)); clipChildren = false }
@@ -746,7 +745,6 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         if (Store.heroTrailer && warmWeb == null) runCatching {
             warmWeb = android.webkit.WebView(a.applicationContext).apply {
                 settings.javaScriptEnabled = true
-                settings.userAgentString = DESKTOP_UA
                 loadDataWithBaseURL("https://urrox.app/", "<html><head><script src=\"https://www.youtube.com/iframe_api\"></script></head><body></body></html>", "text/html", "utf-8", null)
             }
         }
@@ -792,7 +790,17 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun play(slot: FrameLayout, yt: String, h: Int, onEnd: () -> Unit) {
         // ما ياخذ اللمس: السحب والضغط يروحون للإعلان نفسه
         val w = try {
-            object : android.webkit.WebView(a) { override fun dispatchTouchEvent(ev: android.view.MotionEvent) = false }
+            object : android.webkit.WebView(a) {
+                override fun dispatchTouchEvent(ev: android.view.MotionEvent) = false
+                /** ضغطة وهمية داخل مشغل يوتيوب (تخفي زر الإيقاف اللي بالنص) — بعيد عن الزر نفسه */
+                override fun performClick(): Boolean {
+                    val x = width * 0.17f; val y = height * 0.5f; val t = android.os.SystemClock.uptimeMillis()
+                    val d = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0)
+                    val u = android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_UP, x, y, 0)
+                    super.dispatchTouchEvent(d); super.dispatchTouchEvent(u); d.recycle(); u.recycle()
+                    return true
+                }
+            }
         } catch (_: Throwable) { return }
         trailerWeb = w
         w.setBackgroundColor(0xFF000000.toInt())
@@ -800,14 +808,19 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         w.settings.javaScriptEnabled = true
         w.settings.domStorageEnabled = true
         w.settings.mediaPlaybackRequiresUserGesture = false
-        // مشغل يوتيوب بنسخة الكمبيوتر: بدون زر الإيقاف اللي يطلع بالنص بنسخة الجوال
-        w.settings.userAgentString = DESKTOP_UA
+        // (نسخة الجوال من مشغل يوتيوب: الضغطة الوهمية تخفي زر الإيقاف — بنسخة الكمبيوتر الضغطة كانت بتوقف الفيديو)
         w.webChromeClient = android.webkit.WebChromeClient()
         w.webViewClient = android.webkit.WebViewClient()
         w.alpha = 0f
         var done = false
+        var tapped = false
         w.addJavascriptInterface(object {
-            @android.webkit.JavascriptInterface fun playing() { w.post { if (trailerWeb === w) w.animate().alpha(1f).setDuration(350).start() } }
+            // أول ما يبدأ: ضغطة وهمية مكان فاضي بالمشغل (يختفي زر الإيقاف)، وبعدها مباشرة يختفي البوستر
+            @android.webkit.JavascriptInterface fun playing() { w.post {
+                if (trailerWeb !== w) return@post
+                if (!tapped) { tapped = true; w.performClick(); w.postDelayed({ if (trailerWeb === w) w.animate().alpha(1f).setDuration(350).start() }, 250) }
+                else w.animate().alpha(1f).setDuration(350).start()
+            } }
             // وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
             @android.webkit.JavascriptInterface fun hide() { w.post { if (trailerWeb === w) w.animate().alpha(0f).setDuration(200).start() } }
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && trailerWeb === w) { done = true; onEnd() } } }

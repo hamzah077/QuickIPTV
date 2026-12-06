@@ -197,13 +197,15 @@ struct HeroTrailer: UIViewRepresentable {
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var player, started=false, shown=false, timer=null;
+// يوتيوب بالجوال يحط زر إيقاف بالنص أول ما يبدأ ويخفيه لحاله بعد ~٣ ثواني تشغيل — البوستر يبقى فوقه لين يختفي
+var HOLD=3.2;
 function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
 function want(){
   if(timer)return;
   var t0=player.getCurrentTime();
   timer=setInterval(function(){
     if(player.getPlayerState()!==1){clearInterval(timer);timer=null;return;}
-    if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;post('playing');}
+    if(player.getCurrentTime()>t0+HOLD){clearInterval(timer);timer=null;started=true;shown=true;post('playing');}
   },80);
 }
 function onYouTubeIframeAPIReady(){
