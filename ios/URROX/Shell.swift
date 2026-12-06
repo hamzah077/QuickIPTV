@@ -906,9 +906,13 @@ struct PhoneHomeTV: View {
     private var features: [Feature] {
         var out: [Feature] = []
         if let h = model.continueWatching.first(where: { kindOK($0) }) {
+            // «تابع من حيث توقفت» كذلك: القصة والتفاصيل مكانها (نفس باقي الإعلانات)
+            let cv = HistoryDestination.vod(h)
+            let ci = cv.id.isEmpty ? nil : Self.heroInfo[Self.infoKey(cv)]
             out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"), image: CachedImage.hiRes(h.image),
-                               vod: HistoryDestination.vod(h), autoplayKey: h.key, favKey: nil,
-                               progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil))
+                               vod: cv, autoplayKey: h.key, favKey: nil,
+                               progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil,
+                               meta: ci?.meta ?? "", plot: ci?.plot ?? ""))
         }
         let src: [Vod] = kind == .movies ? Array(model.movies.prefix(6)) : kind == .series ? Array(model.seriesList.prefix(6))
             : Array(model.movies.prefix(6)) + Array(model.seriesList.prefix(6))
@@ -1284,7 +1288,7 @@ struct PhoneHomeTV: View {
     /// الإعلان (الأفلام/المسلسلات): يجيب الصورة العريضة والتفاصيل لكل عنصر مرة وحدة
     private func loadHeroInfo() async {
         guard let api = model.api else { return }
-        for f in features where f.id.hasPrefix("v:") {
+        for f in features where !f.vod.id.isEmpty {
             let v = f.vod, k = Self.infoKey(v)
             if Self.heroInfo[k] != nil { continue }
             var i = HeroInfo()
