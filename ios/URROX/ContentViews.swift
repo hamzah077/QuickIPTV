@@ -2298,7 +2298,9 @@ struct HistoryDestination: View {
 
 @Observable final class DetailsNav {
     static let shared = DetailsNav()
-    struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil }
+    struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil; var tab: AppSection? = nil }
+    /// التبويب الظاهر الحين (الآيفون): الصفحة تنفتح داخله — يتحدث من PhoneShell
+    @MainActor static var currentTab: AppSection?
     var item: Item?
     /// صفحة التفاصيل متمررة لفوق؟ (ما يعيد رسم شي — يقراه السحب بس)
     @ObservationIgnored var atTop = true
@@ -2308,7 +2310,7 @@ struct HistoryDestination: View {
         shared.atTop = true
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
         let a: Animation = source != nil ? .spring(duration: 0.42, bounce: 0.08) : .timingCurve(0.2, 0, 0, 1, duration: 0.32)
-        withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source) }
+        withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab) }
     }
     @MainActor static func close(animated: Bool = true) {
         let toPoster = shared.item?.source != nil

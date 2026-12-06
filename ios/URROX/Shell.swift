@@ -79,7 +79,9 @@ struct PhoneShell: View {
             }
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }
         }
-        .onChange(of: nav.item?.id) { _, v in detailsTab = v == nil ? nil : (detailsTab ?? tab) }
+        // الصفحة تنفتح بالتبويب اللي أنت فيه وقت الضغط (قبل: تبقى بالتبويب اللي انفتحت فيه أول مرة —
+        // فتحت فيلم بالرئيسية ورحت للأفلام وضغطت فيلم = ينفتح بالرئيسية المخفية وكأنه ما فتح)
+        .onChange(of: tab, initial: true) { _, t in DetailsNav.currentTab = t }
         .animation(PanelHost.spring, value: pc.watchVod?.id)
         .animation(PanelHost.spring, value: pc.watchLive == nil)
         // لفيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجعته عمودي = يطلع من ملء الشاشة
@@ -102,15 +104,14 @@ struct PhoneShell: View {
     @Environment(\.verticalSizeClass) private var vsize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let nav = DetailsNav.shared
-    /// التبويب اللي انفتحت فيه صفحة الفيلم (زي Apple TV: الصفحة داخل تبويبها، وشريط التبويبات يبقى ظاهر فوقها)
-    @State private var detailsTab: AppSection?
 
     /// صفحة الفيلم/المسلسل فوق محتوى التبويب (تحت شريط التبويبات)
     /// الحاوية تتجاهل المنطقة الآمنة من برا الحركة: وقت التكبير/التصغير SwiftUI ما يطبق
     /// ignoresSafeArea اللي داخل الصفحة (الحركة نفسها تمنعه) = الصفحة كانت تنرتب تحت الساعة وتنط لفوق آخر الحركة
     @ViewBuilder private func details(_ owner: AppSection) -> some View {
         ZStack {
-            if let it = nav.item, (detailsTab ?? tab) == owner {
+            // زي Apple TV: الصفحة داخل تبويبها، وشريط التبويبات يبقى ظاهر فوقها
+            if let it = nav.item, (it.tab ?? tab) == owner {
                 DetailsOverlay(item: it)
                     .id(it.id)
                     // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
