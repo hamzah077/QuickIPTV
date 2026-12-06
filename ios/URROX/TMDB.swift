@@ -5,7 +5,7 @@ import Foundation
 enum TMDB {
     private static let key = "599a510a95f29db82d61797ac9b73b16"
     private static let base = "https://api.themoviedb.org/3"
-    private static let storeKey = "tmdbPosters2"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
+    private static let storeKey = "tmdbPosters3"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
     private static let lock = NSLock()
     /// "movie:123" → رابط البوستر ("" = ما لقينا)
     nonisolated(unsafe) private static var mem: [String: String] = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:]
@@ -84,25 +84,31 @@ enum TMDB {
         return try? JSONSerialization.jsonObject(with: res.0) as? [String: Any]
     }
 
-    /// "The Runner - مترجم (2026) 4K" → ("The Runner", "2026")
+    /// اسم الفيلم وسنته بس (للبحث): "4K | The Runner - مترجم (2026) 3D" → ("The Runner", "2026")
+    /// الفواصل والجودة (4K/3D/HD…) واللغة (مترجم/مدبلج/AR:…) تنشال
     static func clean(_ raw: String) -> (String, String?) {
         var s = raw
+        // السنة: اللي بين أقواس أول، غير كذا آخر سنة بالاسم
         var year: String?
-        if let r = s.range(of: #"(19|20)\d{2}"#, options: .regularExpression) { year = String(s[r]) }
-        for sep in [" - ", " | ", " – ", " — "] {
-            if let r = s.range(of: sep) {
-                let left = String(s[..<r.lowerBound]), right = String(s[r.upperBound...])
-                // الجزء اللي فيه عربي فقط (مترجم/مدبلج…) ينشال — غير كذا نخلي الأطول
-                if right.range(of: #"[؀-ۿ]"#, options: .regularExpression) != nil { s = left }
-                else if left.range(of: #"[؀-ۿ]"#, options: .regularExpression) != nil { s = right }
-            }
+        if let r = s.range(of: #"[\(\[]\s*(19|20)\d{2}\s*[\)\]]"#, options: .regularExpression) {
+            year = String(s[r]).filter(\.isNumber)
+        } else {
+            let ns = s as NSString
+            let m = (try? NSRegularExpression(pattern: #"(?<![0-9])(19|20)\d{2}(?![0-9])"#))?.matches(in: s, range: NSRange(location: 0, length: ns.length)) ?? []
+            if let last = m.last { year = ns.substring(with: last.range) }
         }
+        if let y = year { s = s.replacingOccurrences(of: y, with: " ") }
         s = s.replacingOccurrences(of: #"[\(\[\{][^\)\]\}]*[\)\]\}]"#, with: " ", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"(?i)\b(4k|uhd|fhd|hd|sd|hdr|1080p?|720p?|2160p?|hevc|x26[45]|web-?dl|bluray|multi|vip)\b"#, with: " ", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\b(19|20)\d{2}\b"#, with: " ", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"(مترجم|مدبلج|مترجمة|مدبلجة|كامل|حصري)"#, with: " ", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"^[A-Z]{2,3}\s*[:|-]\s*"#, with: "", options: .regularExpression)      // "AR: …" / "EN | …"
-        s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " -|:•·"))
+        // اللي فيه لاتيني + عربي: نخلي اللاتيني (الاسم الأصلي)
+        if s.range(of: #"[A-Za-z]{2,}"#, options: .regularExpression) != nil {
+            s = s.replacingOccurrences(of: #"[\u0600-\u06FF]+"#, with: " ", options: .regularExpression)
+        }
+        s = s.replacingOccurrences(of: #"(مترجم|مدبلج|مترجمة|مدبلجة|كامل|حصري|بجودة|عالية|فيلم|مسلسل)"#, with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?i)^\s*[a-z]{2,3}\s*[:|]\s*"#, with: "", options: .regularExpression)       // "AR:" / "EN |"
+        s = s.replacingOccurrences(of: #"(?i)(?<![a-z0-9])(4k|8k|uhd|fhd|hd|sd|hq|hdr|hdr10|dv|sdr|3d|2d|imax|1080p?|720p?|480p?|2160p?|hevc|h\.?26[45]|x26[45]|web-?dl|webrip|bluray|brrip|dvdrip|multi|vip|dolby|atmos|extended|remastered|uncut|directors?\s*cut|s\d{1,2}(e\d{1,3})?)(?![a-z0-9])"#, with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"[|_•·~+*#/\\]+"#, with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\s[-–—:.]+\s|\s[-–—:.]+$|^[-–—:.]+\s"#, with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " -–—:.,"))
         return (s, year)
     }
 }

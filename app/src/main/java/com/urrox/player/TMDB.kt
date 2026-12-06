@@ -17,7 +17,7 @@ object TMDB {
     private val mem = HashMap<String, String>()
     private var prefs: android.content.SharedPreferences? = null
 
-    fun init(ctx: Context) { if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("tmdb2", Context.MODE_PRIVATE) }
+    fun init(ctx: Context) { if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("tmdb3", Context.MODE_PRIVATE) }
 
     /** رابط البوستر بأعلى جودة، أو null لو ما لقينا */
     @Synchronized
@@ -81,23 +81,20 @@ object TMDB {
     }.getOrNull()
 
     /** "The Runner - مترجم (2026) 4K" → ("The Runner", "2026") */
+    /** اسم الفيلم وسنته بس: "4K | The Runner - مترجم (2026) 3D" → ("The Runner", "2026") */
     fun clean(raw: String): Pair<String, String?> {
         var s = raw
-        val year = Regex("(19|20)\\d{2}").find(s)?.value
-        val ar = Regex("[\\u0600-\\u06FF]")
-        for (sep in listOf(" - ", " | ", " – ", " — ")) {
-            val i = s.indexOf(sep)
-            if (i > 0) {
-                val left = s.substring(0, i); val right = s.substring(i + sep.length)
-                if (ar.containsMatchIn(right)) s = left else if (ar.containsMatchIn(left)) s = right
-            }
-        }
+        val year = Regex("[(\\[]\\s*((?:19|20)\\d{2})\\s*[)\\]]").find(s)?.groupValues?.get(1)
+            ?: Regex("(?<![0-9])(19|20)\\d{2}(?![0-9])").findAll(s).lastOrNull()?.value
+        if (year != null) s = s.replace(year, " ")
         s = s.replace(Regex("[(\\[{][^)\\]}]*[)\\]}]"), " ")
-        s = s.replace(Regex("(?i)\\b(4k|uhd|fhd|hd|sd|hdr|1080p?|720p?|2160p?|hevc|x26[45]|web-?dl|bluray|multi|vip)\\b"), " ")
-        s = s.replace(Regex("\\b(19|20)\\d{2}\\b"), " ")
-        s = s.replace(Regex("(مترجم|مدبلج|مترجمة|مدبلجة|كامل|حصري)"), " ")
-        s = s.replace(Regex("^[A-Z]{2,3}\\s*[:|-]\\s*"), "")
-        s = s.replace(Regex("\\s+"), " ").trim(' ', '-', '|', ':', '•', '·')
+        if (Regex("[A-Za-z]{2,}").containsMatchIn(s)) s = s.replace(Regex("[\\u0600-\\u06FF]+"), " ")
+        s = s.replace(Regex("(مترجم|مدبلج|مترجمة|مدبلجة|كامل|حصري|بجودة|عالية|فيلم|مسلسل)"), " ")
+        s = s.replace(Regex("(?i)^\\s*[a-z]{2,3}\\s*[:|]\\s*"), "")
+        s = s.replace(Regex("(?i)(?<![a-z0-9])(4k|8k|uhd|fhd|hd|sd|hq|hdr|hdr10|dv|sdr|3d|2d|imax|1080p?|720p?|480p?|2160p?|hevc|h\\.?26[45]|x26[45]|web-?dl|webrip|bluray|brrip|dvdrip|multi|vip|dolby|atmos|extended|remastered|uncut|directors?\\s*cut|s\\d{1,2}(e\\d{1,3})?)(?![a-z0-9])"), " ")
+        s = s.replace(Regex("[|_•·~+*#/\\\\]+"), " ")
+        s = s.replace(Regex("\\s[-–—:.]+\\s|\\s[-–—:.]+$|^[-–—:.]+\\s"), " ")
+        s = s.replace(Regex("\\s+"), " ").trim(' ', '-', '–', '—', ':', '.', ',')
         return s to year
     }
 }
