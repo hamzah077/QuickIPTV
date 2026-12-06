@@ -1124,18 +1124,22 @@ struct PhoneHomeTV: View {
         ZStack(alignment: .bottom) {
             Color.clear
             VStack(spacing: 7) {
-                Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
-                Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
-                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
-                    .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
-                if !x.meta.isEmpty {
-                    Text(x.meta).font(.caption).foregroundStyle(.primary.opacity(0.7))
+                // الكتابة ما تاخذ اللمس: السحب عليها يقلب الإعلان (الأزرار بس تنضغط)
+                VStack(spacing: 7) {
+                    Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
+                    Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
+                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+                        .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
+                    if !x.meta.isEmpty {
+                        Text(x.meta).font(.caption).foregroundStyle(.primary.opacity(0.7))
+                    }
+                    if !x.plot.isEmpty {
+                        Text(x.plot).font(.footnote).foregroundStyle(.primary.opacity(0.6))
+                            .multilineTextAlignment(.center).lineLimit(2)
+                            .transition(.opacity)
+                    }
                 }
-                if !x.plot.isEmpty {
-                    Text(x.plot).font(.footnote).foregroundStyle(.primary.opacity(0.6))
-                        .multilineTextAlignment(.center).lineLimit(2)
-                        .transition(.opacity)
-                }
+                .allowsHitTesting(false)
                 HStack(spacing: 10) {
                     // «تشغيل/متابعة»: يشغل على طول بدون صفحة الفلم — «عرض» يفتح الصفحة
                     Group {
