@@ -814,6 +814,8 @@ struct DetailsView: View {
     @State private var logoURL: String?
     /// الآيباد: خلفية TMDB العريضة بدون كتابة — nil = ينتظر، "" = ما فيه
     @State private var padBackdrop: String?
+    /// الآيباد: عرض الصفحة الفعلي (يصغر لما تنفتح القائمة الجانبية) — الإعلان يتقاس عليه
+    @State private var pageW: CGFloat = 0
     /// الصفحة تفتح غامقة لين يتحمل المهم (البوستر وشعار الاسم) وبعدها تطلع كلها مرة وحدة (زي Apple TV) — بحد أقصى ١٫٥ ث
     @State private var ready = false
     /// التريلر (يوتيوب) من بيانات السيرفر
@@ -914,6 +916,10 @@ struct DetailsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                        guard isPad, abs(w - pageW) > 1 else { return }
+                        if pageW == 0 { pageW = w } else { withAnimation(.smooth(duration: 0.35)) { pageW = w } }
+                    }
                 if isPad { padHero } else { phoneHero }
                 VStack(alignment: .leading, spacing: 34) {
                     if vod.isSeries { episodes }
@@ -1058,7 +1064,7 @@ struct DetailsView: View {
     /// بعدها حد مستقيم والصفحة سوداء (زي Apple TV بالضبط). الكتابة فوقها بيضاء دايم
     /// الآيباد (زي Apple TV): خلفية عريضة بدون كتابة بعرض الصفحة والتيزر فيها، والاسم بتصميمه والأزرار والقصة تحت بالبداية
     private var padHero: some View {
-        let W = Self.screenW
+        let W = pageW > 0 ? pageW : Self.screenW
         let H = min(W * 0.56, PhoneHomeTV.screenH * 0.82)
         return ZStack(alignment: .bottomLeading) {
             padArt

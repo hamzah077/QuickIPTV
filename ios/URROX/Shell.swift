@@ -929,6 +929,13 @@ struct PhoneHomeTV: View {
 
     /// الآيباد (زي Apple TV): الإعلان عريض ياخذ أغلب الشاشة
     static var padHeroH: CGFloat { min(PhoneHomeTV.screenW * 0.62, screenH * 0.8) }
+    /// الآيباد: عرض الصفحة الفعلي (يصغر لما تنفتح القائمة الجانبية) — الإعلان يتقاس عليه
+    @State private var pageW: CGFloat = 0
+    private var heroH: CGFloat {
+        guard isPad else { return max(520, Self.screenH * 0.74) }
+        let w = pageW > 0 ? pageW : Self.screenW
+        return min(w * 0.62, Self.screenH * 0.8)
+    }
     static var screenW: CGFloat {
         let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
         return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).width
@@ -1040,6 +1047,11 @@ struct PhoneHomeTV: View {
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < -30 } action: { v in
                         withAnimation(.easeOut(duration: 0.2)) { scrolled = v }
                     }
+                    // عرض الصفحة: القائمة الجانبية تنفتح/تتسكر = الإعلان يصغر/يكبر معها بنعومة
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                        guard isPad, abs(w - pageW) > 1 else { return }
+                        if pageW == 0 { pageW = w } else { withAnimation(.smooth(duration: 0.35)) { pageW = w } }
+                    }
                 hero
                     .overlay(alignment: .top) { if let onProfile { homeHeader(onProfile) } }
                     // الآيباد: زر الصوت تحت الشريط اللي فوق (يطلع لما يشتغل التريلر)
@@ -1070,7 +1082,7 @@ struct PhoneHomeTV: View {
         .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")") {
             let all = features
             // بالترتيب (الأول أول): رابط البوستر من TMDB، وبعده تحميل الصورة نفسها بمقاس الإعلان (لما تقلب تطلع على طول)
-            let px = max(UIScreen.main.bounds.width, isPad ? Self.padHeroH : max(520, Self.screenH * 0.74)) * UIScreen.main.scale * 1.6
+            let px = max(pageW > 0 ? pageW : UIScreen.main.bounds.width, heroH) * UIScreen.main.scale * 1.6
             for f in all where !f.vod.id.isEmpty {
                 if Task.isCancelled { return }
                 let k = Self.infoKey(f.vod)
@@ -1144,12 +1156,12 @@ struct PhoneHomeTV: View {
             Color.clear.frame(height: 120)
         } else {
             // سحبت لتحت وأنت فوق: الصورة تكبر من تحت لفوق وتعبي الفراغ (الكتابة والأزرار بنفس مقاسها) — زي Apple TV
-            StretchHero(h: isPad ? Self.padHeroH : max(520, Self.screenH * 0.74), url: f[min(page, f.count - 1)].image) {
+            StretchHero(h: heroH, url: f[min(page, f.count - 1)].image) {
             // أسلوب Apple TV: الإعلان ما ينسحب مع البطاقة — الصورة تذوب للي بعدها بمكانها،
             // والعنوان والأزرار والشرح يختفون بسرعة ويطلعون الجديدين بنفس المكان
             let cur = min(page, f.count - 1)
             let x = f[cur]
-            let hh = isPad ? Self.padHeroH : max(520, Self.screenH * 0.74)
+            let hh = heroH
             ZStack(alignment: .bottom) {
                 // الصور: تنسحب مع إصبعك (وتتقلب لحالها بنفس الانسحاب)
                 ScrollView(.horizontal) {
