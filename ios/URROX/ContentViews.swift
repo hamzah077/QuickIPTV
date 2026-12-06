@@ -789,8 +789,10 @@ struct DetailsView: View {
     @State private var loaded: Bool
     @State private var didLoad = false
     @State private var playTaps = 0
-    /// الآيفون: مرّرت لتحت (يطلع الضباب فوق)
-    @State private var phoneScrolled = false
+    /// تفاصيل إضافية من السيرفر (طاقم العمل، البلد، الجودة، الصوت…) — أقسام أسفل الصفحة (زي Apple TV)
+    @State private var extra = DetailsExtra()
+    @State private var aboutOpen = false
+    @MainActor static var extraCache: [String: DetailsExtra] = [:]
     /// مكان زر التشغيل على الشاشة: المشغل يكبر منه ويرجع له لما تسكره
     @State private var heroBox = FrameBox()
     /// التريلر (يوتيوب) من بيانات السيرفر
@@ -882,38 +884,44 @@ struct DetailsView: View {
 
     // MARK: الآيفون — أسلوب Apple TV
 
-    /// الصورة طويلة بعرض الشاشة (تطلع ورا الساعة) وتذوب بالأسود، وفوقها من تحت: الاسم والتصنيفات
-    /// وزر تشغيل أبيض وزر ＋ — وتحتها القصة بسطرين و«المزيد»، والسنة والمدة، والمواسم/الحلقات أو أفلام مشابهة
+    /// نسخة من صفحة الفيلم في تطبيق Apple TV (الآيفون):
+    /// صورة كبيرة فوق تذوب بلونها، عليها «جديد» والاسم والتصنيفات وزر تشغيل أبيض وزر ✓، والقصة بسطرين و«المزيد»،
+    /// وسطر السنة والمدة والشارات — بعدها الحلقات (مسلسل)، الإعلانات، ذات صلة، طاقم العمل، حول، معلومات، اللغات
     private var phoneBody: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < -30 } action: { v in
-                        withAnimation(.easeOut(duration: 0.2)) { phoneScrolled = v }
-                    }
                 phoneHero
-                VStack(alignment: .leading, spacing: 12) {
-                    phonePlot
-                    phoneInfoRow
-                    if vod.isSeries { episodes.padding(.top, 10) }
-                    else { similarShelf.padding(.top, 14) }
+                VStack(alignment: .leading, spacing: 34) {
+                    if vod.isSeries { episodes }
+                    trailerShelf.id("trailers")
+                    similarShelf.id("related")
+                    castShelf.id("cast")
+                    aboutCard.id("about")
+                    infoSection.id("info")
+                    languagesSection.id("langs")
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 2)
+                .padding(.top, 26)
             }
-            .padding(.bottom, 60)
+            .padding(.bottom, 120)            // آخر شي يطلع فوق شريط التبويبات
         }
         .scrollIndicators(.hidden)
         .sharedScroll(key, restore: false)
         .background(Theme.bg)
         .ignoresSafeArea(.container, edges: .top)
-        .overlay(alignment: .top) { TopFade().opacity(phoneScrolled ? 1 : 0) }        // مرّرت: ضباب يتلاشى فوق
-        // أزرار فوق (رجوع، الإعلان، تحميل) نرسمها بأنفسنا بدل شريط التنقل حق النظام:
+        // أزرار فوق (رجوع، تحميل ومشاركة) نرسمها بأنفسنا بدل شريط التنقل حق النظام:
         // شريط النظام كان يغير المنطقة الآمنة بعد ما تخلص حركة الفتح = الصفحة تنط لفوق آخر الحركة
         .overlay(alignment: .top) { phoneTopBar }
         .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
-        // (كانت مجبورة ليلي — الحين تمشي مع الثيم: الصورة تذوب بلون الخلفية والكتابة بلون الثيم)
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .init("demoScrollDetails"))) { n in
+            withAnimation(.smooth(duration: 0.6)) { proxy.scrollTo(n.object as? String ?? "", anchor: .top) }
+        }
+        #endif
+        }
     }
 
     /// المسافة من فوق الشاشة (تحت الساعة) — ثابتة من النافذة، ما تتغير وقت الحركات
@@ -921,29 +929,36 @@ struct DetailsView: View {
         let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
         return scene?.windows.first { $0.isKeyWindow }?.safeAreaInsets.top ?? 47
     }
+    static var screenW: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).width
+    }
 
+    /// زر رجوع دائري يسار، وكبسولة زجاج يمين فيها التحميل والمشاركة (زي Apple TV)
     private var phoneTopBar: some View {
         HStack(spacing: 10) {
             if let onBack {
                 Button { onBack() } label: {
-                    Image(systemName: "chevron.backward").font(.body.weight(.semibold)).frame(width: Btn.regular, height: Btn.regular)
+                    Image(systemName: "chevron.backward").font(.title3.weight(.semibold)).frame(width: 46, height: 46)
                 }
                 .glassCircle()
                 .accessibilityLabel("رجوع")
             }
             Spacer()
-            if !trailerID.isEmpty {
-                Button { showTrailer = true } label: {
-                    Image(systemName: "play.rectangle").frame(width: Btn.regular, height: Btn.regular)
+            HStack(spacing: 0) {
+                if !vod.isSeries {
+                    DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)", size: 46)
                 }
-                .glassCircle()
-                .accessibilityLabel(String(localized: "الإعلان"))
+                ShareLink(item: vod.name) {
+                    Image(systemName: "square.and.arrow.up").font(.title3.weight(.medium)).frame(width: 46, height: 46).offset(y: -1)
+                }
+                .accessibilityLabel(String(localized: "مشاركة"))
             }
-            if !vod.isSeries {
-                DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)", size: Btn.regular).glassCircle()
-            }
+            .padding(.horizontal, 3)
+            .glass(23)
         }
         .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
         .padding(.horizontal, 16)
         .padding(.top, Self.topInset)
         .ignoresSafeArea(edges: .top)
@@ -954,95 +969,126 @@ struct DetailsView: View {
         let h: HistoryItem? = vod.isSeries ? resumeEpisode().flatMap { e in model.history.first { $0.key == "ep:\(e.0.id)" } }
                                            : model.history.first { $0.key == "movie:\(vod.id)" }
         if let h, h.dur > 0, h.pos > 30, !h.finished {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Image(systemName: "play.fill")
-                Capsule().fill(.black.opacity(0.25)).frame(width: 44, height: 4)
-                    .overlay(alignment: .leading) { Capsule().fill(.black).frame(width: 44 * max(0.04, min(1, h.pos / h.dur)), height: 4) }
-                Text(fmtTime(max(0, h.dur - h.pos))).monospacedDigit()
+                Capsule().fill(.black.opacity(0.2)).frame(width: 58, height: 5)
+                    .overlay(alignment: .leading) { Capsule().fill(.black).frame(width: 58 * max(0.08, min(1, h.pos / h.dur)), height: 5) }
+                Text(fmtLeft(max(0, h.dur - h.pos))).monospacedDigit()
             }
-            .font(.headline)
+            .font(.title3.weight(.semibold))
             .environment(\.layoutDirection, .leftToRight)
         } else {
-            Label(primaryTitle, systemImage: "play.fill").font(.headline).lineLimit(1)
+            Label(primaryTitle, systemImage: "play.fill").font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
         }
+    }
+
+    /// الباقي بالدقايق: "1h 50m" ← «١س ٥٠د»
+    private func fmtLeft(_ s: Double) -> String {
+        let m = Int(s / 60), h = m / 60
+        return h > 0 ? String(localized: "\(h)س \(m % 60)د") : String(localized: "\(max(1, m))د")
     }
 
     private var phoneTopMeta: String {
         [vod.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), genres].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private var phoneHero: some View {
-        Color.clear
-            .aspectRatio(1 / 1.42, contentMode: .fit)
-            .frame(maxWidth: .infinity)
-            .overlay { GeometryReader { g in Poster(url: CachedImage.hiRes(vod.icon), radius: 0).parallaxScroll(height: g.size.height) } }
-            .clipped()
-
-            .overlay {
-                // ظل خفيف فوق (الساعة والأزرار تبان) — والصورة تذوب بالأسود من تحت (بدون حد)
-                LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.16),
-                                       .init(color: .clear, location: 0.42), .init(color: Theme.bg.opacity(0.82), location: 0.76),
-                                       .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
-                    .allowsHitTesting(false)
-            }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 9) {
-                    if let r = resumeFrozen, !r.isEmpty {
-                        Text(r).font(.caption.weight(.semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(.black.opacity(0.45), in: Capsule())
-                    }
-                    Text(vod.name)
-                        .font(.system(size: 36, weight: .heavy))
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.55)
-                        .shadow(color: Theme.bg.opacity(0.5), radius: 10, y: 2)
-                    Text(phoneTopMeta).font(.subheadline).foregroundStyle(.primary.opacity(0.75))
-                    HStack(spacing: 12) {
-                        Button { startPrimary() } label: {
-                            playPillLabel
-                                .foregroundStyle(.black)
-                                .padding(.horizontal, 24)
-                                .frame(minWidth: 190).frame(height: 50)
-                                .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
-                                .contentShape(Capsule())
-                                // مكان زر التشغيل: المشغل يكبر منه ويرجع له
-                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
-                        }
-                        .buttonStyle(PressCard(scale: 0.95))
-                        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
-                        Button { model.toggleFav(key) } label: {
-                            Image(systemName: model.isFav(key) ? "checkmark" : "plus")
-                                .font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                                .frame(width: 50, height: 50)
-                                .contentTransition(.symbolEffect(.replace))
-                        }
-                        .glassCircle()
-                        .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
-                        .sensoryFeedback(.selection, trigger: model.isFav(key))
-                    }
-                    .padding(.top, 4)
-                }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 10)
-            }
-            .clipped()
+    /// انضاف من شهر أو أقل
+    private var isNew: Bool {
+        vod.added > 0 && Date().timeIntervalSince1970 - Double(vod.added) < 30 * 86400
     }
 
+    /// الواجهة: الصورة بعرض الشاشة فوق (ورا الساعة)، وتحتها نفس الصورة مغبشة وغامقة تكمل لين آخر سطر المعلومات —
+    /// بعدها حد مستقيم والصفحة سوداء (زي Apple TV بالضبط). الكتابة فوقها بيضاء دايم
+    private var phoneHero: some View {
+        let W = Self.screenW
+        return VStack(spacing: 0) {
+            Color.clear.frame(height: W * 1.5 - 250)
+            VStack(spacing: 12) {
+                if isNew {
+                    Text("جديد").font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(.black.opacity(0.3), in: Capsule())
+                }
+                Text(vod.name)
+                    .font(.system(size: 40, weight: .black))
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
+                    .padding(.horizontal, 12)
+                Text(phoneTopMeta).font(.body).foregroundStyle(.white.opacity(0.9))
+                HStack(spacing: 18) {
+                    Button { startPrimary() } label: {
+                        playPillLabel
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 26)
+                            .frame(minWidth: W * 0.43).frame(height: 54)
+                            .background { HoloPill() }
+                            .contentShape(Capsule())
+                            // مكان زر التشغيل: المشغل يكبر منه ويرجع له
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
+                    }
+                    .buttonStyle(PressCard(scale: 0.95))
+                    .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
+                    Button { model.toggleFav(key) } label: {
+                        Image(systemName: model.isFav(key) ? "checkmark" : "plus")
+                            .font(.title2.weight(.semibold)).foregroundStyle(.white)
+                            .frame(width: 54, height: 54)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .glassCircle()
+                    .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
+                    .sensoryFeedback(.selection, trigger: model.isFav(key))
+                }
+                .padding(.top, 6)
+                VStack(alignment: .leading, spacing: 10) {
+                    phonePlot
+                    phoneInfoRow
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+            }
+            .foregroundStyle(.white)
+            .padding(.bottom, 18)
+        }
+        .frame(width: W)
+        .background(alignment: .top) { heroArt(W) }
+        .clipped()
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func heroArt(_ W: CGFloat) -> some View {
+        let url = CachedImage.hiRes(vod.icon)
+        return ZStack(alignment: .top) {
+            // تحت: نفس الصورة مغبشة وغامقة (لون الصورة يكمل خلف الكتابة)
+            Poster(url: vod.icon, radius: 0)
+                .blur(radius: 40, opaque: true)
+                .overlay(Color.black.opacity(0.45))
+            // فوق: الصورة واضحة وتذوب من تحت
+            Color.clear.frame(width: W, height: W * 1.5)
+                .overlay { GeometryReader { g in Poster(url: url, radius: 0).parallaxScroll(height: g.size.height) } }
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.97)],
+                                     startPoint: .top, endPoint: .bottom))
+            LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .clear, location: 0.12),
+                                   .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.35), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// القصة بسطرين، و«المزيد» كبسولة بآخر السطر الثاني (زي Apple TV)
     @ViewBuilder private var phonePlot: some View {
         if !plot.isEmpty {
-            if plotOpen || plot.count <= 110 {
-                Text(plot).font(.subheadline).foregroundStyle(.primary.opacity(0.78))
+            if plotOpen || plot.count <= 90 {
+                Text(plot).font(.body).foregroundStyle(.white.opacity(0.88))
                     .onTapGesture { withAnimation(.snappy) { plotOpen = false } }
             } else {
-                // سطرين، و«المزيد» كبسولة بآخر السطر الثاني (زي Apple TV)
-                Text(plot).font(.subheadline).foregroundStyle(.primary.opacity(0.78)).lineLimit(2)
-                    .padding(.trailing, 64)
+                Text(plot).font(.body).foregroundStyle(.white.opacity(0.88)).lineLimit(2)
+                    .padding(.trailing, 70)
                     .overlay(alignment: .bottomTrailing) {
                         Button { withAnimation(.snappy) { plotOpen = true } } label: {
-                            Text("المزيد").font(.caption.weight(.bold)).foregroundStyle(.primary)
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(Color.primary.opacity(0.12), in: Capsule())
+                            Text("المزيد").font(.subheadline.weight(.bold)).foregroundStyle(.white.opacity(0.9))
+                                .padding(.horizontal, 10).padding(.vertical, 3)
+                                .background(.white.opacity(0.16), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -1050,18 +1096,159 @@ struct DetailsView: View {
         }
     }
 
+    /// شارة بإطار (التصنيف العمري، الصوت) أو معبّاة (الجودة)
+    private func badge(_ t: String, filled: Bool = false) -> some View {
+        Text(verbatim: t).font(.caption2.weight(.bold)).lineLimit(1)
+            .foregroundStyle(filled ? Color.black : Color.white.opacity(0.85))
+            .padding(.horizontal, 5).padding(.vertical, 1.5)
+            .background { if filled { RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.85)) } }
+            .overlay { if !filled { RoundedRectangle(cornerRadius: 3).stroke(.white.opacity(0.7), lineWidth: 1) } }
+    }
+
     @ViewBuilder private var phoneInfoRow: some View {
         let parts = [year, duration].filter { !$0.isEmpty }
-        if !parts.isEmpty || !rating.isEmpty {
+        if !parts.isEmpty || !rating.isEmpty || !extra.age.isEmpty || !extra.quality.isEmpty {
             HStack(spacing: 8) {
-                if !parts.isEmpty { Text(parts.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted) }
-                if !rating.isEmpty {
-                    Label(rating, systemImage: "star.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 5).padding(.vertical, 1)
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.muted.opacity(0.7), lineWidth: 1))
+                if !parts.isEmpty { Text(parts.joined(separator: " · ")).font(.body).foregroundStyle(.white.opacity(0.8)) }
+                if !extra.age.isEmpty { badge(extra.age) }
+                if !extra.quality.isEmpty { badge(extra.quality, filled: true) }
+                if !extra.channels.isEmpty { badge(extra.channels) }
+                if !rating.isEmpty { badge("★ \(rating)") }
+            }
+        }
+    }
+
+    // MARK: أقسام تحت الواجهة (زي Apple TV)
+
+    private func header(_ t: String, chevron: Bool = true) -> some View {
+        HStack(spacing: 4) {
+            Text(t).font(.title2.weight(.bold))
+            if chevron { Image(systemName: "chevron.forward").font(.title3.weight(.bold)).foregroundStyle(.secondary) }
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var trailerShelf: some View {
+        if !trailerID.isEmpty {
+            let w = Self.screenW * 0.63
+            VStack(alignment: .leading, spacing: 12) {
+                header(String(localized: "الإعلانات"))
+                Button { showTrailer = true } label: {
+                    Color.clear.frame(width: w, height: w * 0.7)
+                        .overlay { Poster(url: "https://img.youtube.com/vi/\(trailerID)/hqdefault.jpg", radius: 0) }
+                        .overlay {
+                            LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+                        }
+                        .overlay(alignment: .bottomLeading) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("إعلان \(vod.name)").font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                                Label(String(localized: "إعلان"), systemImage: "play.fill").font(.subheadline)
+                                    .foregroundStyle(.white.opacity(0.8))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(14)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 1))
+                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(PressCard())
+                .accessibilityLabel(String(localized: "الإعلان"))
+            }
+        }
+    }
+
+    /// طاقم العمل: دوائر (أول حرفين من الاسم — السيرفر ما يرسل صورهم) والاسم والدور تحت
+    @ViewBuilder private var castShelf: some View {
+        let people: [(String, String)] = extra.directors.map { ($0, String(localized: "مخرج")) } + extra.cast.map { ($0, String(localized: "تمثيل")) }
+        if !people.isEmpty {
+            let d = Self.screenW * 0.265
+            VStack(alignment: .leading, spacing: 12) {
+                header(String(localized: "طاقم العمل"), chevron: false)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(people.enumerated()), id: \.offset) { _, p in
+                            VStack(spacing: 6) {
+                                Circle().fill(LinearGradient(colors: [Color.primary.opacity(0.16), Color.primary.opacity(0.07)], startPoint: .top, endPoint: .bottom))
+                                    .frame(width: d, height: d)
+                                    .overlay { Text(verbatim: Self.initials(p.0)).font(.system(size: d * 0.3, weight: .semibold)).foregroundStyle(.secondary) }
+                                Text(verbatim: p.0).font(.subheadline).lineLimit(1)
+                                Text(p.1).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                            }
+                            .frame(width: d)
+                        }
+                    }
+                }
+                .scrollClipDisabled()
+            }
+        }
+    }
+
+    static func initials(_ n: String) -> String {
+        n.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined()
+    }
+
+    /// حول: بطاقة رمادية فيها الاسم والتصنيفات والقصة (٤ أسطر و«المزيد»)
+    @ViewBuilder private var aboutCard: some View {
+        if !plot.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                header(String(localized: "حول"), chevron: false)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: vod.name).font(.title3.weight(.semibold))
+                    if !extra.allGenres.isEmpty {
+                        Text(verbatim: extra.allGenres.uppercased()).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                    }
+                    Text(plot).font(.body).foregroundStyle(Theme.muted)
+                        .lineLimit(aboutOpen ? nil : 4)
+                        .padding(.top, 14)
+                        .overlay(alignment: .bottomTrailing) {
+                            if !aboutOpen && plot.count > 160 {
+                                Text("المزيد").font(.body.weight(.bold)).foregroundStyle(.primary)
+                                    .padding(.leading, 18)
+                                    .background(LinearGradient(colors: [Theme.aboutBG.opacity(0), Theme.aboutBG], startPoint: .leading, endPoint: UnitPoint(x: 0.3, y: 0.5)))
+                            }
+                        }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(Theme.aboutBG, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .onTapGesture { withAnimation(.snappy) { aboutOpen.toggle() } }
+            }
+        }
+    }
+
+    private func infoRows(_ title: String, _ rows: [(String, String)]) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            header(title, chevron: false)
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(r.0).font(.subheadline)
+                    Text(verbatim: r.1).font(.subheadline).foregroundStyle(Theme.muted)
                 }
             }
         }
+    }
+
+    @ViewBuilder private var infoSection: some View {
+        let rows: [(String, String)] = [
+            (String(localized: "تاريخ الإصدار"), extra.released.isEmpty ? year : extra.released),
+            (String(localized: "المدة"), duration),
+            (String(localized: "التصنيف العمري"), extra.age),
+            (String(localized: "بلد الإنتاج"), extra.country),
+            (String(localized: "المخرج"), extra.directors.joined(separator: "، ")),
+            (String(localized: "التقييم"), rating.isEmpty ? "" : "★ \(rating) / 10"),
+            (String(localized: "الجودة"), extra.video),
+        ].filter { !$0.1.isEmpty }
+        if !rows.isEmpty { infoRows(String(localized: "معلومات"), rows) }
+    }
+
+    @ViewBuilder private var languagesSection: some View {
+        let rows: [(String, String)] = [
+            (String(localized: "الصوت الأصلي"), extra.language),
+            (String(localized: "الصوت"), extra.audio),
+        ].filter { !$0.1.isEmpty }
+        if !rows.isEmpty { infoRows(String(localized: "اللغات"), rows) }
     }
 
     private var classicBody: some View {
@@ -1282,15 +1469,33 @@ struct DetailsView: View {
 
     /** أفلام من نفس التصنيف (من قائمتك — بدون بيانات مخترعة) */
     private var similar: [Vod] {
-        guard !vod.isSeries else { return [] }
-        let cat = vod.categoryId.isEmpty ? (model.movies.first { $0.id == vod.id }?.categoryId ?? "") : vod.categoryId
+        let list = vod.isSeries ? model.seriesList : model.movies
+        if vod.isSeries && isPad { return [] }
+        let cat = vod.categoryId.isEmpty ? (list.first { $0.id == vod.id }?.categoryId ?? "") : vod.categoryId
         guard !cat.isEmpty else { return [] }
-        return Array(model.movies.lazy.filter { $0.categoryId == cat && $0.id != vod.id }.prefix(20))
+        return Array(list.lazy.filter { $0.categoryId == cat && $0.id != vod.id }.prefix(20))
     }
 
     @ViewBuilder private var similarShelf: some View {
         let sim = similar
-        if !sim.isEmpty {
+        if PlayerController.phone && !inPanel, !sim.isEmpty {
+            let w = Self.screenW * 0.265
+            VStack(alignment: .leading, spacing: 12) {
+                header(String(localized: "ذات صلة"))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(sim) { v in
+                            DetailsLink(vod: v) {
+                                Poster(url: v.icon, radius: 10).frame(width: w, height: w * 1.5).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(v.name)
+                        }
+                    }
+                }
+                .scrollClipDisabled()
+            }
+        } else if !sim.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("أفلام مشابهة").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1524,6 +1729,8 @@ struct DetailsView: View {
         let r = Double(info.str("rating")) ?? 0
         rating = r > 0 ? String(format: "%.1f", r) : ""
         Self.infoCache[key] = (genres, year, duration, rating)
+        extra = DetailsExtra(info)
+        Self.extraCache[key] = extra
     }
 
     /// "01:31:00" → "1س 31د"
@@ -1543,11 +1750,14 @@ struct DetailsView: View {
     }
 
     private func load() async {
+        if !didLoad {
+            if let c = Self.infoCache[key] { genres = c.genres; year = c.year; duration = c.duration; rating = c.rating }
+            if let x = Self.extraCache[key] { extra = x }
+        }
         guard let api = model.api, !didLoad else { return }
         didLoad = true
         // الفيلم: نجهز التشغيل من الحين (حجم الملف + أوله + آخره) — تضغط تشغيل ويبدأ على طول
         if !vod.isSeries, let r = movieRequest() { ParallelStream.prewarm(r.url) }
-        if let c = Self.infoCache[key] { genres = c.genres; year = c.year; duration = c.duration; rating = c.rating }
         if loaded {
             if vod.isSeries, let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
             if resumeFrozen == nil { resumeFrozen = currentResume }; autoplay(); return
@@ -1598,6 +1808,54 @@ struct DetailsView: View {
                 if let f = model.seriesFrontier(vod.id), f.finished, let r = resumeEpisode() { playEpisode(r.0) }
                 else if let e = seasons.values.flatMap({ $0 }).first(where: { "ep:\($0.id)" == k }) { playEpisode(e) }
             } else { playMovie() }
+        }
+    }
+}
+
+/// بيانات إضافية من get_vod_info / get_series_info (بس اللي يرسله السيرفر — ما نخترع شي)
+struct DetailsExtra {
+    var cast: [String] = []
+    var directors: [String] = []
+    var country = ""
+    var released = ""
+    var age = ""
+    var allGenres = ""
+    var quality = ""          // 4K / HD
+    var video = ""            // "4K · HEVC"
+    var channels = ""         // 5.1
+    var language = ""
+    var audio = ""
+    init() {}
+    init(_ info: [String: Any]) {
+        func names(_ k: String) -> [String] {
+            info.str(k).components(separatedBy: CharacterSet(charactersIn: ",،/"))
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        cast = Array((names("cast").isEmpty ? names("actors") : names("cast")).prefix(15))
+        directors = Array(names("director").prefix(3))
+        country = info.str("country").trimmingCharacters(in: .whitespaces)
+        let rel = info.str("releasedate").isEmpty ? info.str("releaseDate") : info.str("releasedate")
+        released = rel.trimmingCharacters(in: .whitespaces)
+        let a = info.str("mpaa_rating").isEmpty ? info.str("age") : info.str("mpaa_rating")
+        age = (a == "0" || a == "0+") ? "" : a.trimmingCharacters(in: .whitespaces)
+        allGenres = names("genre").joined(separator: "، ")
+        if let v = info["video"] as? [String: Any] {
+            let w = v.int("width"), h = v.int("height")
+            quality = w >= 3000 || h >= 2000 ? "4K" : (w >= 1200 || h >= 700 ? "HD" : (w > 0 ? "SD" : ""))
+            let codec = v.str("codec_name").uppercased()
+            video = [quality, w > 0 ? "\(w)×\(h)" : "", codec].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        if let au = info["audio"] as? [String: Any] {
+            let ch = au.int("channels")
+            channels = ch >= 8 ? "7.1" : (ch >= 6 ? "5.1" : "")
+            let codec = au.str("codec_name").uppercased()
+            let tag = (au["tags"] as? [String: Any])?.str("language") ?? ""
+            if !tag.isEmpty, tag != "und" {
+                language = Locale.current.localizedString(forLanguageCode: tag) ?? tag
+            }
+            let chText = ch >= 8 ? "7.1" : (ch >= 6 ? "5.1" : (ch == 2 ? String(localized: "ستيريو") : ""))
+            let spec = [codec, chText].filter { !$0.isEmpty }.joined(separator: " ")
+            audio = [language, spec.isEmpty ? "" : "(\(spec))"].filter { !$0.isEmpty }.joined(separator: " ")
         }
     }
 }

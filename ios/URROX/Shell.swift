@@ -67,23 +67,6 @@ struct PhoneShell: View {
     var body: some View {
         ZStack {
             tabs
-            // صفحة الفيلم/المسلسل: تطلع من النص بتلاشي وتكبير خفيف (بدل الانزلاق من الجنب)
-            // الحاوية تتجاهل المنطقة الآمنة من برا الحركة: وقت التكبير/التصغير SwiftUI ما يطبق
-            // ignoresSafeArea اللي داخل الصفحة (الحركة نفسها تمنعه) = الصفحة كانت تنرتب تحت الساعة وتنط لفوق آخر الحركة.
-            // كذا الصفحة من الأساس بدون منطقة آمنة، نفس الترتيب قبل وأثناء وبعد الحركة (مجرّب على المحاكي)
-            ZStack {
-                if let it = nav.item {
-                    DetailsOverlay(item: it)
-                        .id(it.id)
-                        // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
-                        // الفتح من البوستر داخل الصفحة نفسها (ZoomIn)، هنا الإغلاق بس
-                        .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
-                            insertion: .opacity.combined(with: .scale(scale: 0.94)),
-                            removal: .opacity.combined(with: .scale(scale: 0.97)))))
-                }
-            }
-            .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
-            .zIndex(2)
             // (السحب كله داخل PanelHost: إصبعك يتحرك = هي بس اللي تنرسم، مو الأقسام كلها — بدون لاج)
             if panelOn {
                 PanelHost(tab: $tab)
@@ -96,6 +79,7 @@ struct PhoneShell: View {
             }
             if pc.fullscreen { FullscreenPlayer().zIndex(10) }
         }
+        .onChange(of: nav.item?.id) { _, v in detailsTab = v == nil ? nil : (detailsTab ?? tab) }
         .animation(PanelHost.spring, value: pc.watchVod?.id)
         .animation(PanelHost.spring, value: pc.watchLive == nil)
         // لفيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجعته عمودي = يطلع من ملء الشاشة
@@ -118,17 +102,37 @@ struct PhoneShell: View {
     @Environment(\.verticalSizeClass) private var vsize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let nav = DetailsNav.shared
+    /// التبويب اللي انفتحت فيه صفحة الفيلم (زي Apple TV: الصفحة داخل تبويبها، وشريط التبويبات يبقى ظاهر فوقها)
+    @State private var detailsTab: AppSection?
+
+    /// صفحة الفيلم/المسلسل فوق محتوى التبويب (تحت شريط التبويبات)
+    /// الحاوية تتجاهل المنطقة الآمنة من برا الحركة: وقت التكبير/التصغير SwiftUI ما يطبق
+    /// ignoresSafeArea اللي داخل الصفحة (الحركة نفسها تمنعه) = الصفحة كانت تنرتب تحت الساعة وتنط لفوق آخر الحركة
+    @ViewBuilder private func details(_ owner: AppSection) -> some View {
+        ZStack {
+            if let it = nav.item, (detailsTab ?? tab) == owner {
+                DetailsOverlay(item: it)
+                    .id(it.id)
+                    // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
+                    // الفتح من البوستر داخل الصفحة نفسها (ZoomIn)، هنا الإغلاق بس
+                    .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.94)),
+                        removal: .opacity.combined(with: .scale(scale: 0.97)))))
+            }
+        }
+        .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
+    }
 
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: $tab) {
-                Tab(AppSection.home.title, systemImage: AppSection.home.icon, value: AppSection.home) { NavigationStack { HomeView() } }
-                Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() } }
+                Tab(AppSection.home.title, systemImage: AppSection.home.icon, value: AppSection.home) { NavigationStack { HomeView() }.overlay { details(.home) } }
+                Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() }.overlay { details(.live) } }
                 // الأفلام والمسلسلات بنفس تصميم الرئيسية (إعلان كبير + صفوف)
-                Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { KindHome(kind: .movies) } }
-                Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { KindHome(kind: .series) } }
+                Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { KindHome(kind: .movies) }.overlay { details(.movies) } }
+                Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { KindHome(kind: .series) }.overlay { details(.series) } }
                 // البحث داخل نفس الكبسولة (مو دائرة مفصولة)
-                Tab(AppSection.search.title, systemImage: AppSection.search.icon, value: AppSection.search) { NavigationStack { SearchView() } }
+                Tab(AppSection.search.title, systemImage: AppSection.search.icon, value: AppSection.search) { NavigationStack { SearchView() }.overlay { details(.search) } }
             }
         } else {
             TabView(selection: $tab) {
@@ -136,6 +140,7 @@ struct PhoneShell: View {
                     NavigationStack {
                         if s == .movies { KindHome(kind: .movies) } else if s == .series { KindHome(kind: .series) } else { s.screen }
                     }
+                    .overlay { details(s) }
                     .tabItem { Label(s.title, systemImage: s.icon) }.tag(s)
                 }
             }

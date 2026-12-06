@@ -288,7 +288,7 @@ struct DemoDetailsShell: View {
     @State private var nav = DetailsNav.shared
     private let rect = CGRect(x: 16, y: 330, width: 112, height: 160)
     private let vod = Vod(id: "1", name: "Supergirl - 4K", icon: "https://picsum.photos/id/1011/500/710",
-                          categoryId: "1", ext: "mp4", rating: "8", isSeries: false, added: 0)
+                          categoryId: "1", ext: "mp4", rating: "8", isSeries: false, added: Int(Date().timeIntervalSince1970))
     var body: some View {
         ZStack(alignment: .topLeading) {
             Theme.bg.ignoresSafeArea()
@@ -307,12 +307,25 @@ struct DemoDetailsShell: View {
             .zIndex(2)
         }
         .task {
-            for _ in 0..<2 {
-                try? await Task.sleep(for: .seconds(2.5))
-                DetailsNav.open(vod, from: rect)
-                try? await Task.sleep(for: .seconds(2.5))
-                NotificationCenter.default.post(name: .init("demoCloseDetails"), object: nil)   // زر الرجوع الحقيقي
+            // بيانات تجريبية (بدل السيرفر) عشان كل أقسام الصفحة تبان
+            let info: [String: Any] = ["plot": "Jake is an injured Navy SEAL who becomes a mentor for his shy, struggling nephew Marc. Using the principles of his military training, Jake teaches Marc how to be a warrior.",
+                "genre": "Drama, Action, Adventure", "releasedate": "2026-02-06", "duration": "01:46:00", "rating": "7.4", "country": "United States",
+                "mpaa_rating": "PG-13", "director": "McG", "cast": "Chris Pratt, Jude Hill, Linda Cardellini, Andrew Koji, Nick Offerman",
+                "youtube_trailer": "dQw4w9WgXcQ", "video": ["width": 3840, "height": 1608, "codec_name": "hevc"] as [String: Any],
+                "audio": ["codec_name": "eac3", "channels": 6, "tags": ["language": "eng"] as [String: Any]] as [String: Any]]
+            let k = "movie:\(vod.id)"
+            DetailsView.cache[k] = (info.str("plot"), "", [:], 1)
+            DetailsView.infoCache[k] = ("دراما · أكشن", "2026", "1س 46د", "7.4")
+            DetailsView.extraCache[k] = DetailsExtra(info)
+            DetailsView.trailers[k] = "dQw4w9WgXcQ"
+            try? await Task.sleep(for: .seconds(2.5))
+            DetailsNav.open(vod, from: rect)
+            for sec in ["", "related", "cast", "about", "info", "langs"] {
+                try? await Task.sleep(for: .seconds(1.8))
+                if !sec.isEmpty { NotificationCenter.default.post(name: .init("demoScrollDetails"), object: sec) }
             }
+            try? await Task.sleep(for: .seconds(1.5))
+            NotificationCenter.default.post(name: .init("demoCloseDetails"), object: nil)   // زر الرجوع الحقيقي
         }
     }
 }
