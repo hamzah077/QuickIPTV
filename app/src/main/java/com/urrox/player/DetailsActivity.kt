@@ -217,6 +217,7 @@ class DetailsActivity : Activity() {
                     plot = info.optString("plot")
                     trailer = info.optString("youtube_trailer")
                     backdrop = info.optJSONArray("backdrop_path")?.optString(0).orEmpty()
+                    if (isTv()) withContext(Bg.io) { runCatching { TMDB.backdrop(id, series, name, info) }.getOrNull() }?.let { backdrop = it }
                     kicker = meta(info.optString("releaseDate").take(4), info.optString("genre"), info.optString("rating"))
                     setInfo(info.optString("releaseDate"), info.optString("genre"), info.optString("rating"))
                     extra = DetailsExtra(info); rawInfo = info
@@ -235,6 +236,7 @@ class DetailsActivity : Activity() {
                     kicker = meta(info.optString("releasedate").take(4), info.optString("genre"), info.optString("rating"), info.optString("duration"))
                     setInfo(info.optString("releasedate"), info.optString("genre"), info.optString("rating"), info.optString("duration"))
                     extra = DetailsExtra(info); rawInfo = info
+                    if (isTv()) withContext(Bg.io) { runCatching { TMDB.backdrop(id, series, name, info) }.getOrNull() }?.let { backdrop = it }
                 }
             } catch (e: Exception) {
                 plot = e.message ?: "تعذر تحميل التفاصيل"

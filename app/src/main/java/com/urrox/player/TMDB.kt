@@ -75,6 +75,22 @@ object TMDB {
         return r
     }
 
+    /** صورة خلفية عريضة بدون كتابة (للتلفزيون) — null = ما فيه (أو النت فشل). تنادى من خيط خلفي */
+    fun backdrop(id: String, series: Boolean, name: String, info: JSONObject?): String? {
+        val k = "bd:" + (if (series) "series:" else "movie:") + id
+        synchronized(this) { mem[k] ?: prefs?.getString(k, null) }?.let { return it.ifEmpty { null } }
+        val tmId = tmdbId(id, series, name, info) ?: return null
+        if (tmId <= 0) { save(k, ""); return null }
+        val kind = if (series) "tv" else "movie"
+        val arr = get("/$kind/$tmId/images", mapOf("include_image_language" to "null"))?.optJSONArray("backdrops") ?: return null
+        val path = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .filter { it.isNull("iso_639_1") && it.optString("file_path").startsWith("/") }
+            .maxByOrNull { it.optDouble("vote_average", 0.0) }?.optString("file_path")
+        val url = path?.let { "https://image.tmdb.org/t/p/w1280$it" }.orEmpty()
+        save(k, url)
+        return url.ifEmpty { null }
+    }
+
     /** شعار اسم الفيلم (نفس تصميم الاسم بالفيلم، صورة شفافة): null = ما ندري (ما انحفظ)، "" = ما فيه */
     fun cachedLogo(id: String, series: Boolean): String? {
         val k = "logo:" + (if (series) "series:" else "movie:") + id

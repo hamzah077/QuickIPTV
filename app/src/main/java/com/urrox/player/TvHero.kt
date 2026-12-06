@@ -281,7 +281,10 @@ class TvHero(private val a: MainActivity, private val screenKey: String) {
         val genre = s("genre").split(',', '/').firstOrNull()?.trim().orEmpty()
         val dur = if (series) "" else s("duration").take(5)
         val m = listOf(year, genre, dur).filter { it.isNotBlank() }.joinToString(SEP)
-        val bd = o.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it != "null" }.orEmpty().ifBlank { s("cover_big") }
+        // خلفية بدون كتابة من TMDB أول (ما يتلخبط اسمها مع الاسم) — غير كذا خلفية السيرفر
+        TMDB.init(a)
+        val tmBd = runCatching { TMDB.backdrop(id, series, s("name").ifBlank { s("title") }.ifBlank { s("o_name") }, o) }.getOrNull()
+        val bd = tmBd ?: o.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it != "null" }.orEmpty().ifBlank { s("cover_big") }
         // التريلرات الرسمية من TMDB أول، وتريلر السيرفر آخر واحد (الممنوع تضمينه يتخطاه للي بعده)
         TMDB.init(a)
         val yt = TMDB.trailerList(id, series, s("name").ifBlank { s("title") }.ifBlank { s("o_name") }, o, teaserFirst = true)
