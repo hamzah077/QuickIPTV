@@ -2260,7 +2260,9 @@ struct DetailsOverlay: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if !flying { frame = $0 } }
         .onAppear {
             guard item.source != nil, !reduceMotion, zoomP < 1 else { return }
-            withAnimation(.spring(duration: 0.46, bounce: 0)) { zoomP = 1 }
+            // منحنى ناعم بسرعة ثابتة تقريبا (النابض كان يقطع أغلب المسافة بأول ١٠٠ جزء من الثانية = يبان كأنه نط،
+            // وبعدها يزحف ببطء) — هنا يتسارع بهدوء ويهدى بهدوء
+            withAnimation(.timingCurve(0.25, 0.1, 0.1, 1, duration: 0.5)) { zoomP = 1 }
         }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .init("demoCloseDetails"))) { _ in close() }
