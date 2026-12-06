@@ -955,7 +955,8 @@ struct DetailsView: View {
                 .accessibilityLabel(String(localized: "مشاركة"))
             }
             .padding(.horizontal, 3)
-            .glass(23)
+            // زجاج بلمسة غامقة: الزجاج العادي فوق صورة فاتحة (سما) يقلب أبيض والأيقونات البيضاء تختفي (بان بالمحاكي)
+            .glassTint(23, .black.opacity(0.3))
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
