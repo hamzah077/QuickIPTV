@@ -560,14 +560,17 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private class HeroItem(val title: String, val kicker: String, val image: String, val progress: Float?,
                            val label: String, val iconRes: Int, val open: () -> Unit, val favKind: String?, val favId: String?,
                            /** للتريلر: الفيلم/المسلسل (رقمه ونوعه) */
-                           val tId: String = "", val tSeries: Boolean = false)
+                           val tId: String = "", val tSeries: Boolean = false,
+                           /** الوقت الباقي بالثواني («تابع من حيث توقفت») — يطلع داخل الزر مع خط التقدم */
+                           val left: Long? = null)
 
     private fun fillHero(v: LinearLayout, hc: HistoryItem?) {
         val items = ArrayList<HeroItem>()
         hc?.let { h ->
             items += HeroItem(h.title, "تابع من حيث توقفت", h.image, if (h.dur > 0) (h.pos.toFloat() / h.dur).coerceIn(0f, 1f) else null,
                 "متابعة", R.drawable.ic_play, { a.playHistory(h) }, null, null,
-                tId = if (h.type == "episode") h.seriesId else if (h.type == "movie") h.key.removePrefix("movie:") else "", tSeries = h.type == "episode")
+                tId = if (h.type == "episode") h.seriesId else if (h.type == "movie") h.key.removePrefix("movie:") else "", tSeries = h.type == "episode",
+                left = if (h.dur > 0) (h.dur - h.pos).coerceAtLeast(0) else null)
         }
         ((newMovies ?: emptyList()).take(3) + (newSeries ?: emptyList()).take(2)).forEach { x ->
             items += HeroItem(x.name, if (x.isSeries) "مسلسل جديد" else "فيلم جديد", x.icon, null, "عرض", R.drawable.ic_info,
@@ -924,7 +927,8 @@ setTimeout(function(){if(!started)URROX.ended();},14000);
             }, lp(MATCH, WRAP).apply { topMargin = a.dp(6) })
             colm.addView(View(a), lp(1, a.dp(12)))
         }
-        x.progress?.let { p -> colm.addView(progressLine(p, 0xFFFFFFFF.toInt()), lp(a.dp(160), a.dp(4)).apply { bottomMargin = a.dp(10) }) }
+        val inBtn = x.progress != null && x.left != null
+        if (!inBtn) x.progress?.let { p -> colm.addView(progressLine(p, 0xFFFFFFFF.toInt()), lp(a.dp(160), a.dp(4)).apply { bottomMargin = a.dp(10) }) }
         val btns = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         // زر أبيض كبسولة: متابعة / عرض
         btns.addView(LinearLayout(a).apply {
@@ -933,7 +937,16 @@ setTimeout(function(){if(!started)URROX.ended();},14000);
             isClickable = true; setOnClickListener { x.open() }; pressScale()
             addView(a.icon(x.iconRes, 0xFF000000.toInt(), 18))
             addView(View(a), lp(a.dp(8), 1))
-            addView(a.text(x.label, 15f, 0xFF000000.toInt(), bold = true))
+            if (inBtn) {
+                // زي صفحة الفيلم: ▶ وخط التقدم والوقت الباقي داخل الزر
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                val bar = FrameLayout(a).apply { background = rounded(0x33000000, a.dpf(2.5f)) }
+                bar.addView(View(a).apply { background = rounded(0xFF000000.toInt(), a.dpf(2.5f)) },
+                    FrameLayout.LayoutParams((a.dp(56) * (x.progress ?: 0f)).toInt().coerceAtLeast(a.dp(5)), MATCH))
+                addView(bar, lp(a.dp(56), a.dp(5)).apply { marginEnd = a.dp(10) })
+                val m = (x.left ?: 0L) / 60
+                addView(a.text(if (m >= 60) "${m / 60}س ${m % 60}د" else "${maxOf(1L, m)}د", 15f, 0xFF000000.toInt(), bold = true))
+            } else addView(a.text(x.label, 15f, 0xFF000000.toInt(), bold = true))
         }, lp(WRAP, a.dp(50)))
         if (x.favKind != null && x.favId != null) {
             val fav = Store.isFav(x.favKind, x.favId)

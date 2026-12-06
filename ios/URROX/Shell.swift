@@ -887,6 +887,8 @@ struct PhoneHomeTV: View {
         let autoplayKey: String?
         let favKey: String?
         let progress: Double?
+        /// الوقت الباقي بالثواني («تابع من حيث توقفت»)
+        var left: Double? = nil
         /// النوع · التصنيف (من بيانات السيرفر فقط)
         var meta: String = ""
         /// صفحة الأفلام/المسلسلات: سطرين من القصة
@@ -912,6 +914,7 @@ struct PhoneHomeTV: View {
             out.append(Feature(id: "c:\(h.key)", title: h.title, kicker: String(localized: "تابع من حيث توقفت"), image: CachedImage.hiRes(h.image),
                                vod: cv, autoplayKey: h.key, favKey: nil,
                                progress: h.dur > 0 && !h.finished ? h.pos / h.dur : nil,
+                               left: h.dur > 0 && !h.finished ? max(0, h.dur - h.pos) : nil,
                                meta: ci?.meta ?? "", plot: ci?.plot ?? ""))
         }
         let src: [Vod] = kind == .movies ? Array(model.movies.prefix(6)) : kind == .series ? Array(model.seriesList.prefix(6))
@@ -1133,9 +1136,6 @@ struct PhoneHomeTV: View {
                         .multilineTextAlignment(.center).lineLimit(2)
                         .transition(.opacity)
                 }
-                if let p = x.progress {
-                    ProgressLine(value: p, height: 4).clipShape(Capsule()).frame(width: 160, height: 4)
-                }
                 HStack(spacing: 10) {
                     // «تشغيل/متابعة»: يشغل على طول بدون صفحة الفلم — «عرض» يفتح الصفحة
                     Group {
@@ -1155,13 +1155,32 @@ struct PhoneHomeTV: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func heroPlayLabel(_ x: Feature) -> some View {
-        Label(x.autoplayKey == nil ? String(localized: "عرض") : (x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل")),
-              systemImage: x.autoplayKey == nil ? "info.circle.fill" : "play.fill")
-            .font(.headline).foregroundStyle(.black)
-            .padding(.horizontal, 30).frame(height: Btn.large)
-            .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
-            .contentShape(Capsule())
+    /// زر الإعلان: «تابع من حيث توقفت» = ▶ وخط التقدم والوقت الباقي داخل الزر (زي صفحة الفيلم)، غير كذا تشغيل/عرض
+    @ViewBuilder private func heroPlayLabel(_ x: Feature) -> some View {
+        Group {
+            if let p = x.progress, let left = x.left {
+                HStack(spacing: 10) {
+                    Image(systemName: "play.fill")
+                    Capsule().fill(.black.opacity(0.2)).frame(width: 58, height: 5)
+                        .overlay(alignment: .leading) { Capsule().fill(.black).frame(width: 58 * max(0.08, min(1, p)), height: 5) }
+                    Text(Self.leftText(left)).monospacedDigit()
+                }
+                .environment(\.layoutDirection, .leftToRight)
+            } else {
+                Label(x.autoplayKey == nil ? String(localized: "عرض") : (x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل")),
+                      systemImage: x.autoplayKey == nil ? "info.circle.fill" : "play.fill")
+            }
+        }
+        .font(.headline).foregroundStyle(.black)
+        .padding(.horizontal, 30).frame(height: Btn.large)
+        .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
+        .contentShape(Capsule())
+    }
+
+    /// الوقت الباقي: «١س ٥٠د» أو «٢٥د»
+    static func leftText(_ s: Double) -> String {
+        let m = Int(s / 60), h = m / 60
+        return h > 0 ? String(localized: "\(h)س \(m % 60)د") : String(localized: "\(max(1, m))د")
     }
 
     private func favButton(_ k: String) -> some View {
