@@ -147,6 +147,8 @@ final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
                 installed.insert(ObjectIdentifier(w))
                 let tap = UITapGestureRecognizer(target: self, action: #selector(hide(_:)))
                 tap.cancelsTouchesInView = false          // الزر/البطاقة اللي ضغطتها تشتغل عادي
+                tap.delaysTouchesBegan = false
+                tap.delaysTouchesEnded = false            // (الافتراضي يأخر رفع الإصبع — صفحة الملفات حق النظام ما كانت تستجيب للضغط)
                 tap.delegate = self
                 w.addGestureRecognizer(tap)
             }
@@ -158,6 +160,18 @@ final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
     // ضغطة داخل خانة الكتابة (أو زر المسح اللي فيها) = ما نسكر
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if touch.window !== g.view { return false }        // ضغطة على الكيبورد نفسه = لا
+        // صفحات النظام اللي تنعرض داخل التطبيق (اختيار الملفات، المشاركة…) = ما نلمسها أبدا
+        if let top = (g.view as? UIWindow)?.rootViewController.flatMap({ vc -> UIViewController? in
+            var t = vc; while let p = t.presentedViewController { t = p }; return t
+        }), top is UIDocumentPickerViewController || top is UIActivityViewController
+            || String(describing: type(of: top)).contains("DocumentPicker") || String(describing: type(of: top)).contains("Remote") {
+            return false
+        }
+        var r = touch.view
+        while let cur = r {
+            if String(describing: type(of: cur)).contains("Remote") { return false }
+            r = cur.superview
+        }
         // مكان إصبعك (المشغل يكبر منه) — يتسجل أول ما تلمس، قبل ما ينفذ أي زر
         TouchPoint.last = touch.location(in: g.view); TouchPoint.at = Date()
         var v = touch.view

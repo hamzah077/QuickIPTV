@@ -395,7 +395,7 @@ struct LoginView: View {
         .animation(.easeOut(duration: 0.2), value: focus == nil)
         }
         .onAppear { if let e = edit { name = e.name; user = e.username; pass = e.password; server = e.server } }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .item]) { result in
             guard case .success(let url) = result else { return }
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }

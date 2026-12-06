@@ -37,7 +37,7 @@ struct BackupView: View {
         .navigationTitle("النسخة الاحتياطية")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(model.history.count)-\(model.favs.count)-\(withAccount)") { makeFile() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .item]) { result in
             guard case .success(let url) = result else { return }
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
