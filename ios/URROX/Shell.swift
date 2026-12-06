@@ -1031,6 +1031,7 @@ struct PhoneHomeTV: View {
                             ParallaxPoster(url: f[i].image, kenBurns: kind != .all, h: hh,
                                            trailer: i == cur ? trailerID : nil, trailerShown: trailerPlaying,
                                            onTrailerPlaying: { withAnimation(.easeInOut(duration: 1.2)) { trailerPlaying = true } },
+                                           onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },
                                            onTrailerEnd: { trailerEnded(count: f.count) })
                                 .containerRelativeFrame(.horizontal)
                         }
@@ -1482,6 +1483,7 @@ struct ParallaxPoster: View {
     var trailer: String? = nil
     var trailerShown = false
     var onTrailerPlaying: () -> Void = {}
+    var onTrailerHide: () -> Void = {}
     var onTrailerEnd: () -> Void = {}
     @State private var zoom = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1498,7 +1500,7 @@ struct ParallaxPoster: View {
             .onDisappear { zoom = false }
             .overlay {
                 if let t = trailer {
-                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd)
+                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd, onHide: onTrailerHide)
                         .opacity(trailerShown ? 1 : 0)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)

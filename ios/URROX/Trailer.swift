@@ -109,8 +109,10 @@ struct HeroTrailer: UIViewRepresentable {
     let videoID: String
     let onPlaying: () -> Void
     let onEnd: () -> Void
+    /// وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
+    var onHide: () -> Void = {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPlaying: onPlaying, onEnd: onEnd) }
+    func makeCoordinator() -> Coordinator { Coordinator(onPlaying: onPlaying, onEnd: onEnd, onHide: onHide) }
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
@@ -140,13 +142,20 @@ struct HeroTrailer: UIViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler {
         let onPlaying: () -> Void
         let onEnd: () -> Void
-        private var playing = false, done = false
-        init(onPlaying: @escaping () -> Void, onEnd: @escaping () -> Void) { self.onPlaying = onPlaying; self.onEnd = onEnd }
+        let onHide: () -> Void
+        private var done = false
+        init(onPlaying: @escaping () -> Void, onEnd: @escaping () -> Void, onHide: @escaping () -> Void) {
+            self.onPlaying = onPlaying; self.onEnd = onEnd; self.onHide = onHide
+        }
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let s = message.body as? String else { return }
             DispatchQueue.main.async {
-                if s == "playing" { if !self.playing { self.playing = true; self.onPlaying() } }
-                else if !self.done { self.done = true; self.onEnd() }
+                guard !self.done else { return }
+                switch s {
+                case "playing": self.onPlaying()
+                case "hide": self.onHide()
+                default: self.done = true; self.onEnd()
+                }
             }
         }
     }
@@ -161,18 +170,25 @@ struct HeroTrailer: UIViewRepresentable {
 <body><div id="w"><div id="p"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var player, started=false;
-function post(s){if(s==='playing')started=true;window.webkit.messageHandlers.urrox.postMessage(s);}
+var player, started=false, shown=false, timer=null;
+function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
+function want(){
+  if(timer)return;
+  timer=setTimeout(function(){timer=null;if(player.getPlayerState()===1){started=true;shown=true;post('playing');}},2000);
+}
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();e.target.playVideo();},
             onStateChange:function(e){
-              if(e.data===1&&!started){setTimeout(function(){post('playing');},1200);}
-              if(e.data===0)post('ended');},
+              if(e.data===1){want();return;}
+              if(timer){clearTimeout(timer);timer=null;}
+              if(e.data===0){post('ended');return;}
+              if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;post('hide');}
+              if(e.data===2)player.playVideo();},
             onError:function(e){post('failed');}}});
 }
-setTimeout(function(){if(!started)post('failed');},12000);
+setTimeout(function(){if(!started)post('failed');},14000);
 </script></body></html>
 """ }
 }
