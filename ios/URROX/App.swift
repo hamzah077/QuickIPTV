@@ -179,6 +179,7 @@ struct RootView: View {
             if ProcessInfo.processInfo.arguments.contains("-uiDemo") { DemoDetailsShell() }
             else if ProcessInfo.processInfo.arguments.contains("-uiDemoPlayer") { DemoPlayerShell() }
             else if DebugFlags.value("-vodURL") != nil { DemoVodShell() }
+            else if let t = DebugFlags.value("-trailerDemo") { DemoTrailerShell(id: t) }
             else { realRoot }
             #else
             realRoot
@@ -326,6 +327,27 @@ struct DemoDetailsShell: View {
             }
             try? await Task.sleep(for: .seconds(1.5))
             NotificationCenter.default.post(name: .init("demoCloseDetails"), object: nil)   // زر الرجوع الحقيقي
+        }
+    }
+}
+
+/// تجربة تريلر الإعلان (-trailerDemo كود_يوتيوب): بمقاس الإعلان، والبوستر الرمادي يختفي أول ما يبدأ
+struct DemoTrailerShell: View {
+    let id: String
+    @State private var shown = false
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .top) {
+                Color.black
+                ZStack {
+                    HeroTrailer(videoID: id, onPlaying: { dbg("DEMO yt playing"); withAnimation(.easeOut(duration: 0.35)) { shown = true } },
+                                onEnd: { dbg("DEMO yt ended/failed") }, onHide: { dbg("DEMO yt hide"); shown = false })
+                    Color.gray.opacity(shown ? 0 : 1)
+                }
+                .frame(width: g.size.width, height: g.size.height * 0.74)
+                .clipped()
+            }
+            .ignoresSafeArea()
         }
     }
 }

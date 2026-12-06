@@ -136,6 +136,9 @@ struct HeroTrailer: UIViewRepresentable {
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.allowsPictureInPictureMediaPlayback = false
         cfg.userContentController.add(context.coordinator, name: "urrox")
+        // وضع الكمبيوتر (مثل «طلب موقع سطح المكتب» بسفاري) + سكربت داخل مشغل يوتيوب نفسه يخفي أزراره
+        cfg.defaultWebpagePreferences.preferredContentMode = .desktop
+        cfg.userContentController.addUserScript(WKUserScript(source: Self.playerJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.isOpaque = false
         w.backgroundColor = .clear
@@ -170,6 +173,12 @@ struct HeroTrailer: UIViewRepresentable {
         }
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let s = message.body as? String else { return }
+            if s.hasPrefix("diag:") {
+                #if DEBUG
+                dbg("DEMO yt " + s)
+                #endif
+                return
+            }
             DispatchQueue.main.async {
                 guard !self.done else { return }
                 switch s {
@@ -186,6 +195,26 @@ struct HeroTrailer: UIViewRepresentable {
         }
     }
 
+    /// داخل صفحة مشغل يوتيوب (تنحقن بكل الإطارات): يقول إن الجهاز بدون لمس (يوتيوب يطلع أزرار اللمس)
+    /// ويخفي كل شي فوق الفيديو (زر الإيقاف، التحميل، العنوان، الشعار) — الفيديو بس
+    static let playerJS = """
+    (function(){
+      if (location.hostname.indexOf('youtube') < 0) return;
+      try { Object.defineProperty(navigator, 'maxTouchPoints', { get: function(){ return 0; } }); } catch(e) {}
+      try { delete window.ontouchstart; delete Document.prototype.ontouchstart; } catch(e) {}
+      var css = '.html5-video-player > :not(.html5-video-container){opacity:0!important;pointer-events:none!important}'
+        + '.ytp-pause-overlay,.ytp-bezel,.ytp-bezel-text-wrapper,.ytp-spinner,.ytp-large-play-button,.ytp-chrome-top,.ytp-chrome-bottom,'
+        + '.ytp-gradient-top,.ytp-gradient-bottom,.ytp-watermark,.ytp-cued-thumbnail-overlay,.ytp-unmute,.ytp-mobile-a11y-hidden-seek-button,'
+        + '.ytp-touch-mode .ytp-chrome-controls{display:none!important}';
+      function add(){ var st = document.createElement('style'); st.textContent = css; (document.head || document.documentElement).appendChild(st); }
+      if (document.documentElement) add(); else document.addEventListener('DOMContentLoaded', add);
+      setTimeout(function(){
+        var p = document.querySelector('.html5-video-player');
+        try { window.webkit.messageHandlers.urrox.postMessage('diag:' + navigator.userAgent.slice(0, 70) + ' | touch=' + navigator.maxTouchPoints + ' | ' + (p ? p.className : 'noplayer')); } catch(e) {}
+      }, 5000);
+    })();
+    """
+
     /// الفيديو ١٦:٩ يتعبى بمكان الصورة (أطول ٢٠٪ = عنوان يوتيوب فوق وشعاره تحت برا) وبالنص
     static func html(_ id: String) -> String { """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -197,8 +226,8 @@ struct HeroTrailer: UIViewRepresentable {
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var player, started=false, shown=false, timer=null;
-// يوتيوب بالجوال يحط زر إيقاف بالنص أول ما يبدأ ويخفيه لحاله بعد ~٣ ثواني تشغيل — البوستر يبقى فوقه لين يختفي
-var HOLD=3.2;
+// (أزرار يوتيوب مخفية من داخل المشغل نفسه — playerCSS — فالبوستر يختفي أول ما يمشي الفيديو)
+var HOLD=0.25;
 function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
 function want(){
   if(timer)return;
