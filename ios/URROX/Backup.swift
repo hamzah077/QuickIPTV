@@ -29,7 +29,7 @@ struct BackupView: View {
                 } else {
                     Label("تصدير ملف النسخة…", systemImage: "square.and.arrow.up").foregroundStyle(Theme.muted)
                 }
-                Button { importing = true } label: {
+                Button { FilePicker.pick { url in if let url { importFile(url) } } } label: {
                     Label("استيراد من ملف…", systemImage: "square.and.arrow.down")
                 }
             }
@@ -37,16 +37,6 @@ struct BackupView: View {
         .navigationTitle("النسخة الاحتياطية")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(model.history.count)-\(model.favs.count)-\(withAccount)") { makeFile() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .item]) { result in
-            guard case .success(let url) = result else { return }
-            let ok = url.startAccessingSecurityScopedResource()
-            defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            guard let d = AppModel.readPicked(url), let b = AppModel.readHistoryBackup(d) else {
-                message = String(localized: "هذا الملف ليس نسخة سجل مشاهدة من URROX")
-                return
-            }
-            pending = b
-        }
         .modifier(RestoreAlert(pending: $pending) { b in
             let n = model.applyBackup(b)
             message = n > 0 ? String(localized: "أضيف \(n) عنصر إلى سجلك") : String(localized: "سجلك يحتوي على كل ما في النسخة")
@@ -57,6 +47,16 @@ struct BackupView: View {
     }
 
     /// يجهز ملف النسخة (اسمه فيه التاريخ) عشان زر المشاركة يكون جاهز
+    private func importFile(_ url: URL) {
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        guard let d = AppModel.readPicked(url), let b = AppModel.readHistoryBackup(d) else {
+            message = String(localized: "هذا الملف ليس نسخة سجل مشاهدة من URROX")
+            return
+        }
+        pending = b
+    }
+
     private func makeFile() {
         guard let d = model.historyBackupData(withAccount: withAccount) else { exportURL = nil; return }
         let day = Date().formatted(.iso8601.year().month().day())
@@ -102,4 +102,31 @@ private struct RestoreAlert: ViewModifier {
             if let b = pending { info(b) }
         }
     }
+}
+
+/// اختيار ملف بصفحة الملفات حق النظام — مباشرة من UIKit (مو fileImporter):
+/// fileImporter بالآيفون أحيانا يفتح الصفحة والضغط على الملف ما يسوي شي (الصفحة ما ترجع النتيجة لو انعادت الشاشة اللي فتحتها).
+/// هنا الصفحة تنعرض من أعلى شاشة بالتطبيق، وتنسخ الملف للتطبيق (asCopy) — يشتغل من iCloud ومن الجهاز.
+@MainActor final class FilePicker: NSObject, UIDocumentPickerDelegate {
+    private static var current: FilePicker?
+    private var done: ((URL?) -> Void)?
+
+    static func pick(_ types: [UTType] = [.json, .item], _ done: @escaping (URL?) -> Void) {
+        let p = FilePicker()
+        p.done = done
+        current = p
+        let vc = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        vc.delegate = p
+        vc.allowsMultipleSelection = false
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        guard let top else { done(nil); current = nil; return }
+        top.present(vc, animated: true)
+    }
+
+    func documentPicker(_ c: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { finish(urls.first) }
+    func documentPickerWasCancelled(_ c: UIDocumentPickerViewController) { finish(nil) }
+    private func finish(_ u: URL?) { done?(u); done = nil; Self.current = nil }
 }

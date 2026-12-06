@@ -372,7 +372,7 @@ struct LoginView: View {
                 .id("go")
                 if edit == nil {
                     // استرجاع نسخة احتياطية: يطلع اسم المستخدم والسيرفر اللي فيها، ويرجع الحساب وإعداداته
-                    Button { importing = true } label: {
+                    Button { focus = nil; FilePicker.pick { url in if let url { importBackup(url) } } } label: {
                         Label("استرجاع نسخة احتياطية", systemImage: "arrow.counterclockwise")
                             .font(.headline).frame(maxWidth: .infinity).frame(height: 50)
                     }
@@ -395,15 +395,6 @@ struct LoginView: View {
         .animation(.easeOut(duration: 0.2), value: focus == nil)
         }
         .onAppear { if let e = edit { name = e.name; user = e.username; pass = e.password; server = e.server } }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .item]) { result in
-            guard case .success(let url) = result else { return }
-            let ok = url.startAccessingSecurityScopedResource()
-            defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            guard let d = AppModel.readPicked(url), let b = AppModel.readHistoryBackup(d) else {
-                err = String(localized: "هذا الملف ليس نسخة احتياطية من URROX"); return
-            }
-            picked = b
-        }
         .alert("استرجاع النسخة", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } })) {
             Button((picked?.password ?? "").isEmpty ? String(localized: "تعبئة البيانات") : String(localized: "استرجاع ودخول")) {
                 guard let b = picked else { return }
@@ -420,6 +411,16 @@ struct LoginView: View {
                 Text("اسم المستخدم: \(b.username ?? "—")\nالخادم: \(b.server ?? "—")\n\(b.history.count) في السجل · \(b.favs?.count ?? 0) مفضلة" + ((b.password ?? "").isEmpty ? "\n\nلا تحتوي النسخة على كلمة المرور — اكتبها ثم اضغط دخول." : ""))
             }
         }
+    }
+
+    private func importBackup(_ url: URL) {
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        guard let d = AppModel.readPicked(url), let b = AppModel.readHistoryBackup(d) else {
+            err = String(localized: "هذا الملف ليس نسخة احتياطية من URROX"); return
+        }
+        err = nil
+        picked = b
     }
 
     private func field(_ label: String, _ hint: String, _ v: Binding<String>, ltr: Bool = false, secure: Bool = false,
