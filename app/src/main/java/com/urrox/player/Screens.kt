@@ -279,6 +279,10 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
 // =====================================================================
 /** الرئيسية: متابعة المشاهدة، قنواتك المفضلة، أفلامك ومسلسلاتك المفضلة. بدون طلبات ثقيلة. */
 class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
+    private companion object {
+        /** كود تريلر يوتيوب لكل فيلم/مسلسل (فاضي = ما له) — طلب واحد للسيرفر لكل عنصر */
+        val trailerIds = HashMap<String, String>()
+    }
     // التلفزيون: مسافة كبيرة تحت عشان آخر صف يقدر يطلع لفوق (كل صف تنزل له يصير أول الشاشة — نمط نتفلكس)
     private val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(6), 0, a.dp(if (a.nf) 220 else 24)); clipChildren = false }
     // التلفزيون: التمرير الرأسي كله منا (الصف المحدد يطلع لأول الشاشة) — نوقف تمرير ScrollView التلقائي عشان ما يتعاركون
@@ -550,17 +554,20 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 
     // ---------- الإعلان الكبير (الجوال) ----------
     private class HeroItem(val title: String, val kicker: String, val image: String, val progress: Float?,
-                           val label: String, val iconRes: Int, val open: () -> Unit, val favKind: String?, val favId: String?)
+                           val label: String, val iconRes: Int, val open: () -> Unit, val favKind: String?, val favId: String?,
+                           /** للتريلر: الفيلم/المسلسل (رقمه ونوعه) */
+                           val tId: String = "", val tSeries: Boolean = false)
 
     private fun fillHero(v: LinearLayout, hc: HistoryItem?) {
         val items = ArrayList<HeroItem>()
         hc?.let { h ->
             items += HeroItem(h.title, "تابع من حيث توقفت", h.image, if (h.dur > 0) (h.pos.toFloat() / h.dur).coerceIn(0f, 1f) else null,
-                "متابعة", R.drawable.ic_play, { a.playHistory(h) }, null, null)
+                "متابعة", R.drawable.ic_play, { a.playHistory(h) }, null, null,
+                tId = if (h.type == "episode") h.seriesId else if (h.type == "movie") h.key.removePrefix("movie:") else "", tSeries = h.type == "episode")
         }
         ((newMovies ?: emptyList()).take(3) + (newSeries ?: emptyList()).take(2)).forEach { x ->
             items += HeroItem(x.name, if (x.isSeries) "مسلسل جديد" else "فيلم جديد", x.icon, null, "عرض", R.drawable.ic_info,
-                { a.openDetails(x) }, if (x.isSeries) "series" else "movie", x.id)
+                { a.openDetails(x) }, if (x.isSeries) "series" else "movie", x.id, tId = x.id, tSeries = x.isSeries)
         }
         // بالعرض: تقريبا طول الشاشة (أسلوب Apple TV) — وتبان بداية الصف اللي تحته
         // بالطول: تقريبا ثلاثة أرباع الشاشة (زي تطبيق Apple TV)
@@ -595,6 +602,9 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
             box.addView(pager, FrameLayout.LayoutParams(MATCH, h))
             // أسلوب Apple TV (مثل الآيفون): الكتابة والأزرار ثابتة تحت — تبهت وأنت تسحب، وتتبدل بالتلاشي بمكانها
+            // التريلر (بين الصورة والكتابة): بنفس مكان الصورة ومقاسها
+            val trailerSlot = FrameLayout(a).apply { clipChildren = true }
+            box.addView(trailerSlot, FrameLayout.LayoutParams(MATCH, h))
             val textLayer = FrameLayout(a)
             box.addView(textLayer, FrameLayout.LayoutParams(MATCH, h))
             var shown = -1
@@ -611,6 +621,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 v2.animate().alpha(1f).setStartDelay(200).setDuration(350).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             }
             showText(0)
+            heroTrailers(pager, trailerSlot, items, h)
             pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                     val w = rv.width.takeIf { it > 0 } ?: return
@@ -647,7 +658,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 val tick = object : Runnable {
                     override fun run() {
                         if (!pager.isAttachedToWindow) return
-                        if (pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home" && a.hasWindowFocus() && items.size > 1) {
+                        if (trailerWeb == null && pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home" && a.hasWindowFocus() && items.size > 1) {
                             val cur = (pager.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition()
                             if (cur >= 0) pager.smoothScrollToPosition((cur + 1) % items.size)
                         }
@@ -688,6 +699,125 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         box.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         v.addView(box, lp(MATCH, WRAP))
     }
+
+    // ---------- تريلر الإعلان الكبير: ثبت ٤ ثواني = يشتغل مكان الصورة بدون صوت من نصه (يطفى من الإعدادات) ----------
+    private var trailerWeb: android.webkit.WebView? = null
+
+    private fun heroTrailers(pager: RecyclerView, slot: FrameLayout, items: List<HeroItem>, h: Int) {
+        if (a.tv) return
+        fun cur() = (pager.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition()
+        fun stop() {
+            val w = trailerWeb ?: return
+            trailerWeb = null
+            w.animate().cancel()
+            slot.removeAllViews()
+            runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
+        }
+        fun ok() = Store.heroTrailer && pager.isAttachedToWindow && a.current == "home" && a.hasWindowFocus() &&
+            pager.scrollState == RecyclerView.SCROLL_STATE_IDLE
+        lateinit var arm: Runnable
+        val start = Runnable {
+            if (!ok() || trailerWeb != null) return@Runnable
+            val i = cur().takeIf { it >= 0 } ?: return@Runnable
+            val x = items[i]
+            if (x.tId.isEmpty()) return@Runnable
+            val key = (if (x.tSeries) "series:" else "movie:") + x.tId
+            a.scope.launch {
+                val yt = trailerIds[key] ?: withContext(Bg.io) {
+                    runCatching {
+                        val api = Session.api ?: return@runCatching ""
+                        val info = if (x.tSeries) api.seriesInfo(x.tId).first else api.vodInfo(x.tId)
+                        DetailsExtra.youtubeId(info.optString("youtube_trailer").ifEmpty { info.optString("trailer") })
+                    }.getOrDefault("")
+                }.also { v -> trailerIds[key] = v }
+                if (yt.isEmpty() || !ok() || cur() != i || trailerWeb != null) return@launch
+                play(slot, yt, h) {
+                    // خلص (أو يوتيوب رفضه): يرجع البوستر ويتقلب للي بعده
+                    stop()
+                    if (items.size > 1 && pager.isAttachedToWindow) pager.smoothScrollToPosition((cur().coerceAtLeast(0) + 1) % items.size)
+                }
+            }
+        }
+        // يوقف ويعيد العد: تحريك الإعلان، أو تطلع من الرئيسية/تفتح صفحة (تفقد التركيز)
+        arm = Runnable { pager.removeCallbacks(start); if (trailerWeb == null) pager.postDelayed(start, 4000) }
+        pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
+                if (st == RecyclerView.SCROLL_STATE_DRAGGING) { pager.removeCallbacks(start); stop() }
+                if (st == RecyclerView.SCROLL_STATE_IDLE) arm.run()
+            }
+        })
+        val watch = object : Runnable {
+            override fun run() {
+                if (!pager.isAttachedToWindow) { stop(); return }
+                if (trailerWeb != null && !(Store.heroTrailer && a.current == "home" && a.hasWindowFocus())) { stop(); arm.run() }
+                pager.postDelayed(this, 1000)
+            }
+        }
+        pager.postDelayed(watch, 1000)
+        pager.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { arm.run(); pager.removeCallbacks(watch); pager.postDelayed(watch, 1000) }
+            override fun onViewDetachedFromWindow(v: View) { pager.removeCallbacks(start); stop() }
+        })
+        arm.run()
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private fun play(slot: FrameLayout, yt: String, h: Int, onEnd: () -> Unit) {
+        // ما ياخذ اللمس: السحب والضغط يروحون للإعلان نفسه
+        val w = try {
+            object : android.webkit.WebView(a) { override fun dispatchTouchEvent(ev: android.view.MotionEvent) = false }
+        } catch (_: Throwable) { return }
+        trailerWeb = w
+        w.setBackgroundColor(0xFF000000.toInt())
+        w.isFocusable = false; w.isVerticalScrollBarEnabled = false; w.isHorizontalScrollBarEnabled = false
+        w.settings.javaScriptEnabled = true
+        w.settings.domStorageEnabled = true
+        w.settings.mediaPlaybackRequiresUserGesture = false
+        w.webChromeClient = android.webkit.WebChromeClient()
+        w.webViewClient = android.webkit.WebViewClient()
+        w.alpha = 0f
+        var done = false
+        w.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface fun playing() { w.post { if (trailerWeb === w) w.animate().alpha(1f).setDuration(700).start() } }
+            @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && trailerWeb === w) { done = true; onEnd() } } }
+        }, "URROX")
+        // أطول شوي من الصورة (يقص عنوان يوتيوب وشعاره) وعرضه ١٦:٩ — يتقص من الجوانب
+        val th = (h * 1.2f).toInt()
+        slot.addView(w, FrameLayout.LayoutParams(th * 16 / 9, th, Gravity.CENTER))
+        // نفس تظليل الصورة (الكتابة تنقرا)
+        slot.addView(View(a).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x73000000, 0x00000000, 0x33000000, C.BG))
+            alpha = 0f
+            w.animate().setUpdateListener { _ -> alpha = w.alpha }
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        w.loadDataWithBaseURL("https://urrox.app/", heroHtml(yt), "text/html", "utf-8", null)
+    }
+
+    private fun heroHtml(id: String) = """
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}</style></head>
+<body><div id="p"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+var player, seeked=false, started=false;
+function playing(){started=true;URROX.playing();}
+function onYouTubeIframeAPIReady(){
+  player=new YT.Player('p',{width:'100%',height:'100%',videoId:'$id',host:'https://www.youtube.com',
+    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,origin:'https://urrox.app'},
+    events:{onReady:function(e){e.target.mute();e.target.playVideo();},
+            onStateChange:function(e){
+              if(e.data===1){
+                if(!seeked){seeked=true;var d=player.getDuration();if(d>20){player.seekTo(d/2,true);setTimeout(playing,700);return;}}
+                playing();
+              }
+              if(e.data===0)URROX.ended();},
+            onError:function(e){URROX.ended();}}});
+}
+setTimeout(function(){if(!started)URROX.ended();},12000);
+</script></body></html>
+"""
 
     /** صفحة الإعلان: الصورة وتظليلها بس (الكتابة والأزرار ثابتة فوق — أسلوب Apple TV مثل الآيفون) */
     private fun heroPage(f: FrameLayout, x: HeroItem) {
@@ -1544,7 +1674,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() })
         if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
-        if (a.tv) add(autoPreviewRow())
+        if (a.tv) add(autoPreviewRow()) else add(heroTrailerRow())
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
         syncRows().forEach { add(it) }
         add(a.listRow(R.drawable.ic_refresh, "تحديث القوائم") {
@@ -1603,6 +1733,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             ios(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() }, 0xFFFF453A.toInt()),
             ios(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") }, 0xFF30D158.toInt()),
             ios(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() }, 0xFF8E8E93.toInt()),
+            ios(heroTrailerRow(), 0xFFFF9F0A.toInt()),
         ))
         group("القوائم", listOf(
             ios(a.listRow(R.drawable.ic_refresh, "تحديث القوائم") {
@@ -2067,6 +2198,17 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 d.dismiss()
                 if (keys[w] != Store.tvTheme) { Store.tvTheme = keys[w]; a.recreate() }
             }.show()
+    }
+
+    /** الجوال: تريلر الإعلان الكبير بالرئيسية (مفعل تلقائيا) */
+    private fun heroTrailerRow(): View {
+        fun v() = if (Store.heroTrailer) "تشغيل" else "إيقاف"
+        lateinit var row: LinearLayout
+        row = a.listRow(R.drawable.ic_play, "تشغيل الإعلان في الواجهة", v()) {
+            Store.heroTrailer = !Store.heroTrailer
+            row.findViewWithTag<TextView>("value")?.text = v()
+        }
+        return row
     }
 
     /** المباشر (التلفزيون): القناة تشتغل بالمعاينة لما توقف عليها لحظة */

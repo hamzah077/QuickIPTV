@@ -198,6 +198,11 @@ object Store {
         get() = p.getBoolean("liveAutoPreview", false)
         set(v) = p.edit().putBoolean("liveAutoPreview", v).apply()
 
+    /** الإعلان الكبير بالرئيسية (الجوال): يثبت ٤ ثواني = تريلره يشتغل مكانه بدون صوت */
+    var heroTrailer: Boolean
+        get() = p.getBoolean("heroTrailer", true)
+        set(v) = p.edit().putBoolean("heroTrailer", v).apply()
+
     /** البحث (الجوال): آخر عمليات البحث */
     var recentSearches: List<String>
         get() = p.getString("recentSearches", "").orEmpty().split('\n').filter { it.isNotBlank() }
