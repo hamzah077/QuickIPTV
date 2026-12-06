@@ -534,8 +534,9 @@ class DetailsActivity : Activity() {
         when (ev.actionMasked) {
             android.view.MotionEvent.ACTION_MOVE -> {
                 val dy = ev.rawY - pullDownY; val dx = ev.rawX - pullDownX
-                if (!pulling && pullCandidate && dy > dp(14) && dy > kotlin.math.abs(dx) * 1.3f) {
-                    pulling = true; pullDownY = ev.rawY - dp(14)
+                // أقل حساسية: سحبة واضحة لتحت (٣٠dp ومستقيمة) قبل ما تبدأ الصفحة تتحرك
+                if (!pulling && pullCandidate && dy > dp(30) && dy > kotlin.math.abs(dx) * 2f) {
+                    pulling = true; pullDownY = ev.rawY
                     val c = android.view.MotionEvent.obtain(ev).apply { action = android.view.MotionEvent.ACTION_CANCEL }
                     super.dispatchTouchEvent(c); c.recycle()
                 }
@@ -545,7 +546,8 @@ class DetailsActivity : Activity() {
                 pulling = false
                 pullVel?.computeCurrentVelocity(1000)
                 val vy = pullVel?.yVelocity ?: 0f
-                if (pullAmt > dp(110) || vy > dp(1200)) { if (!shrinkToPoster()) finish() }
+                // تقفل بس لو سحبت مسافة واضحة، أو سحبة سريعة بعد مسافة معقولة (قبل: ١١٠dp أو أي رمية)
+                if (pullAmt > dp(170) || (pullAmt > dp(70) && vy > dp(1800))) { if (!shrinkToPoster()) finish() }
                 else {
                     val from = pullAmt
                     android.animation.ValueAnimator.ofFloat(1f, 0f).apply {

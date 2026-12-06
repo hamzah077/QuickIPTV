@@ -2574,16 +2574,18 @@ struct DetailsOverlay: View {
                         // قبل: «أو الصفحة بأولها» + مكان الإصبع بالشاشة (مو بالصفحة) = وأنت تحت بالصفحة وتسحب عشان تطلع،
                         // السحبة تنحسب إغلاق والصفحة تتسكر
                         let header = d.startLocation.y < size.width * 1.5 - 60
-                        guard dy > 0, abs(dy) > abs(d.translation.width) * 1.3, header, DetailsNav.shared.atTop else { return }
+                        // أقل حساسية: سحبة واضحة لتحت (٣٠ نقطة ومستقيمة) قبل ما تبدأ الصفحة تتحرك
+                        guard dy > 30, abs(dy) > abs(d.translation.width) * 2, header, DetailsNav.shared.atTop else { return }
                         pulling = true
                     }
-                    pull = max(0, dy)
+                    pull = max(0, dy - 30)
                 }
                 .onEnded { d in
                     guard !flying else { return }
                     if pulling {
                         pulling = false
-                        if pull > 90 || d.predictedEndTranslation.height > 300 {
+                        // تقفل بس لو سحبت مسافة واضحة، أو سحبة سريعة بعد مسافة معقولة (قبل: ٩٠ نقطة أو أي رمية خفيفة)
+                        if pull > 170 || (pull > 70 && d.predictedEndTranslation.height > 520) {
                             close()
                         } else {
                             withAnimation(.spring(duration: 0.3, bounce: 0.2)) { pull = 0 }
