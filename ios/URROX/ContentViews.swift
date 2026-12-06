@@ -2627,6 +2627,8 @@ struct SettingsView: View {
     /// مفتوحة كنافذة من تحت (الجوال): نافذة التحديث لازم تطلع داخلها عشان تبان فوقها
     var inSheet = false
     @AppStorage("enginePref") private var enginePref = "auto"
+    /// الإعلان الكبير بالرئيسية: يثبت ٤ ثواني = يشتغل تريلره مكانه (بدون صوت)
+    @AppStorage("heroTrailer") private var heroTrailer = true
     /// رقم الإصدار من التطبيق نفسه (قبل: "1.0" ثابت)
     static let version: String = {
         let i = Bundle.main.infoDictionary
@@ -2683,6 +2685,9 @@ struct SettingsView: View {
                 } label: { Label("التحديث التلقائي للقوائم", systemImage: "clock.arrow.2.circlepath") }
             }
             SyncSettingsSection()
+            SwiftUI.Section {
+                Toggle(isOn: $heroTrailer) { Label("تشغيل الإعلان في الواجهة", systemImage: "film") }
+            }
             SwiftUI.Section {
                 // محرك التشغيل: تلقائي (آبل ثم MPV ويتعلم الأسرع)، أو MPV لكل شي
                 Picker(selection: $enginePref) {

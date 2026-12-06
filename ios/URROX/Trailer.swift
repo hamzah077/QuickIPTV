@@ -101,3 +101,75 @@ setTimeout(function(){if(!player||!player.getPlayerState)post('failed');},15000)
 </script></body></html>
 """ }
 }
+
+/// تريلر الإعلان الكبير بالرئيسية: يوتيوب بدون صوت ولا أزرار، يبدأ من نص الفيديو.
+/// ما ياخذ اللمس (السحب يروح للإعلان نفسه). يبلغ لما يبدأ يعرض (يطلع بتلاشي) ولما يخلص/يرفض (يرجع البوستر)
+struct HeroTrailer: UIViewRepresentable {
+    let videoID: String
+    let onPlaying: () -> Void
+    let onEnd: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPlaying: onPlaying, onEnd: onEnd) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.allowsInlineMediaPlayback = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.allowsPictureInPictureMediaPlayback = false
+        cfg.userContentController.add(context.coordinator, name: "urrox")
+        let w = WKWebView(frame: .zero, configuration: cfg)
+        w.isOpaque = false
+        w.backgroundColor = .black
+        w.scrollView.isScrollEnabled = false
+        w.scrollView.contentInsetAdjustmentBehavior = .never
+        w.isUserInteractionEnabled = false
+        w.loadHTMLString(Self.html(videoID), baseURL: URL(string: "https://urrox.app/"))
+        return w
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "urrox")
+        uiView.loadHTMLString("", baseURL: nil)
+    }
+
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        let onPlaying: () -> Void
+        let onEnd: () -> Void
+        private var playing = false, done = false
+        init(onPlaying: @escaping () -> Void, onEnd: @escaping () -> Void) { self.onPlaying = onPlaying; self.onEnd = onEnd }
+        func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let s = message.body as? String else { return }
+            DispatchQueue.main.async {
+                if s == "playing" { if !self.playing { self.playing = true; self.onPlaying() } }
+                else if !self.done { self.done = true; self.onEnd() }
+            }
+        }
+    }
+
+    static func html(_ id: String) -> String { """
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}</style></head>
+<body><div id="p"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+var player, seeked=false;
+function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
+function onYouTubeIframeAPIReady(){
+  player=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',host:'https://www.youtube.com',
+    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
+    events:{onReady:function(e){e.target.mute();e.target.playVideo();},
+            onStateChange:function(e){
+              if(e.data===1){
+                if(!seeked){seeked=true;var d=player.getDuration();if(d>20){player.seekTo(d/2,true);setTimeout(function(){post('playing');},700);return;}}
+                post('playing');
+              }
+              if(e.data===0)post('ended');},
+            onError:function(e){post('failed');}}});
+}
+setTimeout(function(){if(!player||!player.getPlayerState||player.getPlayerState()!==1)post('failed');},12000);
+</script></body></html>
+""" }
+}

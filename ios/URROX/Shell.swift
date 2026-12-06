@@ -868,6 +868,12 @@ struct PhoneHomeTV: View {
     @State private var scrolled = false
     /// كم انسحبت الصورة عن مكانها (٠ = واقفة، ٠٫٥ = بالنص) — للكتابة بس (ما تعيد رسم الصفحة)
     @State private var heroFade = HeroFade()
+    /// الإعلان ثبت ٤ ثواني: تريلره يشتغل مكانه بدون صوت (يطفى من الإعدادات)
+    @AppStorage("heroTrailer") private var heroTrailerOn = true
+    @State private var trailerID: String?
+    @State private var trailerPlaying = false
+    /// كود يوتيوب لكل فيلم/مسلسل (فاضي = ما له تريلر) — طلب واحد للسيرفر لكل عنصر
+    @MainActor static var trailerIDs: [String: String] = [:]
 
     /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
     fileprivate struct Feature: Identifiable {
@@ -1031,6 +1037,21 @@ struct PhoneHomeTV: View {
                 .scrollClipDisabled()           // الصورة تكبر لفوق وقت السحب (القص من الجوانب وتحت تحت)
                 .scrollPosition(id: Binding(get: { Optional(cur) }, set: { if let v = $0 { page = v } }))
                 .modifier(HeroSwipeFade(fade: heroFade))
+                // التريلر: بنفس مكان الصورة ومقاسها (يتعبى ويتقص من الجوانب) — يطلع بتلاشي أول ما يبدأ يعرض
+                if let tid = trailerID {
+                    let th = hh * 1.2           // أطول شوي: يقص عنوان يوتيوب فوق وشعاره تحت
+                    HeroTrailer(videoID: tid,
+                                onPlaying: { withAnimation(.easeInOut(duration: 0.7)) { trailerPlaying = true } },
+                                onEnd: { trailerEnded(count: f.count) })
+                        .frame(width: th * 16 / 9, height: th)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                        .overlay { HeroShade() }
+                        .opacity(trailerPlaying ? 1 : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity.animation(.easeOut(duration: 0.3)))
+                }
                 // العنوان والأزرار والشرح: ثابتين بمكانهم — يبهتون وأنت تسحب، ويتبدلون بالتلاشي (أسلوب Apple TV)
                 HeroFadeLayer(fade: heroFade) {
                     heroText(x)
@@ -1060,7 +1081,16 @@ struct PhoneHomeTV: View {
                 }
             }
             // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
-            .task(id: page) {
+            // وقبلها: ثبت ٤ ثواني = يشتغل تريلره مكانه (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
+            .task(id: "\(page)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)") {
+                if trailerID != nil { withAnimation(.easeOut(duration: 0.3)) { trailerID = nil; trailerPlaying = false } }
+                if heroTrailerOn, DetailsNav.shared.item == nil, phase == .active, pc.req == nil {
+                    try? await Task.sleep(for: .seconds(4))
+                    if Task.isCancelled { return }
+                    let id = await trailerFor(f[min(page, f.count - 1)].vod)
+                    if Task.isCancelled { return }
+                    if !id.isEmpty { trailerPlaying = false; trailerID = id; return }
+                }
                 guard f.count > 1 else { return }
                 // يتقلب بس والرئيسية قدامك (مو والصفحة مفتوحة فوقها ولا والتطبيق بالخلفية)
                 while !Task.isCancelled {
@@ -1206,6 +1236,44 @@ struct PhoneHomeTV: View {
         catChips = cats.filter { has.contains($0.id) }
     }
 
+    /// التريلر خلص (أو يوتيوب رفضه): يرجع البوستر ويتقلب للي بعده
+    private func trailerEnded(count: Int) {
+        withAnimation(.easeInOut(duration: 0.5)) {
+            trailerPlaying = false
+            trailerID = nil
+            if count > 1 { page = (page + 1) % count }
+        }
+    }
+
+    /// كود تريلر يوتيوب للفيلم/المسلسل (من الذاكرة، أو طلب واحد لتفاصيله)
+    private func trailerFor(_ v: Vod) async -> String {
+        let k = Self.infoKey(v)
+        if let t = Self.trailerIDs[k] { return t }
+        if let t = DetailsView.trailers[k] { let id = Self.youtubeID(t); Self.trailerIDs[k] = id; return id }
+        guard let api = model.api else { return "" }
+        let raw: String
+        if v.isSeries {
+            guard let r = try? await api.seriesInfo(v.id) else { return "" }
+            raw = r.info.str("youtube_trailer")
+        } else {
+            guard let info = try? await api.vodInfo(v.id) else { return "" }
+            raw = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
+        }
+        let id = Self.youtubeID(raw)
+        Self.trailerIDs[k] = id
+        return id
+    }
+
+    /// كود يوتيوب من رابط أو كود مباشر
+    static func youtubeID(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return "" }
+        if let r = t.range(of: #"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{6,})"#, options: .regularExpression) {
+            return String(t[r]).components(separatedBy: CharacterSet(charactersIn: "=/")).last ?? ""
+        }
+        return t.contains("/") || t.contains(".") ? "" : t
+    }
+
     /// الإعلان (الأفلام/المسلسلات): يجيب الصورة العريضة والتفاصيل لكل عنصر مرة وحدة
     private func loadHeroInfo() async {
         guard kind != .all, let api = model.api else { return }
@@ -1221,11 +1289,13 @@ struct PhoneHomeTV: View {
                 guard let r = try? await api.seriesInfo(v.id) else { continue }
                 i.backdrop = DetailsView.firstBackdrop(r.info)
                 i.plot = r.info.str("plot")
+                Self.trailerIDs[k] = Self.youtubeID(r.info.str("youtube_trailer"))
                 i.meta = [String(r.info.str("releaseDate").prefix(4)), genres(r.info)].filter { !$0.isEmpty }.joined(separator: " · ")
             } else {
                 guard let info = try? await api.vodInfo(v.id) else { continue }
                 i.backdrop = DetailsView.firstBackdrop(info)
                 i.plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
+                Self.trailerIDs[k] = Self.youtubeID(info.str("youtube_trailer"))
                 i.meta = [String(info.str("releasedate").prefix(4)), genres(info), DetailsView.shortDuration(info.str("duration"))]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
             }
