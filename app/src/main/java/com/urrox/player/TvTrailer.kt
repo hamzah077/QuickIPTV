@@ -20,6 +20,15 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
     private var cueYt: String? = null           // كود يوتيوب للعمل المحدد الحين
     private val start = Runnable { begin() }
 
+    /** الصوت: يبدأ بعد ٤ ثواني من وقوفك على العمل، يرتفع خلال ثانيتين لـ ٦٠٪، والإعلان بحد أقصى دقيقة */
+    private var cuedAt = 0L
+    private val SOUND_AFTER = 4000L
+    private val chipIcon = a.icon(R.drawable.ic_mute, 0xFFFFFFFF.toInt(), 15)
+    private val chipText = a.text("الإعلان · بدون صوت", 12.5f, 0xFFFFFFFF.toInt(), bold = true)
+    private fun chipSound(on: Boolean) {
+        chipIcon.setImageResource(if (on) R.drawable.ic_volume else R.drawable.ic_mute)
+        chipText.text = if (on) "الإعلان" else "الإعلان · بدون صوت"
+    }
     private val chipBar = View(a).apply { background = rounded(0xE6FFFFFF.toInt(), a.dpf(1f)) }
     private val chip = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
@@ -28,8 +37,8 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         setPadding(a.dp(14), a.dp(7), a.dp(14), a.dp(7))
         addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(a.icon(R.drawable.ic_mute, 0xFFFFFFFF.toInt(), 15), LinearLayout.LayoutParams(a.dp(15), a.dp(15)))
-            addView(a.text("الإعلان · بدون صوت", 12.5f, 0xFFFFFFFF.toInt(), bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = a.dp(7) })
+            addView(chipIcon, LinearLayout.LayoutParams(a.dp(15), a.dp(15)))
+            addView(chipText, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = a.dp(7) })
         })
         addView(FrameLayout(a).apply {
             background = rounded(0x33FFFFFF, a.dpf(1f))
@@ -46,6 +55,7 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         stop()
         cueKey = screenKey
         cueYt = yt?.takeIf { it.isNotBlank() }
+        cuedAt = android.os.SystemClock.uptimeMillis()
         rearm()
     }
 
@@ -57,7 +67,7 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
     }
 
     /** ضغطة بالريموت: الإعلان يختفي ويرجع يعد. */
-    fun poke() { if (web != null) stop(); rearm() }
+    fun poke() { if (web != null) stop(); cuedAt = android.os.SystemClock.uptimeMillis(); rearm() }
 
     /** طلعت من الشاشة / فتحت صفحة: يوقف وما يرجع إلا مع تحديد جديد. */
     fun clear() { cueYt = null; cueKey = null; stop() }
@@ -67,6 +77,7 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         val w = web ?: return
         web = null
         chip.animate().cancel(); chip.animate().alpha(0f).setDuration(200).start()
+        runCatching { w.evaluateJavascript("try{soundOut(250,false)}catch(e){}", null) }      // الصوت ينزل بسرعة قبل ما يختفي
         w.animate().cancel()
         w.animate().alpha(0f).setDuration(280).withEndAction {
             slot.removeView(w)
@@ -92,6 +103,7 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         w.webViewClient = android.webkit.WebViewClient()
         w.alpha = 0f
         chipBar.layoutParams = (chipBar.layoutParams as FrameLayout.LayoutParams).apply { width = 0 }
+        chipSound(false)
         var done = false
         w.addJavascriptInterface(object {
             // بدأ يعرض فعلا: يطلع بهدوء فوق الصورة
@@ -99,6 +111,9 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
                 if (web !== w) return@post
                 w.animate().alpha(1f).setDuration(600).start()
                 chip.animate().alpha(1f).setDuration(400).start()
+                // الصوت: بعد ٤ ثواني من وقوفك على العمل (لو التيزر تأخر يطلع على طول)
+                val wait = (SOUND_AFTER - (android.os.SystemClock.uptimeMillis() - cuedAt)).coerceAtLeast(0L)
+                w.postDelayed({ if (web === w) { w.evaluateJavascript("try{soundIn()}catch(e){}", null); chipSound(true) } }, wait)
             } }
             // يحمّل/وقف: الصورة ترجع فوقه لين يرجع يعرض
             @android.webkit.JavascriptInterface fun hide() { w.post { if (web === w) w.animate().alpha(0f).setDuration(200).start() } }
@@ -135,7 +150,11 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
 <script>
 var ids='$id'.split(','), ix=0, guard=null;
 function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
-var player, started=false, shown=false, timer=null, pt=null;
+var player, started=false, shown=false, timer=null, pt=null, vt=null, cap=null;
+function soundIn(){ if(!player||!player.unMute)return; clearInterval(vt); var v=0; player.setVolume(0); player.unMute();
+  vt=setInterval(function(){ v+=5; try{player.setVolume(Math.min(v,60));}catch(e){} if(v>=60)clearInterval(vt); },165); }
+function soundOut(ms,end){ clearInterval(vt); if(!player||!player.getVolume){ if(end)URROX.ended(); return; } var v=player.getVolume(), st=Math.max(1,v/(ms/50));
+  vt=setInterval(function(){ v-=st; try{player.setVolume(Math.max(v,0));}catch(e){} if(v<=0){clearInterval(vt); try{player.mute();}catch(e){} if(end)URROX.ended();} },50); }
 function want(){
   if(timer)return;
   var t0=player.getCurrentTime();
@@ -150,7 +169,7 @@ function onYouTubeIframeAPIReady(){
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);
               pt=setInterval(function(){try{var d=player.getDuration();if(d>0)URROX.prog(player.getCurrentTime()/d);}catch(x){}},500);},
             onStateChange:function(e){
-              if(e.data===1){want();return;}
+              if(e.data===1){want(); if(!cap)cap=setTimeout(function(){soundOut(1000,true);},60000); return;}
               if(timer){clearInterval(timer);timer=null;}
               if(e.data===0){URROX.ended();return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;URROX.hide();}
