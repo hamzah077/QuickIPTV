@@ -1073,7 +1073,10 @@ struct DetailsView: View {
 
     private func heroArt(_ W: CGFloat) -> some View {
         // البوستر من موقع TMDB مباشرة — صورة السيرفر بس لو TMDB ما لقى (أو طول)
-        let url = !tmdbPoster.isEmpty ? tmdbPoster : (tmdbDone ? CachedImage.hiRes(bigPoster.isEmpty ? vod.icon : bigPoster) : "")
+        // رابط TMDB المحفوظ من قبل = يبدأ التحميل من أول فريم (قبل: يستنى البحث يخلص = البوستر يطلع فجأة متأخر)
+        let tm = !tmdbPoster.isEmpty ? tmdbPoster : (TMDB.cachedPoster(vod) ?? "")
+        let url = !tm.isEmpty ? tm : (tmdbDone ? CachedImage.hiRes(bigPoster.isEmpty ? vod.icon : bigPoster) : "")
+        let isTM = !tm.isEmpty
         return ZStack(alignment: .top) {
             // تحت: نفس الصورة مغبشة وغامقة (لون الصورة يكمل خلف الكتابة)
             Poster(url: vod.icon, radius: 0)
@@ -1085,10 +1088,17 @@ struct DetailsView: View {
                     // بوستر القائمة تحت، والأكبر (من التفاصيل) فوقه أول ما يتحمل — بدون رمادي بينهم
                     ZStack {
                         // يطلع بتلاشي خفيف وسريع (وقبله خلفية غامقة — ما تطلع صورة السيرفر وبعدين تتبدل)
-                        if !url.isEmpty { Poster(url: url, radius: 0, placeholder: false).id(url).transition(.opacity) }
+                        // TMDB: نسخة أصغر تطلع بسرعة، والأصلية (نفس الصورة بجودة أعلى) تركب فوقها أول ما توصل
+                        if !url.isEmpty {
+                            ZStack {
+                                if isTM { Poster(url: TMDB.preview(url), radius: 0, placeholder: false) }
+                                Poster(url: url, radius: 0, placeholder: false)
+                            }
+                            .id(url).transition(.opacity)
+                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .animation(.easeOut(duration: 0.25), value: url)
+                    .animation(.easeOut(duration: 0.3), value: url)
                     .parallaxScroll(height: g.size.height)
                 } }
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.97)],
@@ -2362,6 +2372,10 @@ struct HistoryDestination: View {
 
     @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil) {
         Keyboard.hide()                     // فتحت الفيلم من البحث: الكيبورد ينزل
+        // البوستر الكبير يبدأ يتحمل من لحظة الضغط (وقت حركة الفتح) — يوصل والصفحة جاهزة
+        if let sc = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen {
+            TMDB.prefetchHero(vod, width: sc.bounds.width, scale: sc.scale)
+        }
         shared.atTop = true
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
         let a: Animation = source != nil ? .spring(duration: 0.42, bounce: 0.08) : .timingCurve(0.2, 0, 0, 1, duration: 0.32)

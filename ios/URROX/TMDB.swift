@@ -10,6 +10,21 @@ enum TMDB {
     /// "movie:123" → رابط البوستر ("" = ما لقينا)
     nonisolated(unsafe) private static var mem: [String: String] = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:]
 
+    /// رابط البوستر المحفوظ من قبل (بدون نت) — عشان الصفحة تبدأ تحمل الصورة من أول فريم
+    static func cachedPoster(_ vod: Vod) -> String? {
+        guard let c = cached((vod.isSeries ? "series:" : "movie:") + vod.id), !c.isEmpty else { return nil }
+        return c
+    }
+    /// نفس البوستر بمقاس أصغر (w780 ≈ ١٥٠ كيلو بدل ميقات): يطلع بسرعة، والأصلي يركب فوقه بنفس الصورة
+    static func preview(_ url: String) -> String { url.replacingOccurrences(of: "/t/p/original/", with: "/t/p/w780/") }
+    /// يبدأ يجيب بوستر الفيلم قبل لا تفتح الصفحة (لحظة الضغط) — بمقاس الواجهة بالضبط عشان تلقاه جاهز
+    static func prefetchHero(_ vod: Vod, width W: CGFloat, scale: CGFloat) {
+        let px = W * 1.5 * scale * 1.6
+        Task {
+            guard let p = await poster(vod) else { return }
+            for s in [preview(p), p] { if let u = CachedImage.imageURL(s) { Task { _ = await ImageStore.shared.load(u, px: px) } } }
+        }
+    }
     private static func cached(_ k: String) -> String? { lock.lock(); defer { lock.unlock() }; return mem[k] }
     private static func save(_ k: String, _ v: String) {
         lock.lock()

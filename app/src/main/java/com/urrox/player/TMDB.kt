@@ -19,6 +19,15 @@ object TMDB {
 
     fun init(ctx: Context) { if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("tmdb3", Context.MODE_PRIVATE) }
 
+    /** رابط البوستر المحفوظ من قبل (بدون نت) — الصفحة تبدأ تحمل الصورة على طول */
+    fun cachedPoster(id: String, series: Boolean): String? {
+        val k = (if (series) "series:" else "movie:") + id
+        return (mem[k] ?: prefs?.getString(k, null))?.takeIf { it.isNotEmpty() }
+    }
+
+    /** نفس البوستر بمقاس أصغر (w780): يطلع بسرعة، والأصلي يركب فوقه */
+    fun preview(url: String) = url.replace("/t/p/original/", "/t/p/w780/")
+
     /** رابط البوستر بأعلى جودة، أو null لو ما لقينا */
     @Synchronized
     fun poster(id: String, series: Boolean, name: String, info: JSONObject?): String? {

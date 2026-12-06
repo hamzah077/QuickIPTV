@@ -76,7 +76,18 @@ class DetailsActivity : Activity() {
     private fun setBigPoster(u: String) {
         if (u == bigPoster) return
         bigPoster = u
-        bigImgs.forEach { v -> v.load(u) { size(1080, 1620); crossfade(250) } }
+        bigImgs.forEach { v -> v.loadBig(u, 1080, 1620) }
+    }
+    /** TMDB: نسخة أصغر تطلع بسرعة، والأصلية (نفس الصورة بجودة أعلى) تركب فوقها بدون رمشة */
+    private fun ImageView.loadBig(u: String, w: Int, h: Int) {
+        val small = TMDB.preview(u)
+        if (small == u) { load(u) { size(w, h); crossfade(250) }; return }
+        load(small) {
+            size(w, h); crossfade(250)
+            listener(onSuccess = { _, r ->
+                if (bigPoster == u) load(u) { size(w, h); placeholderMemoryCacheKey(r.memoryCacheKey); crossfade(false) }
+            })
+        }
     }
     private var backdrop = ""
     private var plotOpen = false
@@ -172,6 +183,8 @@ class DetailsActivity : Activity() {
 
         // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
         TMDB.init(this)
+        // محفوظ من قبل: يبدأ يتحمل على طول (قبل: يستنى البحث = البوستر يطلع فجأة متأخر)
+        TMDB.cachedPoster(id, series)?.let { setBigPoster(it) }
         scope.launch {
             val tm = withContext(Bg.io) { runCatching { TMDB.poster(id, series, name, null) }.getOrNull() }
             setBigPoster(tm ?: tmdbHiRes(icon))          // ما لقى: صورة السيرفر
@@ -766,7 +779,7 @@ class DetailsActivity : Activity() {
     private fun poster() = ImageView(this).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         background = rounded(C.SURFACE2, dpf(10f)); clipToOutline = true
-        if (bigPoster.isNotEmpty()) load(bigPoster) { size(540, 810) }
+        if (bigPoster.isNotEmpty()) loadBig(bigPoster, 540, 810)
         bigImgs += this
     }
 
@@ -812,7 +825,7 @@ class DetailsActivity : Activity() {
         hero.addView(FadeImage(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             // بوستر الموقع (TMDB) مباشرة — صورة السيرفر بس لو ما لقى
-            if (bigPoster.isNotEmpty()) load(bigPoster) { size(1080, 1620) }
+            if (bigPoster.isNotEmpty()) loadBig(bigPoster, 1080, 1620)
         }.also { heroArt += it; bigImgs += it }, FrameLayout.LayoutParams(MATCH, imgH))
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
