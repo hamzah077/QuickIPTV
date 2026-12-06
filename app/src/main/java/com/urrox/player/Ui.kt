@@ -543,6 +543,24 @@ fun android.app.Activity.axisLocked(event: android.view.KeyEvent): Boolean {
     return sideways
 }
 
+/**
+ * نوافذ الحوار (التحديث وغيره) بالتلفزيون: نفس قلب الألوان — الزر المحدد أبيض = كتابته وأيقونته داكنة.
+ * (النافذة لها شاشة منفصلة عن الصفحة: بدون هذا الكتابة تبقى بيضاء فوق الأبيض وما تبان)
+ */
+fun android.app.Dialog.installFocusInk() {
+    if (!context.isTv() || Glass.on) return
+    val dv = window?.decorView ?: return
+    var inked: View? = null
+    dv.viewTreeObserver.addOnPreDrawListener {
+        inked?.let { v -> if (v.isFocused) ink(v, true) else { ink(v, false); inked = null } }
+        true
+    }
+    dv.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+        if (old != null && old === inked) { ink(old, false); inked = null }
+        if (new != null && new.background is TvFocusDrawable) { inked = new; ink(new, true) }
+    }
+}
+
 fun android.app.Activity.installFocusMotion() {
     val screenW = resources.displayMetrics.widthPixels
     val interp = android.view.animation.DecelerateInterpolator()

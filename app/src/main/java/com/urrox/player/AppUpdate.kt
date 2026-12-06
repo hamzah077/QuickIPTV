@@ -164,14 +164,24 @@ object AppUpdate {
 
 private fun MainActivity.updateBox(): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
-    setPadding(dp(20), dp(18), dp(20), dp(16))
+    // مسافة كافية حول الأزرار: التحديد يكبرها شوي (ما تنقص من الأطراف) — وبدون قص على حدود اللوحة
+    setPadding(dp(22), dp(20), dp(22), dp(22))
     background = if (Glass.on && tv) Glass.Pane(this, dpf(22f), dark = true) else rounded(0xFF1C1F25.toInt(), dpf(22f))
-    clipToOutline = true
+    clipChildren = false; clipToPadding = false
 }
+
+/** أزرار اللوحة: ارتفاع ثابت يكفي الكتابة (ما تنقص)، وتكبير التحديد أخف */
+private fun MainActivity.dialogButton(label: String, primary: Boolean = false, onClick: () -> Unit): View =
+    button(label, primary = primary, onClick = onClick).apply {
+        minimumHeight = dp(48)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        focusScale(1.02f)
+    }
 
 private fun MainActivity.showDialog(d: Dialog, box: View, focus: View?) {
     d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     d.setContentView(box)
+    d.installFocusInk()
     d.window?.setBackgroundDrawable(ColorDrawable(0))
     d.window?.setLayout(minOf(dp(if (tv) 480 else 380), resources.displayMetrics.widthPixels - dp(32)), ViewGroup.LayoutParams.WRAP_CONTENT)
     Glass.blurDialog(d)
@@ -209,10 +219,10 @@ private fun MainActivity.showUpdateOffer(r: AppUpdate.Release) {
     box.addView(text("تحديث جديد", 18f, C.TEXT, bold = true))
     box.addView(text("الإصدار ${r.name} · الحالي ${AppUpdate.versionName(this)}", 13f, C.MUTED), lp(MATCH, WRAP).apply { topMargin = dp(4) })
     if (r.size > 0) box.addView(text("الحجم ${AppUpdate.mb(r.size)} MB", 12.5f, C.MUTED), lp(MATCH, WRAP).apply { topMargin = dp(10) })
-    val go = button("تحديث الآن", primary = true) { d.dismiss(); AppUpdate.start(this, r) { onUpdateReady() }; showUpdateProgress() }
-    val later = button("لاحقا") { d.dismiss() }
+    val go = dialogButton("تحديث الآن", primary = true) { d.dismiss(); AppUpdate.start(this, r) { onUpdateReady() }; showUpdateProgress() }
+    val later = dialogButton("لاحقا") { d.dismiss() }
     box.addView(go, lp(MATCH, WRAP).apply { topMargin = dp(16) })
-    box.addView(later, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+    box.addView(later, lp(MATCH, WRAP).apply { topMargin = dp(10) })
     showDialog(d, box, go)
 }
 
@@ -246,10 +256,10 @@ private fun MainActivity.showUpdateProgress() {
         etaT.text = "${AppUpdate.mb(AppUpdate.speed)} MB/ث · باقي ${AppUpdate.eta()}"
     }
     refresh()
-    val hide = button("إخفاء — يكمل بالخلفية") { d.dismiss() }
-    val cancel = button("إلغاء") { AppUpdate.cancel(this); d.dismiss() }
+    val hide = dialogButton("إخفاء — يكمل بالخلفية") { d.dismiss() }
+    val cancel = dialogButton("إلغاء") { AppUpdate.cancel(this); d.dismiss() }
     box.addView(hide, lp(MATCH, WRAP).apply { topMargin = dp(16) })
-    box.addView(cancel, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+    box.addView(cancel, lp(MATCH, WRAP).apply { topMargin = dp(10) })
     d.setOnDismissListener {
         AppUpdate.listen(null)
         if (AppUpdate.job?.isActive == true && AppUpdate.ready == null) showMiniBar()
@@ -311,11 +321,11 @@ private fun MainActivity.showUpdateReady(f: File) {
     readyDialog = d
     val box = updateBox()
     box.addView(text("التحديث جاهز", 18f, C.TEXT, bold = true))
-    box.addView(text("الإصدار ${AppUpdate.pending?.name ?: ""} نزل — اضغط تثبيت لإكمال التحديث", 13.5f, C.MUTED, lines = 0), lp(MATCH, WRAP).apply { topMargin = dp(6) })
-    val inst = button("تثبيت", primary = true) { d.dismiss(); AppUpdate.install(this, f) }
-    val later = button("لاحقا") { d.dismiss() }
+    box.addView(text("الإصدار ${AppUpdate.pending?.name ?: ""} نزل — اضغط تثبيت لإكمال التحديث", 13.5f, C.MUTED, lines = 0), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+    val inst = dialogButton("تثبيت", primary = true) { d.dismiss(); AppUpdate.install(this, f) }
+    val later = dialogButton("لاحقا") { d.dismiss() }
     box.addView(inst, lp(MATCH, WRAP).apply { topMargin = dp(16) })
-    box.addView(later, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+    box.addView(later, lp(MATCH, WRAP).apply { topMargin = dp(10) })
     showDialog(d, box, inst)
 }
 
