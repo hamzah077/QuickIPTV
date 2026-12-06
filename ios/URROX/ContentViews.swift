@@ -2560,9 +2560,11 @@ struct DetailsOverlay: View {
                     guard !flying else { return }
                     let dy = d.translation.height
                     if !pulling {
-                        // تبدأ السحبة لتحت: من الصورة فوق، أو من أي مكان والصفحة متمررة لفوق
-                        let header = d.startLocation.y < size.width * 1.42 - 60
-                        guard dy > 0, abs(dy) > abs(d.translation.width) * 1.3, header || DetailsNav.shared.atTop else { return }
+                        // تبدأ السحبة لتحت من البوستر فوق بس، والصفحة بأولها (مو متمررة).
+                        // قبل: «أو الصفحة بأولها» + مكان الإصبع بالشاشة (مو بالصفحة) = وأنت تحت بالصفحة وتسحب عشان تطلع،
+                        // السحبة تنحسب إغلاق والصفحة تتسكر
+                        let header = d.startLocation.y < size.width * 1.5 - 60
+                        guard dy > 0, abs(dy) > abs(d.translation.width) * 1.3, header, DetailsNav.shared.atTop else { return }
                         pulling = true
                     }
                     pull = max(0, dy)
