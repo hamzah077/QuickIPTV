@@ -1094,8 +1094,9 @@ struct DetailsView: View {
         }
         // سحبت لتحت وأنت بأول الصفحة: الصورة تكبر من تحت لفوق بنفس مسافة السحب
         // (ما يبان آخرها فوق ولا فراغ — زي Apple TV). المسافة من التمرير نفسه (مو الشاشة) = ما تتأثر بحركات الصفحة
+        // (من مكانها بالشاشة: بإطار التمرير كانت تبدأ نازلة بمسافة الساعة فوق = الصورة مكبرة وهي واقفة — «البوستر قريب»)
         .visualEffect { c, p in
-            let y = max(0, p.frame(in: .scrollView).minY)
+            let y = max(0, p.frame(in: .global).minY)
             let h = max(p.size.height, 1)
             return c.scaleEffect((h + y) / h, anchor: .bottom)
         }
