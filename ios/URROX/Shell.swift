@@ -711,6 +711,19 @@ extension HistoryItem {
     }
 }
 
+/// «متابعة المشاهدة»: الجوال يفتح المشغل مباشرة (بدون صفحة الفيلم/المسلسل قبله) — الآيباد نفس التنقل العادي
+private struct ContinueLink<L: View>: View {
+    let h: HistoryItem
+    @ViewBuilder let label: () -> L
+    var body: some View {
+        if isPad {
+            DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) { label() }
+        } else {
+            Button { DirectPlay.start(HistoryDestination.vod(h), key: h.key) } label: { label() }
+        }
+    }
+}
+
 private struct ContinueTile: View {
     let h: HistoryItem
 
@@ -718,7 +731,7 @@ private struct ContinueTile: View {
     private var w: CGFloat { isPad ? 330 : 268 }
 
     var body: some View {
-        DetailsLink(vod: HistoryDestination.vod(h), autoplayKey: h.key) {
+        ContinueLink(h: h) {
             Poster(url: h.image, radius: 14)
                 .frame(width: w, height: w * 9 / 16)
                 // أساس غامق تحت الصورة: الاسم الأبيض يبان حتى قبل ما تتحمل (بالفاتح كان رمادي فاتح والاسم ما يبان)

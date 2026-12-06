@@ -111,15 +111,14 @@ fun MainActivity.playHistory(h: HistoryItem) {
             .putExtra("name", h.title).putExtra("icon", h.image).putExtra("autoResume", true), zoomFromTouched())
         return
     }
-    // الجوال عمودي: يكمل في المشغل الصغير عمودي (صفحة الفيلم/المسلسل). أفقي أو تلفزيون: ملء الشاشة أفقي.
-    val portrait = !tv && resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+    // «متابعة المشاهدة»: المشغل يفتح مباشرة (بدون صفحة الفيلم/المسلسل قبله) — الجوال والتلفزيون
+    // (رابط الحلقة/الفيلم ناقص بالسجل القديم: صفحة الفيلم وتشغيل تلقائي)
     val detailsId = when (h.type) { "episode" -> h.seriesId; "movie" -> h.key.substringAfter("movie:", ""); else -> "" }
-    if (portrait && detailsId.isNotEmpty() && h.url.isNotEmpty()) {
+    if (h.url.isEmpty() && detailsId.isNotEmpty()) {
         startActivity(Intent(this, DetailsActivity::class.java)
             .putExtra("id", detailsId).putExtra("series", h.type == "episode")
             .putExtra("name", h.title).putExtra("icon", h.image)
-            .putExtra("ext", h.url.substringAfterLast('.', "mp4").substringBefore('?'))
-            .putExtra("autoUrl", h.url).putExtra("autoKey", h.key).putExtra("autoSub", h.sub).putExtra("autoType", h.type), zoomFromTouched())
+            .putExtra("autoResume", h.type == "episode"), zoomFromTouched())
         return
     }
     startActivity(Intent(this, PlayerActivity::class.java)
