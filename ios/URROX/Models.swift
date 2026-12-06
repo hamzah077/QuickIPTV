@@ -97,6 +97,63 @@ struct HistoryBackup: Codable {
     var password: String? = nil
 }
 
+// قراءة متساهلة للنسخ الاحتياطية: أي حقل ناقص (نسخة من إصدار أقدم/أحدث) ياخذ قيمته الافتراضية
+// (قبل: Codable يطلب كل الحقول حتى اللي لها قيمة افتراضية = نسخة قديمة بدون «season» مثلا ترفض كلها:
+//  «هذا الملف ليس نسخة احتياطية من URROX»)
+extension HistoryItem {
+    private enum K: String, CodingKey { case key, type, title, sub, image, url, seriesId, pos, dur, ts, season, epNum }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: K.self)
+        key = try c.decode(String.self, forKey: .key)
+        type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? nil ?? ""
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil ?? ""
+        sub = (try? c.decodeIfPresent(String.self, forKey: .sub)) ?? nil ?? ""
+        image = (try? c.decodeIfPresent(String.self, forKey: .image)) ?? nil ?? ""
+        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? nil ?? ""
+        seriesId = (try? c.decodeIfPresent(String.self, forKey: .seriesId)) ?? nil ?? ""
+        pos = (try? c.decodeIfPresent(Double.self, forKey: .pos)) ?? nil ?? 0
+        dur = (try? c.decodeIfPresent(Double.self, forKey: .dur)) ?? nil ?? 0
+        ts = (try? c.decodeIfPresent(Date.self, forKey: .ts)) ?? nil ?? Date()
+        season = (try? c.decodeIfPresent(Int.self, forKey: .season)) ?? nil ?? 0
+        epNum = (try? c.decodeIfPresent(Int.self, forKey: .epNum)) ?? nil ?? 0
+    }
+}
+
+extension HistoryBackup {
+    private enum K: String, CodingKey { case app, version, created, account, history, favs, settings, server, username, password }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: K.self)
+        app = (try? c.decodeIfPresent(String.self, forKey: .app)) ?? nil ?? "URROX"
+        guard app == "URROX" else { throw DecodingError.dataCorruptedError(forKey: .app, in: c, debugDescription: "not URROX") }
+        version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? nil ?? 1
+        created = (try? c.decodeIfPresent(Date.self, forKey: .created)) ?? nil
+            ?? ((try? c.decodeIfPresent(Double.self, forKey: .created)) ?? nil).map { Date(timeIntervalSince1970: $0 > 1e11 ? $0 / 1000 : $0) }
+            ?? Date()
+        account = (try? c.decodeIfPresent(String.self, forKey: .account)) ?? nil ?? ""
+        // عنصر سجل خربان ما يرفض النسخة كلها: نتخطاه
+        if var arr = try? c.nestedUnkeyedContainer(forKey: .history) {
+            var out: [HistoryItem] = []
+            while !arr.isAtEnd {
+                guard let one = try? arr.decode(Failable.self) else { break }
+                if let h = one.h { out.append(h) }
+            }
+            history = out
+        } else { history = [] }
+        favs = (try? c.decodeIfPresent([String].self, forKey: .favs)) ?? nil
+        settings = (try? c.decodeIfPresent([String: String].self, forKey: .settings)) ?? nil
+        server = (try? c.decodeIfPresent(String.self, forKey: .server)) ?? nil
+        username = (try? c.decodeIfPresent(String.self, forKey: .username)) ?? nil
+        password = (try? c.decodeIfPresent(String.self, forKey: .password)) ?? nil
+        // نسخة الأندرويد (prefs) ما تنقرا هنا — تروح لـ fromAndroid
+        if history.isEmpty && favs == nil && server == nil && username == nil { throw DecodingError.dataCorruptedError(forKey: .history, in: c, debugDescription: "empty") }
+    }
+    /// عنصر يتقرا دايم (لو خربان يرجع nil بدل ما يوقف القراءة)
+    private struct Failable: Decodable {
+        let h: HistoryItem?
+        init(from decoder: Decoder) throws { h = try? HistoryItem(from: decoder) }
+    }
+}
+
 /// طلب تشغيل فيلم/حلقة/قناة
 struct PlayRequest: Hashable, Identifiable {
     var url: URL

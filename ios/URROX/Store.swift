@@ -303,6 +303,15 @@ final class AppModel {
         return try? e.encode(b)
     }
 
+    /// يقرا الملف اللي اخترته (لو بـ iCloud وما نزل للجهاز: ينزله أول — قبل كان يفشل والنسخة «ما تنقبل»)
+    static func readPicked(_ url: URL) -> Data? {
+        if let d = try? Data(contentsOf: url) { return d }
+        var out: Data?
+        var err: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &err) { u in out = try? Data(contentsOf: u) }
+        return out
+    }
+
     /// يقرا ملف نسخة (يرجع nil لو الملف مو نسخة URROX)
     static func readHistoryBackup(_ d: Data) -> HistoryBackup? {
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601

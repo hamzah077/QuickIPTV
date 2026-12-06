@@ -41,7 +41,7 @@ struct BackupView: View {
             guard case .success(let url) = result else { return }
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            guard let d = try? Data(contentsOf: url), let b = AppModel.readHistoryBackup(d) else {
+            guard let d = AppModel.readPicked(url), let b = AppModel.readHistoryBackup(d) else {
                 message = String(localized: "هذا الملف ليس نسخة سجل مشاهدة من URROX")
                 return
             }

@@ -399,7 +399,7 @@ struct LoginView: View {
             guard case .success(let url) = result else { return }
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            guard let d = try? Data(contentsOf: url), let b = AppModel.readHistoryBackup(d) else {
+            guard let d = AppModel.readPicked(url), let b = AppModel.readHistoryBackup(d) else {
                 err = String(localized: "هذا الملف ليس نسخة احتياطية من URROX"); return
             }
             picked = b
