@@ -700,7 +700,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         v.addView(box, lp(MATCH, WRAP))
     }
 
-    // ---------- تريلر الإعلان الكبير: ثبت ٤ ثواني = يشتغل مكان الصورة بدون صوت من نصه (يطفى من الإعدادات) ----------
+    // ---------- تريلر الإعلان الكبير: ثبت ثانيتين = يشتغل مكان الصورة (ورا الكتابة والأزرار) بدون صوت من البداية (يطفى من الإعدادات) ----------
     private var trailerWeb: android.webkit.WebView? = null
 
     private fun heroTrailers(pager: RecyclerView, slot: FrameLayout, items: List<HeroItem>, h: Int) {
@@ -739,7 +739,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             }
         }
         // يوقف ويعيد العد: تحريك الإعلان، أو تطلع من الرئيسية/تفتح صفحة (تفقد التركيز)
-        arm = Runnable { pager.removeCallbacks(start); if (trailerWeb == null) pager.postDelayed(start, 4000) }
+        arm = Runnable { pager.removeCallbacks(start); if (trailerWeb == null) pager.postDelayed(start, 2000) }
         pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
                 if (st == RecyclerView.SCROLL_STATE_DRAGGING) { pager.removeCallbacks(start); stop() }
@@ -778,12 +778,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         w.alpha = 0f
         var done = false
         w.addJavascriptInterface(object {
-            @android.webkit.JavascriptInterface fun playing() { w.post { if (trailerWeb === w) w.animate().alpha(1f).setDuration(700).start() } }
+            @android.webkit.JavascriptInterface fun playing() { w.post { if (trailerWeb === w) w.animate().alpha(1f).setDuration(1200).start() } }
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && trailerWeb === w) { done = true; onEnd() } } }
         }, "URROX")
-        // أطول شوي من الصورة (يقص عنوان يوتيوب وشعاره) وعرضه ١٦:٩ — يتقص من الجوانب
-        val th = (h * 1.2f).toInt()
-        slot.addView(w, FrameLayout.LayoutParams(th * 16 / 9, th, Gravity.CENTER))
+        // بنفس مقاس الصورة بالضبط — الفيديو يتكبر داخله (يتعبى ويتقص: عنوان يوتيوب وعلاماته برا)
+        w.setBackgroundColor(0)
+        slot.addView(w, FrameLayout.LayoutParams(MATCH, MATCH))
         // نفس تظليل الصورة (الكتابة تنقرا)
         slot.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
@@ -797,21 +797,20 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private fun heroHtml(id: String) = """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}</style></head>
-<body><div id="p"></div>
+<style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
+#w{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;pointer-events:none}
+#p{position:absolute;left:50%;top:50%;height:120vh;width:max(213.4vh,120vw);transform:translate(-50%,-50%);pointer-events:none}</style></head>
+<body><div id="w"><div id="p"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var player, seeked=false, started=false;
-function playing(){started=true;URROX.playing();}
+var player, started=false;
+function playing(){if(started)return;started=true;URROX.playing();}
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:'$id',host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();e.target.playVideo();},
             onStateChange:function(e){
-              if(e.data===1){
-                if(!seeked){seeked=true;var d=player.getDuration();if(d>20){player.seekTo(d/2,true);setTimeout(playing,700);return;}}
-                playing();
-              }
+              if(e.data===1&&!started){setTimeout(playing,1200);}
               if(e.data===0)URROX.ended();},
             onError:function(e){URROX.ended();}}});
 }

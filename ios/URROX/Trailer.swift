@@ -102,8 +102,9 @@ setTimeout(function(){if(!player||!player.getPlayerState)post('failed');},15000)
 """ }
 }
 
-/// تريلر الإعلان الكبير بالرئيسية: يوتيوب بدون صوت ولا أزرار، يبدأ من نص الفيديو.
-/// ما ياخذ اللمس (السحب يروح للإعلان نفسه). يبلغ لما يبدأ يعرض (يطلع بتلاشي) ولما يخلص/يرفض (يرجع البوستر)
+/// تريلر الإعلان الكبير بالرئيسية: يوتيوب بدون صوت ولا أزرار، من البداية.
+/// بنفس مقاس صورة الإعلان بالضبط: الفيديو يتكبر داخله (يتعبى ويتقص — يختفي عنوان يوتيوب فوق وعلاماته تحت).
+/// ما ياخذ اللمس (السحب يروح للإعلان نفسه). يبلغ لما يبدأ يعرض فعلا (بعد ما تختفي علامات يوتيوب) ولما يخلص/يرفض
 struct HeroTrailer: UIViewRepresentable {
     let videoID: String
     let onPlaying: () -> Void
@@ -119,10 +120,12 @@ struct HeroTrailer: UIViewRepresentable {
         cfg.userContentController.add(context.coordinator, name: "urrox")
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.isOpaque = false
-        w.backgroundColor = .black
+        w.backgroundColor = .clear
+        w.scrollView.backgroundColor = .clear
         w.scrollView.isScrollEnabled = false
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.isUserInteractionEnabled = false
+        w.clipsToBounds = true
         w.loadHTMLString(Self.html(videoID), baseURL: URL(string: "https://urrox.app/"))
         return w
     }
@@ -148,24 +151,24 @@ struct HeroTrailer: UIViewRepresentable {
         }
     }
 
+    /// الفيديو ١٦:٩ يتعبى بمكان الصورة (أطول ٢٠٪ = عنوان يوتيوب فوق وشعاره تحت برا) وبالنص
     static func html(_ id: String) -> String { """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}</style></head>
-<body><div id="p"></div>
+<style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
+#w{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#p{position:absolute;left:50%;top:50%;height:120vh;width:max(213.4vh,120vw);transform:translate(-50%,-50%);pointer-events:none}</style></head>
+<body><div id="w"><div id="p"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var player, seeked=false, started=false;
+var player, started=false;
 function post(s){if(s==='playing')started=true;window.webkit.messageHandlers.urrox.postMessage(s);}
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();e.target.playVideo();},
             onStateChange:function(e){
-              if(e.data===1){
-                if(!seeked){seeked=true;var d=player.getDuration();if(d>20){player.seekTo(d/2,true);setTimeout(function(){post('playing');},700);return;}}
-                post('playing');
-              }
+              if(e.data===1&&!started){setTimeout(function(){post('playing');},1200);}
               if(e.data===0)post('ended');},
             onError:function(e){post('failed');}}});
 }

@@ -1027,7 +1027,12 @@ struct PhoneHomeTV: View {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
                         ForEach(0..<f.count, id: \.self) { i in
-                            ParallaxPoster(url: f[i].image, kenBurns: kind != .all, h: hh).containerRelativeFrame(.horizontal)
+                            // التريلر داخل صورة الإعلان نفسها (ورا التظليل والكتابة والأزرار — ما يغطي شي) وبنفس مقاسها بالضبط
+                            ParallaxPoster(url: f[i].image, kenBurns: kind != .all, h: hh,
+                                           trailer: i == cur ? trailerID : nil, trailerShown: trailerPlaying,
+                                           onTrailerPlaying: { withAnimation(.easeInOut(duration: 1.2)) { trailerPlaying = true } },
+                                           onTrailerEnd: { trailerEnded(count: f.count) })
+                                .containerRelativeFrame(.horizontal)
                         }
                     }
                     .scrollTargetLayout()
@@ -1037,21 +1042,6 @@ struct PhoneHomeTV: View {
                 .scrollClipDisabled()           // الصورة تكبر لفوق وقت السحب (القص من الجوانب وتحت تحت)
                 .scrollPosition(id: Binding(get: { Optional(cur) }, set: { if let v = $0 { page = v } }))
                 .modifier(HeroSwipeFade(fade: heroFade))
-                // التريلر: بنفس مكان الصورة ومقاسها (يتعبى ويتقص من الجوانب) — يطلع بتلاشي أول ما يبدأ يعرض
-                if let tid = trailerID {
-                    let th = hh * 1.2           // أطول شوي: يقص عنوان يوتيوب فوق وشعاره تحت
-                    HeroTrailer(videoID: tid,
-                                onPlaying: { withAnimation(.easeInOut(duration: 0.7)) { trailerPlaying = true } },
-                                onEnd: { trailerEnded(count: f.count) })
-                        .frame(width: th * 16 / 9, height: th)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
-                        .overlay { HeroShade() }
-                        .opacity(trailerPlaying ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .transition(.opacity.animation(.easeOut(duration: 0.3)))
-                }
                 // العنوان والأزرار والشرح: ثابتين بمكانهم — يبهتون وأنت تسحب، ويتبدلون بالتلاشي (أسلوب Apple TV)
                 HeroFadeLayer(fade: heroFade) {
                     heroText(x)
@@ -1081,11 +1071,11 @@ struct PhoneHomeTV: View {
                 }
             }
             // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
-            // وقبلها: ثبت ٤ ثواني = يشتغل تريلره مكانه (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
+            // وقبلها: ثبت ثانيتين = يشتغل تريلره مكانه (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
             .task(id: "\(page)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)") {
                 if trailerID != nil { withAnimation(.easeOut(duration: 0.3)) { trailerID = nil; trailerPlaying = false } }
                 if heroTrailerOn, DetailsNav.shared.item == nil, phase == .active, pc.req == nil {
-                    try? await Task.sleep(for: .seconds(4))
+                    try? await Task.sleep(for: .seconds(2))
                     if Task.isCancelled { return }
                     let id = await trailerFor(f[min(page, f.count - 1)].vod)
                     if Task.isCancelled { return }
@@ -1488,6 +1478,11 @@ struct ParallaxPoster: View {
     /// الأفلام/المسلسلات: الصورة تكبر ببطء وهي معروضة (أسلوب Apple TV)
     var kenBurns = false
     let h: CGFloat
+    /// تريلر الإعلان (يوتيوب): فوق الصورة وتحت تظليلها — يطلع بتلاشي هادي أول ما يبدأ يعرض
+    var trailer: String? = nil
+    var trailerShown = false
+    var onTrailerPlaying: () -> Void = {}
+    var onTrailerEnd: () -> Void = {}
     @State private var zoom = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -1501,6 +1496,15 @@ struct ParallaxPoster: View {
                 withAnimation(.easeOut(duration: 9)) { zoom = true }
             }
             .onDisappear { zoom = false }
+            .overlay {
+                if let t = trailer {
+                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd)
+                        .opacity(trailerShown ? 1 : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipped()
             .parallaxScroll(height: h)
             .overlay { HeroShade().allowsHitTesting(false) }
             // وقت السحب لتحت (وأنت فوق): الصورة وتظليلها يكبرون من تحت لفوق بنفس مسافة السحب ويعبون الفراغ،
