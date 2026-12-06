@@ -848,8 +848,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             // أول ما يبدأ: ضغطة وهمية مكان فاضي بالمشغل (يختفي زر الإيقاف)، وبعدها مباشرة يختفي البوستر
             @android.webkit.JavascriptInterface fun playing() { w.post {
                 if (trailerWeb !== w) return@post
-                if (!tapped) { tapped = true; w.performClick(); w.postDelayed({ if (trailerWeb === w) w.animate().alpha(1f).setDuration(350).start() }, 250) }
-                else w.animate().alpha(1f).setDuration(350).start()
+                if (!tapped) { tapped = true; w.performClick(); w.postDelayed({ if (trailerWeb === w) w.animate().alpha(1f).setDuration(900).start() }, 250) }
+                else w.animate().alpha(1f).setDuration(900).start()
             } }
             // وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
             @android.webkit.JavascriptInterface fun hide() { w.post { if (trailerWeb === w) w.animate().alpha(0f).setDuration(200).start() } }
@@ -858,10 +858,10 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         // بنفس مقاس الصورة بالضبط — الفيديو يتكبر داخله (يتعبى ويتقص: عنوان يوتيوب وعلاماته برا)
         w.setBackgroundColor(0)
         slot.addView(w, FrameLayout.LayoutParams(MATCH, MATCH))
-        // نفس تظليل الصورة (الكتابة تنقرا)
+        // تظليل فوق التريلر (زي Apple TV): أسفله رمادي غامق بدل الأسود — يطلع بهدوء مع التريلر ويختفي معه
         slot.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x40000000, 0x00000000, 0x00000000, (C.BG and 0x00FFFFFF) or 0xA6000000.toInt(), C.BG))
+                intArrayOf(0x40000000, 0x00000000, 0x001C1C1E, 0xD91C1C1E.toInt(), 0xFF1C1C1E.toInt()))
             alpha = 0f
             w.animate().setUpdateListener { _ -> alpha = w.alpha }
         }, FrameLayout.LayoutParams(MATCH, MATCH))

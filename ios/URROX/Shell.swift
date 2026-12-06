@@ -1612,7 +1612,7 @@ struct ParallaxPoster: View {
             }
             .clipped()
             .parallaxScroll(height: h)
-            .overlay { HeroShade().allowsHitTesting(false) }
+            .overlay { HeroShade(gray: trailer != nil && trailerShown).allowsHitTesting(false) }
             // وقت السحب لتحت (وأنت فوق): الصورة وتظليلها يكبرون من تحت لفوق بنفس مسافة السحب ويعبون الفراغ،
             // ولما ترجع يصغرون بنفس الطريق (صورة وحدة = بدون تبديل ولا نطة)
             .visualEffect { c, p in
@@ -1682,12 +1682,23 @@ struct TopFade: View {
 
 /// تظليل الإعلان: ظل خفيف فوق (الساعة تبان) ويذوب بلون الخلفية من تحت — نفسه بالصفحة وبالطبقة الممدودة
 struct HeroShade: View {
+    /// التريلر شغال (زي Apple TV): أسفل الإعلان يصير رمادي غامق بدل الأسود — يتبدل بهدوء
+    var gray = false
     var body: some View {
         // ظل أخف: فوق شوي (للعنوان والأزرار)، والصورة واضحة لين قريب الكتابة تحت
-        LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
-                               .init(color: .clear, location: 0.55), .init(color: Theme.bg.opacity(0.65), location: 0.82),
-                               .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+        ZStack {
+            LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
+                                   .init(color: .clear, location: 0.55), .init(color: Theme.bg.opacity(0.65), location: 0.82),
+                                   .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+                .opacity(gray ? 0 : 1)
+            LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
+                                   .init(color: Self.trailerGray.opacity(0), location: 0.5), .init(color: Self.trailerGray.opacity(0.85), location: 0.72),
+                                   .init(color: Self.trailerGray, location: 0.9)], startPoint: .top, endPoint: .bottom)
+                .opacity(gray ? 1 : 0)
+        }
+        .animation(.easeInOut(duration: 1.2), value: gray)
     }
+    static let trailerGray = Color(red: 0.11, green: 0.11, blue: 0.118)       // #1C1C1E
 }
 
 
