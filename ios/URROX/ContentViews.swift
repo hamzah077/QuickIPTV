@@ -989,6 +989,8 @@ struct DetailsView: View {
                 .accessibilityLabel("رجوع")
             }
             Spacer()
+            // زر الصوت: يطلع لما يشتغل التيزر (مكتوم من البداية)
+            if teaserShown { HeroMuteButton(size: 46).transition(.opacity.combined(with: .scale(scale: 0.8))) }
             HStack(spacing: 0) {
                 if !vod.isSeries {
                     DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)", size: 46)
@@ -1007,6 +1009,7 @@ struct DetailsView: View {
         .padding(.horizontal, 16)
         .padding(.top, Self.topInset)
         .ignoresSafeArea(edges: .top)
+        .animation(.easeOut(duration: 0.25), value: teaserShown)
     }
 
     /// زر التشغيل: لو فيه «وين وصلت» = ▶ وخط التقدم والوقت الباقي (زي Apple TV)، غير كذا «تشغيل»
@@ -1159,7 +1162,8 @@ struct DetailsView: View {
                             HeroTrailer(videoID: t,
                                         onPlaying: { withAnimation(.easeOut(duration: 0.35)) { teaserShown = true } },
                                         onEnd: { withAnimation(.easeInOut(duration: 0.5)) { teaserShown = false; teaser = nil } },
-                                        onHide: { withAnimation(.easeOut(duration: 0.2)) { teaserShown = false } })
+                                        onHide: { withAnimation(.easeOut(duration: 0.2)) { teaserShown = false } },
+                                        muted: HeroSound.shared.muted)
                                 .id(t)
                                 .opacity(teaserShown ? 1 : 0)
                                 .allowsHitTesting(false)

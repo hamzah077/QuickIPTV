@@ -102,6 +102,30 @@ setTimeout(function(){if(!player||!player.getPlayerState)post('failed');},15000)
 """ }
 }
 
+/// صوت التيزر ورا البوستر الكبير: مكتوم من البداية، وزر 🔇/🔊 فوق يفتحه ويكتمه (لكل التيزرات لين يقفل التطبيق)
+@MainActor @Observable final class HeroSound {
+    static let shared = HeroSound()
+    var muted = true
+}
+
+/// زر الصوت (دائرة زجاج زي Apple TV) — يطلع بس والتيزر شغال
+struct HeroMuteButton: View {
+    var size: CGFloat = 42
+    @State private var sound = HeroSound.shared
+    var body: some View {
+        Button { sound.muted.toggle() } label: {
+            Image(systemName: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: size, height: size)
+        }
+        .glassTint(size / 2, .black.opacity(0.3))
+        .environment(\.colorScheme, .dark)
+        .accessibilityLabel(sound.muted ? String(localized: "تشغيل الصوت") : String(localized: "كتم الصوت"))
+        .sensoryFeedback(.selection, trigger: sound.muted)
+    }
+}
+
 /// تريلر الإعلان الكبير بالرئيسية: يوتيوب بدون صوت ولا أزرار، من البداية.
 /// بنفس مقاس صورة الإعلان بالضبط: الفيديو يتكبر داخله (يتعبى ويتقص — يختفي عنوان يوتيوب فوق وعلاماته تحت).
 /// ما ياخذ اللمس (السحب يروح للإعلان نفسه). يبلغ لما يبدأ يعرض فعلا (بعد ما تختفي علامات يوتيوب) ولما يخلص/يرفض
@@ -111,6 +135,8 @@ struct HeroTrailer: UIViewRepresentable {
     let onEnd: () -> Void
     /// وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
     var onHide: () -> Void = {}
+    /// مكتوم؟ (من HeroSound) — يتغير = ينفذ بالمشغل على طول
+    var muted: Bool = true
 
     func makeCoordinator() -> Coordinator { Coordinator(videoID: videoID, onPlaying: onPlaying, onEnd: onEnd, onHide: onHide) }
 
@@ -158,7 +184,9 @@ struct HeroTrailer: UIViewRepresentable {
         return w
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        if context.coordinator.muted != muted { context.coordinator.muted = muted; context.coordinator.applyMute() }
+    }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "urrox")
@@ -173,6 +201,10 @@ struct HeroTrailer: UIViewRepresentable {
         weak var web: WKWebView?
         private var done = false
         private var desktop = true
+        var muted = true
+        func applyMute() {
+            web?.evaluateJavaScript(muted ? "try{player.mute()}catch(e){}" : "try{player.unMute();player.setVolume(100)}catch(e){}")
+        }
         init(videoID: String, onPlaying: @escaping () -> Void, onEnd: @escaping () -> Void, onHide: @escaping () -> Void) {
             self.videoID = videoID; self.onPlaying = onPlaying; self.onEnd = onEnd; self.onHide = onHide
         }
@@ -187,7 +219,7 @@ struct HeroTrailer: UIViewRepresentable {
             DispatchQueue.main.async {
                 guard !self.done else { return }
                 switch s {
-                case "playing": self.onPlaying()
+                case "playing": self.applyMute(); self.onPlaying()
                 case "hide": self.onHide()
                 case "failed" where self.desktop:
                     // نسخة الكمبيوتر ما اشتغلت على هالجهاز: نرجع لمشغل الجوال (أحسن من ما يطلع تريلر)

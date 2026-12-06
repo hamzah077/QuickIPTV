@@ -768,6 +768,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         bar.addView(a.text("الرئيسية", 32f, 0xFFFFFFFF.toInt(), bold = true).apply {
             setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x59000000)
         }, lp(0, WRAP, 1f))
+        // زر الصوت: يطلع لما يشتغل تريلر الإعلان (مكتوم من البداية)
+        heroMute = HeroTeaser.muteButton(a).also { bar.addView(it, lp(a.dp(40), a.dp(40)).apply { marginStart = a.dp(8) }) }
         for ((ic, label, go) in listOf(Triple(R.drawable.ic_download, "التحميلات", "downloads"))) {
             bar.addView(FrameLayout(a).apply {
                 background = rounded(0x59000000, a.dpf(20f), 0x33FFFFFF, a.dp(1))
@@ -789,6 +791,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 
     // ---------- تريلر الإعلان الكبير: ثبت ثانيتين = يشتغل مكان الصورة (ورا الكتابة والأزرار) بدون صوت من البداية (يطفى من الإعدادات) ----------
     private var trailerWeb: android.webkit.WebView? = null
+    private var heroMute: View? = null
 
     private fun heroTrailers(pager: RecyclerView, slot: FrameLayout, items: List<HeroItem>, h: Int) {
         if (a.tv) return
@@ -796,6 +799,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         fun stop() {
             val w = trailerWeb ?: return
             trailerWeb = null
+            HeroTeaser.showButton(heroMute, false)
             w.animate().cancel()
             slot.removeAllViews()
             runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
@@ -890,11 +894,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             // أول ما يبدأ: ضغطة وهمية مكان فاضي بالمشغل (يختفي زر الإيقاف)، وبعدها مباشرة يختفي البوستر
             @android.webkit.JavascriptInterface fun playing() { w.post {
                 if (trailerWeb !== w) return@post
+                HeroTeaser.applyMute(w); HeroTeaser.showButton(heroMute, true)
                 if (!tapped) { tapped = true; w.performClick(); w.postDelayed({ if (trailerWeb === w) w.animate().alpha(1f).setDuration(900).start() }, 250) }
                 else w.animate().alpha(1f).setDuration(900).start()
             } }
             // وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
-            @android.webkit.JavascriptInterface fun hide() { w.post { if (trailerWeb === w) w.animate().alpha(0f).setDuration(200).start() } }
+            @android.webkit.JavascriptInterface fun hide() { w.post { if (trailerWeb === w) { w.animate().alpha(0f).setDuration(200).start(); HeroTeaser.showButton(heroMute, false) } } }
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && trailerWeb === w) { done = true; onEnd() } } }
         }, "URROX")
         // بنفس مقاس الصورة بالضبط — الفيديو يتكبر داخله (يتعبى ويتقص: عنوان يوتيوب وعلاماته برا)
@@ -907,6 +912,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             alpha = 0f
             w.animate().setUpdateListener { _ -> alpha = w.alpha }
         }, FrameLayout.LayoutParams(MATCH, MATCH))
+        HeroTeaser.track(w)
         w.loadDataWithBaseURL("https://urrox.app/", heroHtml(yt), "text/html", "utf-8", null)
     }
 

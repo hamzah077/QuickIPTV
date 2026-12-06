@@ -1,6 +1,7 @@
 package com.urrox.player
 
 import android.content.Context
+import android.view.View
 import android.widget.FrameLayout
 
 /**
@@ -9,9 +10,49 @@ import android.widget.FrameLayout
  */
 object HeroTeaser {
     private const val DEAD = "dead"
+
+    // ---------- الصوت: مكتوم من البداية، وزر 🔇/🔊 فوق يفتحه ويكتمه لكل التيزرات (لين يقفل التطبيق) ----------
+    var muted = true
+        private set
+    private val webs = java.util.WeakHashMap<android.webkit.WebView, Boolean>()
+    private val buttons = mutableListOf<java.lang.ref.WeakReference<android.widget.ImageView>>()
+    fun track(w: android.webkit.WebView) { webs[w] = true }
+    fun applyMute(w: android.webkit.WebView) {
+        w.evaluateJavascript(if (muted) "try{player.mute()}catch(e){}" else "try{player.unMute();player.setVolume(100)}catch(e){}", null)
+    }
+    fun toggle() {
+        muted = !muted
+        webs.keys.toList().forEach { if (it.tag != DEAD) applyMute(it) }
+        buttons.removeAll { it.get() == null }
+        buttons.forEach { it.get()?.let { iv -> paint(iv) } }
+    }
+    private fun paint(iv: android.widget.ImageView) {
+        iv.setImageResource(if (muted) R.drawable.ic_mute else R.drawable.ic_volume)
+        (iv.parent as? View)?.contentDescription = if (muted) "تشغيل الصوت" else "كتم الصوت"
+    }
+    /** زر الصوت (دائرة زجاج غامقة زي Apple TV) — مخفي لين يشتغل التيزر */
+    fun muteButton(ctx: Context): android.widget.FrameLayout = android.widget.FrameLayout(ctx).apply {
+        val d = ctx.resources.displayMetrics.density
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x8C1C1C1E.toInt()); setStroke((d).toInt(), 0x33FFFFFF)
+        }
+        isClickable = true; isFocusable = true; visibility = View.GONE; alpha = 0f
+        val iv = android.widget.ImageView(ctx).apply { imageTintList = android.content.res.ColorStateList.valueOf(-0x1) }
+        addView(iv, android.widget.FrameLayout.LayoutParams((20 * d).toInt(), (20 * d).toInt(), android.view.Gravity.CENTER))
+        buttons += java.lang.ref.WeakReference(iv)
+        paint(iv)
+        setOnClickListener { toggle(); performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK) }
+    }
+    /** يطلع الزر بتلاشي لما يبدأ التيزر يعرض، ويختفي لما يوقف/يخلص */
+    fun showButton(b: View?, on: Boolean) {
+        b ?: return
+        b.animate().cancel()
+        if (on) { if (b.visibility != View.VISIBLE) { b.visibility = View.VISIBLE; b.alpha = 0f }; b.animate().alpha(1f).setDuration(250).start() }
+        else if (b.visibility == View.VISIBLE) b.animate().alpha(0f).setDuration(200).withEndAction { b.visibility = View.GONE }.start()
+    }
     /** يركّب التيزر داخل [slot] (بمقاس الصورة)؛ يطلع بتلاشي أول ما يبدأ يعرض. يرجع المشغل (عشان توقفه) */
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    fun start(ctx: Context, slot: FrameLayout, ids: String, onEnd: () -> Unit): android.webkit.WebView? {
+    fun start(ctx: Context, slot: FrameLayout, ids: String, onVisible: (Boolean) -> Unit = {}, onEnd: () -> Unit): android.webkit.WebView? {
         val w = try {
             object : android.webkit.WebView(ctx) {
                 override fun dispatchTouchEvent(ev: android.view.MotionEvent) = false
@@ -37,14 +78,16 @@ object HeroTeaser {
         w.addJavascriptInterface(object {
             @android.webkit.JavascriptInterface fun playing() { w.post {
                 if (w.tag == DEAD) return@post
+                applyMute(w); onVisible(true)
                 if (!tapped) { tapped = true; w.performClick(); w.postDelayed({ if (w.tag != DEAD) w.animate().alpha(1f).setDuration(900).start() }, 250) }
                 else w.animate().alpha(1f).setDuration(900).start()
             } }
-            @android.webkit.JavascriptInterface fun hide() { w.post { if (w.tag != DEAD) w.animate().alpha(0f).setDuration(200).start() } }
-            @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && w.tag != DEAD) { done = true; onEnd() } } }
+            @android.webkit.JavascriptInterface fun hide() { w.post { if (w.tag != DEAD) { w.animate().alpha(0f).setDuration(200).start(); onVisible(false) } } }
+            @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && w.tag != DEAD) { done = true; onVisible(false); onEnd() } } }
         }, "URROX")
         w.setBackgroundColor(0)
         slot.addView(w, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        track(w)
         w.loadDataWithBaseURL("https://urrox.app/", html(ids), "text/html", "utf-8", null)
         return w
     }

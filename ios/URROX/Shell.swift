@@ -1060,6 +1060,8 @@ struct PhoneHomeTV: View {
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
+            // زر الصوت: يطلع لما يشتغل تريلر الإعلان (مكتوم من البداية)
+            if trailerPlaying { HeroMuteButton().transition(.opacity.combined(with: .scale(scale: 0.8))).padding(.trailing, 8) }
             Button(action: onProfile) {
                 Text(String(model.current?.name.first ?? "U").uppercased())
                     .font(.headline.weight(.bold)).foregroundStyle(.white)
@@ -1073,6 +1075,7 @@ struct PhoneHomeTV: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, Self.topInset + 4)
+        .animation(.easeOut(duration: 0.25), value: trailerPlaying)
     }
 
     /// يتغير لما يتغير السجل أو تتحمل القوائم
@@ -1613,7 +1616,7 @@ struct ParallaxPoster: View {
             .onDisappear { zoom = false }
             .overlay {
                 if let t = trailer {
-                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd, onHide: onTrailerHide)
+                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd, onHide: onTrailerHide, muted: HeroSound.shared.muted)
                         .id(t)          // فيديو ثاني = مشغل جديد (ما يكمل القديم بنفس المكان)
                         .opacity(trailerShown ? 1 : 0)
                         .allowsHitTesting(false)

@@ -279,9 +279,13 @@ class DetailsActivity : Activity() {
     private var logoUrl: String? = null
     private fun startTeaser() {
         if (!Store.heroTrailer || teaserIds.isEmpty() || teaserWeb != null || paused || mini != null || teaserSlot.parent == null) return
-        teaserWeb = HeroTeaser.start(this, teaserSlot, teaserIds) { stopTeaser(); teaserIds = "" }
+        teaserWeb = HeroTeaser.start(this, teaserSlot, teaserIds, onVisible = { on -> teaserShown = on; HeroTeaser.showButton(teaserMute, on) }) { stopTeaser(); teaserIds = "" }
     }
-    private fun stopTeaser() { HeroTeaser.stop(teaserWeb); teaserWeb = null }
+    private fun stopTeaser() { HeroTeaser.stop(teaserWeb); teaserWeb = null; teaserShown = false; HeroTeaser.showButton(teaserMute, false) }
+    /** زر الصوت الحالي (ينبني مع الصفحة) — يطلع على طول لو التيزر شغال */
+    private var teaserMute: View? = null
+    private var teaserShown = false
+    private fun muteBtn(b: View) { teaserMute = b; if (teaserShown) { b.visibility = View.VISIBLE; b.alpha = 1f } }
 
     /** يجهز البوستر الكبير (النسخة السريعة) وشعار الاسم بالذاكرة — بحد أقصى ١٫٥ ث — وبعدها تطلع الصفحة */
     private fun prepareOpen(cover: View) {
@@ -856,6 +860,9 @@ class DetailsActivity : Activity() {
         hero.addView(info, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
             FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply { topMargin = inT + dp(8); marginEnd = dp(12) + maxOf(inL, inR) })
+        // زر الصوت: يطلع لما يشتغل التيزر
+        hero.addView(HeroTeaser.muteButton(this).also { muteBtn(it) },
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(8); marginStart = dp(16) + maxOf(inL, inR) })
         col.addView(hero, lp(MATCH, heroH))
 
         val side = dp(24) + maxOf(inL, inR)
@@ -1091,6 +1098,8 @@ class DetailsActivity : Activity() {
             tools.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", 46) { downloadSeason() }.apply { background = focusBg(normal = 0, radius = 23); tag = "dlseason" })
         }
         tools.addView(glassCircle(R.drawable.ic_share, "مشاركة", 46) { share() }.apply { background = focusBg(normal = 0, radius = 23); tag = "share" })
+        // زر الصوت: يطلع لما يشتغل التيزر (مكتوم من البداية)
+        tools.addView(HeroTeaser.muteButton(this).apply { background = focusBg(normal = 0, radius = 23) }.also { muteBtn(it) }, lp(dp(46), dp(46)))
         heroTop += tools
         hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(46), Gravity.TOP or Gravity.END).apply {
             topMargin = inT + dp(6); marginEnd = dp(16) + maxOf(inL, inR)
