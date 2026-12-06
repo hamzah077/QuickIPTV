@@ -2414,6 +2414,8 @@ struct ZoomIn: ViewModifier, Animatable {
     var p: Double
     let rect: CGRect
     let screen: CGSize
+    /// صورة البوستر اللي ضغطته: فوق الصفحة بنفس مكانه، تكبر معها وتتلاشى (تكشف الصفحة تحتها)
+    var poster: String = ""
     var animatableData: Double {
         get { p }
         set { p = newValue }
@@ -2425,7 +2427,18 @@ struct ZoomIn: ViewModifier, Animatable {
         // النقطة اللي تبقى مكانها: A + s0·(0 − A) = مكان البوستر ⇒ A = المكان / (1 − s0)
         let ax = rect.minX / (1 - s0), ay = rect.minY / (1 - s0)
         let h0 = min(rect.height / s0, H)
+        // البوستر يغطي الصفحة أول، ويتلاشى بأول ٦٠٪ من الحركة
+        let fade = max(0, 1 - p / 0.6)
         content
+            .overlay(alignment: .top) {
+                if p < 1, !poster.isEmpty {
+                    CachedImage(url: poster, size: rect.size)
+                        .frame(width: W, height: h0)
+                        .clipped()
+                        .opacity(fade)
+                        .allowsHitTesting(false)
+                }
+            }
             .mask(alignment: .top) {
                 // بمقاس البوستر وزواياه ← أكبر من الشاشة (ما يقص شي)
                 RoundedRectangle(cornerRadius: (12 / s0) * (1 - p), style: .continuous)
@@ -2433,7 +2446,7 @@ struct ZoomIn: ViewModifier, Animatable {
                     .offset(y: -1000 * p)
             }
             .scaleEffect(s, anchor: UnitPoint(x: ax / W, y: ay / H))
-            .opacity(0.3 + 0.7 * min(1, p * 1.6))
+            // (قبل: الصفحة تبدأ شفافة ٣٠٪ = البوستر الأصلي تحتها يبان ويبقى مكانه وهي تكبر)
     }
 }
 
@@ -2535,7 +2548,7 @@ struct DetailsOverlay: View {
         .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
         .allowsHitTesting(!flying)
         // الفتح: الصفحة تكبر من البوستر — كل فريم محسوب من تقدم واحد (قبل: انتقال SwiftUI يوصل ٩٣٪ وينط للشاشة كاملة بفريم واحد)
-        .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen))
+        .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen, poster: item.vod.icon))
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
         // مكان الصفحة: بس لما تكون بمقاسها الكامل — وقت التكبير يتغير كل فريم، وكل تغيير يعيد بناء الصفحة كاملة (= تقطيع)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
