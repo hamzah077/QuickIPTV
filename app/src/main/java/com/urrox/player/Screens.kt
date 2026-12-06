@@ -829,10 +829,14 @@ setTimeout(function(){if(!started)URROX.ended();},14000);
     /** صفحة الإعلان: الصورة وتظليلها بس (الكتابة والأزرار ثابتة فوق — أسلوب Apple TV مثل الآيفون) */
     private fun heroPage(f: FrameLayout, x: HeroItem) {
         f.removeAllViews()
-        f.addView(ImageView(a).apply {
+        // الصورة داخل حاوية: الحاوية تكبر مع السحب (heroFx)، والصورة نفسها تقرب بهدوء وهي معروضة (زي Apple TV) لين يطلع التريلر
+        val img = ImageView(a).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             load(x.image.ifEmpty { null }) { size(720, 1080) }
-        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        f.addView(FrameLayout(a).apply { clipChildren = true; addView(img, FrameLayout.LayoutParams(MATCH, MATCH)) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        img.scaleX = 1f; img.scaleY = 1f
+        img.animate().scaleX(1.1f).scaleY(1.1f).setDuration(9000).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
         f.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,

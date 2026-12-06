@@ -1030,7 +1030,7 @@ struct PhoneHomeTV: View {
                     LazyHStack(spacing: 0) {
                         ForEach(0..<f.count, id: \.self) { i in
                             // التريلر داخل صورة الإعلان نفسها (ورا التظليل والكتابة والأزرار — ما يغطي شي) وبنفس مقاسها بالضبط
-                            ParallaxPoster(url: f[i].image, kenBurns: kind != .all, h: hh,
+                            ParallaxPoster(url: f[i].image, kenBurns: true, h: hh,      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
                                            trailer: i == trailerPage && i == cur ? trailerID : nil, trailerShown: trailerPlaying,
                                            onTrailerPlaying: { withAnimation(.easeInOut(duration: 1.2)) { trailerPlaying = true } },
                                            onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },
