@@ -186,9 +186,9 @@ enum TMDB {
         return nil
     }
 
-    private static func get(_ p: String, _ q: [String: String]) async -> [String: Any]? {
+    private static func get(_ p: String, _ q: [String: String], lang: String = "en-US") async -> [String: Any]? {
         var c = URLComponents(string: base + p)
-        c?.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "language", value: "en-US")]
+        c?.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "language", value: lang)]
             + q.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let u = c?.url, let res = try? await URLSession.shared.data(from: u),
               (res.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
@@ -221,5 +221,132 @@ enum TMDB {
         s = s.replacingOccurrences(of: #"\s[-–—:.]+\s|\s[-–—:.]+$|^[-–—:.]+\s"#, with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " -–—:.,"))
         return (s, year)
+    }
+}
+
+
+// MARK: - تفاصيل إضافية من TMDB لصفحة الفيلم/المسلسل (زي Apple TV): الطاقم بصورهم، الحلقات بصورها ووصفها، الإعلانات، والسلسلة
+
+struct TMDBPerson: Hashable { let name: String; let role: String; let photo: String }
+struct TMDBEpisode: Hashable { let still: String; let overview: String; let name: String; let runtime: Int; let air: String }
+struct TMDBVideo: Hashable, Identifiable { var id: String { key }; let key: String; let name: String; let type: String }
+struct TMDBPart: Hashable, Identifiable { var id: String { title + year }; let title: String; let year: String; let poster: String }
+struct TMDBCollection: Hashable { let name: String; let parts: [TMDBPart] }
+
+extension TMDB {
+    /// ذاكرة الجلسة (ما تنحفظ بالجهاز — تتجدد مع كل تشغيل للتطبيق)
+    private static let xLock = NSLock()
+    nonisolated(unsafe) private static var xMem: [String: Any] = [:]
+    private static func xGet<T>(_ k: String) -> T? { xLock.lock(); defer { xLock.unlock() }; return xMem[k] as? T }
+    private static func xSet(_ k: String, _ v: Any) { xLock.lock(); xMem[k] = v; xLock.unlock() }
+    private static func vk(_ vod: Vod) -> String { (vod.isSeries ? "series:" : "movie:") + vod.id }
+
+    /// الطاقم: المخرج أول، وبعده الممثلين (بالترتيب) — صورة كل واحد (لو موجودة) واسم الشخصية
+    static func credits(_ vod: Vod) async -> [TMDBPerson] {
+        let k = "cr:" + vk(vod)
+        if let c: [TMDBPerson] = xGet(k) { return c }
+        guard let id = await tmdbID(vod, info: nil), id > 0 else { return [] }
+        let path = vod.isSeries ? "/tv/\(id)/aggregate_credits" : "/movie/\(id)/credits"
+        guard let o = await get(path, [:]) else { return [] }
+        func photo(_ p: [String: Any]) -> String { (p["profile_path"] as? String).map { "https://image.tmdb.org/t/p/w185" + $0 } ?? "" }
+        var out: [TMDBPerson] = []
+        for c in (o["crew"] as? [[String: Any]] ?? []) where (c["job"] as? String) == "Director" || ((c["jobs"] as? [[String: Any]])?.contains { ($0["job"] as? String) == "Director" } ?? false) {
+            if let n = c["name"] as? String, !out.contains(where: { $0.name == n }) { out.append(TMDBPerson(name: n, role: String(localized: "مخرج"), photo: photo(c))) }
+            if out.count >= 2 { break }
+        }
+        for c in (o["cast"] as? [[String: Any]] ?? []).prefix(20) {
+            guard let n = c["name"] as? String else { continue }
+            let role = (c["character"] as? String) ?? ((c["roles"] as? [[String: Any]])?.first?["character"] as? String) ?? ""
+            out.append(TMDBPerson(name: n, role: role.isEmpty ? String(localized: "تمثيل") : role, photo: photo(c)))
+        }
+        xSet(k, out)
+        return out
+    }
+
+    /// حلقات موسم: صورة لقطة، والوصف (عربي لو موجود، غير كذا إنجليزي)، والاسم والمدة وتاريخ العرض — بالرقم
+    static func season(_ vod: Vod, _ n: Int) async -> [Int: TMDBEpisode] {
+        let k = "se:\(n):" + vk(vod)
+        if let c: [Int: TMDBEpisode] = xGet(k) { return c }
+        guard vod.isSeries, let id = await tmdbID(vod, info: nil), id > 0 else { return [:] }
+        async let ar = get("/tv/\(id)/season/\(n)", [:], lang: "ar")
+        async let en = get("/tv/\(id)/season/\(n)", [:])
+        let (a, e) = await (ar, en)
+        var arMap: [Int: [String: Any]] = [:]
+        for x in (a?["episodes"] as? [[String: Any]] ?? []) { if let num = x["episode_number"] as? Int { arMap[num] = x } }
+        var out: [Int: TMDBEpisode] = [:]
+        for x in (e?["episodes"] as? [[String: Any]] ?? a?["episodes"] as? [[String: Any]] ?? []) {
+            guard let num = x["episode_number"] as? Int else { continue }
+            let r = arMap[num]
+            let ov = ((r?["overview"] as? String).flatMap { $0.isEmpty ? nil : $0 }) ?? (x["overview"] as? String ?? "")
+            out[num] = TMDBEpisode(still: (x["still_path"] as? String).map { "https://image.tmdb.org/t/p/w500" + $0 } ?? "",
+                                   overview: ov, name: x["name"] as? String ?? "", runtime: x["runtime"] as? Int ?? 0,
+                                   air: x["air_date"] as? String ?? "")
+        }
+        if a != nil || e != nil { xSet(k, out) }
+        return out
+    }
+
+    /// كل الفيديوهات الرسمية على يوتيوب: التريلرات أول، بعدها التيزرات، والمقاطع والكواليس
+    static func videos(_ vod: Vod) async -> [TMDBVideo] {
+        let k = "vi:" + vk(vod)
+        if let c: [TMDBVideo] = xGet(k) { return c }
+        guard let id = await tmdbID(vod, info: nil), id > 0 else { return [] }
+        guard let o = await get("/\(vod.isSeries ? "tv" : "movie")/\(id)/videos", ["include_video_language": "en,ar,null"]) else { return [] }
+        let order = ["Trailer": 0, "Teaser": 1, "Clip": 2, "Featurette": 3, "Behind the Scenes": 4]
+        let vids = (o["results"] as? [[String: Any]] ?? [])
+            .filter { ($0["site"] as? String) == "YouTube" && order[$0["type"] as? String ?? ""] != nil && !(($0["key"] as? String) ?? "").isEmpty }
+            .sorted {
+                let a = order[$0["type"] as? String ?? ""] ?? 9, b = order[$1["type"] as? String ?? ""] ?? 9
+                if a != b { return a < b }
+                let oa = $0["official"] as? Bool ?? false, ob = $1["official"] as? Bool ?? false
+                if oa != ob { return oa }
+                return ($0["published_at"] as? String ?? "") > ($1["published_at"] as? String ?? "")
+            }
+        var seen = Set<String>()
+        let out: [TMDBVideo] = vids.compactMap { v in
+            guard let key = v["key"] as? String, seen.insert(key).inserted else { return nil }
+            let t = v["type"] as? String ?? ""
+            let label = t == "Trailer" ? String(localized: "تريلر") : t == "Teaser" ? String(localized: "تيزر") : t == "Clip" ? String(localized: "مقطع") : String(localized: "كواليس")
+            return TMDBVideo(key: key, name: v["name"] as? String ?? "", type: label)
+        }.prefix(12).map { $0 }
+        xSet(k, out)
+        return out
+    }
+
+    /// السلسلة اللي الفيلم جزء منها (لو فيه) وأجزاؤها بالترتيب
+    static func collection(_ vod: Vod) async -> TMDBCollection? {
+        guard !vod.isSeries else { return nil }
+        let k = "co:" + vk(vod)
+        if let c: TMDBCollection = xGet(k) { return c }
+        if let none: Bool = xGet(k + "-none"), none { return nil }
+        guard let id = await tmdbID(vod, info: nil), id > 0, let m = await get("/movie/\(id)", [:]) else { return nil }
+        guard let bc = m["belongs_to_collection"] as? [String: Any], let cid = bc["id"] as? Int,
+              let c = await get("/collection/\(cid)", [:]) else { xSet(k + "-none", true); return nil }
+        let parts = (c["parts"] as? [[String: Any]] ?? [])
+            .sorted { ($0["release_date"] as? String ?? "9999") < ($1["release_date"] as? String ?? "9999") }
+            .compactMap { p -> TMDBPart? in
+                guard let t = p["title"] as? String else { return nil }
+                return TMDBPart(title: t, year: String((p["release_date"] as? String ?? "").prefix(4)),
+                                poster: (p["poster_path"] as? String).map { "https://image.tmdb.org/t/p/w342" + $0 } ?? "")
+            }
+        guard parts.count > 1 else { xSet(k + "-none", true); return nil }
+        let out = TMDBCollection(name: c["name"] as? String ?? (bc["name"] as? String ?? ""), parts: parts)
+        xSet(k, out)
+        return out
+    }
+
+    /// يطابق اسم (وسنة) من TMDB مع فيلم بالسيرفر
+    static func match(_ title: String, year: String, in list: [Vod]) -> Vod? {
+        func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let q = norm(title)
+        guard !q.isEmpty else { return nil }
+        var fallback: Vod?
+        for v in list {
+            let (n, y) = clean(v.name)
+            guard norm(n) == q else { continue }
+            if y == nil || year.isEmpty || y == year { return v }
+            if fallback == nil { fallback = v }
+        }
+        return fallback
     }
 }

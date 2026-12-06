@@ -818,6 +818,14 @@ struct DetailsView: View {
     @State private var pageW: CGFloat = 0
     /// الصفحة تفتح غامقة لين يتحمل المهم (البوستر وشعار الاسم) وبعدها تطلع كلها مرة وحدة (زي Apple TV) — بحد أقصى ١٫٥ ث
     @State private var ready = false
+    /// من TMDB (زي Apple TV): الطاقم بصورهم، حلقات كل موسم بصورها ووصفها، كل الإعلانات، والسلسلة
+    @State private var tmCast: [TMDBPerson] = []
+    @State private var tmSeasons: [Int: [Int: TMDBEpisode]] = [:]
+    @State private var tmVideos: [TMDBVideo] = []
+    @State private var tmCollection: TMDBCollection?
+    @State private var showCollection = false
+    /// الإعلان اللي ضغطته من الصف (nil = الأول)
+    @State private var pickedTrailer: String?
     /// التريلر (يوتيوب) من بيانات السيرفر
     @State private var trailer = ""
     @State private var showTrailer = false
@@ -903,6 +911,13 @@ struct DetailsView: View {
             }
         }
         .onChange(of: season) { _, _ in if loaded { saveCache() } }
+        // حلقات الموسم من TMDB (الصور والوصف) — كل ما تغير الموسم
+        .task(id: "tmse|\(season)|\(vod.isSeries)") {
+            guard vod.isSeries, tmSeasons[season] == nil else { return }
+            let n = season
+            let m = await TMDB.season(vod, n)
+            if !m.isEmpty { withAnimation(.easeOut(duration: 0.25)) { tmSeasons[n] = m } }
+        }
     }
 
     // MARK: الآيفون — أسلوب Apple TV
@@ -926,6 +941,7 @@ struct DetailsView: View {
                     trailerShelf.id("trailers")
                     similarShelf.id("related")
                     castShelf.id("cast")
+                    collectionShelf.id("collection")
                     aboutCard.id("about")
                     infoSection.id("info")
                     languagesSection.id("langs")
@@ -945,7 +961,7 @@ struct DetailsView: View {
         // أزرار فوق (رجوع، تحميل ومشاركة) نرسمها بأنفسنا بدل شريط التنقل حق النظام:
         // شريط النظام كان يغير المنطقة الآمنة بعد ما تخلص حركة الفتح = الصفحة تنط لفوق آخر الحركة
         .overlay(alignment: .top) { phoneTopBar }
-        .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
+        .fullScreenCover(isPresented: $showTrailer, onDismiss: { pickedTrailer = nil }) { TrailerPlayer(videoID: pickedTrailer ?? trailerID) }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .init("demoScrollDetails"))) { n in
             withAnimation(.smooth(duration: 0.6)) { proxy.scrollTo(n.object as? String ?? "", anchor: .top) }
@@ -1363,7 +1379,36 @@ struct DetailsView: View {
     }
 
     @ViewBuilder private var trailerShelf: some View {
-        if !trailerID.isEmpty {
+        if !tmVideos.isEmpty {
+            // كل الإعلانات الرسمية (TMDB): صف يتمرر — الصورة والاسم والنوع، والضغط يشغله بملء الشاشة
+            let w = isPad ? 300 : Self.screenW * 0.6
+            VStack(alignment: .leading, spacing: 12) {
+                header(String(localized: "الإعلانات"))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(tmVideos) { v in
+                            Button { pickedTrailer = v.key; showTrailer = true } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Color.clear.frame(width: w, height: w * 9 / 16)
+                                        .overlay { Poster(url: "https://img.youtube.com/vi/\(v.key)/hqdefault.jpg", radius: 0) }
+                                        .overlay {
+                                            Image(systemName: "play.fill").font(.title3).foregroundStyle(.black)
+                                                .frame(width: 44, height: 44).background(.white.opacity(0.9), in: Circle())
+                                        }
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    Text(verbatim: v.name).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
+                                    Text(v.type).font(.caption).foregroundStyle(Theme.muted)
+                                }
+                                .frame(width: w, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressCard())
+                        }
+                    }
+                }
+                .scrollClipDisabled()
+            }
+        } else if !trailerID.isEmpty {
             let w = isPad ? 340 : Self.screenW * 0.63
             VStack(alignment: .leading, spacing: 12) {
                 header(String(localized: "الإعلانات"))
@@ -1394,7 +1439,9 @@ struct DetailsView: View {
 
     /// طاقم العمل: دوائر (أول حرفين من الاسم — السيرفر ما يرسل صورهم) والاسم والدور تحت
     @ViewBuilder private var castShelf: some View {
-        let people: [(String, String)] = extra.directors.map { ($0, String(localized: "مخرج")) } + extra.cast.map { ($0, String(localized: "تمثيل")) }
+        // من TMDB (بصورهم واسم الشخصية) — وإذا ما فيه: أسماء السيرفر بأول حرفين
+        let people: [(String, String, String)] = !tmCast.isEmpty ? tmCast.map { ($0.name, $0.role, $0.photo) }
+            : extra.directors.map { ($0, String(localized: "مخرج"), "") } + extra.cast.map { ($0, String(localized: "تمثيل"), "") }
         if !people.isEmpty {
             let d = isPad ? 120 : Self.screenW * 0.265
             VStack(alignment: .leading, spacing: 12) {
@@ -1406,6 +1453,7 @@ struct DetailsView: View {
                                 Circle().fill(LinearGradient(colors: [Color.primary.opacity(0.16), Color.primary.opacity(0.07)], startPoint: .top, endPoint: .bottom))
                                     .frame(width: d, height: d)
                                     .overlay { Text(verbatim: Self.initials(p.0)).font(.system(size: d * 0.3, weight: .semibold)).foregroundStyle(.secondary) }
+                                    .overlay { if !p.2.isEmpty { Poster(url: p.2, radius: d / 2, placeholder: false).frame(width: d, height: d) } }
                                 Text(verbatim: p.0).font(.subheadline).lineLimit(1)
                                 Text(p.1).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                             }
@@ -1415,6 +1463,41 @@ struct DetailsView: View {
                 }
                 .scrollClipDisabled()
             }
+        }
+    }
+
+    /// السلسلة (TMDB): كرت فيه بوسترات الأجزاء وجزءك محدد — الضغط يفتح الأجزاء (الموجود بالسيرفر ينفتح)
+    @ViewBuilder private var collectionShelf: some View {
+        if let c = tmCollection {
+            let mine = c.parts.firstIndex { TMDB.match($0.title, year: $0.year, in: [vod]) != nil }
+            VStack(alignment: .leading, spacing: 12) {
+                header(String(localized: "المجموعة"))
+                Button { showCollection = true } label: {
+                    HStack(spacing: 14) {
+                        HStack(spacing: -18) {
+                            ForEach(Array(c.parts.prefix(3).enumerated()), id: \.offset) { i, p in
+                                Poster(url: p.poster, radius: 8).frame(width: 58, height: 87)
+                                    .overlay { if i == mine { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(.white, lineWidth: 2) } }
+                                    .shadow(color: .black.opacity(0.4), radius: 4, x: 2)
+                                    .zIndex(Double(3 - i))
+                            }
+                        }
+                        .environment(\.layoutDirection, .leftToRight)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: c.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(mine.map { String(localized: "\(c.parts.count) أفلام · هذا الجزء \($0 + 1)") } ?? String(localized: "\(c.parts.count) أفلام"))
+                                .font(.subheadline).foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .padding(12)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(PressCard())
+            }
+            .sheet(isPresented: $showCollection) { CollectionSheet(collection: c, current: vod) }
         }
     }
 
@@ -1690,7 +1773,7 @@ struct DetailsView: View {
                 Image(systemName: "play.rectangle").font(.title3).frame(width: Btn.large, height: Btn.large)
             }.glassCircle()
             .accessibilityLabel(String(localized: "الإعلان"))
-            .fullScreenCover(isPresented: $showTrailer) { TrailerPlayer(videoID: trailerID) }
+            .fullScreenCover(isPresented: $showTrailer, onDismiss: { pickedTrailer = nil }) { TrailerPlayer(videoID: pickedTrailer ?? trailerID) }
         }
         Button { model.toggleFav(key) } label: {
             Image(systemName: model.isFav(key) ? "heart.fill" : "heart").font(.title3).frame(width: Btn.large, height: Btn.large)
@@ -1839,10 +1922,19 @@ struct DetailsView: View {
         let playing = pc.req?.key == k
         let current = playing || frontier == k
         let watched = h?.finished ?? false
+        // من TMDB: صورة اللقطة والوصف (لو السيرفر ما أرسلها) والاسم والمدة، و«جديد» لو نزلت آخر أسبوعين
+        let tm = tmSeasons[e.season]?[e.num]
+        let plot = e.plot.isEmpty ? (tm?.overview ?? "") : e.plot
+        let title = e.title.isEmpty || e.title.lowercased().contains("episode") ? (tm?.name.isEmpty == false ? tm!.name : e.title) : e.title
+        let dur = !e.duration.isEmpty ? e.duration : ((tm?.runtime ?? 0) > 0 ? String(localized: "\(tm!.runtime) د") : "")
+        let isNew: Bool = {
+            guard let a = tm?.air, let d = Self.airFmt.date(from: a) else { return false }
+            return d <= Date() && Date().timeIntervalSince(d) < 14 * 86400
+        }()
         return Button { TapOrigin.rect = TapOrigin.episodes[e.id]; playEpisode(e) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Color.clear.aspectRatio(16 / 9, contentMode: .fit)
-                    .overlay { Poster(url: e.image.isEmpty ? vod.icon : e.image, radius: 12) }
+                    .overlay { Poster(url: tm?.still.isEmpty == false ? tm!.still : (e.image.isEmpty ? vod.icon : e.image), radius: 12) }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TapOrigin.episodes[e.id] = $0 }
                     .overlay(alignment: .topLeading) {
                         Text(verbatim: "\(e.num)").font(.caption.weight(.bold)).foregroundStyle(.white)
@@ -1855,11 +1947,17 @@ struct DetailsView: View {
                     .overlay {
                         if current { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(.primary.opacity(0.5), lineWidth: 2) }
                     }
-                Text(playing ? String(localized: "▶ تعرض الآن") : current ? String(localized: "آخر حلقة شاهدتها") : watched ? String(localized: "✓ شاهدتها") : [String(localized: "الحلقة \(e.num)"), e.duration].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(watched && !current ? Color.green.opacity(0.8) : Theme.muted)
-                Text(verbatim: e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : e.title).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
-                if !e.plot.isEmpty {
-                    Text(e.plot).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                HStack(spacing: 6) {
+                    Text(playing ? String(localized: "▶ تعرض الآن") : current ? String(localized: "آخر حلقة شاهدتها") : watched ? String(localized: "✓ شاهدتها") : [String(localized: "الحلقة \(e.num)"), dur].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(watched && !current ? Color.green.opacity(0.8) : Theme.muted)
+                    if isNew && !watched {
+                        Text("جديد").font(.caption2.weight(.bold)).foregroundStyle(.black)
+                            .padding(.horizontal, 5).padding(.vertical, 1).background(.white, in: RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+                Text(verbatim: title.isEmpty ? String(localized: "الحلقة \(e.num)") : title).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
+                if !plot.isEmpty {
+                    Text(verbatim: plot).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                 }
             }
             .contentShape(Rectangle())
@@ -1870,6 +1968,8 @@ struct DetailsView: View {
             Button { if let r = episodeRequest(e) { Downloads.shared.start(r) } } label: { Label("تحميل", systemImage: "arrow.down.circle") }
         }
     }
+
+    static let airFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); return f }()
 
     private func episodeRow(_ e: Episode, frontier: String?) -> some View {
         let k = "ep:\(e.id)"
@@ -1991,6 +2091,13 @@ struct DetailsView: View {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
         infoFailed = false
+        Task {
+            async let c = TMDB.credits(vod)
+            async let v = TMDB.videos(vod)
+            async let col = TMDB.collection(vod)
+            let (cc, vv, co) = await (c, v, col)
+            withAnimation(.easeOut(duration: 0.25)) { tmCast = cc; tmVideos = vv; tmCollection = co }
+        }
         if isPad, padBackdrop == nil { Task { let b = await TMDB.backdrop(vod) ?? ""; withAnimation(.easeOut(duration: 0.3)) { padBackdrop = b } } }
         // شعار اسم الفيلم من TMDB
         if logoURL == nil { Task { let l = await TMDB.logo(vod) ?? ""; withAnimation(.easeOut(duration: 0.25)) { logoURL = l } } }
@@ -3096,5 +3203,50 @@ private struct TrackScrolled: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+
+/// أجزاء السلسلة (TMDB): كل جزء بصورته وسنته — اللي موجود بالسيرفر ينفتح، والباقي باهت «غير متوفر»
+struct CollectionSheet: View {
+    let collection: TMDBCollection
+    let current: Vod
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(collection.parts) { p in
+                    let v = TMDB.match(p.title, year: p.year, in: model.movies)
+                    let mine = v?.id == current.id
+                    Button {
+                        guard let v, !mine else { return }
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { DetailsNav.open(v) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Poster(url: p.poster, radius: 8).frame(width: 54, height: 81)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: p.title).font(.headline).lineLimit(2)
+                                Text(verbatim: p.year).font(.subheadline).foregroundStyle(Theme.muted)
+                                if mine { Text("تشاهد هذا الجزء").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                                else if v == nil { Text("غير متوفر").font(.caption).foregroundStyle(Theme.muted) }
+                            }
+                            Spacer()
+                            if v != nil && !mine { Image(systemName: "chevron.forward").foregroundStyle(.secondary) }
+                        }
+                        .opacity(v == nil ? 0.45 : 1)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(v == nil || mine)
+                }
+            }
+            .navigationTitle(Text(verbatim: collection.name))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("تم") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

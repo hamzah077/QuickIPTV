@@ -196,6 +196,7 @@ class DetailsActivity : Activity() {
         // محفوظ من قبل: يبدأ يتحمل على طول (قبل: يستنى البحث = البوستر يطلع فجأة متأخر)
         TMDB.cachedPoster(id, series)?.let { setBigPoster(it) }
         logoUrl = TMDB.cachedLogo(id, series)
+        loadTmdbExtras()
         // خلفية عريضة بدون كتابة من TMDB على طول (العرض بالجوال/التابلت، والتلفزيون)
         if (isTv()) TMDB.cachedBackdrop(id, series)?.let { c -> tvBdDone = true; if (c.isNotEmpty()) backdrop = c }
         scope.launch {
@@ -309,6 +310,82 @@ class DetailsActivity : Activity() {
         }
     }
 
+    // ---------- من TMDB (زي Apple TV): الطاقم بصورهم، الحلقات بصورها ووصفها، كل الإعلانات، والسلسلة ----------
+    private var tmCast: List<TMDB.Person> = emptyList()
+    private var tmVideos: List<TMDB.Video> = emptyList()
+    private var tmCollection: TMDB.Collection? = null
+    private val tmSeasons = HashMap<Int, Map<Int, TMDB.Ep>>()
+    private val tmLoading = HashSet<Int>()
+    private var pickedTrailer: String? = null
+    private fun loadTmdbExtras() {
+        TMDB.init(this)
+        scope.launch {
+            val r = withContext(Bg.io) {
+                Triple(runCatching { TMDB.credits(id, series, name) }.getOrDefault(emptyList()),
+                    runCatching { TMDB.videos(id, series, name) }.getOrDefault(emptyList()),
+                    if (series) null else runCatching { TMDB.collection(id, name) }.getOrNull())
+            }
+            tmCast = r.first; tmVideos = r.second; tmCollection = r.third
+            if (r.first.isNotEmpty() || r.second.isNotEmpty() || r.third != null) render()
+        }
+    }
+    /** حلقات الموسم المعروض من TMDB (مرة وحدة لكل موسم) — توصل = البطاقات تتحدث */
+    private fun ensureSeason() {
+        if (!series || tmSeasons.containsKey(season) || !tmLoading.add(season)) return
+        val n = season
+        scope.launch {
+            val m = withContext(Bg.io) { runCatching { TMDB.season(id, name, n) }.getOrDefault(emptyMap()) }
+            tmLoading.remove(n)
+            if (m.isEmpty()) return@launch
+            tmSeasons[n] = m
+            if (n == season) episodes.refreshRows()
+        }
+    }
+
+    /** أجزاء السلسلة: كل جزء بصورته وسنته — اللي موجود بالسيرفر ينفتح، والباقي باهت «غير متوفر» */
+    private fun showCollection(c: TMDB.Collection) {
+        scope.launch {
+            val movies = withContext(Bg.io) { runCatching { Session.api?.vods(false) }.getOrNull().orEmpty() }
+            val d = android.app.Dialog(this@DetailsActivity)
+            val list = LinearLayout(this@DetailsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(18)) }
+            list.addView(text(c.name, 18f, C.TEXT, bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG }, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
+            c.parts.forEach { p ->
+                val v = TMDB.match(p.title, p.year, movies)
+                val mine = v?.id == id
+                list.addView(LinearLayout(this@DetailsActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6))
+                    alpha = if (v == null) 0.45f else 1f
+                    addView(ImageView(this@DetailsActivity).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP; background = rounded(C.SURFACE3, dpf(8f)); clipToOutline = true
+                        load(p.poster.ifEmpty { null }) { size(160, 240) }
+                    }, lp(dp(54), dp(81)))
+                    addView(LinearLayout(this@DetailsActivity).apply {
+                        orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
+                        addView(text(p.title, 15f, C.TEXT, bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+                        addView(text(p.year, 13f, C.MUTED))
+                        if (mine) addView(text("تشاهد هذا الجزء", 12f, C.TEXT2, bold = true)) else if (v == null) addView(text("غير متوفر", 12f, C.MUTED))
+                    }, lp(0, WRAP, 1f))
+                    if (v != null && !mine) {
+                        isClickable = true; isFocusable = true; background = focusBg(radius = 10)
+                        setOnClickListener {
+                            d.dismiss()
+                            startActivity(Intent(this@DetailsActivity, DetailsActivity::class.java)
+                                .putExtra("id", v.id).putExtra("series", false).putExtra("name", v.name)
+                                .putExtra("icon", v.icon).putExtra("ext", v.ext))
+                        }
+                    }
+                }, lp(MATCH, WRAP))
+            }
+            val sc = ScrollView(this@DetailsActivity).apply { addView(list); background = rounded(0xFF1C1F25.toInt(), dpf(20f)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            d.setContentView(sc)
+            d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            d.window?.setLayout(minOf(dp(420), resources.displayMetrics.widthPixels - dp(32)), (resources.displayMetrics.heightPixels * 0.7f).toInt())
+            d.installFocusInk()
+            d.show()
+        }
+    }
+
     private var pendingPlay: Episode? = null
     /** التريلر (يوتيوب) من بيانات السيرفر — فاضي = ما فيه */
     private var trailer = ""
@@ -317,7 +394,7 @@ class DetailsActivity : Activity() {
 
     /** يفتح التريلر داخل التطبيق (ولو يوتيوب رفض = تطبيق يوتيوب/المتصفح) */
     private fun openTrailer() {
-        val t = trailerFirst
+        val t = pickedTrailer?.also { pickedTrailer = null } ?: trailerFirst
         if (t.isNotEmpty()) TrailerActivity.open(this, t)
     }
 
@@ -690,6 +767,7 @@ class DetailsActivity : Activity() {
         if (keep == null) { topSlot = null; slotBack = null }
         dlBtn = null; epList = null
         if (wide) renderWide() else renderTall()
+        ensureSeason()
         if (!wide) (miniBox ?: handedBox)?.let { b -> if (miniBox != null && b.rotation != 0f && !animating) b.post { animateBack(b) } }
         refreshDl()
         // التلفزيون (المسلسل): أول ما تفتح الصفحة التحديد يكون على الحلقة اللي تكمل منها
@@ -1226,9 +1304,35 @@ class DetailsActivity : Activity() {
             return sc to inner
         }
 
-        // الإعلانات
+        // الإعلانات: كل الفيديوهات الرسمية (TMDB) صف يتمرر — الصورة والاسم والنوع، والضغط يشغله بملء الشاشة
         val yt = DetailsExtra.youtubeId(trailerFirst)
-        if (yt.isNotEmpty()) {
+        if (tmVideos.isNotEmpty()) {
+            val w = if (W > dp(700)) dp(300) else (W * 0.6f).toInt()
+            val (sc, row) = hRow()
+            tmVideos.forEach { v ->
+                row.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; isClickable = true; isFocusable = true; contentDescription = v.name
+                    setOnClickListener { pickedTrailer = v.key; openTrailer() }
+                    pressScale(0.97f)
+                    addView(FrameLayout(this@DetailsActivity).apply {
+                        background = rounded(C.SURFACE2, dpf(12f)); clipToOutline = true
+                        addView(ImageView(this@DetailsActivity).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            load("https://img.youtube.com/vi/${v.key}/hqdefault.jpg") { size(480, 270) }
+                        }, FrameLayout.LayoutParams(MATCH, MATCH))
+                        addView(FrameLayout(this@DetailsActivity).apply {
+                            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xE6FFFFFF.toInt()) }
+                            addView(icon(R.drawable.ic_play, 0xFF000000.toInt(), 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                        }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+                    }, lp(w, w * 9 / 16))
+                    addView(text(v.name, 14f, C.TEXT, bold = true).apply {
+                        textDirection = View.TEXT_DIRECTION_FIRST_STRONG; ellipsize = android.text.TextUtils.TruncateAt.END
+                    }, lp(w, WRAP).apply { topMargin = dp(6) })
+                    addView(text(v.type, 12f, C.MUTED), lp(w, WRAP).apply { topMargin = dp(2) })
+                }, lp(w, WRAP).apply { marginEnd = dp(12) })
+            }
+            add(header("الإعلانات"), sc)
+        } else if (yt.isNotEmpty()) {
             val w = (W * 0.63f).toInt()
             val card = FrameLayout(this).apply {
                 background = rounded(C.SURFACE2, dpf(14f)); clipToOutline = true
@@ -1287,23 +1391,64 @@ class DetailsActivity : Activity() {
         }
 
         // طاقم العمل: دوائر (أول حرفين) والاسم والدور تحت
-        val people = extra.directors.map { it to "مخرج" } + extra.cast.map { it to "تمثيل" }
+        // من TMDB بصورهم واسم الشخصية — وإذا ما فيه: أسماء السيرفر بأول حرفين
+        val people: List<Triple<String, String, String>> = if (tmCast.isNotEmpty()) tmCast.map { Triple(it.name, it.role, it.photo) }
+            else extra.directors.map { Triple(it, "مخرج", "") } + extra.cast.map { Triple(it, "تمثيل", "") }
         if (people.isNotEmpty()) {
-            val d = (W * 0.265f).toInt()
+            val d = if (W > dp(700)) dp(110) else (W * 0.265f).toInt()
             val (sc, row) = hRow()
-            people.forEach { (n, role) ->
+            people.forEach { (n, role, ph) ->
                 row.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                    addView(text(DetailsExtra.initials(n), 26f, C.MUTED, bold = true).apply {
-                        gravity = Gravity.CENTER; background = android.graphics.drawable.GradientDrawable().apply {
-                            shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.SURFACE2)
-                        }
+                    addView(FrameLayout(this@DetailsActivity).apply {
+                        addView(text(DetailsExtra.initials(n), 26f, C.MUTED, bold = true).apply {
+                            gravity = Gravity.CENTER; background = android.graphics.drawable.GradientDrawable().apply {
+                                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.SURFACE2)
+                            }
+                        }, FrameLayout.LayoutParams(MATCH, MATCH))
+                        if (ph.isNotEmpty()) addView(ImageView(this@DetailsActivity).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            outlineProvider = object : android.view.ViewOutlineProvider() {
+                                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+                            }
+                            clipToOutline = true
+                            load(ph) { size(240, 240); crossfade(200) }
+                        }, FrameLayout.LayoutParams(MATCH, MATCH))
                     }, lp(d, d))
                     addView(text(n, 14f, C.TEXT).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }, lp(d, WRAP).apply { topMargin = dp(6) })
                     addView(text(role, 13f, C.MUTED).apply { gravity = Gravity.CENTER }, lp(d, WRAP).apply { topMargin = dp(2) })
                 }, lp(d, WRAP).apply { marginEnd = dp(12) })
             }
             add(header("طاقم العمل", chevron = false), sc)
+        }
+
+        // السلسلة (TMDB): كرت فيه بوسترات الأجزاء وجزءك محدد — الضغط يفتح الأجزاء (الموجود بالسيرفر ينفتح)
+        tmCollection?.let { c ->
+            val mine = c.parts.indexOfFirst { TMDB.match(it.title, it.year, listOf(Vod(id, name, icon, "", ext, "", 0, series))) != null }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(C.SURFACE2, dpf(14f))
+                isClickable = true; isFocusable = true; pressScale(0.98f)
+                setOnClickListener { showCollection(c) }
+            }
+            val stack = FrameLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
+            c.parts.take(3).forEachIndexed { i, p ->
+                stack.addView(ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = rounded(if (i == mine) 0xFFFFFFFF.toInt() else C.SURFACE3, dpf(8f)); clipToOutline = true
+                    if (i == mine) setPadding(dp(2), dp(2), dp(2), dp(2))
+                    load(p.poster.ifEmpty { null }) { size(200, 300) }
+                    elevation = dpf((3 - i).toFloat())
+                }, FrameLayout.LayoutParams(dp(58), dp(87)).apply { leftMargin = dp(40) * i })
+            }
+            card.addView(stack, lp(dp(58) + dp(40) * (minOf(3, c.parts.size) - 1), dp(87)))
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0)
+                addView(text(c.name, 16f, C.TEXT, bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+                addView(text(if (mine >= 0) "${c.parts.size} أفلام · هذا الجزء ${mine + 1}" else "${c.parts.size} أفلام", 13f, C.MUTED), lp(WRAP, WRAP).apply { topMargin = dp(3) })
+            }, lp(0, WRAP, 1f))
+            card.addView(icon(R.drawable.ic_chev_left, C.MUTED, 18), lp(dp(18), dp(18)))
+            add(header("المجموعة"), card)
         }
 
         // حول: بطاقة رمادية فيها الاسم والتصنيفات والقصة
@@ -1792,8 +1937,15 @@ class DetailsActivity : Activity() {
                 rounded(0x00000000, dpf(10f), 0x38FFFFFF, dp(1))))
             else focusBg(radius = 10, normal = if (partial) C.ACCENT_SOFT else 0)
             holder.row.setOnClickListener { playEpisode(e) }
-            holder.thumb.load((e.image.ifEmpty { icon }).ifEmpty { null }) { size(320, 180) }
-            holder.title.text = "${e.num}. ${e.title.ifEmpty { "الحلقة ${e.num}" }}"
+            // من TMDB: صورة اللقطة والوصف (لو السيرفر ما أرسلها) والاسم والمدة، و«جديد» لو نزلت آخر أسبوعين
+            val tm = tmSeasons[e.season]?.get(e.num)
+            val epTitle = if (e.title.isBlank() || e.title.contains("episode", true)) tm?.name?.takeIf { it.isNotBlank() } ?: e.title else e.title
+            val epPlot = e.plot.ifBlank { tm?.overview.orEmpty() }
+            val epDur = e.duration.ifBlank { tm?.runtime?.takeIf { it > 0 }?.let { "$it د" }.orEmpty() }
+            val isNew = tm?.air?.let { a -> runCatching { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(a)?.time }.getOrNull() }
+                ?.let { t -> val d = System.currentTimeMillis() - t; d in 0..(14L * 86400000) } ?: false
+            holder.thumb.load((tm?.still?.ifEmpty { null } ?: e.image.ifEmpty { icon }).ifEmpty { null }) { size(480, 270) }
+            holder.title.text = "${e.num}. ${epTitle.ifEmpty { "الحلقة ${e.num}" }}"
             holder.title.setTextColor(C.TEXT)
             holder.sub.text = when {
                 playing -> "▶ تعرض الآن"
@@ -1801,7 +1953,7 @@ class DetailsActivity : Activity() {
                 current -> "آخر حلقة شاهدتها"
                 watched -> "✓ شاهدتها"
                 partial -> "متبقي ${fmtTime(h!!.dur - h.pos)}"
-                else -> e.duration
+                else -> listOf(epDur, if (isNew) "جديد" else "").filter { it.isNotEmpty() }.joinToString(" · ")
             }
             holder.sub.visibility = if (holder.sub.text.isEmpty()) View.GONE else View.VISIBLE
             holder.sub.setTextColor(if (current) 0xFFC9CDD3.toInt() else if (watched) 0xFF6FCF97.toInt() else C.MUTED)
@@ -1811,7 +1963,7 @@ class DetailsActivity : Activity() {
             holder.dl.setOnClickListener { episodeDlClick(e) }
             bindDl(holder.dl, e)
             holder.row.findViewWithTag<TextView>("plot")?.let { pv ->
-                pv.text = e.plot; pv.visibility = if (e.plot.isBlank()) View.GONE else View.VISIBLE
+                pv.text = epPlot; pv.visibility = if (epPlot.isBlank()) View.GONE else View.VISIBLE
             }
             if (cards) {
                 // التلفزيون والجوال (بطاقات): التحميل بضغطة طويلة على الحلقة، والأيقونة تطلع بس لو فيه تحميل
@@ -1821,7 +1973,7 @@ class DetailsActivity : Activity() {
                     if (isAppleTv()) (holder.thumb.parent as? View)?.let { appleFocusAnim(v, it, has, 1.08f, 8f) }
                     if (has) showHeroEp(e)
                 }      // ليكود جلاس: نفس الشي من مستمع البطاقة (عشان ما يمسح التكبير)
-                holder.title.text = "${e.num}. ${e.title.ifEmpty { "الحلقة ${e.num}" }}"
+                holder.title.text = "${e.num}. ${epTitle.ifEmpty { "الحلقة ${e.num}" }}"
             }
         }
 

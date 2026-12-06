@@ -97,6 +97,117 @@ object TMDB {
         return url.ifEmpty { null }
     }
 
+    // ---------- تفاصيل إضافية لصفحة الفيلم/المسلسل (زي Apple TV): الطاقم بصورهم، الحلقات، الإعلانات، والسلسلة ----------
+    data class Person(val name: String, val role: String, val photo: String)
+    data class Ep(val still: String, val overview: String, val name: String, val runtime: Int, val air: String)
+    data class Video(val key: String, val name: String, val type: String)
+    data class Part(val title: String, val year: String, val poster: String)
+    data class Collection(val name: String, val parts: List<Part>)
+    /** ذاكرة الجلسة بس */
+    private val xMem = HashMap<String, Any>()
+    private fun vk(id: String, series: Boolean) = (if (series) "series:" else "movie:") + id
+
+    /** الطاقم: المخرج أول، وبعده الممثلين — صورة كل واحد واسم الشخصية. تنادى من خيط خلفي */
+    fun credits(id: String, series: Boolean, name: String): List<Person> {
+        val k = "cr:" + vk(id, series)
+        @Suppress("UNCHECKED_CAST") synchronized(xMem) { (xMem[k] as? List<Person>) }?.let { return it }
+        val tm = tmdbId(id, series, name, null) ?: return emptyList()
+        if (tm <= 0) return emptyList()
+        val o = get(if (series) "/tv/$tm/aggregate_credits" else "/movie/$tm/credits", emptyMap()) ?: return emptyList()
+        fun photo(p: JSONObject) = p.optString("profile_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w185$it" }.orEmpty()
+        val out = mutableListOf<Person>()
+        val crew = o.optJSONArray("crew")
+        for (i in 0 until (crew?.length() ?: 0)) {
+            val c = crew!!.optJSONObject(i) ?: continue
+            val dir = c.optString("job") == "Director" || (c.optJSONArray("jobs")?.let { j -> (0 until j.length()).any { j.optJSONObject(it)?.optString("job") == "Director" } } ?: false)
+            if (dir && out.none { it.name == c.optString("name") }) out += Person(c.optString("name"), "مخرج", photo(c))
+            if (out.size >= 2) break
+        }
+        val cast = o.optJSONArray("cast")
+        for (i in 0 until minOf(20, cast?.length() ?: 0)) {
+            val c = cast!!.optJSONObject(i) ?: continue
+            val role = c.optString("character").ifBlank { c.optJSONArray("roles")?.optJSONObject(0)?.optString("character").orEmpty() }
+            out += Person(c.optString("name"), role.ifBlank { "تمثيل" }, photo(c))
+        }
+        synchronized(xMem) { xMem[k] = out }
+        return out
+    }
+
+    /** حلقات موسم: صورة اللقطة والوصف (عربي لو موجود، غير كذا إنجليزي) والاسم والمدة وتاريخ العرض — بالرقم */
+    fun season(id: String, name: String, n: Int): Map<Int, Ep> {
+        val k = "se:$n:" + vk(id, true)
+        @Suppress("UNCHECKED_CAST") synchronized(xMem) { (xMem[k] as? Map<Int, Ep>) }?.let { return it }
+        val tm = tmdbId(id, true, name, null) ?: return emptyMap()
+        if (tm <= 0) return emptyMap()
+        val ar = get("/tv/$tm/season/$n", emptyMap(), lang = "ar")
+        val en = get("/tv/$tm/season/$n", emptyMap())
+        val arMap = HashMap<Int, JSONObject>()
+        ar?.optJSONArray("episodes")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { arMap[it.optInt("episode_number")] = it } }
+        val src = (en ?: ar)?.optJSONArray("episodes") ?: return emptyMap()
+        val out = HashMap<Int, Ep>()
+        for (i in 0 until src.length()) {
+            val x = src.optJSONObject(i) ?: continue
+            val num = x.optInt("episode_number")
+            val ov = arMap[num]?.optString("overview")?.takeIf { it.isNotBlank() && it != "null" } ?: x.optString("overview").takeIf { it != "null" }.orEmpty()
+            out[num] = Ep(x.optString("still_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w500$it" }.orEmpty(),
+                ov, x.optString("name").takeIf { it != "null" }.orEmpty(), x.optInt("runtime"), x.optString("air_date").takeIf { it != "null" }.orEmpty())
+        }
+        synchronized(xMem) { xMem[k] = out }
+        return out
+    }
+
+    /** كل الفيديوهات الرسمية على يوتيوب: التريلرات، التيزرات، المقاطع والكواليس */
+    fun videos(id: String, series: Boolean, name: String): List<Video> {
+        val k = "vi:" + vk(id, series)
+        @Suppress("UNCHECKED_CAST") synchronized(xMem) { (xMem[k] as? List<Video>) }?.let { return it }
+        val tm = tmdbId(id, series, name, null) ?: return emptyList()
+        if (tm <= 0) return emptyList()
+        val arr = get("/${if (series) "tv" else "movie"}/$tm/videos", mapOf("include_video_language" to "en,ar,null"))?.optJSONArray("results") ?: return emptyList()
+        val order = mapOf("Trailer" to 0, "Teaser" to 1, "Clip" to 2, "Featurette" to 3, "Behind the Scenes" to 4)
+        val out = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .filter { it.optString("site") == "YouTube" && it.optString("key").isNotBlank() && order.containsKey(it.optString("type")) }
+            .sortedWith(compareBy<JSONObject> { order[it.optString("type")] ?: 9 }.thenBy { if (it.optBoolean("official")) 0 else 1 }.thenByDescending { it.optString("published_at") })
+            .distinctBy { it.optString("key") }.take(12)
+            .map { v ->
+                val t = v.optString("type")
+                Video(v.optString("key"), v.optString("name"), when (t) { "Trailer" -> "تريلر"; "Teaser" -> "تيزر"; "Clip" -> "مقطع"; else -> "كواليس" })
+            }
+        synchronized(xMem) { xMem[k] = out }
+        return out
+    }
+
+    /** السلسلة اللي الفيلم جزء منها (لو فيه) وأجزاؤها بالترتيب */
+    fun collection(id: String, name: String): Collection? {
+        val k = "co:" + vk(id, false)
+        synchronized(xMem) { if (xMem.containsKey(k)) return xMem[k] as? Collection }
+        val tm = tmdbId(id, false, name, null) ?: return null
+        if (tm <= 0) return null
+        val m = get("/movie/$tm", emptyMap()) ?: return null
+        val bc = m.optJSONObject("belongs_to_collection")
+        val c = bc?.optInt("id")?.takeIf { it > 0 }?.let { get("/collection/$it", emptyMap()) }
+        val parts = c?.optJSONArray("parts")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+            .sortedBy { it.optString("release_date").ifBlank { "9999" } }
+            .map { Part(it.optString("title"), it.optString("release_date").take(4), it.optString("poster_path").takeIf { p -> p.startsWith("/") }?.let { p -> "https://image.tmdb.org/t/p/w342$p" }.orEmpty()) }
+        val out = if (parts.size > 1) Collection(c?.optString("name").orEmpty().ifBlank { bc?.optString("name").orEmpty() }, parts) else null
+        synchronized(xMem) { xMem[k] = out ?: Unit }
+        return out
+    }
+
+    /** يطابق اسم (وسنة) من TMDB مع فيلم بالسيرفر */
+    fun match(title: String, year: String, list: List<Vod>): Vod? {
+        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val q = norm(title)
+        if (q.isEmpty()) return null
+        var fallback: Vod? = null
+        for (v in list) {
+            val (n, y) = clean(v.name)
+            if (norm(n) != q) continue
+            if (y == null || year.isEmpty() || y == year) return v
+            if (fallback == null) fallback = v
+        }
+        return fallback
+    }
+
     /** شعار اسم الفيلم (نفس تصميم الاسم بالفيلم، صورة شفافة): null = ما ندري (ما انحفظ)، "" = ما فيه */
     fun cachedLogo(id: String, series: Boolean): String? {
         val k = "logo:" + (if (series) "series:" else "movie:") + id
@@ -174,8 +285,8 @@ object TMDB {
         return null
     }
 
-    private fun get(p: String, q: Map<String, String>): JSONObject? = runCatching {
-        val qs = (mapOf("api_key" to KEY, "language" to "en-US") + q).entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
+    private fun get(p: String, q: Map<String, String>, lang: String = "en-US"): JSONObject? = runCatching {
+        val qs = (mapOf("api_key" to KEY, "language" to lang) + q).entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
         val c = URL("$BASE$p?$qs").openConnection() as HttpURLConnection
         c.connectTimeout = 8000; c.readTimeout = 8000
         try {
