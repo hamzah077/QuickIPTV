@@ -277,6 +277,9 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
 
 // =====================================================================
 /** الرئيسية: متابعة المشاهدة، قنواتك المفضلة، أفلامك ومسلسلاتك المفضلة. بدون طلبات ثقيلة. */
+/** صور TMDB: المقاس الأصلي بدل الصغير (w185/w500…) — غير كذا نفس الرابط */
+fun tmdbHiRes(u: String): String = Regex("/t/p/[^/]+/").let { r -> if (u.contains("image.tmdb.org/t/p/")) r.replaceFirst(u, "/t/p/original/") else u }
+
 class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     private companion object {
         /** كود تريلر يوتيوب لكل فيلم/مسلسل (فاضي = ما له) — طلب واحد للسيرفر لكل عنصر */
@@ -286,7 +289,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         /** البوستر الأكبر من تفاصيل السيرفر (غالبا TMDB — بأعلى جودة) */
         val heroPoster = HashMap<String, String>()
         /** صور TMDB: المقاس الأصلي بدل الصغير (w185/w500…) — غير كذا نفس الرابط */
-        fun hiRes(u: String): String = Regex("/t/p/[^/]+/").let { r -> if (u.contains("image.tmdb.org/t/p/")) r.replaceFirst(u, "/t/p/original/") else u }
+        fun hiRes(u: String): String = tmdbHiRes(u)
         /** متصفح مجهز مسبقا (يبقى بالذاكرة: محرك الويب وسكربت يوتيوب جاهزين للتريلر) */
         @android.annotation.SuppressLint("StaticFieldLeak") var warmWeb: android.webkit.WebView? = null
     }
@@ -644,9 +647,10 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     if (info.length() == 0) continue
                     heroInfo[key] = heroMeta(info, x.tSeries) to info.optString("plot").ifEmpty { info.optString("description") }.trim().takeIf { it != "null" }.orEmpty()
                     if (!trailerIds.containsKey(key)) trailerIds[key] = DetailsExtra.youtubeId(info.optString("youtube_trailer").ifEmpty { info.optString("trailer") })
-                    // البوستر الأكبر (أعلى جودة) بدل صورة القائمة
-                    listOf("cover_big", "movie_image", "cover").map { info.optString(it).trim() }.firstOrNull { it.startsWith("http") }?.let { big ->
-                        val u = hiRes(big)
+                    // البوستر بجودة عالية: من TMDB، غير كذا الأكبر من السيرفر — بدل صورة القائمة
+                    TMDB.init(a)
+                    val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, info) }.getOrNull() }
+                    (tm ?: listOf("cover_big", "movie_image", "cover").map { info.optString(it).trim() }.firstOrNull { it.startsWith("http") }?.let { hiRes(it) })?.let { u ->
                         if (u != x.image) { heroPoster[key] = u; pager.adapter?.notifyItemChanged(i) }
                     }
                     if (i == shown) showText(i, force = true)

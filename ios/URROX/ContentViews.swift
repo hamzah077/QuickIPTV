@@ -1796,6 +1796,7 @@ struct DetailsView: View {
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
                 bigPoster = PhoneHomeTV.bigPoster(info)
+                Task { if let p = await TMDB.poster(vod, info: info) { bigPoster = p } }      // جودة عالية من TMDB
                 trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
                 backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
                 meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
@@ -1810,6 +1811,7 @@ struct DetailsView: View {
             await settleOpen()
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
             bigPoster = PhoneHomeTV.bigPoster(info)
+            Task { if let p = await TMDB.poster(vod, info: info) { bigPoster = p } }          // جودة عالية من TMDB
             trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
             backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]

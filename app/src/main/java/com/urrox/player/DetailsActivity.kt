@@ -68,6 +68,10 @@ class DetailsActivity : Activity() {
     private var plot = ""
     /** بيانات إضافية (طاقم العمل، البلد، الجودة، الصوت…) — أقسام أسفل صفحة الجوال (زي Apple TV) */
     private var extra = DetailsExtra()
+    /** بوستر بجودة عالية (TMDB) للصور الكبيرة بالصفحة — فاضي = صورة القائمة */
+    private var bigPoster = ""
+    private val bigImgs = mutableListOf<ImageView>()
+    private var rawInfo: org.json.JSONObject? = null
     private var backdrop = ""
     private var plotOpen = false
     private var seasons: Map<Int, List<Episode>> = emptyMap()
@@ -176,7 +180,7 @@ class DetailsActivity : Activity() {
                     backdrop = info.optJSONArray("backdrop_path")?.optString(0).orEmpty()
                     kicker = meta(info.optString("releaseDate").take(4), info.optString("genre"), info.optString("rating"))
                     setInfo(info.optString("releaseDate"), info.optString("genre"), info.optString("rating"))
-                    extra = DetailsExtra(info)
+                    extra = DetailsExtra(info); rawInfo = info
                     seasons = s
                     season = seriesResume()?.first?.season ?: s.keys.firstOrNull() ?: 1
                     // شغال من "متابعة المشاهدة": نجهز الحلقة السابقة/التالية وتعلم المقدمة والتتر
@@ -191,7 +195,7 @@ class DetailsActivity : Activity() {
                     trailer = info.optString("youtube_trailer").ifEmpty { info.optString("trailer") }
                     kicker = meta(info.optString("releasedate").take(4), info.optString("genre"), info.optString("rating"), info.optString("duration"))
                     setInfo(info.optString("releasedate"), info.optString("genre"), info.optString("rating"), info.optString("duration"))
-                    extra = DetailsExtra(info)
+                    extra = DetailsExtra(info); rawInfo = info
                 }
             } catch (e: Exception) {
                 plot = e.message ?: "تعذر تحميل التفاصيل"
@@ -199,6 +203,13 @@ class DetailsActivity : Activity() {
             loaded = true
             render()
             pendingPlay?.let { pendingPlay = null; playEpisode(it) }
+            // بوستر بجودة عالية من TMDB: يتبدل بمكانه (بدون إعادة بناء الصفحة)
+            TMDB.init(this@DetailsActivity)
+            val tm = withContext(Bg.io) { runCatching { TMDB.poster(id, series, name, rawInfo) }.getOrNull() }
+            if (tm != null && tm != bigPoster) {
+                bigPoster = tm
+                bigImgs.forEach { v -> v.load(tm) { size(1080, 1620); crossfade(true) } }
+            }
         }
     }
 
@@ -573,6 +584,7 @@ class DetailsActivity : Activity() {
     private var slotBack: View? = null
 
     private fun render() {
+        bigImgs.clear()
         val focusTag = root.findFocus()?.tag as? String
         epList?.adapter = null          // القائمة القديمة تفك ارتباطها قبل ما نبني الجديدة
         val keep = if (!wide && (miniBox ?: handedBox) != null) topSlot else null
@@ -744,7 +756,8 @@ class DetailsActivity : Activity() {
     private fun poster() = ImageView(this).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         background = rounded(C.SURFACE2, dpf(10f)); clipToOutline = true
-        load(icon.ifEmpty { null }) { size(360, 540) }
+        load(bigPoster.ifEmpty { icon }.ifEmpty { null }) { size(540, 810) }
+        bigImgs += this
     }
 
     private fun loadingView() = ProgressBar(this).apply { indeterminateTintList = ColorStateList.valueOf(C.ACCENT) }
@@ -788,8 +801,8 @@ class DetailsActivity : Activity() {
         // فوق: الصورة واضحة وتذوب من تحت
         hero.addView(FadeImage(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            load(icon.ifEmpty { null }) { size(720, 1080) }
-        }.also { heroArt += it }, FrameLayout.LayoutParams(MATCH, imgH))
+            load(bigPoster.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(1080, 1620) }
+        }.also { heroArt += it; bigImgs += it }, FrameLayout.LayoutParams(MATCH, imgH))
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(0x4D000000, 0, 0, 0x80000000.toInt(), 0xB8000000.toInt()))      // منطقة الكتابة أغمق
