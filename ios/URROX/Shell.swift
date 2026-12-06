@@ -1027,6 +1027,7 @@ struct PhoneHomeTV: View {
                 }
                 .scrollTargetBehavior(.paging)
                 .scrollIndicators(.hidden)
+                .scrollClipDisabled()           // الصورة تكبر لفوق وقت السحب (القص من الجوانب وتحت تحت)
                 .scrollPosition(id: Binding(get: { Optional(cur) }, set: { if let v = $0 { page = v } }))
                 .modifier(HeroSwipeFade(fade: heroFade))
                 // العنوان والأزرار والشرح: ثابتين بمكانهم — يبهتون وأنت تسحب، ويتبدلون بالتلاشي (أسلوب Apple TV)
@@ -1039,7 +1040,8 @@ struct PhoneHomeTV: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: hh)
-            .clipped()
+            // قص من الجوانب وتحت بس — فوق مفتوح عشان الصورة لما تكبر وقت السحب تعبي الفراغ
+            .mask(alignment: .bottom) { Rectangle().frame(height: 20000) }
             .accessibilityElement(children: .contain)
             // (كانت مجبورة ليلي = كتلة سودا تحت الصورة بالثيم الفاتح — الحين تذوب بلون الخلفية والكتابة بلون الثيم)
             // نقاط صغيرة (أسلوب Apple TV): المختارة كبسولة بيضاء أعرض
@@ -1382,7 +1384,7 @@ struct PhoneHomeTV: View {
 
 // MARK: - تمدد الإعلان وحركته مع التمرير (أسلوب Apple TV)
 
-/// مكان الإعلان ثابت بالصفحة وبطوله. السحب لتحت: صورة الإعلان الحالي ورا تكبر من تحت لفوق وتعبي الفراغ،
+/// مكان الإعلان ثابت بالصفحة وبطوله. السحب لتحت: صورة الإعلان نفسها تكبر من تحت لفوق وتعبي الفراغ (ParallaxPoster)،
 /// والكتابة والأزرار بمكانها ونفس مقاسها.
 /// الحركة كلها بـ visualEffect (تنحسب وقت الرسم من مكان الإعلان على الشاشة) = بدون أي تحديث حالة مع التمرير = بدون تقطيع
 struct StretchHero<C: View>: View {
@@ -1391,23 +1393,13 @@ struct StretchHero<C: View>: View {
     @ViewBuilder let content: () -> C
 
     var body: some View {
-        let hh = max(h, 1)
         Color.clear
             .frame(height: h)
             .overlay(alignment: .bottom) {
-                ZStack(alignment: .bottom) {
-                    // بنفس مقاس الإعلان (الصورة محفوظة بهالمقاس = تطلع على طول) وتكبر بالتكبير من تحت لفوق
-                    Poster(url: url, radius: 0)
-                        .frame(height: h)
-                        .overlay { HeroShade() }
-                        .visualEffect { c, p in
-                            let y = p.frame(in: .global).minY          // موجب = سحبت لتحت وأنت فوق
-                            return c.scaleEffect(y > 0 ? 1 + y / hh : 1, anchor: .bottom).opacity(y > 0.5 ? 1 : 0)
-                        }
-                        .allowsHitTesting(false)
-                    content().frame(height: h)
-                }
-                .frame(height: h, alignment: .bottom)
+                // الصورة نفسها (ParallaxPoster) هي اللي تكبر وقت السحب — بدون نسخة ثانية ورا.
+                // قبل: نسخة ممدودة ورا تبان بداله وقت السحب ويتبادلون لما ترجع = الصورة تصغر وتكبر (فرق تكبير Ken Burns)
+                content().frame(height: h)
+                    .frame(height: h, alignment: .bottom)
             }
     }
 }
@@ -1422,7 +1414,8 @@ struct ParallaxPoster: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Poster(url: url, radius: 0)
+        let hh = max(h, 1)
+        return Poster(url: url, radius: 0)
             .scaleEffect(kenBurns && zoom ? 1.1 : 1)
             .onAppear {
                 guard kenBurns, !reduceMotion else { return }
@@ -1432,9 +1425,12 @@ struct ParallaxPoster: View {
             .onDisappear { zoom = false }
             .parallaxScroll(height: h)
             .overlay { HeroShade().allowsHitTesting(false) }
-            // وقت السحب لتحت: الصورة وتظليلها يختفون مع بعض (الممدودة ورا هي اللي تبان)
-            // (قبل: الصورة بس تختفي والتظليل يبقى = خط أسود وتغميق بنص البوستر)
-            .visualEffect { c, p in c.opacity(p.frame(in: .global).minY > 0.5 ? 0 : 1) }
+            // وقت السحب لتحت (وأنت فوق): الصورة وتظليلها يكبرون من تحت لفوق بنفس مسافة السحب ويعبون الفراغ،
+            // ولما ترجع يصغرون بنفس الطريق (صورة وحدة = بدون تبديل ولا نطة)
+            .visualEffect { c, p in
+                let y = p.frame(in: .global).minY
+                return c.scaleEffect(y > 0 ? 1 + y / hh : 1, anchor: .bottom)
+            }
     }
 }
 
