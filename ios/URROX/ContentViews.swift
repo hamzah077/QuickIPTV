@@ -1535,6 +1535,13 @@ struct DetailsView: View {
         return h > 0 ? String(localized: "\(h)س \(m)د") : String(localized: "\(m)د")
     }
 
+    /// متى انفتحت الصفحة: بيانات السيرفر ما تنحط لين تخلص حركة الفتح (ترتيب الصفحة كاملة وسط الحركة = تقطيع)
+    @State private var openedAt = Date()
+    private func settleOpen() async {
+        let left = 0.55 - Date().timeIntervalSince(openedAt)
+        if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+    }
+
     private func load() async {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
@@ -1547,6 +1554,7 @@ struct DetailsView: View {
         }          // من الذاكرة (فتحت الصفحة قبل شوي): بدون تحميل ثاني
         if vod.isSeries {
             if let res = try? await api.seriesInfo(vod.id) {
+                await settleOpen()
                 let info = res.info, s = res.seasons
                 plot = info.str("plot")
                 trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
@@ -1560,6 +1568,7 @@ struct DetailsView: View {
                 if let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
             }
         } else if let info = try? await api.vodInfo(vod.id) {
+            await settleOpen()
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
             trailer = info.str("youtube_trailer"); Self.trailers[key] = trailer
             backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
@@ -2257,7 +2266,10 @@ struct DetailsOverlay: View {
         // الفتح: الصفحة تكبر من البوستر — كل فريم محسوب من تقدم واحد (قبل: انتقال SwiftUI يوصل ٩٣٪ وينط للشاشة كاملة بفريم واحد)
         .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen))
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if !flying { frame = $0 } }
+        // مكان الصفحة: بس لما تكون بمقاسها الكامل — وقت التكبير يتغير كل فريم، وكل تغيير يعيد بناء الصفحة كاملة (= تقطيع)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
+            if !flying, abs(r.width - Self.screen.width) < 2, r != frame { frame = r }
+        }
         .onAppear {
             guard item.source != nil, !reduceMotion, zoomP < 1 else { return }
             // منحنى ناعم بسرعة ثابتة تقريبا (النابض كان يقطع أغلب المسافة بأول ١٠٠ جزء من الثانية = يبان كأنه نط،
