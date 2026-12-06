@@ -300,7 +300,7 @@ struct DemoDetailsShell: View {
                 if let it = nav.item {
                     DetailsOverlay(item: it)
                         .id(it.id)
-                        .transition(it.source.map { ZoomFrom.transition($0) } ?? .opacity)
+                        .transition(it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .opacity)
                 }
             }
             .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)

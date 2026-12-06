@@ -2128,6 +2128,35 @@ final class FrameBox { var rect: CGRect? = nil }
 
 /// حركة البوستر ← الصفحة: الصفحة كاملة تتصغر وتنقص بمقاس البوستر ومكانه، وتكبر لين تعبي الشاشة
 /// (مقياس واحد + نقطة ارتكاز محسوبة = بدون إزاحة، فما تتأثر بالعربي/الإنجليزي)
+/// فتح صفحة الفيلم من البوستر: الصفحة كاملة بمقاس البوستر ومكانه (ومقصوصة بشكله) وتكبر لين تعبي الشاشة.
+/// Animatable: SwiftUI يعطينا التقدم بكل فريم ونحسب منه المقياس والقص والشفافية — حركة وحدة ناعمة لين آخرها
+struct ZoomIn: ViewModifier, Animatable {
+    var p: Double
+    let rect: CGRect
+    let screen: CGSize
+    var animatableData: Double {
+        get { p }
+        set { p = newValue }
+    }
+    func body(content: Content) -> some View {
+        let W = max(screen.width, 1), H = max(screen.height, 1)
+        let s0 = min(max(rect.width / W, 0.05), 0.95)
+        let s = s0 + (1 - s0) * p
+        // النقطة اللي تبقى مكانها: A + s0·(0 − A) = مكان البوستر ⇒ A = المكان / (1 − s0)
+        let ax = rect.minX / (1 - s0), ay = rect.minY / (1 - s0)
+        let h0 = min(rect.height / s0, H)
+        content
+            .mask(alignment: .top) {
+                // بمقاس البوستر وزواياه ← أكبر من الشاشة (ما يقص شي)
+                RoundedRectangle(cornerRadius: (12 / s0) * (1 - p), style: .continuous)
+                    .frame(height: h0 + (H + 2000 - h0) * p)
+                    .offset(y: -1000 * p)
+            }
+            .scaleEffect(s, anchor: UnitPoint(x: ax / W, y: ay / H))
+            .opacity(0.3 + 0.7 * min(1, p * 1.6))
+    }
+}
+
 struct ZoomFrom: ViewModifier {
     let rect: CGRect
     let on: Bool        // true = بمقاس البوستر
@@ -2189,8 +2218,14 @@ struct DetailsOverlay: View {
     /// (قبل: الحركة تبدأ من مكان غلط بعد السحب، وتوقف شبه شفافة فوق البوستر لين يخلص النابض = شبح يبقى شوي ويختفي)
     @State private var flying = false
     @State private var faded = false
+    /// الفتح من البوستر: ٠ = بمقاس البوستر، ١ = الشاشة كاملة
+    @State private var zoomP: Double = 0
 
     private var size: CGSize { frame.size }
+    private static var screen: CGSize {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).size
+    }
 
     var body: some View {
         let W = max(frame.width, 1), H = max(frame.height, 1)
@@ -2219,8 +2254,14 @@ struct DetailsOverlay: View {
         .opacity(faded ? 0 : 1)
         .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
         .allowsHitTesting(!flying)
+        // الفتح: الصفحة تكبر من البوستر — كل فريم محسوب من تقدم واحد (قبل: انتقال SwiftUI يوصل ٩٣٪ وينط للشاشة كاملة بفريم واحد)
+        .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen))
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if !flying { frame = $0 } }
+        .onAppear {
+            guard item.source != nil, !reduceMotion, zoomP < 1 else { return }
+            withAnimation(.spring(duration: 0.46, bounce: 0)) { zoomP = 1 }
+        }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .init("demoCloseDetails"))) { _ in close() }
         #endif

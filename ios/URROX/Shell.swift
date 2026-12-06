@@ -76,7 +76,8 @@ struct PhoneShell: View {
                     DetailsOverlay(item: it)
                         .id(it.id)
                         // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
-                        .transition(reduceMotion ? .opacity : (it.source.map { ZoomFrom.transition($0) } ?? .asymmetric(
+                        // الفتح من البوستر داخل الصفحة نفسها (ZoomIn)، هنا الإغلاق بس
+                        .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
                             insertion: .opacity.combined(with: .scale(scale: 0.94)),
                             removal: .opacity.combined(with: .scale(scale: 0.97)))))
                 }
