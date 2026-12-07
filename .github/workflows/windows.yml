@@ -1,0 +1,72 @@
+# نسخة الويندوز (WPF + mpv): تنبني مع كل تعديل بمجلد windows، أو يدوياً من Actions ← Build Windows
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VER: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # مكتبة mpv الجاهزة لويندوز (نفس محرك الآيفون)
+      - name: libmpv
+        shell: pwsh
+        run: |
+          $assets = gh release view --repo shinchiro/mpv-winbuild-cmake --json assets | ConvertFrom-Json
+          $a = $assets.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d' -and $_.name -notmatch 'v3' } | Select-Object -First 1
+          if (-not $a) { throw "libmpv not found" }
+          Write-Host "libmpv: $($a.name)"
+          gh release download --repo shinchiro/mpv-winbuild-cmake --pattern $a.name --dir mpv
+          7z x "mpv/$($a.name)" -ompv/x -y | Out-Null
+          $dll = Get-ChildItem mpv/x -Recurse -Filter "libmpv-2.dll" | Select-Object -First 1
+          if (-not $dll) { $dll = Get-ChildItem mpv/x -Recurse -Filter "mpv-2.dll" | Select-Object -First 1 }
+          Copy-Item $dll.FullName windows/URROX.Desktop/libmpv-2.dll
+          Get-Item windows/URROX.Desktop/libmpv-2.dll
+
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet publish windows/URROX.Desktop/URROX.Desktop.csproj -c Release -r win-x64 --self-contained true `
+            -p:Version=$env:VER -p:PublishReadyToRun=true -o out/URROX 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path out/URROX/libmpv-2.dll)) { Copy-Item windows/URROX.Desktop/libmpv-2.dll out/URROX/ }
+          Compress-Archive -Path out/URROX -DestinationPath "URROX-Windows-x64.zip" -CompressionLevel Optimal
+          Get-Item URROX-Windows-x64.zip
+
+      - name: Release
+        shell: pwsh
+        run: |
+          $tag = "win-v$env:VER"
+          gh release create $tag URROX-Windows-x64.zip --target $env:GITHUB_SHA --title "URROX Windows $env:VER" --notes "نسخة الويندوز $env:VER — فك الضغط وشغّل URROX.exe"
+          echo "https://github.com/${{ github.repository }}/releases/download/$tag/URROX-Windows-x64.zip"
+
+      # لو فشل البناء: السجل ينرفع لفرع ci-win عشان ينقرى
+      - name: Log on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          git config user.name "ci"; git config user.email "ci@users.noreply.github.com"
+          if (-not (Test-Path build.log)) { "no build.log" | Out-File build.log }
+          Select-String -Path build.log -Pattern "error|warning CS" | Select-Object -First 200 | ForEach-Object { $_.Line } | Out-File errors.txt
+          Copy-Item build.log $env:RUNNER_TEMP/build.log; Copy-Item errors.txt $env:RUNNER_TEMP/errors.txt
+          git checkout --orphan ci-win
+          git rm -rf . -q
+          Copy-Item $env:RUNNER_TEMP/build.log .; Copy-Item $env:RUNNER_TEMP/errors.txt .
+          git add build.log errors.txt
+          git commit -m "windows build log $env:VER [skip ci]" -q
+          git push -f origin ci-win

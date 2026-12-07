@@ -1,0 +1,247 @@
+using System.Collections.Concurrent;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Urrox.Services;
+
+/// <summary>
+/// الصور والشعارات والطاقم والإعلانات من TMDB (نفس مفتاح ومنطق الأندرويد): البوستر بدون كتابة، الخلفية العريضة، شعار الاسم.
+/// كل نتيجة تنحفظ بالجهاز (طلب واحد لكل عمل). "" = ما فيه.
+/// </summary>
+public static class Tmdb
+{
+    const string Key = "599a510a95f29db82d61797ac9b73b16";
+    const string Base = "https://api.themoviedb.org/3";
+    static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    static readonly ConcurrentDictionary<string, string> cache = new();
+    static readonly string CacheFile = Path.Combine(Store.Dir, "tmdb.json");
+    static int dirty;
+
+    public record Person(string Name, string Role, string Photo);
+    public record Ep(string Still, string Overview, string Name, int Runtime);
+
+    public static void Load()
+    {
+        try
+        {
+            if (File.Exists(CacheFile))
+                foreach (var kv in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(CacheFile)) ?? new())
+                    cache[kv.Key] = kv.Value;
+        }
+        catch { }
+    }
+
+    public static void Flush()
+    {
+        if (Interlocked.Exchange(ref dirty, 0) == 0) return;
+        try { File.WriteAllText(CacheFile, JsonSerializer.Serialize(cache.ToDictionary(k => k.Key, v => v.Value))); } catch { }
+    }
+
+    static void Put(string k, string v) { cache[k] = v; Interlocked.Exchange(ref dirty, 1); }
+    static string VK(string id, bool series) => (series ? "series:" : "movie:") + id;
+
+    static async Task<JsonNode> Get(string path, Dictionary<string, string> q = null, string lang = "en-US")
+    {
+        try
+        {
+            var qs = new Dictionary<string, string> { ["api_key"] = Key, ["language"] = lang };
+            if (q != null) foreach (var kv in q) qs[kv.Key] = kv.Value;
+            var url = Base + path + "?" + string.Join("&", qs.Select(kv => kv.Key + "=" + Uri.EscapeDataString(kv.Value)));
+            using var r = await http.GetAsync(url);
+            if (!r.IsSuccessStatusCode) return null;
+            return JsonNode.Parse(await r.Content.ReadAsStringAsync());
+        }
+        catch { return null; }
+    }
+
+    public static string Cached(string kind, string id, bool series) => cache.TryGetValue(kind + ":" + VK(id, series), out var v) ? v : null;
+
+    /// <summary>رقم العمل بـ TMDB: من السيرفر، غير كذا بحث بالاسم والسنة. 0 = ما لقى، null = النت فشل</summary>
+    static async Task<int?> TmdbId(string id, bool series, string name, string serverTmdb = null)
+    {
+        var k = "id:" + VK(id, series);
+        if (cache.TryGetValue(k, out var c) && int.TryParse(c, out var ci) && ci > 0) return ci;
+        if (int.TryParse(serverTmdb, out var st) && st > 0) { Put(k, st.ToString()); return st; }
+        if (c != null) return int.TryParse(c, out var z) ? z : 0;
+        var (n, year) = Clean(name);
+        if (n.Length == 0) return 0;
+        var kind = series ? "tv" : "movie";
+        var res = await Get("/search/" + kind, new() { ["query"] = n });
+        if (res == null) return null;
+        var list = (res["results"] as JsonArray)?.Where(x => x != null).ToList() ?? new();
+        string dateKey = series ? "first_air_date" : "release_date";
+        string titleKey = series ? "name" : "title";
+        string origKey = series ? "original_name" : "original_title";
+        static string Norm(string s) => new string((s ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        var nn = Norm(n);
+        JsonNode best = null;
+        if (year != null) best = list.FirstOrDefault(x => (x[dateKey]?.ToString() ?? "").StartsWith(year) &&
+            (Norm(x[titleKey]?.ToString()) == nn || Norm(x[origKey]?.ToString()) == nn))
+            ?? list.FirstOrDefault(x => (x[dateKey]?.ToString() ?? "").StartsWith(year));
+        best ??= list.FirstOrDefault(x => Norm(x[titleKey]?.ToString()) == nn || Norm(x[origKey]?.ToString()) == nn) ?? list.FirstOrDefault();
+        int r = 0;
+        try { r = best?["id"]?.GetValue<int>() ?? 0; } catch { }
+        Put(k, r.ToString());
+        return r;
+    }
+
+    static string FilePath(JsonNode x) => x?["file_path"]?.ToString() ?? "";
+    static double Vote(JsonNode x) { try { return x?["vote_average"]?.GetValue<double>() ?? 0; } catch { return 0; } }
+    static bool NoLang(JsonNode x) => x?["iso_639_1"] == null;
+
+    /// <summary>بوستر بدون كتابة (أو الرئيسي)</summary>
+    public static async Task<string> Poster(string id, bool series, string name, string serverTmdb = null)
+    {
+        var k = "poster:" + VK(id, series);
+        if (cache.TryGetValue(k, out var c)) return c;
+        var tm = await TmdbId(id, series, name, serverTmdb);
+        if (tm == null) return null;
+        if (tm <= 0) { Put(k, ""); return ""; }
+        var kind = series ? "tv" : "movie";
+        var o = await Get($"/{kind}/{tm}/images", new() { ["include_image_language"] = "null,en" });
+        var path = (o?["posters"] as JsonArray)?.Where(x => NoLang(x) && FilePath(x).StartsWith("/")).OrderByDescending(Vote).Select(FilePath).FirstOrDefault();
+        if (path == null) path = (await Get($"/{kind}/{tm}"))?["poster_path"]?.ToString();
+        var url = path != null && path.StartsWith("/") ? "https://image.tmdb.org/t/p/w780" + path : "";
+        Put(k, url);
+        return url;
+    }
+
+    /// <summary>خلفية عريضة بدون كتابة</summary>
+    public static async Task<string> Backdrop(string id, bool series, string name, string serverTmdb = null)
+    {
+        var k = "bd:" + VK(id, series);
+        if (cache.TryGetValue(k, out var c)) return c;
+        var tm = await TmdbId(id, series, name, serverTmdb);
+        if (tm == null) return null;
+        if (tm <= 0) { Put(k, ""); return ""; }
+        var kind = series ? "tv" : "movie";
+        var o = await Get($"/{kind}/{tm}/images", new() { ["include_image_language"] = "null" });
+        if (o == null) return null;
+        var path = (o["backdrops"] as JsonArray)?.Where(x => NoLang(x) && FilePath(x).StartsWith("/")).OrderByDescending(Vote).Select(FilePath).FirstOrDefault();
+        var url = path != null ? "https://image.tmdb.org/t/p/w1280" + path : "";
+        Put(k, url);
+        return url;
+    }
+
+    /// <summary>شعار اسم العمل (صورة شفافة): إنجليزي ← بدون لغة ← عربي</summary>
+    public static async Task<string> Logo(string id, bool series, string name, string serverTmdb = null)
+    {
+        var k = "logo:" + VK(id, series);
+        if (cache.TryGetValue(k, out var c)) return c;
+        var tm = await TmdbId(id, series, name, serverTmdb);
+        if (tm == null) return null;
+        if (tm <= 0) { Put(k, ""); return ""; }
+        var kind = series ? "tv" : "movie";
+        var o = await Get($"/{kind}/{tm}/images", new() { ["include_image_language"] = "en,ar,null" });
+        if (o == null) return null;
+        static int Rank(JsonNode l) => (l?["iso_639_1"]?.ToString()) switch { "en" => 0, null => 1, "ar" => 2, _ => 3 };
+        var pick = (o["logos"] as JsonArray)?.Where(x => FilePath(x).StartsWith("/")).OrderBy(Rank).ThenByDescending(Vote).FirstOrDefault();
+        var url = pick != null ? "https://image.tmdb.org/t/p/w500" + FilePath(pick).Replace(".svg", ".png") : "";
+        Put(k, url);
+        return url;
+    }
+
+    /// <summary>القصة بالعربي لو موجودة</summary>
+    public static async Task<string> Overview(string id, bool series, string name)
+    {
+        var k = "ov:" + VK(id, series);
+        if (cache.TryGetValue(k, out var c)) return c;
+        var tm = await TmdbId(id, series, name);
+        if (tm == null || tm <= 0) return null;
+        var o = await Get($"/{(series ? "tv" : "movie")}/{tm}", null, "ar");
+        var s = o?["overview"]?.ToString() ?? "";
+        if (s.Length == 0) s = (await Get($"/{(series ? "tv" : "movie")}/{tm}"))?["overview"]?.ToString() ?? "";
+        Put(k, s);
+        return s;
+    }
+
+    /// <summary>أكواد يوتيوب للإعلانات (الرسمي أول)</summary>
+    public static async Task<List<string>> Trailers(string id, bool series, string name, string serverTmdb = null)
+    {
+        var k = "yt:" + VK(id, series);
+        if (cache.TryGetValue(k, out var c)) return c.Length == 0 ? new() : c.Split(',').ToList();
+        var tm = await TmdbId(id, series, name, serverTmdb);
+        if (tm == null) return new();
+        if (tm <= 0) { Put(k, ""); return new(); }
+        var o = await Get($"/{(series ? "tv" : "movie")}/{tm}/videos", new() { ["include_video_language"] = "en,ar,null" });
+        if (o == null) return new();
+        static int Rank(JsonNode v)
+        {
+            bool off = false; try { off = v["official"]?.GetValue<bool>() ?? false; } catch { }
+            return (v["type"]?.ToString()) switch { "Trailer" => off ? 0 : 1, "Teaser" => off ? 2 : 3, _ => 9 };
+        }
+        var ids = (o["results"] as JsonArray)?.Where(v => v?["site"]?.ToString() == "YouTube" && Rank(v) < 9)
+            .OrderBy(Rank).Select(v => v["key"]?.ToString()).Where(x => !string.IsNullOrEmpty(x)).Distinct().Take(6).ToList() ?? new();
+        Put(k, string.Join(",", ids));
+        return ids;
+    }
+
+    /// <summary>الطاقم: المخرج أول وبعده الممثلين بصورهم</summary>
+    public static async Task<List<Person>> Credits(string id, bool series, string name)
+    {
+        var tm = await TmdbId(id, series, name);
+        if (tm == null || tm <= 0) return new();
+        var o = await Get(series ? $"/tv/{tm}/aggregate_credits" : $"/movie/{tm}/credits");
+        if (o == null) return new();
+        static string Photo(JsonNode p) { var s = p?["profile_path"]?.ToString() ?? ""; return s.StartsWith("/") ? "https://image.tmdb.org/t/p/w185" + s : ""; }
+        var outp = new List<Person>();
+        if (o["crew"] is JsonArray crew)
+            foreach (var c in crew)
+            {
+                if (c?["job"]?.ToString() == "Director" && outp.All(p => p.Name != c["name"]?.ToString()))
+                    outp.Add(new Person(c["name"]?.ToString() ?? "", "مخرج", Photo(c)));
+                if (outp.Count >= 2) break;
+            }
+        if (o["cast"] is JsonArray cast)
+            foreach (var c in cast.Take(20))
+            {
+                var role = c?["character"]?.ToString();
+                if (string.IsNullOrEmpty(role)) role = (c?["roles"] as JsonArray)?.FirstOrDefault()?["character"]?.ToString();
+                outp.Add(new Person(c?["name"]?.ToString() ?? "", string.IsNullOrEmpty(role) ? "تمثيل" : role, Photo(c)));
+            }
+        return outp;
+    }
+
+    /// <summary>حلقات موسم من TMDB: صورة اللقطة والوصف (عربي لو موجود) والاسم والمدة</summary>
+    public static async Task<Dictionary<int, Ep>> Season(string id, string name, int n)
+    {
+        var res = new Dictionary<int, Ep>();
+        var tm = await TmdbId(id, true, name);
+        if (tm == null || tm <= 0) return res;
+        var ar = await Get($"/tv/{tm}/season/{n}", null, "ar");
+        var en = await Get($"/tv/{tm}/season/{n}");
+        var arMap = new Dictionary<int, JsonNode>();
+        if (ar?["episodes"] is JsonArray aa) foreach (var x in aa) { try { arMap[x["episode_number"].GetValue<int>()] = x; } catch { } }
+        if ((en ?? ar)?["episodes"] is not JsonArray src) return res;
+        foreach (var x in src)
+        {
+            int num; try { num = x["episode_number"].GetValue<int>(); } catch { continue; }
+            var ov = arMap.TryGetValue(num, out var a) ? a?["overview"]?.ToString() : null;
+            if (string.IsNullOrWhiteSpace(ov)) ov = x["overview"]?.ToString() ?? "";
+            var still = x["still_path"]?.ToString() ?? "";
+            int rt = 0; try { rt = x["runtime"]?.GetValue<int>() ?? 0; } catch { }
+            res[num] = new Ep(still.StartsWith("/") ? "https://image.tmdb.org/t/p/w500" + still : "", ov, x["name"]?.ToString() ?? "", rt);
+        }
+        return res;
+    }
+
+    /// <summary>"4K | The Runner - مترجم (2026)" → ("The Runner", "2026")</summary>
+    public static (string name, string year) Clean(string raw)
+    {
+        var s = raw ?? "";
+        var m = Regex.Match(s, @"[(\[]\s*((?:19|20)\d{2})\s*[)\]]");
+        string year = m.Success ? m.Groups[1].Value : Regex.Matches(s, @"(?<![0-9])(19|20)\d{2}(?![0-9])").LastOrDefault()?.Value;
+        if (year != null) s = s.Replace(year, " ");
+        s = Regex.Replace(s, @"[(\[{][^)\]}]*[)\]}]", " ");
+        if (Regex.IsMatch(s, "[A-Za-z]{2,}")) s = Regex.Replace(s, @"[؀-ۿ]+", " ");
+        s = Regex.Replace(s, "(مترجم|مدبلج|مترجمة|مدبلجة|كامل|حصري|بجودة|عالية|فيلم|مسلسل)", " ");
+        s = Regex.Replace(s, @"(?i)^\s*[a-z]{2,3}\s*[:|]\s*", "");
+        s = Regex.Replace(s, @"(?i)(?<![a-z0-9])(4k|8k|uhd|fhd|hd|sd|hq|hdr|hdr10|dv|sdr|3d|2d|imax|1080p?|720p?|480p?|2160p?|hevc|h\.?26[45]|x26[45]|web-?dl|webrip|bluray|brrip|dvdrip|multi|vip|dolby|atmos|extended|remastered|uncut|s\d{1,2}(e\d{1,3})?)(?![a-z0-9])", " ");
+        s = Regex.Replace(s, @"[|_•·~+*#/\\]+", " ");
+        s = Regex.Replace(s, @"\s[-–—:.]+\s|\s[-–—:.]+$|^[-–—:.]+\s", " ");
+        s = Regex.Replace(s, @"\s+", " ").Trim(' ', '-', '–', '—', ':', '.', ',');
+        return (s, year);
+    }
+}
