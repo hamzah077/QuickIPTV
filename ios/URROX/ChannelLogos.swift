@@ -17,8 +17,8 @@ enum ChannelLogos {
     /// يقرأ الفهرس المحفوظ (سريع)، ويحدثه من النت لو قديم — يرجع true لو تغير
     @discardableResult
     static func prepare() async -> Bool {
-        if !loaded, let d = try? Data(contentsOf: file), let m = try? JSONDecoder().decode([String: String].self, from: d) {
-            lock.lock(); map = m; loaded = true; lock.unlock()
+        if !isLoaded(), let d = try? Data(contentsOf: file), let m = try? JSONDecoder().decode([String: String].self, from: d) {
+            setMap(m)
         }
         let age = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { Date().timeIntervalSince($0) } ?? .infinity
         guard age > 14 * 86400 else { return false }
@@ -46,9 +46,13 @@ enum ChannelLogos {
         let m = best.mapValues(\.1)
         guard !m.isEmpty else { return false }
         if let d = try? JSONEncoder().encode(m) { try? d.write(to: file, options: .atomic) }
-        lock.lock(); map = m; loaded = true; lock.unlock()
+        setMap(m)
         return true
     }
+
+    // القفل من دوال عادية (مو async)
+    private static func setMap(_ m: [String: String]) { lock.lock(); map = m; loaded = true; lock.unlock() }
+    private static func isLoaded() -> Bool { lock.lock(); defer { lock.unlock() }; return loaded }
 
     /// رابط الشعار للاسم (أو nil)
     static func logo(_ name: String) -> String? {

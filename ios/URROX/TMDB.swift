@@ -80,6 +80,27 @@ enum TMDB {
         return n
     }
 
+    /// صورة خلفية عريضة بدون كتابة (الآيباد) — nil = ما فيه (أو النت فشل)
+    static func cachedBackdrop(_ vod: Vod) -> String? {
+        guard let c = cached("bd:" + (vod.isSeries ? "series:" : "movie:") + vod.id), !c.isEmpty else { return nil }
+        return c
+    }
+    static func backdrop(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
+        let k = "bd:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        if let c = cached(k) { return c.isEmpty ? nil : c }
+        guard let id = await tmdbID(vod, info: info) else { return nil }
+        if id <= 0 { save(k, ""); return nil }
+        let kind = vod.isSeries ? "tv" : "movie"
+        guard let o = await get("/\(kind)/\(id)/images", ["include_image_language": "null"]) else { return nil }
+        func votes(_ p: [String: Any]) -> Double { p["vote_average"] as? Double ?? 0 }
+        let path = (o["backdrops"] as? [[String: Any]] ?? [])
+            .filter { ($0["iso_639_1"] as? String) == nil && !(($0["file_path"] as? String) ?? "").isEmpty }
+            .max { votes($0) < votes($1) }?["file_path"] as? String
+        let url = path.map { "https://image.tmdb.org/t/p/original" + $0 } ?? ""
+        save(k, url)
+        return url.isEmpty ? nil : url
+    }
+
     /// شعار اسم الفيلم (نفس تصميم الاسم بالفيلم نفسه، صورة شفافة) — nil = ما فيه
     static func cachedLogo(_ vod: Vod) -> String? { cached("logo:" + (vod.isSeries ? "series:" : "movie:") + vod.id) }
     static func logo(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
