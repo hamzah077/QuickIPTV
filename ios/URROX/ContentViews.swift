@@ -1226,9 +1226,11 @@ struct DetailsView: View {
         .task(id: "teaser|\(heroTrailerOn)|\(pc.req == nil)") {
             if teaser != nil { withAnimation(.easeOut(duration: 0.3)) { teaser = nil; teaserShown = false } }
             guard heroTrailerOn, pc.req == nil else { return }
-            try? await Task.sleep(for: .milliseconds(800))
-            if Task.isCancelled { return }
+            // القائمة تتجهز من لحظة الضغط (DetailsNav.open) — هنا ننتظر بس لين تخلص حركة الفتح تقريباً (قبل: ٠٫٨ث + بعدها يبدأ الطلب)
+            let t0 = Date()
             let ids = await TMDB.trailerList(vod, info: nil, server: trailer, teaserFirst: true)
+            let left = 0.35 - Date().timeIntervalSince(t0)
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             if Task.isCancelled || ids.isEmpty || pc.req != nil { return }
             teaserShown = false; teaser = ids
         }
@@ -1335,9 +1337,11 @@ struct DetailsView: View {
         .task(id: "teaser|\(heroTrailerOn)|\(pc.req == nil)") {
             if teaser != nil { withAnimation(.easeOut(duration: 0.3)) { teaser = nil; teaserShown = false } }
             guard heroTrailerOn, pc.req == nil else { return }
-            try? await Task.sleep(for: .milliseconds(800))
-            if Task.isCancelled { return }
+            // القائمة تتجهز من لحظة الضغط (DetailsNav.open) — هنا ننتظر بس لين تخلص حركة الفتح تقريباً (قبل: ٠٫٨ث + بعدها يبدأ الطلب)
+            let t0 = Date()
             let ids = await TMDB.trailerList(vod, info: nil, server: trailer, teaserFirst: true)
+            let left = 0.35 - Date().timeIntervalSince(t0)
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             if Task.isCancelled || ids.isEmpty || pc.req != nil { return }
             teaserShown = false; teaser = ids
         }
@@ -2788,6 +2792,8 @@ struct HistoryDestination: View {
         if let sc = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen {
             TMDB.prefetchHero(vod, width: sc.bounds.width, scale: sc.scale)
         }
+        // التيزر: قائمة الفيديوهات تبدأ تنطلب من لحظة الضغط (تنحفظ) = الصفحة تلقاها جاهزة
+        if UserDefaults.standard.object(forKey: "heroTrailer") as? Bool ?? true { Task { _ = await TMDB.trailers(vod, teaserFirst: true) } }
         shared.atTop = true
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
         let a: Animation = source != nil ? .spring(duration: 0.42, bounce: 0.08) : .timingCurve(0.2, 0, 0, 1, duration: 0.32)

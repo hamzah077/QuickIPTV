@@ -261,6 +261,7 @@ struct HeroTrailer: UIViewRepresentable {
     static func html(_ id: String) -> String { """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="preconnect" href="https://www.youtube.com"><link rel="preconnect" href="https://i.ytimg.com"><link rel="preconnect" href="https://www.google.com">
 <style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
 #w{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #p{position:absolute;left:50%;top:50%;height:120vh;width:max(213.4vh,120vw);transform:translate(-50%,-50%);pointer-events:none}</style></head>
