@@ -1,0 +1,6 @@
+  Determining projects to restore...
+  Restored D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj (in 9.47 sec).
+D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\Player\PlayerWindow.cs(33,32): warning CS0108: 'PlayerWindow.StateChanged' hides inherited member 'Window.StateChanged'. Use the new keyword if hiding was intended. [D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj]
+D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\MainWindow.cs(196,9): error CS0191: A readonly field cannot be assigned to (except in a constructor or init-only setter of the type in which the field is defined or a variable initializer) [D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj]
+D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\Player\PlayerWindow.cs(75,9): error CS1593: Delegate 'Action' does not take 2 arguments [D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj]
+D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\Pages\DetailsPage.cs(29,10): warning CS0414: The field 'DetailsPage.alive' is assigned but its value is never used [D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj]
