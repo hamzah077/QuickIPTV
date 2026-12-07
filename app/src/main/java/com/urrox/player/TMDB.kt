@@ -252,7 +252,7 @@ object TMDB {
         // المحفوظ: "ترتيب:كود" (0 تريلر رسمي، 1 تريلر، 2 تيزر رسمي، 3 تيزر) — teaserFirst: التيزر أول (ورا البوستر الكبير)
         fun order(c: String): List<String> = c.split(',').mapNotNull { e ->
             val i = e.indexOf(':'); if (i <= 0) null else (e.substring(0, i).toIntOrNull() ?: 9) to e.substring(i + 1)
-        }.sortedBy { (r, _) -> if (teaserFirst) (if (r >= 2) r - 2 else r + 2) else r }.map { it.second }
+        }.sortedBy { (r, _) -> if (teaserFirst) (when (r) { 2 -> 0; 0 -> 1; 3 -> 2; 1 -> 3; else -> r }) else r }.map { it.second }
         val k = "yt2:" + (if (series) "series:" else "movie:") + id
         val kind = if (series) "tv" else "movie"
         synchronized(this) { (mem[k] ?: prefs?.getString(k, null)) }?.let { c -> mem[k] = c; return if (c.isEmpty()) emptyList() else order(c) }

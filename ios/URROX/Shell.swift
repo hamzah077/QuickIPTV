@@ -293,7 +293,6 @@ private struct PadDetailsHost: View {
         ZStack {
             if let it = nav.item, it.tab == owner {
                 DetailsOverlay(item: it)
-                    .clipped()                  // الصفحة ما تمر تحت القائمة الجانبية
                     .padding(.leading, side)
                     .id(it.id)
                     .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
@@ -1076,7 +1075,9 @@ struct PhoneHomeTV: View {
                     Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 12)
                 }
                 if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 24) }
-                if kind == .all { shelves } else { kindShelves }
+                Group { if kind == .all { shelves } else { kindShelves } }
+                    // الآيباد: الرفوف ما تمر تحت القائمة الجانبية وأنت تسحبها (والإعلان فوق يمتد وراها مغبش)
+                    .mask { Rectangle().padding(.vertical, -60) }
             }
             .padding(.bottom, 24)
         }
@@ -1087,8 +1088,6 @@ struct PhoneHomeTV: View {
             guard isPad else { return }
             var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { sideInset = v }
         }
-        // الآيباد: ولا شي يمر تحت القائمة الجانبية (الإعلان والرفوف تنقص عند حدها)
-        .mask { Rectangle().padding(.leading, isPad ? sideInset : 0).ignoresSafeArea(edges: .vertical) }
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
         // مرّرت: ضباب يتلاشى فوق (ورا الساعة والجزيرة)
         .overlay(alignment: .top) { TopFade().opacity(scrolled ? 1 : 0) }
@@ -1708,6 +1707,7 @@ struct ParallaxPoster: View {
                 } else { TitleBlur(from: 0.5, to: 0.74).allowsHitTesting(false) }
             }
             .overlay { HeroShade(gray: trailer != nil && trailerShown).allowsHitTesting(false) }
+            .modifier(ExtendUnderSidebar())     // الآيباد: الصورة تمتد ورا القائمة الجانبية مغبشة (بدون فراغ أسود)
             // وقت السحب لتحت (وأنت فوق): الصورة وتظليلها يكبرون من تحت لفوق بنفس مسافة السحب ويعبون الفراغ،
             // ولما ترجع يصغرون بنفس الطريق (صورة وحدة = بدون تبديل ولا نطة)
             .visualEffect { c, p in

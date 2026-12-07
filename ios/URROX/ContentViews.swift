@@ -1274,6 +1274,7 @@ struct DetailsView: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18),
                                    .init(color: .clear, location: 0.6), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
         }
+        .modifier(ExtendUnderSidebar())          // الخلفية تمتد ورا القائمة الجانبية مغبشة (بدون فراغ أسود)
         .animation(.easeOut(duration: 0.3), value: url)
         .allowsHitTesting(false)
     }

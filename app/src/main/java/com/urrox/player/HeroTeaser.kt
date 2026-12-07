@@ -132,7 +132,7 @@ function onYouTubeIframeAPIReady(){
               if(e.data===2)setTimeout(function(){player.playVideo();},300);},
             onError:function(e){if(next())return;URROX.ended();}}});
 }
-function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;URROX.ended();}},14000); }
+function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;URROX.ended();}},ix+1<ids.length?5000:12000); }
 arm();
 </script></body></html>
 """

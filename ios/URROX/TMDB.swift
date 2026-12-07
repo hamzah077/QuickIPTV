@@ -135,7 +135,7 @@ enum TMDB {
                 let p = e.split(separator: ":", maxSplits: 1).map(String.init)
                 return p.count == 2 ? (Int(p[0]) ?? 9, p[1]) : nil
             }
-            let w: (Int) -> Int = { r in teaserFirst ? (r >= 2 ? r - 2 : r + 2) : r }
+            let w: (Int) -> Int = { r in teaserFirst ? ([2: 0, 0: 1, 3: 2, 1: 3][r] ?? r) : r }      // التيزر الرسمي ← التريلر الرسمي ← غير الرسمي (غير الرسمي كثير ممنوع = تأخير)
             return es.enumerated().sorted { (w($0.element.0), $0.offset) < (w($1.element.0), $1.offset) }.map(\.element.1)
         }
         let k = "yt2:" + (vod.isSeries ? "series:" : "movie:") + vod.id

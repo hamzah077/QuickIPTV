@@ -270,7 +270,7 @@ struct HeroTrailer: UIViewRepresentable {
 var player, started=false, shown=false, timer=null, guard=null;
 // أكثر من تريلر (الرسمي أول): لو يوتيوب منع تضمين واحد أو فشل، يجرب اللي بعده
 var ids='\(id)'.split(','), ix=0;
-function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;post('failed');}},14000); }
+function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;post('failed');}},ix+1<ids.length?5000:12000); }
 function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
 // (أزرار يوتيوب مخفية من داخل المشغل نفسه — playerCSS — فالبوستر يختفي أول ما يمشي الفيديو)
 var HOLD=0.25;
