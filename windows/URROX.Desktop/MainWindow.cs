@@ -132,6 +132,12 @@ public class MainWindow : Window
         DockPanel.SetDock(head, Dock.Top);
         navDock.Children.Add(head);
         BuildNowPlaying();
+        // سطر تشخيص صغير (آخر خطوة) — يساعدنا لو صار شي
+        var diag = U.T("", 10); diag.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
+        diag.Margin = new Thickness(10, 6, 0, 0); diag.TextWrapping = TextWrapping.Wrap;
+        DockPanel.SetDock(diag, Dock.Bottom);
+        navDock.Children.Add(diag);
+        Diag.Stepped += s => Dispatcher.BeginInvoke(new Action(() => diag.Text = s));
         DockPanel.SetDock(nowPlaying, Dock.Bottom);
         navDock.Children.Add(nowPlaying);
         foreach (var (key, glyph, title) in Order) AddNav(key, glyph, title);
@@ -151,7 +157,7 @@ public class MainWindow : Window
         Sync.Synced += () => Dispatcher.BeginInvoke(new Action(() => { if (current is HomePage h) h.Shown(); }));
         Theme.Changed += () => Dispatcher.BeginInvoke(new Action(Rebuild));
         Player.PlayerWindow.NowChanged += () => Dispatcher.BeginInvoke(new Action(UpdateNowPlaying));
-        Loaded += (_, _) => Start();
+        Loaded += (_, _) => { Diag.Step("النافذة ظهرت"); try { Start(); } catch (Exception e) { Diag.Error("Start", e); ShowError(e); } };
         Closing += (_, _) => { current?.Hidden(); Player.PlayerWindow.CloseAll(); };
     }
 
@@ -266,6 +272,7 @@ public class MainWindow : Window
         current?.Hidden(); current = null;
         stack.Clear(); sections.Clear();
         var a = Store.Current;
+        Diag.Step("Start: " + (a == null ? "بدون حساب" : "حساب " + a.Username));
         Catalog.Use(a);
         if (a == null) { ShowLogin(null); return; }
         nav.Visibility = Visibility.Visible;
@@ -333,6 +340,7 @@ public class MainWindow : Window
 
     public void Go(string key)
     {
+        Diag.Step("Go " + key);
         stack.Clear();
         section = key;
         if (navBtn.TryGetValue(key, out var rb)) { if (rb.IsChecked != true) rb.IsChecked = true; }
@@ -364,7 +372,7 @@ public class MainWindow : Window
         current = v;
         host.Content = v;
         U.FadeIn(v, 160);
-        try { v.Shown(); } catch (Exception e) { ShowError(e); }
+        try { v.Shown(); Diag.Step("Shown " + v.GetType().Name); } catch (Exception e) { Diag.Error("Shown", e); ShowError(e); }
         backBtn.Visibility = stack.Count > 0 && v is not LoginPage ? Visibility.Visible : Visibility.Collapsed;
     }
 

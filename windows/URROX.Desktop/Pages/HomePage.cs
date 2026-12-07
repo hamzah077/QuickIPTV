@@ -94,8 +94,11 @@ public class HomePage : View
             shelves.Children.Clear();
             shelves.Children.Add(U.Loading());
         }
+        Diag.Step("الرئيسية: تحميل القوائم");
         var movies = await Catalog.Movies();
+        Diag.Step("أفلام: " + movies.Count);
         var series = await Catalog.Series();
+        Diag.Step("مسلسلات: " + series.Count);
         if (my != stamp) return;
         if (movies.Count == 0 && series.Count == 0)
         {
@@ -104,6 +107,7 @@ public class HomePage : View
             return;
         }
         if (kind == null || !built) BuildShelves(movies, series);     // صفحات الأفلام/المسلسلات تنبني مرة (ثقيلة)
+        Diag.Step("الرفوف جاهزة");
         if (!built)
         {
             // الواجهة: أحدث المضاف من الأفلام والمسلسلات (اللي لها خلفية بموقع TMDB)
