@@ -245,6 +245,8 @@ struct HeroTrailer: UIViewRepresentable {
         + 'video::-webkit-media-controls,video::-webkit-media-controls-panel,video::-webkit-media-controls-start-playback-button,'
         + 'video::-webkit-media-controls-overlay-play-button,video::-webkit-media-controls-play-button{display:none!important;-webkit-appearance:none!important;opacity:0!important}'
         + '.html5-video-player > :not(.html5-video-container){opacity:0!important;pointer-events:none!important}'
+        // الفيديو يعبّي المشغل كامل دايم (يتقص من الأطراف): التيزرات المربعة/الطولية كانت تطلع بأشرطة سودا على الجنب
+        + '.html5-video-container,.html5-main-video,video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:cover!important}'
         + '.ytp-pause-overlay,.ytp-bezel,.ytp-bezel-text-wrapper,.ytp-spinner,.ytp-large-play-button,.ytp-chrome-top,.ytp-chrome-bottom,'
         + '.ytp-gradient-top,.ytp-gradient-bottom,.ytp-watermark,.ytp-cued-thumbnail-overlay,.ytp-unmute,.ytp-mobile-a11y-hidden-seek-button,'
         + '.ytp-touch-mode .ytp-chrome-controls{display:none!important}';
