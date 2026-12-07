@@ -745,7 +745,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                     addView(FrameLayout(a).apply {
                         background = android.graphics.drawable.GradientDrawable().apply {
                             shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.SURFACE2)
-                            if (current?.id == ch.id) setStroke(a.dp(2), C.TEXT)
+                            if (this@LiveScreen.current?.id == ch.id) setStroke(a.dp(2), C.TEXT)
                         }
                         val img = android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
                         logoInto(img, ch)
