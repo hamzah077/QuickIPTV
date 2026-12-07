@@ -1031,10 +1031,6 @@ struct DetailsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
-                        guard isPad, abs(w - pageW) > 1 else { return }
-                        var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageW = w }      // فوراً: البوستر يعبي المكان من أول لحظة
-                    }
                 if isPad { padHero } else { phoneHero }
                 VStack(alignment: .leading, spacing: 34) {
                     if vod.isSeries { episodes }
@@ -1052,6 +1048,12 @@ struct DetailsView: View {
             .padding(.bottom, 120)            // آخر شي يطلع فوق شريط التبويبات
         }
         .scrollIndicators(.hidden)
+        // عرض الصفحة من الحاوية نفسها (مو من المحتوى): قبل كان يقيس عرض المحتوى اللي هو نفسه بعرض الإعلان (= عرض الشاشة كامل)
+        // = الصفحة أعرض من مكانها بعرض القائمة الجانبية وتتوسّط = نصها يدخل تحت القائمة
+        .onGeometryChange(for: CGFloat.self) { $0.size.width - $0.safeAreaInsets.leading - $0.safeAreaInsets.trailing } action: { w in
+            guard isPad, w > 0, abs(w - pageW) > 1 else { return }
+            var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageW = w }      // فوراً: البوستر يعبي المكان من أول لحظة
+        }
         .sharedScroll(key, restore: false)
         .modifier(OverPull(value: $overPull))
         .modifier(SideEdgeClear())              // الآيباد: الشعار والأزرار جنب القائمة الجانبية واضحة
