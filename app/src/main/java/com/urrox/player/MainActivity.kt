@@ -79,6 +79,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ChannelLogos.init(this)          // شعارات القنوات (iptv-org): الفهرس المحفوظ + تحديث بالخلفية
         Glass.tv = isTv()
         // اختيار ثيم التلفزيون بالتشغيل (للتجربة بالمحاكي): am start ... -e tvTheme glass|classic
         intent?.getStringExtra("tvTheme")?.let { if (it == "glass" || it == "classic") Store.tvTheme = it }

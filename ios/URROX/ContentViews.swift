@@ -103,10 +103,13 @@ struct LiveView: View {
     }
     private var inCat: [Channel] {
         if cat == Self.favCat { return favChannels }
+        if cat == Self.allCat { return model.channels }
         return cat.isEmpty ? model.channels : model.channels.filter { $0.categoryId == cat }
     }
     /// كبسولة «المفضلة» (الآيفون)
     static let favCat = "__fav"
+    /// «كل القنوات» (الآيفون: الصفحة الأولى تصنيفات، وهذا يعرض الكل)
+    static let allCat = "__all"
     private var favChannels: [Channel] {
         let ids = Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil })
         return ids.isEmpty ? [] : model.channels.filter { ids.contains($0.id) }
@@ -315,86 +318,166 @@ struct LiveView: View {
     private var listTitle: String {
         if !SearchNorm.tokens(q).isEmpty { return String(localized: "نتائج البحث") }
         if cat == Self.favCat { return String(localized: "المفضلة") }
+        if cat == Self.allCat { return String(localized: "كل القنوات") }
         if let c = model.liveCats.first(where: { $0.id == cat }) { return c.name }
         return String(localized: "على الهواء الآن")
     }
 
+    /// آخر القنوات اللي شفتها (الأحدث أول)
+    private var recentChannels: [Channel] {
+        let m = Dictionary(model.channels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<String>()
+        return model.history.lazy.filter { $0.type == "live" && $0.key.hasPrefix("live:") }
+            .compactMap { m[String($0.key.dropFirst(5))] }
+            .filter { seen.insert($0.id).inserted }
+            .prefix(20).map { $0 }
+    }
+
+    /// المباشر بأسلوب Apple Music: البحث فوق، القنوات الأخيرة والمفضلة دوائر بشعاراتها، والتصنيفات مربعات ملونة.
+    /// تختار تصنيف = قائمة قنواته (والكبسولات فوق تثبت). القناة تنفتح بصفحتها: الفيديو فوق والدليل/القنوات تحت.
     private var phoneLive: some View {
-        let browsing = cat.isEmpty && SearchNorm.tokens(q).isEmpty
+        let home = cat.isEmpty && SearchNorm.tokens(q).isEmpty
         let favs = favChannels
         return ScrollView {
-            // التصنيفات تثبت فوق وأنت تمرر القنوات (ما تختفي)
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                if browsing, let w = watching {
-                    LiveNowWatchingCard(ch: w, playing: pc.isLive && pc.req?.key == "live:\(w.id)") { open(w) }
-                        .padding(.horizontal, 16).padding(.top, 6)
-                }
-                Section {
-                if browsing && !favs.isEmpty {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("مفضلتك").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        Button { cat = Self.favCat } label: { Text("الكل").font(.callout.weight(.medium)).foregroundStyle(Theme.muted) }
-                            .buttonStyle(.plain)
+                if home {
+                    if let w = watching {
+                        LiveNowWatchingCard(ch: w, playing: pc.isLive && pc.req?.key == "live:\(w.id)") { open(w) }
+                            .padding(.horizontal, 16).padding(.top, 6)
                     }
-                    .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 12) {
-                            ForEach(favs.prefix(20)) { ch in
-                                LiveWideCard(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch, list: favs) }
+                    let rec = recentChannels
+                    if !rec.isEmpty { circleRow(String(localized: "الأخيرة"), rec, all: nil) }
+                    if !favs.isEmpty { circleRow(String(localized: "مفضلتك"), favs, all: Self.favCat) }
+                    categoryGrid
+                } else {
+                    Section {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(listTitle).font(.title3.weight(.bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            Text("\(visible.count) قناة").font(.footnote).foregroundStyle(Theme.muted)
+                        }
+                        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 2)
+                        ForEach(visible) { ch in
+                            LiveGuideRow(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch) }
+                                .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
+                                .padding(.horizontal, 16)
+                                .transition(.opacity.combined(with: .offset(x: 14)))
+                        }
+                    } header: {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                phoneChip(String(localized: "التصنيفات"), "", icon: "square.grid.2x2")
+                                phoneChip(String(localized: "كل القنوات"), Self.allCat)
+                                if !favs.isEmpty { phoneChip(String(localized: "المفضلة"), Self.favCat) }
+                                ForEach(model.liveCats) { c in phoneChip(c.name, c.id) }
                             }
+                            .padding(.horizontal, 16)
                         }
-                        .scrollTargetLayout().padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Theme.bg.opacity(0.96))
                     }
-                    .scrollTargetBehavior(.viewAligned)
-                }
-                HStack(alignment: .firstTextBaseline) {
-                    Text(listTitle).font(.title3.weight(.bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Text("\(visible.count) قناة").font(.footnote).foregroundStyle(Theme.muted)
-                }
-                .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 2)
-                ForEach(visible) { ch in
-                    LiveGuideRow(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch) }
-                        .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
-                        .padding(.horizontal, 16)
-                        .transition(.opacity.combined(with: .offset(x: 14)))
-                }
-                } header: {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            phoneChip(String(localized: "الكل"), "")
-                            if !favs.isEmpty { phoneChip(String(localized: "المفضلة"), Self.favCat) }
-                            ForEach(model.liveCats) { c in phoneChip(c.name, c.id) }
-                        }
-                        .padding(.horizontal, 16)
-                    }
-                    .padding(.vertical, 8)
-                    .padding(.top, browsing && watching != nil ? 12 : 0)
-                    .background(Theme.bg.opacity(0.96))
                 }
             }
             .padding(.bottom, 100)
+            .animation(.smooth(duration: 0.3), value: home)
         }
         .scrollDismissesKeyboard(.interactively)
         .sensoryFeedback(.impact(weight: .light), trigger: current?.id)        // اهتزاز خفيف لما تفتح قناة
         .overlay {
-            if visible.isEmpty {
+            if !home && visible.isEmpty {
                 if !q.isEmpty { ContentUnavailableView.search(text: q) }
                 else if !model.loading {
                     ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
-                                           description: Text(cat.isEmpty ? String(localized: "حدث القوائم من الإعدادات") : String(localized: "هذا التصنيف فارغ")))
+                                           description: Text(String(localized: "هذا التصنيف فارغ")))
                 }
+            } else if home && model.channels.isEmpty && !model.loading {
+                ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
+                                       description: Text(String(localized: "حدث القوائم من الإعدادات")))
             }
         }
     }
 
+    /// صف دوائر بشعارات القنوات (زي الفنانين بـ Apple Music) — الضغط يشغلها
+    private func circleRow(_ title: String, _ list: [Channel], all: String?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let all {
+                    Button { withAnimation(.smooth(duration: 0.3)) { cat = all } } label: { Text("الكل").font(.callout.weight(.medium)).foregroundStyle(Theme.muted) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(list) { ch in
+                        Button { play(ch, list: list) } label: {
+                            VStack(spacing: 6) {
+                                Circle().fill(Theme.surface).frame(width: 76, height: 76)
+                                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit, placeholder: false).padding(16) }
+                                    .overlay { if pc.req?.key == "live:\(ch.id)" { Circle().strokeBorder(Color.primary, lineWidth: 2) } }
+                                Text(verbatim: ch.name).font(.caption).foregroundStyle(.primary.opacity(0.85)).lineLimit(1)
+                            }
+                            .frame(width: 80)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressCard(scale: 0.94))
+                        .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.top, 22)
+    }
+
+    /// التصنيفات مربعات ملونة (زي «تصفح» بـ Apple Music) — أول وحدة «كل القنوات»
+    private var categoryGrid: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("التصنيفات").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 16)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                categoryTile(String(localized: "كل القنوات"), Self.allCat, model.channels.count, 0)
+                ForEach(Array(model.liveCats.enumerated()), id: \.element.id) { i, c in
+                    categoryTile(c.name, c.id, counts[c.id] ?? 0, i + 1)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.top, 24)
+    }
+
+    private static let tileColors: [Color] = [
+        Color(red: 0.12, green: 0.44, blue: 0.29), Color(red: 0.48, green: 0.18, blue: 0.18), Color(red: 0.23, green: 0.25, blue: 0.56),
+        Color(red: 0.54, green: 0.35, blue: 0.12), Color(red: 0.35, green: 0.18, blue: 0.44), Color(red: 0.18, green: 0.37, blue: 0.48),
+        Color(red: 0.45, green: 0.22, blue: 0.36), Color(red: 0.25, green: 0.40, blue: 0.18),
+    ]
+
+    private func categoryTile(_ name: String, _ id: String, _ n: Int, _ i: Int) -> some View {
+        Button { withAnimation(.smooth(duration: 0.3)) { cat = id } } label: {
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Self.tileColors[i % Self.tileColors.count].gradient)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: name).font(.headline).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
+                    Text("\(n) قناة").font(.caption).foregroundStyle(.white.opacity(0.75))
+                }
+                .padding(12)
+            }
+            .frame(height: 92)
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PressCard(scale: 0.96))
+    }
+
     /// كبسولة تصنيف (أسلوب Apple TV): المختارة بلون الكتابة والكتابة عكسها
-    private func phoneChip(_ t: String, _ id: String) -> some View {
+    private func phoneChip(_ t: String, _ id: String, icon: String? = nil) -> some View {
         let on = cat == id
         // المختارة: الكبسولة البيضاء تنزلق لها من اللي قبلها (نابض ناعم) — والقنوات تتبدل بتلاشي
         return Button { withAnimation(.spring(duration: 0.35, bounce: 0.18)) { cat = id } } label: {
-            Text(t).font(.subheadline).fontWeight(on ? .semibold : .regular)
+            Label { Text(t) } icon: { if let icon { Image(systemName: icon) } }
+                .labelStyle(.titleAndIcon)
+                .font(.subheadline).fontWeight(on ? .semibold : .regular)
                 .padding(.horizontal, 16).frame(height: 38)
                 .foregroundStyle(on ? Theme.bg : Color.primary)
                 .background {

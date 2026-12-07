@@ -309,7 +309,8 @@ class Xtream(val acc: Account, private val cacheDir: File) {
 
     fun liveStreams(force: Boolean = false, progress: ((Long, Long) -> Unit)? = null): List<Channel> = once("live", force) {
         val f = apiFile("get_live_streams", force, progress)
-        readBin(f) { i -> Channel(i.readUTF(), i.readInt(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readBoolean()) }
+        // شعارات iptv-org للقنوات اللي تنطابق (الباقي شعار السيرفر)
+        ChannelLogos.apply(readBin(f) { i -> Channel(i.readUTF(), i.readInt(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readBoolean()) }
             ?: run {
                 var n = 0
                 readArray(f, arrayOf("stream_id", "num", "name", "stream_icon", "category_id", "epg_channel_id", "tv_archive")) { o ->
@@ -320,7 +321,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                     writeBin(f, list) { w, c -> w.str(c.id); w.writeInt(c.num); w.str(c.name); w.str(c.icon); w.str(c.categoryId); w.str(c.epgId); w.writeBoolean(c.archive) }
                     saveSummaryLive(list)
                 }
-            }
+            })
     }
 
     fun vods(series: Boolean, force: Boolean = false, progress: ((Long, Long) -> Unit)? = null): List<Vod> = once(if (series) "series" else "vod", force) {
@@ -383,7 +384,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
             java.io.DataInputStream(f.inputStream().buffered()).use { i ->
                 List(i.readInt()) { Channel(i.readUTF(), i.readInt(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readBoolean()) }
             }
-        }.getOrNull()
+        }.getOrNull()?.let { ChannelLogos.apply(it) }
     }
 
     fun vodInfo(id: String): JSONObject =

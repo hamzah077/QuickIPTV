@@ -47,7 +47,7 @@ object Live {
 @OptIn(UnstableApi::class)
 class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     override val view: View
-    private val catAdapter = CategoryAdapter(a, horizontal = !a.tv) { selectCategory(it.id) }
+    private val catAdapter = CategoryAdapter(a, horizontal = !a.tv) { browseHome = false; selectCategory(it.id) }
     private val chAdapter = ChannelAdapter(a, { ch, i -> clicked(ch, i) }, { ch, _ -> channelMenu(ch) }, { favChanged() })
     private val catList = RecyclerView(a)
     // الجوال بالوضع الأفقي: التصنيفات قائمة جانبية ظاهرة دايما (بدل زر التصنيف)
@@ -173,7 +173,7 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
     private var pinWatch = false
 
     private fun updatePin() {
-        if (a.tv || !portrait() || chanMode() || catSlot.parent == null) { unpin(); return }
+        if (a.tv || !portrait() || chanMode() || catSlot.parent == null || catSlot.visibility != View.VISIBLE) { unpin(); return }
         val lm = chList.layoutManager as? LinearLayoutManager ?: return
         val past = if (!catSlot.isAttachedToWindow) lm.findFirstVisibleItemPosition() > 0
         else {
@@ -199,10 +199,19 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         pinBar.visibility = View.GONE
     }
     private val nowCardBox = FrameLayout(a)
+    /** الجوال (أسلوب Apple Music): الصفحة الأولى = الأخيرة والمفضلة دوائر + التصنيفات مربعات — تختار تصنيف = قنواته */
+    private var browseHome = true
+    private val circlesBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    private val gridBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    private val backToCats = a.text("‹ التصنيفات", 15f, C.MUTED).apply {
+        setPadding(a.dp(8), a.dp(6), a.dp(8), a.dp(6)); isClickable = true; isFocusable = true
+        setOnClickListener { browseHome = true; applyFilter(); chList.scrollToPosition(0) }
+    }
     private val favHeader = LinearLayout(a)
     private val favRv = RecyclerView(a)
     private val favAdapter = LiveFavAdapter(a) { preview(it) }
     private val listTitle = a.text("", 20f, C.TEXT, bold = true)
+    private var listHead: View? = null
     private val listCount = a.text("", 13f, C.MUTED)
     // صفحة القناة
     private val hLogo = android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
@@ -597,6 +606,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         browseHead.addView(nowCardBox, lp(MATCH, WRAP).apply { setMargins(a.dp(16), a.dp(4), a.dp(16), a.dp(18)) })
         catList.setPadding(a.dp(16), 0, a.dp(16), 0); catList.clipToPadding = false
         catList.horizontalInVertical()
+        browseHead.addView(circlesBox, lp(MATCH, WRAP))
+        browseHead.addView(gridBox, lp(MATCH, WRAP))
         browseHead.addView(catSlot, lp(MATCH, WRAP))
         favHeader.apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(22), a.dp(16), a.dp(10)) }
         favHeader.addView(a.text("مفضلتك", 20f, C.TEXT, bold = true), lp(0, WRAP, 1f))
@@ -613,6 +624,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         val listHead = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; setPadding(a.dp(16), a.dp(24), a.dp(16), a.dp(6)) }
         listHead.addView(listTitle, lp(0, WRAP, 1f))
         listHead.addView(listCount)
+        listHead.addView(backToCats, lp(WRAP, WRAP).apply { marginStart = a.dp(8) })
+        this.listHead = listHead
         browseHead.addView(listHead)
 
         // ----- صفحة القناة -----
@@ -694,11 +707,84 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         if (w != null && !searching) nowCardBox.addView(nowCard(w, playing = MiniDock.live && current?.id == w.id))
         val favs = favChannels()
         favAdapter.items = favs
-        val showFav = favs.isNotEmpty() && !searching && catId != Live.FAV
-        favHeader.visibility = if (showFav) View.VISIBLE else View.GONE
-        favRv.visibility = favHeader.visibility
+        // المفضلة صارت دوائر فوق (أسلوب Apple Music)
+        favHeader.visibility = View.GONE
+        favRv.visibility = View.GONE
+        val home = browseHome && !searching
+        circlesBox.visibility = if (home) View.VISIBLE else View.GONE
+        gridBox.visibility = if (home) View.VISIBLE else View.GONE
+        catSlot.visibility = if (home) View.GONE else View.VISIBLE
+        listHead?.visibility = if (home) View.GONE else View.VISIBLE
+        backToCats.visibility = if (searching) View.GONE else View.VISIBLE
+        if (home) buildHome(favs)
         listTitle.text = if (searching) "نتائج البحث" else catAdapter.items.firstOrNull { it.id == catId }?.name ?: "على الهواء الآن"
         listCount.text = "${visible.size} قناة"
+    }
+
+    private val tileColors = intArrayOf(0xFF1F704A.toInt(), 0xFF7A2E2E.toInt(), 0xFF3A408F.toInt(), 0xFF8A5A1F.toInt(),
+        0xFF5A2E70.toInt(), 0xFF2E5F7A.toInt(), 0xFF73385C.toInt(), 0xFF40662E.toInt())
+
+    /** الصفحة الأولى: الأخيرة والمفضلة دوائر بشعاراتها، والتصنيفات مربعات ملونة (أولها «كل القنوات») */
+    private fun buildHome(favs: List<Channel>) {
+        circlesBox.removeAllViews()
+        fun row(title: String, list: List<Channel>, allId: String?) {
+            if (list.isEmpty()) return
+            val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(20), a.dp(16), a.dp(10)) }
+            head.addView(a.text(title, 20f, C.TEXT, bold = true), lp(0, WRAP, 1f))
+            if (allId != null) head.addView(a.text("الكل", 15f, C.MUTED).apply {
+                setPadding(a.dp(8), a.dp(6), a.dp(8), a.dp(6)); isClickable = true; background = a.focusBg(radius = 8)
+                setOnClickListener { browseHome = false; selectCategory(allId) }
+            })
+            circlesBox.addView(head)
+            val inner = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(a.dp(16), 0, a.dp(16), 0) }
+            list.take(20).forEach { ch ->
+                inner.addView(LinearLayout(a).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                    isClickable = true; isFocusable = true; contentDescription = ch.name; pressScale(0.94f)
+                    setOnClickListener { preview(ch) }
+                    addView(FrameLayout(a).apply {
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.SURFACE2)
+                            if (current?.id == ch.id) setStroke(a.dp(2), C.TEXT)
+                        }
+                        val img = android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+                        logoInto(img, ch)
+                        addView(img, FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(a.dp(16), a.dp(16), a.dp(16), a.dp(16)) })
+                    }, lp(a.dp(76), a.dp(76)))
+                    addView(a.text(ch.name, 12f, C.TEXT2).apply {
+                        gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                    }, lp(a.dp(80), WRAP).apply { topMargin = a.dp(6) })
+                }, lp(a.dp(80), WRAP).apply { marginEnd = a.dp(14) })
+            }
+            circlesBox.addView(android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; addView(inner) })
+        }
+        row("الأخيرة", recent(), null)
+        row("مفضلتك", favs, Live.FAV)
+
+        gridBox.removeAllViews()
+        gridBox.addView(a.text("التصنيفات", 20f, C.TEXT, bold = true).apply { setPadding(a.dp(16), a.dp(24), a.dp(16), a.dp(10)) })
+        val cats = listOf(Live.ALL to "كل القنوات") + catAdapter.items.filter { it.id != Live.ALL && it.id != Live.FAV && it.id != Live.RECENT }.map { it.id to it.name }
+        cats.chunked(2).forEachIndexed { r, pair ->
+            val line = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(a.dp(16), 0, a.dp(16), a.dp(10)) }
+            pair.forEachIndexed { c, (id, name) ->
+                val i = r * 2 + c
+                val n = if (id == Live.ALL) all.size else catAdapter.counts[id] ?: all.count { it.categoryId == id }
+                line.addView(FrameLayout(a).apply {
+                    background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(tileColors[i % tileColors.size], (tileColors[i % tileColors.size] and 0x00FFFFFF) or 0xB3000000.toInt()))
+                        .apply { cornerRadius = a.dpf(12f) }
+                    isClickable = true; isFocusable = true; contentDescription = name; pressScale(0.96f)
+                    setOnClickListener { browseHome = false; selectCategory(id) }
+                    addView(LinearLayout(a).apply {
+                        orientation = LinearLayout.VERTICAL; setPadding(a.dp(12), 0, a.dp(12), a.dp(10))
+                        addView(a.text(name, 15f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+                        addView(a.text("$n قناة", 12f, 0xBFFFFFFF.toInt()))
+                    }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+                }, lp(0, a.dp(92), 1f).apply { if (c == 0) marginEnd = a.dp(10) })
+            }
+            if (pair.size == 1) line.addView(View(a), lp(0, 1, 1f))
+            gridBox.addView(line)
+        }
     }
 
     /** «تشاهد الآن»: بطاقة كبيرة غامقة — القناة اللي بالمشغل الصغير أو آخر قناة شفتها */
@@ -899,6 +985,8 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         // التلفزيون: البحث بكل القنوات (مو بس التصنيف الحالي)
         val pool = if (a.tv) all else inCat
         visible = if (t.isEmpty()) inCat else pool.filter { SearchIndex.matches(SearchIndex.norm(it.name), t) }
+        // الجوال: الصفحة الأولى تصنيفات (القنوات تطلع لما تختار تصنيف أو تبحث)
+        if (!a.tv && portrait() && browseHome && t.isEmpty()) visible = emptyList()
         chAdapter.items = visible
         refreshHead()
     }

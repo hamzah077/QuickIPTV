@@ -67,7 +67,7 @@ final class AppModel {
         await step(0) { p in
             async let c = api.liveCategories(); let v = try await api.liveStreams(progress: p)
             let cats = (try? await c) ?? []
-            await MainActor.run { if !cats.isEmpty { self.liveCats = cats }; if !v.isEmpty { self.channels = v } }
+            await MainActor.run { if !cats.isEmpty { self.liveCats = cats }; if !v.isEmpty { self.channels = ChannelLogos.apply(v) } }
             return v.count
         }
         await step(1) { p in
@@ -116,6 +116,7 @@ final class AppModel {
         accounts = Persist.load("accounts") ?? []
         currentId = UserDefaults.standard.string(forKey: "current") ?? ""
         if let a = current { open(a) }
+        refreshChannelLogos()
     }
 
     private func saveAccounts() {
@@ -186,7 +187,7 @@ final class AppModel {
                 guard current?.id == acc.id else { continue }            // غيرت الحساب بالنص؟ نتجاهل
                 switch part {                                            // فاضي = فشل الطلب: نخلي المحفوظ
                 case .liveCats(let v): if !v.isEmpty { liveCats = v }
-                case .channels(let v): if !v.isEmpty { channels = v }
+                case .channels(let v): if !v.isEmpty { channels = ChannelLogos.apply(v) }
                 case .movieCats(let v): if !v.isEmpty { movieCats = v }
                 case .movies(let v): if !v.isEmpty { movies = v }
                 case .seriesCats(let v): if !v.isEmpty { seriesCats = v }
@@ -206,9 +207,17 @@ final class AppModel {
         Task.detached(priority: .utility) { ContentCache.write(c, file) }
     }
 
+    /// شعارات القنوات (iptv-org): الفهرس المحفوظ أول، ولو تحدث من النت نطبقه على القنوات اللي معنا
+    func refreshChannelLogos() {
+        Task {
+            await ChannelLogos.prepare()
+            if !channels.isEmpty { channels = ChannelLogos.apply(channels) }
+        }
+    }
+
     private func apply(_ c: ContentCache) {
         // المحفوظ من نسخ قديمة ممكن فيه تكرار
-        liveCats = c.liveCats.uniqued(); channels = c.channels.uniqued(); movieCats = c.movieCats.uniqued()
+        liveCats = c.liveCats.uniqued(); channels = ChannelLogos.apply(c.channels.uniqued()); movieCats = c.movieCats.uniqued()
         movies = c.movies.uniqued(); seriesCats = c.seriesCats.uniqued(); seriesList = c.seriesList.uniqued()
     }
 
