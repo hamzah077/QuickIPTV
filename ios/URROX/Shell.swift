@@ -237,37 +237,39 @@ struct IPadShell: View {
     }
 }
 
-/// آيباد (iOS 18 وأحدث) بأسلوب iPadOS: قائمة جانبية من النظام (زجاج حقيقي على iPadOS 26+) تنطوي لشريط تبويبات فوق.
-/// كل الأقسام بالقائمة والشريط اللي فوق، اسم التطبيق فوق، والتشغيل الحالي تحت مع زر إيقاف وإغلاق.
+/// آيباد (iOS 18 وأحدث): قائمة جانبية ثابتة جنب المحتوى (NavigationSplitView balanced) — ما تطفو فوق أي صفحة.
+/// كل الأقسام بالقائمة، اسم التطبيق فوق، والتشغيل الحالي تحت مع زر إيقاف وإغلاق.
 @available(iOS 18.0, *)
 private struct PadTabs: View {
-    enum Item: Hashable { case section(AppSection), search }
-    @State private var sel: Item = .section(.home)
-    /// الترتيب: المشاهدة أول، بعدها مكتبتك، والإعدادات آخر شي (والبحث من النظام)
-    private static let order: [AppSection] = [.home, .live, .movies, .series, .history, .downloads, .settings]
+    @State private var sel: AppSection? = .home
+    /// القائمة الجانبية دايم ظاهرة وجنب المحتوى (balanced) — ما تطفو فوقه أبداً (قبل TabView: تطفو فوق الصفحة بالنافذة الصغيرة/بالطول)
+    @State private var cols: NavigationSplitViewVisibility = .all
+    /// الترتيب: المشاهدة أول، بعدها مكتبتك، والإعدادات، والبحث آخر شي
+    private static let order: [AppSection] = [.home, .live, .movies, .series, .history, .downloads, .settings, .search]
 
     var body: some View {
-        // نفس الأقسام وبنفس الترتيب في القائمة الجانبية وفي الشريط اللي فوق (لما تنطوي القائمة):
-        // بدون مجموعات — الأقسام اللي داخل مجموعة ما تطلع بالشريط اللي فوق
-        TabView(selection: $sel) {
-            ForEach(Self.order) { s in
-                Tab(s.title, systemImage: s.icon, value: Item.section(s)) {
-                    NavigationStack { Self.page(s) }.tint(Color.primary).overlay { PadDetailsHost(owner: s) }
-                }
+        let cur = sel ?? .home
+        NavigationSplitView(columnVisibility: $cols) {
+            List(selection: $sel) {
+                ForEach(Self.order) { s in Label(s.title, systemImage: s.icon).tag(s) }
             }
-            Tab(value: Item.search, role: .search) { NavigationStack { SearchView() }.tint(Color.primary).overlay { PadDetailsHost(owner: .search) } }
+            .navigationTitle(Text(verbatim: "URROX"))
+            .safeAreaInset(edge: .bottom) { SidebarNowPlaying() }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            NavigationStack { Self.page(cur) }
+                .tint(Color.primary)
+                .overlay { PadDetailsHost(owner: cur) }
+                .id(cur)
         }
-        // صفحة الفيلم تنفتح بالتبويب اللي أنت فيه
-        .onChange(of: sel, initial: true) { _, v in
-            if case .section(let s) = v { DetailsNav.currentTab = s } else { DetailsNav.currentTab = .search }
-        }
-        .tabViewStyle(.sidebarAdaptable)
-        // المختار بالقائمة والشريط: أزرق النظام (واضح بالليلي والفاتح) — الصفحات نفسها ترجع للونها
+        .navigationSplitViewStyle(.balanced)
+        // ما تنطوي القائمة (لو انطوت ما فيه زر يرجعها — الصفحات بدون شريط فوق)
+        .onChange(of: cols) { _, v in if v != .all { cols = .all } }
+        // صفحة الفيلم تنفتح بالقسم اللي أنت فيه
+        .onChange(of: sel, initial: true) { _, v in DetailsNav.currentTab = v ?? .home }
+        // المختار بالقائمة: أزرق النظام — الصفحات نفسها ترجع للونها
         .tint(Theme.sidebarSelection)
-        .tabViewSidebarHeader {
-            Text(verbatim: "URROX").font(.title2.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .tabViewSidebarBottomBar { SidebarNowPlaying() }
     }
 
     /// الرئيسية والأفلام والمسلسلات بنفس تصميم الآيفون (أسلوب Apple TV: إعلان عريض كبير + رفوف)
@@ -276,6 +278,7 @@ private struct PadTabs: View {
         case .home: PhoneHomeTV().toolbar(.hidden, for: .navigationBar)
         case .movies: PhoneHomeTV(kind: .movies).toolbar(.hidden, for: .navigationBar)
         case .series: PhoneHomeTV(kind: .series).toolbar(.hidden, for: .navigationBar)
+        case .search: SearchView()
         default: s.screen
         }
     }
