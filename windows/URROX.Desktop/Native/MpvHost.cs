@@ -10,7 +10,7 @@ namespace Urrox.Native;
 public sealed class MpvHost : HwndHost
 {
     IntPtr hwnd;
-    public IntPtr Handle => hwnd;
+    public new IntPtr Handle => hwnd;
     public MpvPlayer Player { get; private set; }
     readonly bool live;
     public event Action Created;
