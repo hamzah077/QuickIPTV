@@ -47,7 +47,10 @@ public class MainWindow : Window
     public MainWindow()
     {
         Title = "URROX Player";
-        Width = 1360; Height = 860; MinWidth = 980; MinHeight = 620;
+        // الحجم حسب الشاشة: ٨٥٪ من المساحة المتاحة (لابتوب صغير ما يطلع برا الشاشة)
+        var wa = SystemParameters.WorkArea;
+        Width = Math.Min(1360, Math.Round(wa.Width * 0.85)); Height = Math.Min(860, Math.Round(wa.Height * 0.85));
+        MinWidth = Math.Min(860, wa.Width - 40); MinHeight = Math.Min(540, wa.Height - 40);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         SetResourceReference(BackgroundProperty, "Bg");
         SetResourceReference(ForegroundProperty, "Text");
