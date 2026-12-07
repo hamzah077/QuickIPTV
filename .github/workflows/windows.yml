@@ -41,10 +41,10 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          # ملف exe واحد (كل شي داخله: .NET وmpv) ومضغوط
-          dotnet publish windows/URROX.Desktop/URROX.Desktop.csproj -c Release -r win-x64 --self-contained true `
+          # ملف exe واحد (فيه mpv، و.NET 8 Desktop Runtime ينثبت من مايكروسوفت لو ناقص)
+          dotnet publish windows/URROX.Desktop/URROX.Desktop.csproj -c Release -r win-x64 --self-contained false `
             -p:Version=$env:VER -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/URROX 2>&1 | Tee-Object -FilePath build.log
+            -p:DebugType=none -o out/URROX 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem out/URROX
           Copy-Item out/URROX/URROX.exe URROX-Windows.exe
