@@ -36,7 +36,7 @@ public class MainWindow : Window
     readonly Border nowPlaying = new() { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(10), Padding = new Thickness(8), Margin = new Thickness(0, 8, 0, 0) };
     readonly Image npImg = Img.New();
     readonly TextBlock npTitle = U.T("", 12);
-    readonly Button npPlay;
+    Button npPlay;
     View current;
     public View CurrentView => current;
     string section = "home";
@@ -143,7 +143,7 @@ public class MainWindow : Window
         MouseDown += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) { Back(); e.Handled = true; } };
         Sync.Synced += () => Dispatcher.BeginInvoke(new Action(() => { if (current is HomePage h) h.Shown(); }));
         Theme.Changed += () => Dispatcher.BeginInvoke(new Action(Rebuild));
-        Player.PlayerWindow.StateChanged += () => Dispatcher.BeginInvoke(new Action(UpdateNowPlaying));
+        Player.PlayerWindow.NowChanged += () => Dispatcher.BeginInvoke(new Action(UpdateNowPlaying));
         Loaded += (_, _) => Start();
         Closing += (_, _) => { current?.Hidden(); Player.PlayerWindow.CloseAll(); };
     }

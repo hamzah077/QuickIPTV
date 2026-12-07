@@ -30,7 +30,7 @@ public class PlayerWindow : Window
     static PlayerWindow open;
     /// <summary>المشغل المفتوح الحين (للقائمة الجانبية: يشغل الآن)</summary>
     public static PlayerWindow Now => open;
-    public static event Action StateChanged;
+    public static event Action NowChanged;
     public bool IsPaused => P?.Paused ?? false;
     bool lastPaused;
     readonly Grid root = new() { Background = Brushes.Black };
@@ -81,7 +81,7 @@ public class PlayerWindow : Window
             try { ov.Close(); } catch { }
             host.Dispose();
             if (open == this) open = null;
-            StateChanged?.Invoke();
+            NowChanged?.Invoke();
             Sync.Kick(500);
             Application.Current.MainWindow?.Activate();
             if (item?.Live == true && Nav.Main != null) Dispatcher.BeginInvoke(new Action(() => (Application.Current.MainWindow as MainWindow)?.ResumeLivePreview()), DispatcherPriority.Background);
@@ -164,7 +164,7 @@ public class PlayerWindow : Window
     {
         if (P == null) return;
         if (P.Error != null) { ov.Error(P.Error + "\nتأكد إن ملف libmpv-2.dll جنب البرنامج"); return; }
-        P.Changed += () => { ov.Tick(); if (P != null && P.Paused != lastPaused) { lastPaused = P.Paused; StateChanged?.Invoke(); } };
+        P.Changed += () => { ov.Tick(); if (P != null && P.Paused != lastPaused) { lastPaused = P.Paused; NowChanged?.Invoke(); } };
         P.FileLoaded += () => { ov.OnFileLoaded(); ApplySubPref(); saveTimer.Start(); };
         P.TracksChanged += ApplySubPref;
         P.Ended += ok =>
@@ -181,7 +181,7 @@ public class PlayerWindow : Window
         endedHandled = false;
         Title = it.Title;
         ov.SetItem(it);
-        StateChanged?.Invoke();
+        NowChanged?.Invoke();
         P?.Load(it.Url, it.Start);
         if (it.Live) Store.Record(new HistoryItem { Key = it.Key, Type = "live", Title = it.Title, Image = it.Image, Url = it.Url });
     }
