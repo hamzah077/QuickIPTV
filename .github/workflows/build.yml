@@ -4,6 +4,7 @@ name: Build APK
 on:
   push:
     branches: [main]
+    paths-ignore: ["windows/**", ".github/workflows/windows.yml"]   # تعديلات الويندوز لها بناء خاص
   workflow_dispatch:
     inputs:
       ios_only:
