@@ -73,7 +73,7 @@ public class DetailsPage : View
             DockPanel.SetDock(st, Dock.Left);
             sh.Children.Add(st);
             seasonTabs.Margin = new Thickness(24, 0, 0, 0);
-            sh.Children.Add(new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = seasonTabs });
+            sh.Children.Add(U.HScroll(seasonTabs));
             body.Children.Add(sh);
             episodes.Margin = new Thickness(40, 0, 40, 20);
             body.Children.Add(episodes);

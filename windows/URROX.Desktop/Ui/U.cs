@@ -156,9 +156,9 @@ public static class U
         // العجلة تمرر الصف بالعرض لما يكون فيه زيادة، غير كذا تنزل الصفحة
         sv.PreviewMouseWheel += (_, e) =>
         {
-            if (sv.ScrollableWidth <= 0 || !System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift)) return;
-            sv.ScrollToHorizontalOffset(sv.HorizontalOffset - e.Delta);
-            e.Handled = true;
+            if (sv.ScrollableWidth > 0 && System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift))
+            { sv.ScrollToHorizontalOffset(sv.HorizontalOffset - e.Delta); e.Handled = true; return; }
+            PassWheel(sv, e);
         };
         var g = new Grid();
         g.Children.Add(sv);
@@ -176,6 +176,25 @@ public static class U
         Upd();
         root.Children.Add(g);
         return root;
+    }
+
+    /// <summary>
+    /// الصفوف الأفقية كانت تاكل عجلة الماوس فالصفحة ما تنزل ولا تطلع:
+    /// نرسل الحركة للتمرير العمودي اللي فوقها
+    /// </summary>
+    public static void PassWheel(FrameworkElement from, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        var parent = System.Windows.Media.VisualTreeHelper.GetParent(from) as UIElement;
+        parent?.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = from });
+    }
+
+    /// <summary>تمرير أفقي ما يوقف العجلة العمودية</summary>
+    public static ScrollViewer HScroll(UIElement content)
+    {
+        var sv = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content };
+        sv.PreviewMouseWheel += (_, e) => PassWheel(sv, e);
+        return sv;
     }
 
     static Button ArrowBtn(string glyph, Action a)
