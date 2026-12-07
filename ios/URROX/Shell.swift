@@ -1735,12 +1735,16 @@ private struct HeroSwipeFade: ViewModifier {
     let fade: HeroFade
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
+            // الآيباد مع القائمة الجانبية: الإزاحة فيها حافة القائمة (المنطقة الآمنة) — نحسب الصفحة بدونها
+            // (قبل: الإزاحة ما تنقسم على العرض = الكتابة تبقى باهتة كأنك بنص السحب)
             content.onScrollGeometryChange(for: CGFloat.self, of: { g in
-                let w = g.containerSize.width
+                let w = g.containerSize.width - g.contentInsets.leading - g.contentInsets.trailing
                 guard w > 0 else { return 0 }
-                let x = g.contentOffset.x / w
+                let x = (g.contentOffset.x + g.contentInsets.leading) / w
                 return (abs(x - x.rounded()) * 20).rounded() / 20          // خطوات صغيرة (ما يحدث مع كل بكسل)
             }) { _, v in if v != fade.v { fade.v = v } }
+            // وقف السحب = الكتابة واضحة كاملة (احتياط لو الحساب فوق ما طلع صفر بالضبط)
+            .onScrollPhaseChange { _, ph in if ph == .idle, fade.v != 0 { fade.v = 0 } }
         } else {
             content
         }
