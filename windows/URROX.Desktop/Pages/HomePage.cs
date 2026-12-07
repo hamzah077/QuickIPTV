@@ -209,7 +209,8 @@ public class HomePage : View
 
     void EnsureTeaser()
     {
-        if (teaser != null || !Store.Data.HeroTrailer || !Urrox.Native.Teaser.Available) return;
+        if (teaser != null) return;
+        if (!Store.Data.HeroTrailer || !Urrox.Native.Teaser.Available) { Diag.Step("التيزر طافي: " + (Urrox.Native.Teaser.Available ? "من الإعدادات" : "yt-dlp.exe مو موجود جنب البرنامج")); return; }
         teaser = new Urrox.Native.Teaser();
         if (!teaser.Ready) { teaser.Dispose(); teaser = null; return; }
         teaserHost.Children.Add(teaser.View);
@@ -247,6 +248,7 @@ public class HomePage : View
         await Task.Delay(2500);
         if (teaserFor != i || heroIdx != i || !IsVisible || Player.PlayerWindow.Now != null) return;
         var ids = await Tmdb.Trailers(v.Id, v.Series, v.Name, v.TmdbId);
+        Diag.Step($"التيزر: {v.Name} — {ids.Count} إعلان");
         if (teaserFor != i || heroIdx != i || !IsVisible || ids.Count == 0) return;
         teaser.Play(ids[0]);
     }

@@ -62,6 +62,7 @@ public sealed class Teaser : IDisposable
             O("keep-open", "no"); O("idle", "yes"); O("input-default-bindings", "no"); O("osc", "no"); O("terminal", "no");
             O("ytdl", "yes"); O("script-opts", "ytdl_hook-ytdl_path=" + YtDlp);
             O("ytdl-format", "bv*[height<=720][vcodec^=avc1]+ba/b[height<=720]/bv*[height<=720]+ba/best");
+            O("log-file", System.IO.Path.Combine(Urrox.Services.Store.Dir, "teaser-mpv.log")); O("msg-level", "all=info,ytdl_hook=v");
             O("cache", "yes"); O("demuxer-max-bytes", "64MiB"); O("audio-display", "no");
             if (MpvApi.mpv_initialize(mpv) < 0) { MpvApi.mpv_terminate_destroy(mpv); mpv = IntPtr.Zero; return; }
             var api = Marshal.StringToHGlobalAnsi("sw");
@@ -73,7 +74,8 @@ public sealed class Teaser : IDisposable
             events = new Thread(() => Loop(h)) { IsBackground = true, Name = "teaser-events" };
             events.Start();
         }
-        catch (Exception) { mpv = IntPtr.Zero; }       // ما فيه libmpv: ببساطة ما فيه تيزر
+        catch (Exception e) { Urrox.Services.Diag.Error("teaser init", e); mpv = IntPtr.Zero; }
+        Urrox.Services.Diag.Step($"التيزر: yt-dlp={(Available ? "موجود" : "ناقص")} mpv={(mpv != IntPtr.Zero ? "تمام" : "ناقص")} رسم={(rctx != IntPtr.Zero ? "تمام" : "ناقص")}");       // ما فيه libmpv: ببساطة ما فيه تيزر
     }
 
     public bool Ready => mpv != IntPtr.Zero && rctx != IntPtr.Zero && Available;
@@ -89,6 +91,7 @@ public sealed class Teaser : IDisposable
             if (e.event_id == 1) return;                 // SHUTDOWN
             if (e.event_id == 7)                         // END_FILE
             {
+                Urrox.Services.Diag.Step("التيزر: انتهى/فشل (error " + e.error + ")");
                 var g = gen;
                 ui.BeginInvoke(new Action(() => { if (g == gen && Playing) { Playing = false; Fade(0); Ended?.Invoke(); } }));
             }
@@ -113,7 +116,7 @@ public sealed class Teaser : IDisposable
             wb.AddDirtyRect(new Int32Rect(0, 0, W, H));
         }
         finally { wb.Unlock(); }
-        if (Playing && !firstFrame) { firstFrame = true; Fade(1); Started?.Invoke(); }
+        if (Playing && !firstFrame) { firstFrame = true; Urrox.Services.Diag.Step("التيزر: أول صورة"); Fade(1); Started?.Invoke(); }
     }
 
     void Fade(double to) => View.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(to > 0 ? 700 : 350)));
@@ -133,6 +136,7 @@ public sealed class Teaser : IDisposable
     /// <summary>يشغل إعلان يوتيوب (بدون صوت افتراضياً)</summary>
     public void Play(string youtubeId)
     {
+        Urrox.Services.Diag.Step("التيزر: تشغيل " + youtubeId + (Ready ? "" : " (مو جاهز)"));
         if (!Ready) return;
         gen++; firstFrame = false; Playing = true;
         Task.Run(() => Cmd("loadfile", "https://www.youtube.com/watch?v=" + youtubeId, "replace"));
