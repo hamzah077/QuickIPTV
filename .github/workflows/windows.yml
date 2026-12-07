@@ -1,4 +1,4 @@
-# نسخة الويندوز (WPF + mpv): تنبني مع كل تعديل بمجلد windows، أو يدوياً من Actions ← Build Windows
+# نسخة الويندوز (WPF + mpv): تنبني مع كل تعديل بمجلد windows، أو يدوياً من Actions ← Build Windows (exe واحد)
 name: Build Windows
 
 on:
