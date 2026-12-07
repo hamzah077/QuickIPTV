@@ -1709,11 +1709,8 @@ struct ParallaxPoster: View {
             // بلر ذايب ورا الاسم (زي Apple TV): الاسم المكتوب بالبوستر نفسه يغبش وما يتلخبط مع الشعار
             .overlay {
                 if isPad {
-                    // الآيباد: جهة الكتابة غامقة وتذوب للجهة الثانية (زي Apple TV)
-                    LinearGradient(stops: [.init(color: .black.opacity(0.75), location: 0), .init(color: .black.opacity(0.35), location: 0.35),
-                                           .init(color: .clear, location: 0.6)], startPoint: .leading, endPoint: .trailing)
-                        .flipsForRightToLeftLayoutDirection(true)
-                        .allowsHitTesting(false)
+                    // الآيباد: جهة الكتابة غامقة وتذوب للجهة الثانية (زي Apple TV) — ووقت التيزر: رمادي وتحته بلر
+                    PadSideShade(playing: trailer != nil && trailerShown).allowsHitTesting(false)
                 } else { TitleBlur(from: 0.5, to: 0.74).allowsHitTesting(false) }
             }
             .overlay { HeroShade(gray: trailer != nil && trailerShown).allowsHitTesting(false) }
@@ -1810,6 +1807,33 @@ struct HeroShade: View {
     static let trailerGray = Color(red: 0.11, green: 0.11, blue: 0.118)       // #1C1C1E
 }
 
+
+/// الآيباد: ظل جهة الكتابة. الصورة ثابتة = أسود يذوب للجهة الثانية.
+/// التيزر شغال = رمادي (زي الآيفون) وتحته بلر يغبش الفيديو عند الكتابة بس (من الجنب ومن تحت) — يتبدل بهدوء
+struct PadSideShade: View {
+    var playing = false
+    var body: some View {
+        ZStack {
+            LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0), .init(color: .black.opacity(0.55), location: 0.3),
+                                   .init(color: .black.opacity(0.2), location: 0.5), .init(color: .clear, location: 0.66)], startPoint: .leading, endPoint: .trailing)
+                .opacity(playing ? 0 : 1)
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.28),
+                                                 .init(color: .clear, location: 0.6)], startPoint: .leading, endPoint: .trailing))
+                Rectangle().fill(.ultraThinMaterial)
+                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black, location: 0.85)], startPoint: .top, endPoint: .bottom))
+                LinearGradient(stops: [.init(color: HeroShade.trailerGray.opacity(0.6), location: 0), .init(color: HeroShade.trailerGray.opacity(0.35), location: 0.32),
+                                       .init(color: .clear, location: 0.62)], startPoint: .leading, endPoint: .trailing)
+            }
+            .environment(\.colorScheme, .dark)
+            .opacity(playing ? 1 : 0)
+        }
+        .flipsForRightToLeftLayoutDirection(true)
+        .animation(.easeInOut(duration: 1.2), value: playing)
+        .accessibilityHidden(true)
+    }
+}
 
 /// الآيفون: صفحة الأفلام/المسلسلات بنفس تصميم الرئيسية (العنوان الكبير وصورة الحساب تفتح الإعدادات)
 struct KindHome: View {

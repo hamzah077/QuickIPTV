@@ -1272,12 +1272,9 @@ struct DetailsView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            // ظل أسود يذوب من جهة العنوان، ومن تحت يذوب بلون الصفحة
-            LinearGradient(stops: [.init(color: .black.opacity(0.88), location: 0), .init(color: .black.opacity(0.6), location: 0.28),
-                                   .init(color: .black.opacity(0.2), location: 0.5), .init(color: .clear, location: 0.68)], startPoint: .leading, endPoint: .trailing)
-                .flipsForRightToLeftLayoutDirection(true)
-            LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18),
-                                   .init(color: .clear, location: 0.5), .init(color: Theme.bg.opacity(0.7), location: 0.8), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+            // جهة العنوان: أسود — ووقت التيزر رمادي وتحته بلر (زي الآيفون)، ومن تحت يذوب بلون الصفحة (رمادي وقت التيزر)
+            PadSideShade(playing: teaser != nil && teaserShown)
+            HeroShade(gray: teaser != nil && teaserShown)
         }
         .modifier(ExtendUnderSidebar())          // الخلفية تمتد ورا القائمة الجانبية مغبشة (بدون فراغ أسود)
         .animation(.easeOut(duration: 0.3), value: url)
