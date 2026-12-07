@@ -79,6 +79,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Perf.init(this)                  // جهاز ضعيف؟ (الإعلان المتحرك يطفى افتراضياً والتحميل أخف)
         ChannelLogos.init(this)          // شعارات القنوات (iptv-org): الفهرس المحفوظ + تحديث بالخلفية
         Glass.tv = isTv()
         // اختيار ثيم التلفزيون بالتشغيل (للتجربة بالمحاكي): am start ... -e tvTheme glass|classic
@@ -383,6 +384,8 @@ class MainActivity : Activity() {
             navButtons[key] = b
             nav.addView(b)
         }
+        // بدأ بالعرض: الأزرار انضافت بعد ترتيب الشريط الجانبي (كانت بمقاسات الكبسولة = عرضها صفر = الشريط يختفي)
+        if (landscape) arrangePhone()
         // الكيبورد مفتوح (بالطول): الكبسولة تختفي — ما تطلع فوق الكيبورد وتغطي النتائج (زي iOS)
         root.viewTreeObserver.addOnGlobalLayoutListener {
             val r = android.graphics.Rect(); window.decorView.getWindowVisibleDisplayFrame(r)
@@ -953,7 +956,7 @@ class MainActivity : Activity() {
 
     /** الكبسولة العائمة (أسلوب Apple TV): زجاج غامق شفاف بحافة خفيفة، فوق المحتوى */
     private fun placePill() {
-        if (tv) return
+        if (tv || landscape) return             // بالعرض: الشريط الجانبي له حشوته (ما نكتب فوقها)
         nav.setPadding(dp(6), dp(5), dp(6), dp(5))
         val box = pillBox ?: return
         (box.layoutParams as? FrameLayout.LayoutParams)?.let { p ->
@@ -1079,19 +1082,22 @@ class MainActivity : Activity() {
         nav.gravity = Gravity.CENTER
         nav.background = android.graphics.drawable.ColorDrawable(RAIL_BG)
         nav.elevation = 0f
-        nav.setPadding(0, dp(12), 0, navInsetB + dp(12))
+        nav.visibility = View.VISIBLE
+        // جوال بالعرض (الارتفاع قصير): أزرار أصغر عشان الستة يكفون بدون ما ينقص منهم شي
+        val short = resources.configuration.screenHeightDp < 480
+        nav.setPadding(0, dp(if (short) 6 else 12), 0, navInsetB + dp(if (short) 6 else 12))
         navButtons.values.forEach { b ->
-            b.layoutParams = LinearLayout.LayoutParams(dp(80), WRAP).apply { setMargins(0, dp(6), 0, dp(6)) }
-            b.minimumHeight = dp(56)
+            b.layoutParams = LinearLayout.LayoutParams(dp(80), WRAP).apply { val m = dp(if (short) 2 else 6); setMargins(0, m, 0, m) }
+            b.minimumHeight = if (short) 0 else dp(56)
             (b as? LinearLayout)?.orientation = LinearLayout.VERTICAL
             b.findViewWithTag<android.widget.ImageView>("ic")?.let { ic ->
-                ic.layoutParams = lp(dp(56), dp(32))
-                ic.setPadding(dp(16), dp(4), dp(16), dp(4))
+                ic.layoutParams = lp(dp(56), dp(if (short) 28 else 32))
+                ic.setPadding(dp(16), dp(if (short) 3 else 4), dp(16), dp(if (short) 3 else 4))
             }
             b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
                 t.layoutParams = lp(MATCH, WRAP)
-                t.setPadding(dp(2), dp(4), dp(2), 0)
-                t.textSize = 12f
+                t.setPadding(dp(2), dp(if (short) 2 else 4), dp(2), 0)
+                t.textSize = if (short) 11f else 12f
             }
         }
         root.addView(nav, LinearLayout.LayoutParams(dp(80), MATCH))

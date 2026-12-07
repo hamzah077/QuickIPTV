@@ -681,7 +681,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             a.scope.launch {
                 TMDB.init(a)
                 val loader = coil.Coil.imageLoader(a)
-                val gate = kotlinx.coroutines.sync.Semaphore(3)
+                val gate = kotlinx.coroutines.sync.Semaphore(if (Perf.low) 1 else 3)      // الجهاز الضعيف: واحد واحد (ما يثقل التمرير)
                 val lw = a.dp(280) * 2; val lh = a.dp(90) * 2          // نفس مقاس الشعار بالإعلان (TitleArt)
                 nearFirst().map { i ->
                     val x = items[i]

@@ -431,6 +431,19 @@ fun View.padForSystemBars(left: Boolean = true, top: Boolean = true, right: Bool
     }
 }
 
+/** أداء الجهاز: ضعيف = رام قليلة (أقل من ٣٫٥ جيجا) أو الجهاز معلّم «رام قليلة» أو ٤ أنوية وأقل */
+object Perf {
+    var low = false
+        private set
+    fun init(ctx: Context) {
+        runCatching {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+            low = am.isLowRamDevice || mi.totalMem < 3_500L * 1024 * 1024 || Runtime.getRuntime().availableProcessors() <= 4
+        }
+    }
+}
+
 /** الجوال مقلوب أفقي؟ */
 val Context.landscape: Boolean
     get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE

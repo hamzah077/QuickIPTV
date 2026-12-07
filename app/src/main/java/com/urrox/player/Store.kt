@@ -200,7 +200,7 @@ object Store {
 
     /** الإعلان الكبير بالرئيسية (الجوال): يثبت ٤ ثواني = تريلره يشتغل مكانه بدون صوت */
     var heroTrailer: Boolean
-        get() = p.getBoolean("heroTrailer", true)
+        get() = p.getBoolean("heroTrailer", !Perf.low)        // الجهاز الضعيف: مطفي افتراضياً (يقدر يشغله من الإعدادات)
         set(v) = p.edit().putBoolean("heroTrailer", v).apply()
 
     /** البحث (الجوال): آخر عمليات البحث */
