@@ -25,6 +25,8 @@ public class MainWindow : Window
 
     readonly Grid root = new();
     readonly ContentControl host = new() { Focusable = false };
+    readonly Grid hostGrid = new();
+    readonly Border errBox = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(20), Padding = new Thickness(14, 10, 14, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
     readonly Border nav;
     readonly StackPanel navItems = new();
     readonly Dictionary<string, RadioButton> navBtn = new();
@@ -63,21 +65,23 @@ public class MainWindow : Window
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
         root.ColumnDefinitions.Add(new ColumnDefinition());
 
-        // ── شريط العنوان: رجوع + بحث + أزرار النافذة
-        var bar = new Grid();
+        // ── شريط العنوان: البحث بالنص + أزرار النافذة يمين (ترتيب ويندوز العادي: تصغير، تكبير، إغلاق)
+        var bar = new Grid { FlowDirection = FlowDirection.LeftToRight };
         bar.SetResourceReference(Panel.BackgroundProperty, "Chrome");
         Grid.SetColumnSpan(bar, 2);
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
         bar.ColumnDefinitions.Add(new ColumnDefinition());
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        backBtn = U.Btn(U.I("", 14), "Ghost", (_, _) => Back(), "رجوع (Alt+←)");
-        backBtn.MinHeight = 32; backBtn.Width = 36; backBtn.Padding = new Thickness(0);
-        backBtn.HorizontalAlignment = HorizontalAlignment.Left; backBtn.Margin = new Thickness(10, 0, 0, 0);
-        backBtn.FlowDirection = FlowDirection.RightToLeft;
-        WindowChrome.SetIsHitTestVisibleInChrome(backBtn, true);
-        bar.Children.Add(backBtn);
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
+        // زر الرجوع: عائم فوق الصفحة (مو بشريط العنوان)
+        backBtn = U.Btn(U.I("\uE72A", 14), "Ghost", (_, _) => Back(), "رجوع (Esc)");
+        backBtn.Width = 38; backBtn.MinHeight = 38; backBtn.Height = 38; backBtn.Padding = new Thickness(0);
+        backBtn.HorizontalAlignment = HorizontalAlignment.Left; backBtn.VerticalAlignment = VerticalAlignment.Top; backBtn.Margin = new Thickness(16, 14, 16, 0);
+        backBtn.SetResourceReference(BackgroundProperty, "MenuBg");
+        backBtn.Effect = U.Shadow(14, 0.25);
+        backBtn.Template = Round();
+        backBtn.Visibility = Visibility.Collapsed;
 
-        var sg = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var sg = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.RightToLeft };
         search.Padding = new Thickness(34, 0, 60, 0); search.MinHeight = 32;
         WindowChrome.SetIsHitTestVisibleInChrome(search, true);
         sg.Children.Add(search);
@@ -96,14 +100,14 @@ public class MainWindow : Window
         bar.Children.Add(sg);
         search.TextChanged += (_, _) => { searchHint.Visibility = search.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible; searchDebounce.Stop(); searchDebounce.Start(); };
         searchDebounce.Tick += (_, _) => { searchDebounce.Stop(); if (search.IsKeyboardFocused || search.Text.Length > 0) OpenSearch(search.Text, false); };
-        search.GotKeyboardFocus += (_, _) => { if (search.Text.Length == 0 && Store.Current != null) OpenSearch("", false); };
+        search.PreviewMouseLeftButtonDown += (_, _) => { if (search.Text.Length == 0 && Store.Current != null && current is not SearchPage) OpenSearch("", false); };
         search.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { search.Text = ""; Keyboard.Focus(host); if (current is SearchPage) Back(); e.Handled = true; }
             if (e.Key == Key.Enter) { Store.AddRecentSearch(search.Text); e.Handled = true; }
         };
 
-        var caps = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight };
+        var caps = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         caps.Children.Add(Cap("", () => WindowState = WindowState.Minimized, false));
         var max = Cap("", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, false);
         caps.Children.Add(max);
@@ -135,8 +139,11 @@ public class MainWindow : Window
         nav.Child = navDock;
         root.Children.Add(nav);
 
-        Grid.SetRow(host, 1); Grid.SetColumn(host, 1);
-        root.Children.Add(host);
+        Grid.SetRow(hostGrid, 1); Grid.SetColumn(hostGrid, 1);
+        hostGrid.Children.Add(host);
+        hostGrid.Children.Add(backBtn);
+        hostGrid.Children.Add(errBox);
+        root.Children.Add(hostGrid);
         Content = root;
 
         PreviewKeyDown += OnKey;
@@ -158,6 +165,41 @@ public class MainWindow : Window
         b.MouseLeave += (_, _) => { b.Background = Brushes.Transparent; t.ClearValue(TextBlock.ForegroundProperty); };
         WindowChrome.SetIsHitTestVisibleInChrome(b, true);
         return b;
+    }
+
+    static ControlTemplate Round()
+    {
+        var t = new ControlTemplate(typeof(Button));
+        var bd = new FrameworkElementFactory(typeof(Border));
+        bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(19));
+        bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        bd.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+        bd.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        bd.AppendChild(cp);
+        t.VisualTree = bd;
+        return t;
+    }
+
+    /// <summary>لو صار خطأ: يطلع تحت بنص واضح (وينحفظ بـ errors.log) بدل ما تبقى الصفحة فاضية</summary>
+    public void ShowError(Exception e)
+    {
+        errBox.SetResourceReference(Border.BackgroundProperty, "MenuBg");
+        errBox.SetResourceReference(Border.BorderBrushProperty, "Red");
+        var d = new DockPanel();
+        var x = U.Btn(U.I("\uE711", 11), "Ghost", (_, _) => errBox.Visibility = Visibility.Collapsed);
+        x.Width = 30; x.MinHeight = 30; x.Padding = new Thickness(0);
+        var cp = U.Btn("نسخ", "Soft", (_, _) => { try { Clipboard.SetText(e.ToString()); } catch { } });
+        cp.MinHeight = 30; cp.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(x, Dock.Right); DockPanel.SetDock(cp, Dock.Right);
+        d.Children.Add(x); d.Children.Add(cp);
+        var t = U.T("صار خطأ: " + e.GetType().Name + " — " + e.Message, 13, U.Red, null, 3);
+        t.VerticalAlignment = VerticalAlignment.Center;
+        d.Children.Add(t);
+        errBox.Child = d;
+        errBox.Visibility = Visibility.Visible;
     }
 
     static ControlTemplate BareSquare()
@@ -228,7 +270,7 @@ public class MainWindow : Window
         if (a == null) { ShowLogin(null); return; }
         nav.Visibility = Visibility.Visible;
         search.IsEnabled = true;
-        Grid.SetColumn(host, 1); Grid.SetColumnSpan(host, 1);
+        Grid.SetColumn(hostGrid, 1); Grid.SetColumnSpan(hostGrid, 1);
         Sync.Kick(800);
         // نسخن القوائم بالخلفية عشان الأقسام تفتح فوراً
         _ = Catalog.Live(); _ = Catalog.Movies(); _ = Catalog.Series();
@@ -253,7 +295,7 @@ public class MainWindow : Window
     {
         var first = Store.Current == null;
         var lp = new LoginPage(edit, adding || edit != null);
-        if (first) { nav.Visibility = Visibility.Collapsed; search.IsEnabled = false; Grid.SetColumn(host, 0); Grid.SetColumnSpan(host, 2); }
+        if (first) { nav.Visibility = Visibility.Collapsed; search.IsEnabled = false; Grid.SetColumn(hostGrid, 0); Grid.SetColumnSpan(hostGrid, 2); }
         if (!first && current != null) { stack.Push(current); }
         Show(lp);
     }
@@ -308,7 +350,7 @@ public class MainWindow : Window
     {
         if (stack.Count == 0)
         {
-            if (current is SearchPage) { search.Text = ""; Go(section); }
+            if (current is SearchPage) { search.Text = ""; Keyboard.Focus(host); Go(section); }
             return;
         }
         var v = stack.Pop();
@@ -318,12 +360,12 @@ public class MainWindow : Window
     void Show(View v)
     {
         if (current == v) { v.Shown(); return; }
-        current?.Hidden();
+        try { current?.Hidden(); } catch (Exception e) { ShowError(e); }
         current = v;
         host.Content = v;
         U.FadeIn(v, 160);
-        v.Shown();
-        backBtn.Visibility = stack.Count > 0 || v is SearchPage ? Visibility.Visible : Visibility.Hidden;
+        try { v.Shown(); } catch (Exception e) { ShowError(e); }
+        backBtn.Visibility = stack.Count > 0 && v is not LoginPage ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void OpenLive(Channel c)
@@ -350,7 +392,7 @@ public class MainWindow : Window
     void OnKey(object s, KeyEventArgs e)
     {
         var typing = Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is PasswordBox;
-        if ((e.Key == Key.K || e.Key == Key.F) && Keyboard.Modifiers == ModifierKeys.Control && search.IsEnabled) { search.Focus(); search.SelectAll(); e.Handled = true; return; }
+        if ((e.Key == Key.K || e.Key == Key.F) && Keyboard.Modifiers == ModifierKeys.Control && search.IsEnabled) { OpenSearch(null); e.Handled = true; return; }
         if ((e.SystemKey == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt) || (e.Key == Key.Back && !typing) || (e.Key == Key.Escape && !typing && stack.Count > 0))
         { Back(); e.Handled = true; return; }
         if (!typing && Keyboard.Modifiers == ModifierKeys.Control && Store.Current != null)

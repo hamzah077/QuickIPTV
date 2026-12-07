@@ -33,5 +33,6 @@ public partial class App : Application
         // ما نطيح التطبيق كامل بسبب خطأ بشاشة وحدة
         try { System.IO.File.AppendAllText(System.IO.Path.Combine(Store.Dir, "errors.log"), DateTime.Now + " " + e.Exception + "\n\n"); } catch { }
         e.Handled = true;
+        try { (MainWindow as Urrox.MainWindow)?.ShowError(e.Exception); } catch { }
     }
 }
