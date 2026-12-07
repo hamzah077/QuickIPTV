@@ -1080,6 +1080,7 @@ struct PhoneHomeTV: View {
             .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.always)
+        .modifier(SideEdgeClear())              // الآيباد: الكتابة جنب القائمة الجانبية واضحة (بدون ظل/بلر الطرف)
         // مكان القائمة الجانبية (الآيباد): من الصفحة نفسها قبل ما نتجاهل المنطقة الآمنة فوق
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
             guard isPad else { return }
@@ -1200,6 +1201,7 @@ struct PhoneHomeTV: View {
                 .scrollTargetBehavior(.paging)
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()           // الصورة تكبر لفوق وقت السحب (القص من الجوانب وتحت تحت)
+                .modifier(SideEdgeClear())      // الآيباد: بدون ظل/بلر النظام جنب القائمة الجانبية
                 .scrollPosition(id: Binding(get: { Optional(cur) }, set: { if let v = $0 { page = v } }))
                 .modifier(HeroSwipeFade(fade: heroFade))
                 // العنوان والأزرار والشرح: ثابتين بمكانهم — يبهتون وأنت تسحب، ويتبدلون بالتلاشي (أسلوب Apple TV)
@@ -1702,6 +1704,7 @@ struct ParallaxPoster: View {
                 } else { TitleBlur(from: 0.5, to: 0.74).allowsHitTesting(false) }
             }
             .overlay { HeroShade(gray: trailer != nil && trailerShown).allowsHitTesting(false) }
+            .modifier(ExtendUnderSidebar())     // الآيباد: الصورة تمتد ورا القائمة الجانبية مغبشة (زي Apple TV)
             // وقت السحب لتحت (وأنت فوق): الصورة وتظليلها يكبرون من تحت لفوق بنفس مسافة السحب ويعبون الفراغ،
             // ولما ترجع يصغرون بنفس الطريق (صورة وحدة = بدون تبديل ولا نطة)
             .visualEffect { c, p in
@@ -1868,3 +1871,18 @@ struct TitleLogo<F: View>: View {
     }
 }
 
+
+
+/// الآيباد (iOS 26): بدون ظل/بلر حافة التمرير جنب القائمة الجانبية — الكتابة اللي جنبها تبقى واضحة
+struct SideEdgeClear: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), isPad { content.scrollEdgeEffectHidden(true, for: .horizontal) } else { content }
+    }
+}
+
+/// الآيباد (iOS 26): الصورة تمتد ورا القائمة الجانبية (نسخة مغبشة منها) بدل ما يبان مكانها فاضي
+struct ExtendUnderSidebar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), isPad { content.backgroundExtensionEffect() } else { content }
+    }
+}

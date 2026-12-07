@@ -1039,6 +1039,7 @@ struct DetailsView: View {
         .scrollIndicators(.hidden)
         .sharedScroll(key, restore: false)
         .modifier(OverPull(value: $overPull))
+        .modifier(SideEdgeClear())              // الآيباد: الشعار والأزرار جنب القائمة الجانبية واضحة
         .opacity(ready ? 1 : 0)
         .task { await prepareOpen() }
         .background(Theme.bg)
@@ -1258,6 +1259,7 @@ struct DetailsView: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18),
                                    .init(color: .clear, location: 0.6), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
         }
+        .modifier(ExtendUnderSidebar())          // الخلفية تمتد ورا القائمة الجانبية مغبشة
         .animation(.easeOut(duration: 0.3), value: url)
         .allowsHitTesting(false)
     }
