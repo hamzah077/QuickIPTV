@@ -287,12 +287,19 @@ private struct PadDetailsHost: View {
     let owner: AppSection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let nav = DetailsNav.shared
+    /// المسافة اللي عطاها النظام لهالطبقة نفسها (جهة القائمة الجانبية)
+    @State private var own: CGFloat = 0
     var body: some View {
         ZStack {
+            Color.clear.allowsHitTesting(false)
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
+                    var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { own = v }
+                }
             if let it = nav.item, it.tab == owner {
-                // بدون إزاحة يدوية: الصفحة نفسها تحترم مكان القائمة الجانبية (المنطقة الآمنة) والخلفية تمتد وراها مغبشة
-                // (الإزاحة اليدوية + المنطقة الآمنة = القائمة تنحسب مرتين = فراغ أسود بعرضها)
+                // مكان القائمة الجانبية: لو النظام عطى الصفحة المسافة = ما نضيف شي (قبل: تنحسب مرتين = فراغ أسود)،
+                // ولو ما عطاها (القائمة الزجاجية العائمة) = نضيف الناقص كمنطقة آمنة: المحتوى يبدأ جنبها والخلفية تمتد وراها مغبشة
                 DetailsOverlay(item: it)
+                    .safeAreaPadding(.leading, max(0, PadSidebar.shared.inset - own))
                     .id(it.id)
                     .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
                         insertion: .opacity.combined(with: .scale(scale: 0.94)),
@@ -302,6 +309,12 @@ private struct PadDetailsHost: View {
         .background { Theme.bg.opacity(nav.item?.tab == owner ? 1 : 0).ignoresSafeArea() }
         .ignoresSafeArea(.container, edges: .vertical)
     }
+}
+
+/// عرض القائمة الجانبية بالآيباد — تقيسه الرئيسية (هي دايم تقيسه صح)، وصفحة الفيلم تستخدمه
+@Observable final class PadSidebar {
+    @MainActor static let shared = PadSidebar()
+    var inset: CGFloat = 0
 }
 
 /// أسفل القائمة الجانبية: اللي يشتغل الحين — إيقاف مؤقت، و✕ يقفله ويوقف التشغيل.
@@ -1083,6 +1096,7 @@ struct PhoneHomeTV: View {
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
             guard isPad else { return }
             var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { sideInset = v }
+            PadSidebar.shared.inset = v          // صفحة الفيلم تاخذ نفس المقاس (هي ما توصلها المسافة من النظام دايم)
         }
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
         // مرّرت: ضباب يتلاشى فوق (ورا الساعة والجزيرة)
