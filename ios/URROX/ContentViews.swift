@@ -1050,10 +1050,10 @@ struct DetailsView: View {
         .scrollIndicators(.hidden)
         // عرض الصفحة من الحاوية نفسها (مو من المحتوى): قبل كان يقيس عرض المحتوى اللي هو نفسه بعرض الإعلان (= عرض الشاشة كامل)
         // = الصفحة أعرض من مكانها بعرض القائمة الجانبية وتتوسّط = نصها يدخل تحت القائمة
-        .onGeometryChange(for: CGFloat.self) { $0.size.width - $0.safeAreaInsets.leading - $0.safeAreaInsets.trailing } action: { w in
+        .modifier(VisibleScrollWidth { w in
             guard isPad, w > 0, abs(w - pageW) > 1 else { return }
             var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageW = w }      // فوراً: البوستر يعبي المكان من أول لحظة
-        }
+        })
         .sharedScroll(key, restore: false)
         .modifier(OverPull(value: $overPull))
         .modifier(SideEdgeClear())              // الآيباد: الشعار والأزرار جنب القائمة الجانبية واضحة
@@ -1270,11 +1270,12 @@ struct DetailsView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            LinearGradient(stops: [.init(color: .black.opacity(0.8), location: 0), .init(color: .black.opacity(0.4), location: 0.35),
-                                   .init(color: .clear, location: 0.62)], startPoint: .leading, endPoint: .trailing)
+            // ظل أسود يذوب من جهة العنوان، ومن تحت يذوب بلون الصفحة
+            LinearGradient(stops: [.init(color: .black.opacity(0.88), location: 0), .init(color: .black.opacity(0.6), location: 0.28),
+                                   .init(color: .black.opacity(0.2), location: 0.5), .init(color: .clear, location: 0.68)], startPoint: .leading, endPoint: .trailing)
                 .flipsForRightToLeftLayoutDirection(true)
             LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18),
-                                   .init(color: .clear, location: 0.6), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+                                   .init(color: .clear, location: 0.5), .init(color: Theme.bg.opacity(0.7), location: 0.8), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
         }
         .modifier(ExtendUnderSidebar())          // الخلفية تمتد ورا القائمة الجانبية مغبشة (بدون فراغ أسود)
         .animation(.easeOut(duration: 0.3), value: url)
@@ -3358,5 +3359,19 @@ struct CollectionSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+
+/// عرض المكان الظاهر داخل السكرول (بدون مكان القائمة الجانبية) — من السكرول نفسه مو من محتواه
+/// (المحتوى بعرض الإعلان = لو قسناه نلف بحلقة: الإعلان ياخذ عرضه من نفسه)
+struct VisibleScrollWidth: ViewModifier {
+    let action: (CGFloat) -> Void
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self, of: { $0.containerSize.width - $0.contentInsets.leading - $0.contentInsets.trailing }) { _, w in action(w) }
+        } else {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.width - $0.safeAreaInsets.leading - $0.safeAreaInsets.trailing } action: { action($0) }
+        }
     }
 }
