@@ -1174,6 +1174,11 @@ struct PhoneHomeTV: View {
                                            onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },
                                            onTrailerEnd: { trailerEnded(count: f.count) })
                                 .containerRelativeFrame(.horizontal)
+                                // الضغط على البوستر (أو الاسم فوقه) = صفحة الفيلم/المسلسل
+                                .contentShape(Rectangle())
+                                .onTapGesture { DetailsNav.open(f[i].vod, from: TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint() }) }
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { DetailsNav.open(f[i].vod) }
                         }
                     }
                     .scrollTargetLayout()
@@ -1255,23 +1260,13 @@ struct PhoneHomeTV: View {
                     if !x.meta.isEmpty {
                         Text(x.meta).font(.caption).foregroundStyle(.primary.opacity(0.7))
                     }
-                    if !x.plot.isEmpty {
-                        Text(x.plot).font(.footnote).foregroundStyle(.primary.opacity(0.6))
-                            .multilineTextAlignment(isPad ? .leading : .center).lineLimit(2)
-                            .transition(.opacity)
-                    }
+                    // القصة بصفحة الفيلم بس (الإعلان: التصنيف بس)
                 }
-                .allowsHitTesting(false)
+                .allowsHitTesting(false)          // الضغط على الاسم يوصل للبوستر = يفتح صفحة الفيلم
                 HStack(spacing: 10) {
-                    // «تشغيل/متابعة»: يشغل على طول بدون صفحة الفلم — «عرض» يفتح الصفحة
-                    Group {
-                        if let k = x.autoplayKey {
-                            Button { DirectPlay.start(x.vod, key: k) } label: { heroPlayLabel(x) }
-                        } else {
-                            DetailsLink(vod: x.vod, autoplayKey: nil) { heroPlayLabel(x) }
-                        }
-                    }
-                    .buttonStyle(PressCard(scale: 0.95))
+                    // «تشغيل/متابعة»: يفتح المشغل على طول (الضغط على البوستر أو الاسم = صفحة الفيلم)
+                    Button { DirectPlay.start(x.vod, key: x.autoplayKey ?? (x.vod.isSeries ? "series:\(x.vod.id)" : "movie:\(x.vod.id)")) } label: { heroPlayLabel(x) }
+                        .buttonStyle(PressCard(scale: 0.95))
                     if let k = x.favKey { favButton(k) }
                 }
                 .padding(.top, 4)
@@ -1284,24 +1279,12 @@ struct PhoneHomeTV: View {
 
     /// زر الإعلان: «تابع من حيث توقفت» = ▶ وخط التقدم والوقت الباقي داخل الزر (زي صفحة الفيلم)، غير كذا تشغيل/عرض
     @ViewBuilder private func heroPlayLabel(_ x: Feature) -> some View {
-        Group {
-            if let p = x.progress, let left = x.left {
-                HStack(spacing: 10) {
-                    Image(systemName: "play.fill")
-                    Capsule().fill(.black.opacity(0.2)).frame(width: 58, height: 5)
-                        .overlay(alignment: .leading) { Capsule().fill(.black).frame(width: 58 * max(0.08, min(1, p)), height: 5) }
-                    Text(Self.leftText(left)).monospacedDigit()
-                }
-                .environment(\.layoutDirection, .leftToRight)
-            } else {
-                Label(x.autoplayKey == nil ? String(localized: "عرض") : (x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل")),
-                      systemImage: x.autoplayKey == nil ? "info.circle.fill" : "play.fill")
-            }
-        }
-        .font(.headline).foregroundStyle(.black)
-        .padding(.horizontal, 30).frame(height: Btn.large)
-        .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
-        .contentShape(Capsule())
+        // «متابعة» لو بديته، غير كذا «تشغيل» — بدون خط تقدم
+        Label(x.progress != nil ? String(localized: "متابعة") : String(localized: "تشغيل"), systemImage: "play.fill")
+            .font(.headline).foregroundStyle(.black)
+            .padding(.horizontal, 30).frame(height: Btn.large)
+            .background { HoloPill() }          // نفس لمعة أيقونة التطبيق
+            .contentShape(Capsule())
     }
 
     /// الوقت الباقي: «١س ٥٠د» أو «٢٥د»

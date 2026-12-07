@@ -577,8 +577,24 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                            val label: String, val iconRes: Int, val open: () -> Unit, val favKind: String?, val favId: String?,
                            /** للتريلر: الفيلم/المسلسل (رقمه ونوعه) */
                            val tId: String = "", val tSeries: Boolean = false,
-                           /** الوقت الباقي بالثواني («تابع من حيث توقفت») — يطلع داخل الزر مع خط التقدم */
-                           val left: Long? = null)
+                           /** الوقت الباقي بالثواني («تابع من حيث توقفت») */
+                           val left: Long? = null,
+                           /** الضغط على البوستر أو الاسم = صفحة الفيلم/المسلسل (الزر = المشغل على طول) */
+                           val details: () -> Unit = open)
+
+    /** تشغيل مباشر: الفيلم = المشغل على طول، المسلسل = صفحته تشغل تلقائي (تكمل من وين وصلت أو أول حلقة) */
+    private fun playNow(v: Vod) {
+        val api = Session.api
+        if (v.isSeries || api == null) {
+            a.startActivity(Intent(a, DetailsActivity::class.java).putExtra("id", v.id).putExtra("series", v.isSeries)
+                .putExtra("name", v.name).putExtra("icon", v.icon).putExtra("ext", v.ext).putExtra("autoResume", true))
+            return
+        }
+        val key = "movie:${v.id}"
+        a.startActivity(Intent(a, PlayerActivity::class.java)
+            .putExtra("url", api.vodUrl(v.id, v.ext.ifEmpty { "mp4" })).putExtra("key", key).putExtra("title", v.name).putExtra("sub", "")
+            .putExtra("image", v.icon).putExtra("type", "movie").putExtra("start", Store.resumePoint(key)))
+    }
 
     private fun fillHero(v: LinearLayout, hc: HistoryItem?) {
         val items = ArrayList<HeroItem>()
@@ -586,11 +602,17 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             items += HeroItem(h.title, "تابع من حيث توقفت", h.image, if (h.dur > 0) (h.pos.toFloat() / h.dur).coerceIn(0f, 1f) else null,
                 "متابعة", R.drawable.ic_play, { a.playHistory(h) }, null, null,
                 tId = if (h.type == "episode") h.seriesId else if (h.type == "movie") h.key.removePrefix("movie:") else "", tSeries = h.type == "episode",
-                left = if (h.dur > 0) (h.dur - h.pos).coerceAtLeast(0) else null)
+                left = if (h.dur > 0) (h.dur - h.pos).coerceAtLeast(0) else null,
+                details = {
+                    val did = if (h.type == "episode") h.seriesId else h.key.removePrefix("movie:")
+                    if (did.isNotEmpty()) a.openDetails(Vod(did, h.title, h.image, "", h.url.substringAfterLast('.', "mp4").substringBefore('?'), "", 0, h.type == "episode"))
+                    else a.playHistory(h)
+                })
         }
         ((newMovies ?: emptyList()).take(3) + (newSeries ?: emptyList()).take(2)).forEach { x ->
-            items += HeroItem(x.name, if (x.isSeries) "مسلسل جديد" else "فيلم جديد", x.icon, null, "عرض", R.drawable.ic_info,
-                { a.openDetails(x) }, if (x.isSeries) "series" else "movie", x.id, tId = x.id, tSeries = x.isSeries)
+            // «تشغيل»: المشغل على طول (المسلسل: يكمل من وين وصلت أو أول حلقة) — البوستر/الاسم = صفحته
+            items += HeroItem(x.name, if (x.isSeries) "مسلسل جديد" else "فيلم جديد", x.icon, null, "تشغيل", R.drawable.ic_play,
+                { playNow(x) }, if (x.isSeries) "series" else "movie", x.id, tId = x.id, tSeries = x.isSeries, details = { a.openDetails(x) })
         }
         // بالعرض: تقريبا طول الشاشة (أسلوب Apple TV) — وتبان بداية الصف اللي تحته
         // بالطول: تقريبا ثلاثة أرباع الشاشة (زي تطبيق Apple TV)
@@ -932,6 +954,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     /** صفحة الإعلان: الصورة وتظليلها بس (الكتابة والأزرار ثابتة فوق — أسلوب Apple TV مثل الآيفون) */
     private fun heroPage(f: FrameLayout, x: HeroItem) {
         f.removeAllViews()
+        // الضغط على البوستر = صفحة الفيلم/المسلسل
+        f.isClickable = true; f.setOnClickListener { x.details() }
         // الصورة داخل حاوية: الحاوية تكبر مع السحب (heroFx)، والصورة نفسها تقرب بهدوء وهي معروضة (زي Apple TV) لين يطلع التريلر
         val wide = a.landscape
         // العرض: خلفية عريضة بدون كتابة (TMDB) — بالطول: البوستر
@@ -1004,24 +1028,24 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             gravity = g; textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, a.dp(4), 0, a.dp(8))
             setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x80000000.toInt())
         }
-        colm.addView(TitleArt.view(a, x.tId, x.tSeries, x.title, tv, a.dp(280), a.dp(90), start = wide), lp(MATCH, WRAP).apply { bottomMargin = a.dp(6) })
-        heroInfo[(if (x.tSeries) "series:" else "movie:") + x.tId]?.takeIf { x.tId.isNotEmpty() }?.let { (meta, plot) ->
+        colm.addView(TitleArt.view(a, x.tId, x.tSeries, x.title, tv, a.dp(280), a.dp(90), start = wide).apply {
+            // الضغط على الاسم = صفحة الفيلم/المسلسل
+            isClickable = true; contentDescription = x.title; setOnClickListener { x.details() }
+        }, lp(MATCH, WRAP).apply { bottomMargin = a.dp(6) })
+        heroInfo[(if (x.tSeries) "series:" else "movie:") + x.tId]?.takeIf { x.tId.isNotEmpty() }?.let { (meta, _) ->
             if (meta.isNotEmpty()) colm.addView(a.text(meta, 12.5f, 0xB3FFFFFF.toInt()).apply { gravity = g }, lp(MATCH, WRAP))
-            if (plot.isNotEmpty()) colm.addView(a.text(plot, 13f, 0x99FFFFFF.toInt(), lines = 2).apply {
-                gravity = g; textAlignment = if (wide) View.TEXT_ALIGNMENT_VIEW_START else View.TEXT_ALIGNMENT_CENTER; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                setLineSpacing(0f, 1.15f)
-            }, lp(MATCH, WRAP).apply { topMargin = a.dp(6) })
+            // القصة بصفحة الفيلم بس (الإعلان: التصنيف بس)
             colm.addView(View(a), lp(1, a.dp(12)))
         }
-        val inBtn = x.progress != null && x.left != null
-        if (!inBtn) x.progress?.let { p -> colm.addView(progressLine(p, 0xFFFFFFFF.toInt()), lp(a.dp(160), a.dp(4)).apply { bottomMargin = a.dp(10) }) }
+        // الزر: «متابعة» لو بديته، غير كذا «تشغيل» — بدون خط تقدم، ويفتح المشغل على طول
+        val inBtn = false
         val btns = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = g }
         // زر أبيض كبسولة: متابعة / عرض
         btns.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             background = rounded(0xFFFFFFFF.toInt(), a.dpf(25f)); setPadding(a.dp(28), 0, a.dp(28), 0)
             isClickable = true; setOnClickListener { x.open() }; pressScale()
-            addView(a.icon(x.iconRes, 0xFF000000.toInt(), 18))
+            addView(a.icon(R.drawable.ic_play, 0xFF000000.toInt(), 18))
             addView(View(a), lp(a.dp(8), 1))
             if (inBtn) {
                 // زي صفحة الفيلم: ▶ وخط التقدم والوقت الباقي داخل الزر
@@ -1032,7 +1056,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 addView(bar, lp(a.dp(56), a.dp(5)).apply { marginEnd = a.dp(10) })
                 val m = (x.left ?: 0L) / 60
                 addView(a.text(if (m >= 60) "${m / 60}س ${m % 60}د" else "${maxOf(1L, m)}د", 15f, 0xFF000000.toInt(), bold = true))
-            } else addView(a.text(x.label, 15f, 0xFF000000.toInt(), bold = true))
+            } else addView(a.text(if (x.progress != null) "متابعة" else "تشغيل", 15f, 0xFF000000.toInt(), bold = true))
         }, lp(WRAP, a.dp(50)))
         if (x.favKind != null && x.favId != null) {
             val fav = Store.isFav(x.favKind, x.favId)
