@@ -197,6 +197,24 @@ public static class U
         return sv;
     }
 
+    /// <summary>
+    /// بلر بزاوية العنوان (مثل الآيباد): نسخة مغبشة من الخلفية تظهر بس تحت جهة العنوان والجزء السفلي،
+    /// والباقي من الصورة واضح. العنوان والأزرار يكونون فوقها.
+    /// </summary>
+    public static Image TitleBlur()
+    {
+        var i = Img.New();
+        i.Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 36, KernelType = System.Windows.Media.Effects.KernelType.Gaussian, RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance };
+        var m = new RadialGradientBrush { Center = new Point(1, 1), GradientOrigin = new Point(1, 1), RadiusX = 0.75, RadiusY = 1.1 };
+        m.GradientStops.Add(new GradientStop(Colors.Black, 0));
+        m.GradientStops.Add(new GradientStop(Colors.Black, 0.55));
+        m.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+        i.OpacityMask = m;
+        i.IsHitTestVisible = false;
+        // الصورة LTR (ما تنعكس)، فالقناع بالزاوية اليمين تحت = جهة العنوان العربي
+        return i;
+    }
+
     static Button ArrowBtn(string glyph, Action a)
     {
         var b = Btn(I(glyph, 18), "Bare", (_, _) => a());

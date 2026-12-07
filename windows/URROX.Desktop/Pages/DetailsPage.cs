@@ -14,6 +14,7 @@ public class DetailsPage : View
     readonly Vod v;
     readonly StackPanel body = new();
     readonly Grid top = new() { MinHeight = 500 };
+    readonly Image bgBlur = U.TitleBlur();
     readonly Image bg = Img.New(), poster = Img.New(), logo = Img.New(Stretch.Uniform);
     readonly TextBlock title = U.T("", 38, null, FontWeights.Bold, 2);
     readonly WrapPanel meta = new() { Margin = new Thickness(0, 12, 0, 0) };
@@ -37,6 +38,7 @@ public class DetailsPage : View
         top.Children.Add(new Border { Background = U.Card });
         bg.Opacity = 0;
         top.Children.Add(bg);
+        top.Children.Add(bgBlur);
         top.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0xF5), 0), new GradientStop(Bgc(0xB3), 0.5), new GradientStop(Bgc(0x33), 1) }, new Point(0, 0), new Point(1, 0)) });
         top.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0), 0.5), new GradientStop(Bgc(0xFF), 1) }, new Point(0, 0), new Point(0, 1)) });
 
@@ -169,7 +171,7 @@ public class DetailsPage : View
         var bmp = await Img.Get(string.IsNullOrEmpty(b) ? v.Icon : b, 1600);
         if (bmp != null)
         {
-            bg.Source = bmp;
+            bg.Source = bmp; if (!string.IsNullOrEmpty(b)) bgBlur.Source = bmp;
             if (string.IsNullOrEmpty(b)) bg.Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 40 };
             bg.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(string.IsNullOrEmpty(b) ? 0.5 : 1, TimeSpan.FromMilliseconds(400)));
         }

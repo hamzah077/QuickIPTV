@@ -14,7 +14,7 @@ public class HomePage : View
     readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, PanningMode = PanningMode.VerticalOnly };
     readonly StackPanel body = new();
     readonly Grid hero = new() { Height = 520 };
-    readonly Image heroBg = Img.New(), heroBg2 = Img.New(), heroLogo = Img.New(Stretch.Uniform);
+    readonly Image heroBg = Img.New(), heroBg2 = Img.New(), heroLogo = Img.New(Stretch.Uniform), heroBlur = U.TitleBlur();
     readonly TextBlock heroTitle = U.T("", 42, null, FontWeights.Bold, 2);
     readonly TextBlock heroMeta = U.T("", 13, U.Text2);
     readonly TextBlock heroPlot = U.T("", 14, U.Text2, null, 3);
@@ -39,6 +39,7 @@ public class HomePage : View
         hero.ClipToBounds = true;
         hero.Children.Add(heroBg);
         hero.Children.Add(heroBg2);
+        hero.Children.Add(heroBlur);     // بلر تحت جهة العنوان، والظل والعنوان فوقه
         hero.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0xF2), 0), new GradientStop(Bgc(0x80), 0.45), new GradientStop(Bgc(0), 0.8) }, new Point(0, 0), new Point(1, 0)) { } });
         hero.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0), 0.55), new GradientStop(Bgc(0xFF), 1) }, new Point(0, 0), new Point(0, 1)) });
         // ملاحظة: التدرج من اليمين (بداية الكتابة العربية) — الواجهة كلها RTL فالنقطة 0 يمين
@@ -225,7 +226,7 @@ public class HomePage : View
         var bmp = await Img.Get(url, 1600);
         if (heroIdx != i) return;
         // تلاشي: الصورة الجديدة فوق، وبعدين تصير هي التحتية
-        heroBg2.Source = bmp; heroBg2.Opacity = 0;
+        heroBg2.Source = bmp; heroBg2.Opacity = 0; heroBlur.Source = bmp;
         var a = new DoubleAnimation(1, TimeSpan.FromMilliseconds(500));
         a.Completed += (_, _) => { if (heroBg2.Source == bmp) { heroBg.Source = bmp; heroBg2.BeginAnimation(OpacityProperty, null); heroBg2.Opacity = 0; } };
         heroBg2.BeginAnimation(OpacityProperty, a);
