@@ -435,12 +435,16 @@ fun View.padForSystemBars(left: Boolean = true, top: Boolean = true, right: Bool
 object Perf {
     var low = false
         private set
+    /** التلفزيون: التيزر يبقى شغال افتراضياً حتى لو الجهاز ضعيف (أغلب التلفزيونات ٤ أنوية) */
+    var tv = false
+        private set
     fun init(ctx: Context) {
         runCatching {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
             val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
             low = am.isLowRamDevice || mi.totalMem < 3_500L * 1024 * 1024 || Runtime.getRuntime().availableProcessors() <= 4
         }
+        tv = runCatching { Device.isTv(ctx) }.getOrDefault(false)
     }
 }
 
