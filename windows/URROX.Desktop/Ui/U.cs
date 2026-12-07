@@ -215,6 +215,16 @@ public static class U
         return i;
     }
 
+    /// <summary>زر كتم/تشغيل صوت التيزر (دائري صغير فوق الصورة)</summary>
+    public static Button MuteChip(Urrox.Native.Teaser t)
+    {
+        var icon = I("\uE74F", 14, White);
+        var b = Btn(icon, "Bare", null, "صوت الإعلان");
+        b.Width = 38; b.Height = 38; b.Background = Scrim; b.Visibility = Visibility.Collapsed;
+        b.Click += (_, _) => { t.SetMuted(!t.Muted); icon.Text = t.Muted ? "\uE74F" : "\uE767"; };
+        return b;
+    }
+
     static Button ArrowBtn(string glyph, Action a)
     {
         var b = Btn(I(glyph, 18), "Bare", (_, _) => a());

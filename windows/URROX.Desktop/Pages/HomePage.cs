@@ -39,6 +39,7 @@ public class HomePage : View
         hero.ClipToBounds = true;
         hero.Children.Add(heroBg);
         hero.Children.Add(heroBg2);
+        hero.Children.Add(teaserHost);   // التيزر فوق الصورة
         hero.Children.Add(heroBlur);     // بلر تحت جهة العنوان، والظل والعنوان فوقه
         hero.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0xF2), 0), new GradientStop(Bgc(0x80), 0.45), new GradientStop(Bgc(0), 0.8) }, new Point(0, 0), new Point(1, 0)) { } });
         hero.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0), 0.55), new GradientStop(Bgc(0xFF), 1) }, new Point(0, 0), new Point(0, 1)) });
@@ -62,6 +63,8 @@ public class HomePage : View
         heroDots.Margin = new Thickness(0, 22, 0, 0);
         info.Children.Add(heroDots);
         hero.Children.Add(info);
+        muteHost.HorizontalAlignment = HorizontalAlignment.Right; muteHost.VerticalAlignment = VerticalAlignment.Bottom; muteHost.Margin = new Thickness(0, 0, 40, 60);
+        hero.Children.Add(muteHost);
         body.Children.Add(hero);
         shelves.Margin = new Thickness(0, -20, 0, 20);
         body.Children.Add(shelves);
@@ -134,6 +137,7 @@ public class HomePage : View
         // مغادرة الرئيسية: كل شي يوقف
         stamp++;
         rotate.Stop();
+        StopTeaser();
     }
 
     void BuildShelves(List<Vod> movies, List<Vod> series)
@@ -196,12 +200,65 @@ public class HomePage : View
         if (list.Count > 0) shelves.Children.Insert(Math.Min(1, shelves.Children.Count), U.Shelf("قنواتي", list.Select(c => (UIElement)new ChannelCard(c)), () => Nav.Go("live")));
     }
 
+    // ── التيزر (مثل الآيباد): بعد ما تثبت الواجهة على عمل ثانيتين ونص يشتغل إعلانه بالخلفية بدون صوت
+    readonly Grid teaserHost = new() { IsHitTestVisible = false };
+    readonly ContentControl muteHost = new();
+    Urrox.Native.Teaser teaser;
+    Button mute;
+    int teaserFor = -1;
+
+    void EnsureTeaser()
+    {
+        if (teaser != null || !Store.Data.HeroTrailer || !Urrox.Native.Teaser.Available) return;
+        teaser = new Urrox.Native.Teaser();
+        if (!teaser.Ready) { teaser.Dispose(); teaser = null; return; }
+        teaserHost.Children.Add(teaser.View);
+        mute = U.MuteChip(teaser);
+        muteHost.Content = mute;
+        teaser.Started += () =>
+        {
+            rotate.Stop();
+            mute.Visibility = Visibility.Visible;
+            heroBlur.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(500)));
+        };
+        teaser.Ended += () =>
+        {
+            mute.Visibility = Visibility.Collapsed;
+            heroBlur.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(400)));
+            if (IsVisible) ShowHero(heroIdx + 1);
+        };
+        Player.PlayerWindow.NowChanged += () => Dispatcher.BeginInvoke(new Action(() => { if (Player.PlayerWindow.Now != null) StopTeaser(); }));
+    }
+
+    void StopTeaser()
+    {
+        teaserFor = -1;
+        if (teaser == null) return;
+        teaser.Stop();
+        mute.Visibility = Visibility.Collapsed;
+        heroBlur.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(300)));
+    }
+
+    async void CueTeaser(int i, Vod v)
+    {
+        EnsureTeaser();
+        if (teaser == null) return;
+        teaserFor = i;
+        await Task.Delay(2500);
+        if (teaserFor != i || heroIdx != i || !IsVisible || Player.PlayerWindow.Now != null) return;
+        var ids = await Tmdb.Trailers(v.Id, v.Series, v.Name, v.TmdbId);
+        if (teaserFor != i || heroIdx != i || !IsVisible || ids.Count == 0) return;
+        teaser.Play(ids[0]);
+    }
+
     async void ShowHero(int i)
     {
+        StopTeaser();
         if (picks.Count == 0) return;
         i = ((i % picks.Count) + picks.Count) % picks.Count;
         heroIdx = i;
         var v = picks[i];
+        CueTeaser(i, v);
         var my = stamp;
         for (int k = 0; k < heroDots.Children.Count; k++)
             if (((Button)heroDots.Children[k]).Content is Border b) { b.Width = k == i ? 18 : 6; b.Background = k == i ? U.Fg : U.Faint; }

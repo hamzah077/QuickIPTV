@@ -38,6 +38,7 @@ public class DetailsPage : View
         top.Children.Add(new Border { Background = U.Card });
         bg.Opacity = 0;
         top.Children.Add(bg);
+        top.Children.Add(teaserHost);
         top.Children.Add(bgBlur);
         top.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0xF5), 0), new GradientStop(Bgc(0xB3), 0.5), new GradientStop(Bgc(0x33), 1) }, new Point(0, 0), new Point(1, 0)) });
         top.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0), 0.5), new GradientStop(Bgc(0xFF), 1) }, new Point(0, 0), new Point(0, 1)) });
@@ -66,6 +67,8 @@ public class DetailsPage : View
         info.Children.Add(buttons);
         row.Children.Add(info);
         top.Children.Add(row);
+        muteHost.HorizontalAlignment = HorizontalAlignment.Right; muteHost.VerticalAlignment = VerticalAlignment.Bottom; muteHost.Margin = new Thickness(0, 0, 40, 30);
+        top.Children.Add(muteHost);
         body.Children.Add(top);
 
         if (v.Series)
@@ -84,12 +87,46 @@ public class DetailsPage : View
         Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body, PanningMode = PanningMode.VerticalOnly };
     }
 
-    public override void Hidden() => alive = false;
+    public override void Hidden()
+    {
+        alive = false;
+        // كل صفحة لها مشغل، فنقفله وقت المغادرة (يرجع ينبني لو رجعت)
+        teaser?.Dispose(); teaser = null;
+        teaserHost.Children.Clear(); muteHost.Content = null;
+        bgBlur.BeginAnimation(OpacityProperty, null); bgBlur.Opacity = 1;
+    }
+
+    // ── التيزر بصفحة الفيلم/المسلسل (مثل الآيباد): يبدأ بعد ثانيتين ونص، بدون صوت، وزر للصوت
+    readonly Grid teaserHost = new() { IsHitTestVisible = false };
+    readonly ContentControl muteHost = new();
+    Urrox.Native.Teaser teaser;
+    Button mute;
+
+    async void CueTeaser()
+    {
+        if (!Store.Data.HeroTrailer || !Urrox.Native.Teaser.Available) return;
+        await Task.Delay(2500);
+        if (!alive || Player.PlayerWindow.Now != null) return;
+        var ids = await Tmdb.Trailers(v.Id, v.Series, v.Name, v.TmdbId);
+        if (!alive || ids.Count == 0) return;
+        if (teaser == null)
+        {
+            teaser = new Urrox.Native.Teaser();
+            if (!teaser.Ready) { teaser.Dispose(); teaser = null; return; }
+            teaserHost.Children.Add(teaser.View);
+            mute = U.MuteChip(teaser);
+            muteHost.Content = mute;
+            teaser.Started += () => { mute.Visibility = Visibility.Visible; bgBlur.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(500))); };
+            teaser.Ended += () => { mute.Visibility = Visibility.Collapsed; bgBlur.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(400))); };
+            Player.PlayerWindow.NowChanged += () => Dispatcher.BeginInvoke(new Action(() => { if (Player.PlayerWindow.Now != null) teaser?.Stop(); }));
+        }
+        teaser.Play(ids[0]);
+    }
 
     public override async void Shown()
     {
         alive = true;
-        if (loaded) { RenderButtons(); if (season >= 0) RenderEpisodes(); return; }
+        if (loaded) { RenderButtons(); if (season >= 0) RenderEpisodes(); CueTeaser(); return; }
         loaded = true;
         var (clean, year) = Tmdb.Clean(v.Name);
         title.Text = clean.Length > 0 ? clean : v.Name;
@@ -137,6 +174,7 @@ public class DetailsPage : View
             }
             catch { }
         }
+        CueTeaser();
         _ = LoadCast();
         AddSimilar();
     }

@@ -38,6 +38,13 @@ jobs:
           Copy-Item $dll.FullName windows/URROX.Desktop/libmpv-2.dll
           Get-Item windows/URROX.Desktop/libmpv-2.dll
 
+      # yt-dlp: يشغل إعلانات يوتيوب (التيزر) داخل mpv
+      - name: yt-dlp
+        shell: pwsh
+        run: |
+          gh release download --repo yt-dlp/yt-dlp --pattern yt-dlp.exe --dir windows/URROX.Desktop
+          Get-Item windows/URROX.Desktop/yt-dlp.exe
+
       - name: Build
         shell: pwsh
         run: |

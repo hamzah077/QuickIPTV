@@ -23,5 +23,8 @@
     <None Include="libmpv-2.dll" Condition="Exists('libmpv-2.dll')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="yt-dlp.exe" Condition="Exists('yt-dlp.exe')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 </Project>

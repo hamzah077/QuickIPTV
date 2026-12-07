@@ -6,3 +6,7 @@ local.properties
 captures/
 ios/URROX.xcodeproj/
 ios/build/
+windows/URROX.Desktop/libmpv-2.dll
+windows/URROX.Desktop/yt-dlp.exe
+windows/URROX.Desktop/bin/
+windows/URROX.Desktop/obj/
