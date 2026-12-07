@@ -287,15 +287,22 @@ private struct PadDetailsHost: View {
     let owner: AppSection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let nav = DetailsNav.shared
+    /// القائمة الجانبية (لو مفتوحة) تطفو فوق المحتوى: الصفحة تبدأ جنبها مو تحتها
+    @State private var side: CGFloat = 0
     var body: some View {
         ZStack {
             if let it = nav.item, it.tab == owner {
                 DetailsOverlay(item: it)
+                    .padding(.leading, side)
                     .id(it.id)
                     .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
                         insertion: .opacity.combined(with: .scale(scale: 0.94)),
                         removal: .opacity.combined(with: .scale(scale: 0.97)))))
             }
+        }
+        .background { Theme.bg.opacity(nav.item?.tab == owner ? 1 : 0).ignoresSafeArea() }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
+            withAnimation(.smooth(duration: 0.3)) { side = v }
         }
         .ignoresSafeArea(.container, edges: .vertical)
     }
@@ -931,6 +938,8 @@ struct PhoneHomeTV: View {
     static var padHeroH: CGFloat { min(PhoneHomeTV.screenW * 0.62, screenH * 0.8) }
     /// الآيباد: عرض الصفحة الفعلي (يصغر لما تنفتح القائمة الجانبية) — الإعلان يتقاس عليه
     @State private var pageW: CGFloat = 0
+    /// الآيباد: مكان القائمة الجانبية (لو مفتوحة) — الكتابة والأزرار تبدأ جنبها مو تحت توهجها
+    @State private var sideInset: CGFloat = 0
     private var heroH: CGFloat {
         guard isPad else { return max(520, Self.screenH * 0.74) }
         let w = pageW > 0 ? pageW : Self.screenW
@@ -1046,6 +1055,10 @@ struct PhoneHomeTV: View {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < -30 } action: { v in
                         withAnimation(.easeOut(duration: 0.2)) { scrolled = v }
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
+                        guard isPad else { return }
+                        withAnimation(.smooth(duration: 0.3)) { sideInset = v }
                     }
                     // عرض الصفحة: القائمة الجانبية تنفتح/تتسكر = الإعلان يصغر/يكبر معها بنعومة
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
@@ -1273,6 +1286,7 @@ struct PhoneHomeTV: View {
             }
             .frame(maxWidth: isPad ? 460 : .infinity, alignment: isPad ? .leading : .center)
             .padding(.horizontal, isPad ? 44 : 24).padding(.bottom, isPad ? 48 : 36)
+            .padding(.leading, isPad ? sideInset : 0)          // الآيباد: جنب القائمة الجانبية (فوق توهجها)
         }
         .frame(maxWidth: .infinity)
     }
