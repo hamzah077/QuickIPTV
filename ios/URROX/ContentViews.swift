@@ -1274,7 +1274,7 @@ struct DetailsView: View {
             }
             // جهة العنوان: أسود — ووقت التيزر رمادي وتحته بلر (زي الآيفون)، ومن تحت يذوب بلون الصفحة (رمادي وقت التيزر)
             PadSideShade(playing: teaser != nil && teaserShown)
-            HeroShade(gray: teaser != nil && teaserShown)
+            HeroShade()            // من تحت: يذوب بلون الصفحة (الرمادي والبلر عند العنوان بس)
         }
         .modifier(ExtendUnderSidebar())          // الخلفية تمتد ورا القائمة الجانبية مغبشة (بدون فراغ أسود)
         .animation(.easeOut(duration: 0.3), value: url)

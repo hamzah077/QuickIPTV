@@ -1713,7 +1713,7 @@ struct ParallaxPoster: View {
                     PadSideShade(playing: trailer != nil && trailerShown).allowsHitTesting(false)
                 } else { TitleBlur(from: 0.5, to: 0.74).allowsHitTesting(false) }
             }
-            .overlay { HeroShade(gray: trailer != nil && trailerShown).allowsHitTesting(false) }
+            .overlay { HeroShade(gray: !isPad && trailer != nil && trailerShown).allowsHitTesting(false) }   // الآيباد: الرمادي عند العنوان بس
             .modifier(ExtendUnderSidebar())     // الآيباد: الصورة تمتد ورا القائمة الجانبية مغبشة (بدون فراغ أسود)
             // وقت السحب لتحت (وأنت فوق): الصورة وتظليلها يكبرون من تحت لفوق بنفس مسافة السحب ويعبون الفراغ،
             // ولما ترجع يصغرون بنفس الطريق (صورة وحدة = بدون تبديل ولا نطة)
@@ -1817,15 +1817,14 @@ struct PadSideShade: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0), .init(color: .black.opacity(0.55), location: 0.3),
                                    .init(color: .black.opacity(0.2), location: 0.5), .init(color: .clear, location: 0.66)], startPoint: .leading, endPoint: .trailing)
                 .opacity(playing ? 0 : 1)
+            // بس عند العنوان: جهته، ومن نص الإعلان لتحت (الباقي فيديو واضح بدون رمادي ولا بلر)
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.28),
-                                                 .init(color: .clear, location: 0.6)], startPoint: .leading, endPoint: .trailing))
-                Rectangle().fill(.ultraThinMaterial)
-                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black, location: 0.85)], startPoint: .top, endPoint: .bottom))
-                LinearGradient(stops: [.init(color: HeroShade.trailerGray.opacity(0.6), location: 0), .init(color: HeroShade.trailerGray.opacity(0.35), location: 0.32),
-                                       .init(color: .clear, location: 0.62)], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [HeroShade.trailerGray.opacity(0.55), HeroShade.trailerGray.opacity(0.25)], startPoint: .leading, endPoint: .trailing)
             }
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.3),
+                                         .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing))
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black, location: 0.6)], startPoint: .top, endPoint: .bottom))
             .environment(\.colorScheme, .dark)
             .opacity(playing ? 1 : 0)
         }
