@@ -291,6 +291,11 @@ private struct PadDetailsHost: View {
     @State private var side: CGFloat = 0
     var body: some View {
         ZStack {
+            // ياخذ مقاس الشاشة كامل دايما (قبل: فاضي = مقاسه صفر بالنص = مكان القائمة الجانبية يطلع صفر والصفحة تنفتح تحتها)
+            Color.clear.allowsHitTesting(false)
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
+                    var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { side = v }
+                }
             if let it = nav.item, it.tab == owner {
                 DetailsOverlay(item: it)
                     .padding(.leading, side)
@@ -301,9 +306,6 @@ private struct PadDetailsHost: View {
             }
         }
         .background { Theme.bg.opacity(nav.item?.tab == owner ? 1 : 0).ignoresSafeArea() }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
-            var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { side = v }
-        }
         .ignoresSafeArea(.container, edges: .vertical)
     }
 }
