@@ -17,7 +17,7 @@ public static class U
     public static Brush Faint => Theme.B("Faint");
     public static Brush Card => Theme.B("Card");
     public static Brush Line => Theme.B("Stroke");
-    public static Brush Glass => Theme.B("Soft");
+    public static Brush Glass => Theme.B("SoftBg");
     public static Brush Red => Theme.B("Red");
     public static Brush Green => Theme.B("Green");
     public static Brush Surface => Theme.B("Surface");

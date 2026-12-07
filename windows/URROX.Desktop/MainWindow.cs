@@ -233,7 +233,7 @@ public class MainWindow : Window
 
     void BuildNowPlaying()
     {
-        nowPlaying.SetResourceReference(Border.BackgroundProperty, "Soft");
+        nowPlaying.SetResourceReference(Border.BackgroundProperty, "SoftBg");
         var d = new DockPanel();
         var art = new Grid { Width = 54, Height = 32, Clip = new RectangleGeometry(new Rect(0, 0, 54, 32), 6, 6) };
         var ab = new Border(); ab.SetResourceReference(Border.BackgroundProperty, "Card");

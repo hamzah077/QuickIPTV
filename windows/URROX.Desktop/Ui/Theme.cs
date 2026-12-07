@@ -18,7 +18,7 @@ public static class Theme
     {
         ["Bg"] = "#FF0F0F11", ["Chrome"] = "#FF1C1D21", ["Surface"] = "#FF1A1B1F", ["Card"] = "#FF24252B", ["Stroke"] = "#1FFFFFFF",
         ["Text"] = "#FFFFFFFF", ["Text2"] = "#C7FFFFFF", ["Muted"] = "#99FFFFFF", ["Faint"] = "#66FFFFFF",
-        ["Hover"] = "#14FFFFFF", ["Pressed"] = "#0AFFFFFF", ["Selected"] = "#1AFFFFFF", ["Soft"] = "#1FFFFFFF", ["SoftHover"] = "#2EFFFFFF",
+        ["Hover"] = "#14FFFFFF", ["Pressed"] = "#0AFFFFFF", ["Selected"] = "#1AFFFFFF", ["SoftBg"] = "#1FFFFFFF", ["SoftHover"] = "#2EFFFFFF",
         ["PrimaryBg"] = "#FFFFFFFF", ["PrimaryFg"] = "#FF111111", ["PrimaryHover"] = "#FFE6E6E6", ["PrimaryPressed"] = "#FFCFCFCF",
         ["InputBg"] = "#0FFFFFFF", ["InputStroke"] = "#24FFFFFF", ["InputFocus"] = "#99FFFFFF", ["Thumb"] = "#55FFFFFF",
         ["MenuBg"] = "#FF26272C", ["MenuHover"] = "#1FFFFFFF", ["Track"] = "#33FFFFFF", ["Fill"] = "#FFFFFFFF",
@@ -29,7 +29,7 @@ public static class Theme
     {
         ["Bg"] = "#FFF5F5F7", ["Chrome"] = "#FFFCFCFD", ["Surface"] = "#FFFFFFFF", ["Card"] = "#FFE5E5EA", ["Stroke"] = "#1A000000",
         ["Text"] = "#FF111113", ["Text2"] = "#D9111113", ["Muted"] = "#8C111113", ["Faint"] = "#59111113",
-        ["Hover"] = "#0D000000", ["Pressed"] = "#17000000", ["Selected"] = "#12000000", ["Soft"] = "#0F000000", ["SoftHover"] = "#1A000000",
+        ["Hover"] = "#0D000000", ["Pressed"] = "#17000000", ["Selected"] = "#12000000", ["SoftBg"] = "#0F000000", ["SoftHover"] = "#1A000000",
         ["PrimaryBg"] = "#FF111113", ["PrimaryFg"] = "#FFFFFFFF", ["PrimaryHover"] = "#FF2C2C30", ["PrimaryPressed"] = "#FF404045",
         ["InputBg"] = "#FFFFFFFF", ["InputStroke"] = "#26000000", ["InputFocus"] = "#8C000000", ["Thumb"] = "#40000000",
         ["MenuBg"] = "#FFFFFFFF", ["MenuHover"] = "#12000000", ["Track"] = "#1F000000", ["Fill"] = "#FF111113",
@@ -73,7 +73,7 @@ public static class Theme
         var src = d ? dark : light;
         var res = Application.Current.Resources;
         var nd = new Dictionary<string, Brush>();
-        foreach (var kv in src) { var b = Make(kv.Value); nd[kv.Key] = b; res[kv.Key] = b; }
+        foreach (var kv in src) { var b = Make(kv.Value); nd[kv.Key] = b; if (res[kv.Key] is null or Brush) res[kv.Key] = b; }   // ما نكتب فوق ستايل بنفس الاسم
         cur = nd;
         if (!hooked)
         {

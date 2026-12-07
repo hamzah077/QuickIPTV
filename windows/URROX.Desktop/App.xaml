@@ -67,7 +67,7 @@
 
         <!-- زر رمادي ناعم (المفضلة، الإعلان…) -->
         <Style x:Key="Soft" TargetType="{x:Type Button}" BasedOn="{StaticResource Ghost}">
-            <Setter Property="Background" Value="{DynamicResource Soft}"/>
+            <Setter Property="Background" Value="{DynamicResource SoftBg}"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Padding" Value="16,0"/>
         </Style>
