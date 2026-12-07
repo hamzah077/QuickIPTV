@@ -46,7 +46,67 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         }, LinearLayout.LayoutParams(MATCH, a.dp(2)).apply { topMargin = a.dp(5) })
     }
 
+    /** ترجمة التيزر: نفس ترجمة الإعلان من يوتيوب (عربي، وإلا إنجليزي)، تطلع فوق بالنص بعيد عن العنوان والبوستر */
+    private val sub = a.text("", 17f, 0xFFFFFFFF.toInt(), bold = true).apply {
+        gravity = Gravity.CENTER
+        alpha = 0f
+        maxLines = 2
+        background = rounded(0xA6000000.toInt(), a.dpf(6f))
+        setPadding(a.dp(14), a.dp(6), a.dp(14), a.dp(6))
+        setShadowLayer(4f, 0f, 1f, 0xCC000000.toInt())
+    }
+    private class Cue(val s: Double, val e: Double, val t: String)
+    @Volatile private var cues: List<Cue> = emptyList()
+    private var cuesFor: String? = null
+    private var subShown: String? = null
+
+    /** يجيب ملف ترجمة الإعلان من يوتيوب (json3) بخيط ثاني */
+    private fun loadCues(id: String) {
+        if (cuesFor == id) return
+        cuesFor = id; cues = emptyList(); showSub(null)
+        Thread {
+            var got: List<Cue> = emptyList()
+            for (lang in listOf("ar", "en")) {
+                got = runCatching { fetchCues(id, lang) }.getOrDefault(emptyList())
+                if (got.isNotEmpty()) break
+            }
+            slot.post { if (cuesFor == id) cues = got }
+        }.start()
+    }
+
+    private fun fetchCues(id: String, lang: String): List<Cue> {
+        val c = java.net.URL("https://www.youtube.com/api/timedtext?v=$id&lang=$lang&fmt=json3").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 5000; c.readTimeout = 5000
+        c.setRequestProperty("User-Agent", "Mozilla/5.0")
+        val body = try { c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
+        if (body.isBlank()) return emptyList()
+        val ev = org.json.JSONObject(body).optJSONArray("events") ?: return emptyList()
+        val out = ArrayList<Cue>()
+        for (i in 0 until ev.length()) {
+            val e = ev.optJSONObject(i) ?: continue
+            val segs = e.optJSONArray("segs") ?: continue
+            val sb = StringBuilder()
+            for (j in 0 until segs.length()) sb.append(segs.optJSONObject(j)?.optString("utf8").orEmpty())
+            val t = sb.toString().replace('\n', ' ').trim()
+            if (t.isEmpty()) continue
+            val st = e.optLong("tStartMs") / 1000.0
+            out += Cue(st, st + e.optLong("dDurationMs", 2000) / 1000.0, t)
+        }
+        return out
+    }
+
+    private fun showSub(t: String?) {
+        if (t == subShown) return
+        subShown = t
+        sub.animate().cancel()
+        if (t == null) { sub.animate().alpha(0f).setDuration(150).start(); return }
+        sub.text = t
+        sub.animate().alpha(1f).setDuration(150).start()
+    }
+
     init {
+        slot.addView(sub, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = a.dp(40) })
+        sub.maxWidth = (a.resources.displayMetrics.widthPixels * 0.6f).toInt()
         slot.addView(chip, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = a.dp(54); marginEnd = a.dp(48) })
     }
 
@@ -77,6 +137,7 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         val w = web ?: return
         web = null
         chip.animate().cancel(); chip.animate().alpha(0f).setDuration(200).start()
+        cuesFor = null; cues = emptyList(); showSub(null)
         runCatching { w.evaluateJavascript("try{soundOut(250,false)}catch(e){}", null) }      // الصوت ينزل بسرعة قبل ما يختفي
         w.animate().cancel()
         w.animate().alpha(0f).setDuration(280).withEndAction {
@@ -122,6 +183,13 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
                 val pw = (chipBar.parent as? View)?.width ?: return@post
                 chipBar.layoutParams = (chipBar.layoutParams as FrameLayout.LayoutParams).apply { width = (pw * f.coerceIn(0f, 1f)).toInt() }
             } }
+            // الإعلان اللي اشتغل فعلا (لو الأول رُفض ياخذ اللي بعده) = نجيب ترجمته
+            @android.webkit.JavascriptInterface fun vid(id: String) { w.post { if (web === w) loadCues(id) } }
+            // الوقت الحالي: نعرض سطر الترجمة اللي يطابقه
+            @android.webkit.JavascriptInterface fun t(sec: Double) { w.post {
+                if (web !== w || w.alpha < 0.5f) { showSub(null); return@post }
+                showSub(cues.lastOrNull { sec >= it.s && sec < it.e }?.t)
+            } }
             // خلص (أو يوتيوب رفضه): ترجع الصورة
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && web === w) { done = true; cueYt = null; stop() } } }
         }, "URROX")
@@ -160,14 +228,15 @@ function want(){
   var t0=player.getCurrentTime();
   timer=setInterval(function(){
     if(player.getPlayerState()!==1){clearInterval(timer);timer=null;return;}
-    if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;URROX.playing();}
+    if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;URROX.vid(ids[ix]);URROX.playing();}
   },80);
 }
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);
-              pt=setInterval(function(){try{var d=player.getDuration();if(d>0)URROX.prog(player.getCurrentTime()/d);}catch(x){}},500);},
+              pt=setInterval(function(){try{var d=player.getDuration();if(d>0)URROX.prog(player.getCurrentTime()/d);}catch(x){}},500);
+              setInterval(function(){try{if(started)URROX.t(player.getCurrentTime());}catch(x){}},250);},
             onStateChange:function(e){
               if(e.data===1){want(); if(!cap)cap=setTimeout(function(){soundOut(1000,true);},60000); return;}
               if(timer){clearInterval(timer);timer=null;}
