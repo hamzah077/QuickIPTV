@@ -764,6 +764,16 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
         gridBox.removeAllViews()
         gridBox.addView(a.text("التصنيفات", 20f, C.TEXT, bold = true).apply { setPadding(a.dp(16), a.dp(24), a.dp(16), a.dp(10)) })
         val cats = listOf(Live.ALL to "كل القنوات") + catAdapter.items.filter { it.id != Live.ALL && it.id != Live.FAV && it.id != Live.RECENT }.map { it.id to it.name }
+        // أول ٣ شعارات بكل تصنيف (للمربعات)
+        val logos = HashMap<String, MutableList<String>>()
+        val allLogos = mutableListOf<String>()
+        for (ch in all) {
+            if (ch.icon.isEmpty()) continue
+            val l = logos.getOrPut(ch.categoryId) { mutableListOf() }
+            if (l.size < 3 && ch.icon !in l) l.add(ch.icon)
+            if (allLogos.size < 3 && ch.icon !in allLogos) allLogos.add(ch.icon)
+        }
+        logos[Live.ALL] = allLogos
         cats.chunked(2).forEachIndexed { r, pair ->
             val line = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(a.dp(16), 0, a.dp(16), a.dp(10)) }
             pair.forEachIndexed { c, (id, name) ->
@@ -775,15 +785,54 @@ class LiveScreen(private val a: MainActivity) : Screen, EpgAware {
                         .apply { cornerRadius = a.dpf(12f) }
                     isClickable = true; isFocusable = true; contentDescription = name; pressScale(0.96f)
                     setOnClickListener { browseHome = false; selectCategory(id) }
+                    clipToOutline = true
+                    // فوق بالطرف: شعارات قنوات التصنيف مكدّسة بزاوية — وإذا ما فيه شعارات: أيقونة نوعه كبيرة وباهتة
+                    val lg = logos[id].orEmpty()
+                    if (lg.isEmpty()) {
+                        addView(a.text(catEmoji(name, id), 54f, 0xFFFFFFFF.toInt()).apply { alpha = 0.32f; rotation = -12f; includeFontPadding = false },
+                            FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = -a.dp(6); marginEnd = -a.dp(4) })
+                    } else {
+                        val stack = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+                        lg.forEachIndexed { k, u ->
+                            stack.addView(FrameLayout(a).apply {
+                                background = rounded(0xFFFFFFFF.toInt(), a.dpf(10f), 0x59FFFFFF, a.dp(1))
+                                rotation = floatArrayOf(-8f, 4f, -3f)[k % 3]; elevation = a.dpf((3 - k).toFloat())
+                                addView(android.widget.ImageView(a).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                                    load(u) { size(120, 120); placeholder(null) } },
+                                    FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(a.dp(5), a.dp(5), a.dp(5), a.dp(5)) })
+                            }, lp(a.dp(40), a.dp(40)).apply { if (k > 0) marginStart = -a.dp(12) })
+                        }
+                        addView(stack, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = a.dp(10); marginEnd = a.dp(10) })
+                    }
                     addView(LinearLayout(a).apply {
                         orientation = LinearLayout.VERTICAL; setPadding(a.dp(12), 0, a.dp(12), a.dp(10))
                         addView(a.text(name, 15f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
                         addView(a.text("$n قناة", 12f, 0xBFFFFFFF.toInt()))
                     }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
-                }, lp(0, a.dp(92), 1f).apply { if (c == 0) marginEnd = a.dp(10) })
+                }, lp(0, a.dp(112), 1f).apply { if (c == 0) marginEnd = a.dp(10) })
             }
             if (pair.size == 1) line.addView(View(a), lp(0, 1, 1f))
             gridBox.addView(line)
+        }
+    }
+
+    /** أيقونة نوع التصنيف من اسمه (رياضة، أخبار، أطفال…) — نفس الآيفون */
+    private fun catEmoji(name: String, id: String): String {
+        if (id == Live.ALL) return "📺"
+        val n = name.lowercase()
+        fun has(vararg k: String) = k.any { n.contains(it) }
+        return when {
+            has("sport", "رياض", "كور", "football", "soccer", "bein", "ssc", "الدوري", "league", "dazn", "espn") -> "⚽"
+            has("news", "أخبار", "اخبار", "خبر") -> "📰"
+            has("kid", "طفل", "أطفال", "اطفال", "cartoon", "كرتون", "انمي", "anime", "junior", "spacetoon") -> "🧸"
+            has("movie", "cinema", "film", "أفلام", "افلام", "سينما", "box office") -> "🎬"
+            has("series", "مسلسل", "drama", "دراما") -> "📺"
+            has("music", "موسيق", "اغاني", "أغاني", "song", "radio", "راديو") -> "🎵"
+            has("quran", "قرآن", "قران", "islam", "اسلام", "إسلام", "دين", "religio", "مكة", "makkah") -> "🌙"
+            has("doc", "وثائق", "natgeo", "geographic", "discovery", "nature", "طبيعة") -> "🌍"
+            has("4k", "uhd", "8k") -> "🖥️"
+            has("entertain", "منوع", "ترفيه", "variety", "mbc", "osn", "shahid", "شاهد") -> "✨"
+            else -> "📡"
         }
     }
 

@@ -95,6 +95,8 @@ struct LiveView: View {
     @State private var linking: Channel?
     /// عدد القنوات بكل تصنيف (يطلع جنب اسمه)
     @State private var counts: [String: Int] = [:]
+    /// أول ٣ شعارات قنوات بكل تصنيف (لمربعات التصنيفات)
+    @State private var catLogos: [String: [String]] = [:]
     /// كبسولة التصنيف المختار تنزلق بين التصنيفات
     @Namespace private var chipNS
 
@@ -137,8 +139,15 @@ struct LiveView: View {
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في القنوات"), title: String(localized: "المباشر"), back: start != nil))
         .task(id: model.channels.count) {
             var m: [String: Int] = [:]
-            for c in model.channels { m[c.categoryId, default: 0] += 1 }
-            counts = m
+            var lg: [String: [String]] = [:], all: [String] = []
+            for c in model.channels {
+                m[c.categoryId, default: 0] += 1
+                guard !c.icon.isEmpty else { continue }
+                if (lg[c.categoryId]?.count ?? 0) < 3, !(lg[c.categoryId] ?? []).contains(c.icon) { lg[c.categoryId, default: []].append(c.icon) }
+                if all.count < 3, !all.contains(c.icon) { all.append(c.icon) }
+            }
+            lg[Self.allCat] = all
+            counts = m; catLogos = lg
         }
         .task(id: "\(q)|\(cat)|\(model.channels.count)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
@@ -470,19 +479,66 @@ struct LiveView: View {
     ]
 
     private func categoryTile(_ name: String, _ id: String, _ n: Int, _ i: Int) -> some View {
-        Button { withAnimation(.smooth(duration: 0.3)) { cat = id } } label: {
+        let logos = catLogos[id] ?? []
+        return Button { withAnimation(.smooth(duration: 0.3)) { cat = id } } label: {
             ZStack(alignment: .bottomLeading) {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Self.tileColors[i % Self.tileColors.count].gradient)
+                // فوق بالطرف: شعارات قنوات التصنيف مكدّسة بزاوية — وإذا ما فيه شعارات: أيقونة نوعه كبيرة وباهتة
+                Group {
+                    if logos.isEmpty {
+                        Image(systemName: Self.catSymbol(name, id))
+                            .font(.system(size: 64, weight: .semibold)).foregroundStyle(.white.opacity(0.24))
+                            .rotationEffect(.degrees(-12))
+                            .offset(x: 8, y: -10)
+                    } else {
+                        HStack(spacing: -12) {
+                            ForEach(Array(logos.enumerated()), id: \.offset) { k, u in
+                                Poster(url: u, radius: 0, contentMode: .fit, placeholder: false)
+                                    .padding(5)
+                                    .frame(width: 40, height: 40)
+                                    .background(.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(.white.opacity(0.35), lineWidth: 1.5))
+                                    .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+                                    .rotationEffect(.degrees([-8.0, 4, -3][k % 3]))
+                                    .zIndex(Double(3 - k))
+                            }
+                        }
+                        .padding(10)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name).font(.headline).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
                     Text("\(n) قناة").font(.caption).foregroundStyle(.white.opacity(0.75))
                 }
                 .padding(12)
             }
-            .frame(height: 92)
+            .frame(height: 112)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(PressCard(scale: 0.96))
+    }
+
+    /// أيقونة نوع التصنيف من اسمه (رياضة، أخبار، أطفال…)
+    static func catSymbol(_ name: String, _ id: String) -> String {
+        if id == allCat { return "square.grid.2x2.fill" }
+        let n = name.lowercased()
+        func has(_ k: [String]) -> Bool { k.contains { n.contains($0) } }
+        if has(["sport", "رياض", "كور", "football", "soccer", "bein", "ssc", "الدوري", "league", "dazn", "espn"]) { return "soccerball" }
+        if has(["news", "أخبار", "اخبار", "خبر"]) { return "newspaper.fill" }
+        if has(["kid", "طفل", "أطفال", "اطفال", "cartoon", "كرتون", "انمي", "anime", "junior", "spacetoon"]) { return "teddybear.fill" }
+        if has(["movie", "cinema", "film", "أفلام", "افلام", "سينما", "box office"]) { return "film.fill" }
+        if has(["series", "مسلسل", "drama", "دراما"]) { return "tv.fill" }
+        if has(["music", "موسيق", "اغاني", "أغاني", "song", "radio", "راديو"]) { return "music.note" }
+        if has(["quran", "قرآن", "قران", "islam", "اسلام", "إسلام", "دين", "religio", "مكة", "makkah"]) { return "moon.stars.fill" }
+        if has(["doc", "وثائق", "natgeo", "geographic", "discovery", "nature", "طبيعة"]) { return "globe.europe.africa.fill" }
+        if has(["4k", "uhd", "8k"]) { return "4k.tv.fill" }
+        if has(["entertain", "منوع", "ترفيه", "variety", "mbc", "osn", "shahid", "شاهد"]) { return "sparkles.tv.fill" }
+        if has(["adult", "xxx", "+18", "18+"]) { return "eye.slash.fill" }
+        return "dot.radiowaves.left.and.right"
     }
 
     /// كبسولة تصنيف (أسلوب Apple TV): المختارة بلون الكتابة والكتابة عكسها
