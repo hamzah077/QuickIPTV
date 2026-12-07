@@ -1211,6 +1211,7 @@ struct PhoneHomeTV: View {
                         .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.35).delay(0.2)),
                                                 removal: .opacity.animation(.easeIn(duration: 0.18))))
                 }
+                .zIndex(10)          // دايما فوق الصور والتظليل والبلر (حتى الصورة الممتدة ورا القائمة الجانبية)
             }
             .frame(maxWidth: .infinity)
             .frame(height: hh)
