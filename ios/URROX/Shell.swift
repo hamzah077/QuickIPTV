@@ -1056,10 +1056,6 @@ struct PhoneHomeTV: View {
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < -30 } action: { v in
                         withAnimation(.easeOut(duration: 0.2)) { scrolled = v }
                     }
-                    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
-                        guard isPad else { return }
-                        withAnimation(.smooth(duration: 0.3)) { sideInset = v }
-                    }
                     // عرض الصفحة: القائمة الجانبية تنفتح/تتسكر = الإعلان يصغر/يكبر معها بنعومة
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
                         guard isPad, abs(w - pageW) > 1 else { return }
@@ -1084,6 +1080,11 @@ struct PhoneHomeTV: View {
             .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.always)
+        // مكان القائمة الجانبية (الآيباد): من الصفحة نفسها قبل ما نتجاهل المنطقة الآمنة فوق
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
+            guard isPad else { return }
+            withAnimation(.smooth(duration: 0.3)) { sideInset = v }
+        }
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
         // مرّرت: ضباب يتلاشى فوق (ورا الساعة والجزيرة)
         .overlay(alignment: .top) { TopFade().opacity(scrolled ? 1 : 0) }
