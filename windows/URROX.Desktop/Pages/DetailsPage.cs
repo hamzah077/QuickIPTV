@@ -28,6 +28,8 @@ public class DetailsPage : View
     bool loaded;
     bool alive;
 
+    static Color Bgc(byte a) { var c = Theme.C("Bg"); return Color.FromArgb(a, c.R, c.G, c.B); }
+
     public DetailsPage(Vod v)
     {
         this.v = v;
@@ -35,8 +37,8 @@ public class DetailsPage : View
         top.Children.Add(new Border { Background = U.Card });
         bg.Opacity = 0;
         top.Children.Add(bg);
-        top.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0xF5, 0x0F, 0x0F, 0x11), 0), new GradientStop(Color.FromArgb(0xB3, 0x0F, 0x0F, 0x11), 0.5), new GradientStop(Color.FromArgb(0x33, 0x0F, 0x0F, 0x11), 1) }, new Point(0, 0), new Point(1, 0)) });
-        top.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0, 0x0F, 0x0F, 0x11), 0.5), new GradientStop(Color.FromArgb(0xFF, 0x0F, 0x0F, 0x11), 1) }, new Point(0, 0), new Point(0, 1)) });
+        top.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0xF5), 0), new GradientStop(Bgc(0xB3), 0.5), new GradientStop(Bgc(0x33), 1) }, new Point(0, 0), new Point(1, 0)) });
+        top.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0), 0.5), new GradientStop(Bgc(0xFF), 1) }, new Point(0, 0), new Point(0, 1)) });
 
         var row = new Grid { Margin = new Thickness(40, 40, 40, 34) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -227,6 +229,25 @@ public class DetailsPage : View
         });
         tr.Margin = new Thickness(10, 0, 0, 0);
         buttons.Children.Add(tr);
+        if (!v.Series)
+        {
+            var dl = U.Btn(null, "Soft", null, "تحميل للمشاهدة بدون نت");
+            void DlUi()
+            {
+                var d = Downloads.Find(v.Key);
+                dl.Content = U.IconText(d?.State == "done" ? "\uE73E" : "\uE896", d == null ? "تحميل" : d.State == "done" ? "محمّل" : d.State == "failed" ? "إعادة التحميل" : "بالتحميلات");
+            }
+            dl.Click += (_, _) =>
+            {
+                var d = Downloads.Find(v.Key);
+                if (d != null && d.State != "failed") { Nav.Go("downloads"); return; }
+                Downloads.Add(new DownloadItem { Key = v.Key, Type = "movie", Title = Tmdb.Clean(v.Name).name is { Length: > 0 } n ? n : v.Name, Image = Tmdb.Cached("bd", v.Id, false) is { Length: > 0 } bd ? bd : v.Icon, Url = Catalog.Api.VodUrl(v.Id, ext) }, ext);
+                DlUi();
+            };
+            DlUi();
+            dl.Margin = new Thickness(10, 0, 0, 0);
+            buttons.Children.Add(dl);
+        }
         var fav = U.Btn(null, "Soft", null, "المفضلة");
         void FavUi() { var on = Store.IsFav(v.Kind, v.Id); fav.Content = U.IconText(on ? "" : "", on ? "بالمفضلة" : "المفضلة"); }
         fav.Click += (_, _) => { Store.ToggleFav(v.Kind, v.Id); FavUi(); };
@@ -253,8 +274,8 @@ public class DetailsPage : View
         foreach (Button b in seasonTabs.Children)
         {
             var on = (int)b.Tag == s;
-            b.Background = on ? Brushes.White : Brushes.Transparent;
-            b.Foreground = on ? U.B("#FF111111") : Brushes.White;
+            b.Background = on ? Theme.B("PrimaryBg") : Brushes.Transparent;
+            b.Foreground = on ? Theme.B("PrimaryFg") : U.Fg;
             b.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
         }
         RenderEpisodes();
@@ -358,6 +379,25 @@ public class EpisodeRow : Button
         tx.Children.Add(desc);
         if (h != null && h.Finished) { var w = U.T("✓ شاهدتها", 12, U.Muted); w.Margin = new Thickness(0, 6, 0, 0); tx.Children.Add(w); }
         g.Children.Add(tx);
+        // زر التحميل للحلقة
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var dl = U.Btn(U.I(Downloads.Find("ep:" + e.Id) is { State: "done" } ? "\uE73E" : "\uE896", 14), "Ghost", null, "تحميل الحلقة");
+        dl.Width = 38; dl.Padding = new Thickness(0); dl.VerticalAlignment = VerticalAlignment.Top;
+        Grid.SetColumn(dl, 2);
+        dl.Click += (_, ev) =>
+        {
+            ev.Handled = true;
+            var d = Downloads.Find("ep:" + e.Id);
+            if (d != null && d.State != "failed") { Nav.Go("downloads"); return; }
+            var sn = Tmdb.Clean(series.Name).name;
+            Downloads.Add(new DownloadItem
+            {
+                Key = "ep:" + e.Id, Type = "episode", Title = sn.Length > 0 ? sn : series.Name, Sub = $"الموسم {e.Season} · الحلقة {e.Num}",
+                Image = string.IsNullOrEmpty(e.Image) ? series.Icon : e.Image, Url = Catalog.Api.EpisodeUrl(e.Id, e.Ext), SeriesId = series.Id, Season = e.Season, Ep = e.Num,
+            }, e.Ext);
+            ((TextBlock)dl.Content).Text = "\uE73E";
+        };
+        g.Children.Add(dl);
         Content = g;
         Click += (_, _) => play();
         if (!string.IsNullOrEmpty(e.Image)) pending = e.Image;

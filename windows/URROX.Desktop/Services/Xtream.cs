@@ -103,11 +103,20 @@ public class Xtream
         return await r.Content.ReadAsStringAsync(ct);
     }
 
+    /// <summary>القوائم تتحدث حسب الإعداد (كل يوم افتراضياً، 0 = يدوي بس)، وتفاصيل الأعمال كل ١٢ ساعة</summary>
+    static bool Fresh(string f, string extra)
+    {
+        var age = DateTime.Now - File.GetLastWriteTime(f);
+        if (extra.Length > 0) return age < TimeSpan.FromHours(12);
+        var d = Store.Data.AutoUpdDays;
+        return d <= 0 || age < TimeSpan.FromDays(d);
+    }
+
     /// <summary>طلب مع حفظ: [fresh]=false يرجع المحفوظ لو موجود (أسرع)</summary>
     async Task<string> Api(string action, bool fresh = false, string extra = "")
     {
         var f = CacheFile(action + extra);
-        if (!fresh && File.Exists(f) && DateTime.Now - File.GetLastWriteTime(f) < TimeSpan.FromHours(12))
+        if (!fresh && File.Exists(f) && Fresh(f, extra))
             return await File.ReadAllTextAsync(f);
         try
         {
@@ -125,6 +134,21 @@ public class Xtream
         var auth = n?["user_info"]?["auth"]?.ToString();
         if (auth != "1" && auth != "true") throw new Exception("اسم المستخدم أو كلمة المرور غلط");
         return n;
+    }
+
+    /// <summary>بيانات الاشتراك (الحالة، الانتهاء، الاتصالات) وتنحفظ</summary>
+    public async Task<AccountInfo> Info()
+    {
+        var n = await Login();
+        var u = n?["user_info"];
+        var i = new AccountInfo
+        {
+            Status = Str(u, "status"), Exp = Long(u, "exp_date"), Created = Long(u, "created_at"),
+            Trial = Str(u, "is_trial") is "1" or "true", ActiveCons = Int(u, "active_cons"), MaxCons = Int(u, "max_connections"),
+            Fetched = DateTimeOffset.Now.ToUnixTimeSeconds(),
+        };
+        Store.Data.AccInfo[Acc.Id] = i; Store.Save();
+        return i;
     }
 
     static string Str(JsonNode n, string k)

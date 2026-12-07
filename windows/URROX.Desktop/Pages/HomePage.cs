@@ -26,16 +26,21 @@ public class HomePage : View
     bool built;
     long stamp;
 
-    public override string Section => "home";
+    /// <summary>null = الرئيسية، "movies" أو "series" = صفحة الأفلام/المسلسلات (نفس تصميم الآيباد: واجهة كبيرة + رفوف بالتصنيفات)</summary>
+    readonly string kind;
+    public override string Section => kind ?? "home";
 
-    public HomePage()
+    static Color Bgc(byte a) { var c = Theme.C("Bg"); return Color.FromArgb(a, c.R, c.G, c.B); }
+
+    public HomePage(string kind = null)
     {
+        this.kind = kind;
         // الخلفية: صورتين فوق بعض عشان التبديل يكون بتلاشي ناعم
         hero.ClipToBounds = true;
         hero.Children.Add(heroBg);
         hero.Children.Add(heroBg2);
-        hero.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0xF2, 0x0F, 0x0F, 0x11), 0), new GradientStop(Color.FromArgb(0x80, 0x0F, 0x0F, 0x11), 0.45), new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.8) }, new Point(0, 0), new Point(1, 0)) { } });
-        hero.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0, 0x0F, 0x0F, 0x11), 0.55), new GradientStop(Color.FromArgb(0xFF, 0x0F, 0x0F, 0x11), 1) }, new Point(0, 0), new Point(0, 1)) });
+        hero.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0xF2), 0), new GradientStop(Bgc(0x80), 0.45), new GradientStop(Bgc(0), 0.8) }, new Point(0, 0), new Point(1, 0)) { } });
+        hero.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Bgc(0), 0.55), new GradientStop(Bgc(0xFF), 1) }, new Point(0, 0), new Point(0, 1)) });
         // ملاحظة: التدرج من اليمين (بداية الكتابة العربية) — الواجهة كلها RTL فالنقطة 0 يمين
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(40, 0, 40, 56), MaxWidth = 560 };
         heroLogo.MaxHeight = 120; heroLogo.MaxWidth = 420; heroLogo.HorizontalAlignment = HorizontalAlignment.Left;
@@ -98,12 +103,13 @@ public class HomePage : View
             shelves.Children.Add(U.Empty("", "ما قدر يجيب القوائم من السيرفر", "تأكد من النت أو من الاشتراك، وجرب تحديث القوائم من قائمة الحساب"));
             return;
         }
-        BuildShelves(movies, series);
+        if (kind == null || !built) BuildShelves(movies, series);     // صفحات الأفلام/المسلسلات تنبني مرة (ثقيلة)
         if (!built)
         {
             // الواجهة: أحدث المضاف من الأفلام والمسلسلات (اللي لها خلفية بموقع TMDB)
-            picks = movies.OrderByDescending(m => m.Added).Take(6).Concat(series.OrderByDescending(m => m.Added).Take(6))
-                .OrderByDescending(m => m.Added).Take(8).ToList();
+            picks = kind == "movies" ? movies.OrderByDescending(m => m.Added).Take(8).ToList()
+                : kind == "series" ? series.OrderByDescending(m => m.Added).Take(8).ToList()
+                : movies.OrderByDescending(m => m.Added).Take(6).Concat(series.OrderByDescending(m => m.Added).Take(6)).OrderByDescending(m => m.Added).Take(8).ToList();
             heroDots.Children.Clear();
             for (int i = 0; i < picks.Count; i++)
             {
@@ -128,6 +134,7 @@ public class HomePage : View
     void BuildShelves(List<Vod> movies, List<Vod> series)
     {
         shelves.Children.Clear();
+        if (kind != null) { BuildKind(kind == "series" ? series : movies, kind == "series"); return; }
         var cw = Store.ContinueWatching();
         if (cw.Count > 0)
             shelves.Children.Add(U.Shelf("متابعة المشاهدة", cw.Select(h => (UIElement)new ContinueCard(h, () => Nav.Resume(h), () => { Store.RemoveHistory(h.Key); Shown(); }))));
@@ -148,6 +155,35 @@ public class HomePage : View
         if (favCh.Count > 0) AddChannels(favCh);
     }
 
+    /// <summary>الأفلام أو المسلسلات: كمل مشاهدة، المفضلة، المضاف حديثاً، وبعدها رف لكل تصنيف</summary>
+    async void BuildKind(List<Vod> all, bool isSeries)
+    {
+        // زر التصنيفات (يفتح الشبكة مع الترتيب) — مثل زر "التصنيفات" بالآيباد
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(40, 0, 40, 22) };
+        var browse = U.Btn(U.IconText("\uE8FD", "التصنيفات"), "Soft", (_, _) => Nav.Main.Push(new LibraryPage(isSeries)));
+        var rnd = U.Btn(U.IconText("\uE8B1", "اقترح لي"), "Soft", (_, _) => { if (all.Count > 0) Nav.Details(all[Random.Shared.Next(all.Count)]); });
+        rnd.Margin = new Thickness(8, 0, 0, 0);
+        bar.Children.Add(browse); bar.Children.Add(rnd);
+        shelves.Children.Add(bar);
+        var cw = Store.ContinueWatching().Where(h => isSeries ? h.Type == "episode" : h.Type == "movie").ToList();
+        if (cw.Count > 0) shelves.Children.Add(U.Shelf("متابعة المشاهدة", cw.Select(h => (UIElement)new ContinueCard(h, () => Nav.Resume(h), () => { Store.RemoveHistory(h.Key); Shown(); }))));
+        var favs = Store.Favs(isSeries ? "series" : "movie").Select(id => all.FirstOrDefault(m => m.Id == id)).Where(x => x != null).Take(30).ToList();
+        if (favs.Count > 0) shelves.Children.Add(U.Shelf("المفضلة", favs.Select(v => (UIElement)new PosterCard(v))));
+        shelves.Children.Add(U.Shelf("أضيف حديثاً", all.OrderByDescending(m => m.Added).Take(30).Select(v => (UIElement)new PosterCard(v)), () => Nav.Main.Push(new LibraryPage(isSeries))));
+        var cats = await Catalog.Cats(isSeries ? "series" : "movie");
+        var by = all.GroupBy(v => v.CategoryId ?? "").ToDictionary(g => g.Key, g => g.OrderByDescending(v => v.Added).ToList());
+        int n = 0;
+        foreach (var c in cats)
+        {
+            if (!by.TryGetValue(c.Id ?? "", out var items) || items.Count < 3) continue;
+            var cat = c;
+            shelves.Children.Add(U.Shelf(c.Name, items.Take(24).Select(v => (UIElement)new PosterCard(v)), () => Nav.Main.Push(new LibraryPage(isSeries, cat.Id))));
+            // نخلي الصفحة خفيفة: أول ٢٠ تصنيف، والباقي من زر التصنيفات
+            if (++n >= 20) break;
+            if (n % 4 == 0) await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+    }
+
     async void AddChannels(List<string> ids)
     {
         var all = await Catalog.Live();
@@ -163,7 +199,7 @@ public class HomePage : View
         var v = picks[i];
         var my = stamp;
         for (int k = 0; k < heroDots.Children.Count; k++)
-            if (((Button)heroDots.Children[k]).Content is Border b) { b.Width = k == i ? 18 : 6; b.Background = k == i ? Brushes.White : U.Faint; }
+            if (((Button)heroDots.Children[k]).Content is Border b) { b.Width = k == i ? 18 : 6; b.Background = k == i ? U.Fg : U.Faint; }
         FavIcon(favBtn, v);
         var (clean, year) = Tmdb.Clean(v.Name);
         heroMeta.Text = string.Join("  ·  ", new[] { v.Series ? "مسلسل" : "فيلم", year ?? v.Year, string.IsNullOrEmpty(v.Rating) || v.Rating == "0" ? null : "★ " + v.Rating }.Where(x => !string.IsNullOrEmpty(x)));

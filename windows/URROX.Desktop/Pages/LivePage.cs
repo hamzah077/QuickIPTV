@@ -45,7 +45,7 @@ public class ChannelRowView : Grid
     readonly TextBlock now = U.T("", 12, U.Muted);
     readonly TextBlock num = U.T("", 12, U.Faint);
     readonly TextBlock fav = new() { Text = "", FontFamily = U.Icons, FontSize = 11, Foreground = U.Red, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
-    readonly Border bar = new() { Height = 2, Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(1) };
+    readonly Border bar = new() { Height = 2, Background = Theme.B("Fill"), HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(1) };
     readonly Border track;
     Channel ch;
 
@@ -57,7 +57,7 @@ public class ChannelRowView : Grid
         ColumnDefinitions.Add(new ColumnDefinition());
         num.VerticalAlignment = VerticalAlignment.Center;
         Children.Add(num);
-        var lb = new Border { Width = 46, Height = 34, CornerRadius = new CornerRadius(5), Background = U.B("#0FFFFFFF"), Padding = new Thickness(4), Child = logo };
+        var lb = new Border { Width = 46, Height = 34, CornerRadius = new CornerRadius(5), Background = U.Glass, Padding = new Thickness(4), Child = logo };
         SetColumn(lb, 1);
         Children.Add(lb);
         var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) };
@@ -67,7 +67,7 @@ public class ChannelRowView : Grid
         nr.Children.Add(fav); nr.Children.Add(name);
         tx.Children.Add(nr);
         tx.Children.Add(now);
-        track = new Border { Height = 2, Background = U.B("#26FFFFFF"), Margin = new Thickness(0, 4, 30, 0), Child = bar, FlowDirection = FlowDirection.LeftToRight, Visibility = Visibility.Collapsed };
+        track = new Border { Height = 2, Background = Theme.B("Track"), Margin = new Thickness(0, 4, 30, 0), Child = bar, FlowDirection = FlowDirection.LeftToRight, Visibility = Visibility.Collapsed };
         tx.Children.Add(track);
         Children.Add(tx);
         DataContextChanged += (_, e) => { if (e.NewValue is Channel c) Bind(c); };
@@ -282,20 +282,20 @@ public class LivePage : View
         {
             var on = x.start <= now;
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
-            var tm = U.T(x.start.ToString("h:mm tt"), 13, on ? Brushes.White : U.Muted);
+            var tm = U.T(x.start.ToString("h:mm tt"), 13, on ? U.Fg : U.Muted);
             tm.Width = 80; tm.FlowDirection = FlowDirection.LeftToRight; tm.TextAlignment = TextAlignment.Right;
             DockPanel.SetDock(tm, Dock.Left);
             row.Children.Add(tm);
             var st = new StackPanel { Margin = new Thickness(14, 0, 0, 0) };
-            st.Children.Add(U.T(x.title, 14, on ? Brushes.White : U.Text2, on ? FontWeights.SemiBold : FontWeights.Normal));
+            st.Children.Add(U.T(x.title, 14, on ? U.Fg : U.Text2, on ? FontWeights.SemiBold : FontWeights.Normal));
             if (on)
             {
-                var pb = U.ProgressBar((now - x.start).TotalSeconds / Math.Max(1, (x.end - x.start).TotalSeconds), 3);
+                var pb = U.ProgressBar((now - x.start).TotalSeconds / Math.Max(1, (x.end - x.start).TotalSeconds), 3, false);
                 pb.Margin = new Thickness(0, 6, 0, 0); pb.MaxWidth = 260; pb.HorizontalAlignment = HorizontalAlignment.Left;
                 st.Children.Add(pb);
             }
             row.Children.Add(st);
-            epgList.Children.Add(new Border { Padding = new Thickness(10, 9, 10, 9), CornerRadius = new CornerRadius(6), Background = on ? U.B("#14FFFFFF") : Brushes.Transparent, Child = row });
+            epgList.Children.Add(new Border { Padding = new Thickness(10, 9, 10, 9), CornerRadius = new CornerRadius(6), Background = on ? Theme.B("Selected") : Brushes.Transparent, Child = row });
         }
     }
 

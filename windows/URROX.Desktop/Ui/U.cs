@@ -10,14 +10,22 @@ namespace Urrox.Ui;
 public static class U
 {
     public static Brush B(string hex) { var b = (Brush)new BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
+    // ألوان الثيم الحالي (فاتح/ليلي) — الصفحات تنبني من جديد وقت التبديل
+    public static Brush Fg => Theme.B("Text");
+    public static Brush Text2 => Theme.B("Text2");
+    public static Brush Muted => Theme.B("Muted");
+    public static Brush Faint => Theme.B("Faint");
+    public static Brush Card => Theme.B("Card");
+    public static Brush Line => Theme.B("Stroke");
+    public static Brush Glass => Theme.B("Soft");
+    public static Brush Red => Theme.B("Red");
+    public static Brush Green => Theme.B("Green");
+    public static Brush Surface => Theme.B("Surface");
+    public static Brush Accent => Theme.B("Accent");
+    // ثابتة (فوق الصور والفيديو)
     public static readonly Brush White = Brushes.White;
-    public static readonly Brush Text2 = B("#C7FFFFFF");
-    public static readonly Brush Muted = B("#99FFFFFF");
-    public static readonly Brush Faint = B("#66FFFFFF");
-    public static readonly Brush Card = B("#FF1E1F24");
-    public static readonly Brush Line = B("#1FFFFFFF");
-    public static readonly Brush Glass = B("#1FFFFFFF");
-    public static readonly Brush Red = B("#FFE5484D");
+    public static readonly Brush Scrim = B("#99000000");
+    public static readonly Brush Scrim2 = B("#B3000000");
     public static readonly FontFamily Font = new("Segoe UI Variable Text, Segoe UI, Tahoma");
     public static readonly FontFamily Display = new("Segoe UI Variable Display, Segoe UI, Tahoma");
     public static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
@@ -26,16 +34,21 @@ public static class U
     {
         var t = new TextBlock
         {
-            Text = s ?? "", FontSize = size, Foreground = fg ?? White, FontFamily = size >= 20 ? Display : Font,
+            Text = s ?? "", FontSize = size, FontFamily = size >= 20 ? Display : Font,
             FontWeight = w ?? FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis,
         };
+        if (fg != null) t.Foreground = fg;      // بدونه: يورث لون الزر/الصفحة (عشان الكتابة تبان بالزر الأبيض والأسود)
         if (lines > 1) { t.TextWrapping = TextWrapping.Wrap; t.MaxHeight = size * 1.45 * lines; }
         return t;
     }
 
     /// <summary>أيقونة من خط ويندوز (Segoe Fluent Icons)</summary>
-    public static TextBlock I(string glyph, double size = 16, Brush fg = null) =>
-        new() { Text = glyph, FontFamily = Icons, FontSize = size, Foreground = fg ?? White, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
+    public static TextBlock I(string glyph, double size = 16, Brush fg = null)
+    {
+        var t = new TextBlock { Text = glyph, FontFamily = Icons, FontSize = size, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
+        if (fg != null) t.Foreground = fg;
+        return t;
+    }
 
     public static Button Btn(object content, string style = "Ghost", RoutedEventHandler click = null, string tip = null)
     {
@@ -108,14 +121,15 @@ public static class U
         return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
     }
 
-    public static Border ProgressBar(double frac, double height = 3)
+    /// <summary>شريط تقدم: فوق صورة = أبيض، على الصفحة = بلون النص</summary>
+    public static Border ProgressBar(double frac, double height = 3, bool onImage = true)
     {
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, frac), GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 1 - frac), GridUnitType.Star) });
-        var fill = new Border { Background = White, CornerRadius = new CornerRadius(height / 2) };
+        var fill = new Border { Background = onImage ? White : Theme.B("Fill"), CornerRadius = new CornerRadius(height / 2) };
         g.Children.Add(fill);
-        return new Border { Height = height, CornerRadius = new CornerRadius(height / 2), Background = B("#40FFFFFF"), Child = g, FlowDirection = FlowDirection.LeftToRight };
+        return new Border { Height = height, CornerRadius = new CornerRadius(height / 2), Background = onImage ? B("#4DFFFFFF") : Theme.B("Track"), Child = g, FlowDirection = FlowDirection.LeftToRight };
     }
 
     /// <summary>صف أفقي فيه عنوان وتمرير بالعجلة (للرئيسية)</summary>
@@ -168,7 +182,8 @@ public static class U
     {
         var b = Btn(I(glyph, 18), "Bare", (_, _) => a());
         b.Width = 40; b.Margin = new Thickness(0, 6, 0, 10);
-        b.Background = B("#99000000");
+        b.Background = Theme.B("MenuBg"); b.Opacity = 0.92;
+        b.BorderBrush = Theme.B("Stroke");
         b.FlowDirection = FlowDirection.LeftToRight;
         return b;
     }

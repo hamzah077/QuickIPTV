@@ -49,9 +49,12 @@ public class LibraryPage : View
 
     public override string Section => series ? "series" : "movies";
 
-    public LibraryPage(bool series)
+    readonly string startCat;
+
+    public LibraryPage(bool series, string category = null)
     {
         this.series = series;
+        startCat = category;
         main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
         main.ColumnDefinitions.Add(new ColumnDefinition());
 
@@ -134,7 +137,8 @@ public class LibraryPage : View
         if (Store.Favs(series ? "series" : "movie").Count > 0) items.Add(new Category { Id = "fav", Name = "المفضلة" });
         items.AddRange(categories.Where(c => counts.ContainsKey(c.Id ?? "")));
         cats.ItemsSource = items;
-        cats.SelectedIndex = 0;
+        var sel = startCat == null ? null : items.FirstOrDefault(c => c.Id == startCat);
+        if (sel != null) { cats.SelectedItem = sel; cats.ScrollIntoView(sel); } else cats.SelectedIndex = 0;
         if (all.Count == 0) overlay.Content = U.Empty("", "ما فيه محتوى", "ما وصل شي من السيرفر");
     }
 

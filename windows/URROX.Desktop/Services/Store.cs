@@ -23,6 +23,22 @@ public class HistoryItem
     [JsonIgnore] public double Progress => Dur > 0 ? Math.Clamp((double)Pos / Dur, 0, 1) : 0;
 }
 
+/// <summary>بيانات الاشتراك من السيرفر (user_info) — تنحفظ عشان تطلع حتى بدون نت</summary>
+public class AccountInfo
+{
+    public string Status { get; set; } = "";
+    public long Exp { get; set; }          // ثواني يونكس، 0 = بدون انتهاء
+    public long Created { get; set; }
+    public bool Trial { get; set; }
+    public int ActiveCons { get; set; }
+    public int MaxCons { get; set; }
+    public long Fetched { get; set; }
+    [JsonIgnore] public bool Expired => (Exp > 0 && DateTimeOffset.FromUnixTimeSeconds(Exp) < DateTimeOffset.Now) || Status.Equals("expired", StringComparison.OrdinalIgnoreCase);
+    [JsonIgnore] public bool Active => !Expired && (Status.Length == 0 || Status.Equals("active", StringComparison.OrdinalIgnoreCase));
+    [JsonIgnore] public int? DaysLeft => Exp > 0 ? Math.Max(0, (int)(DateTimeOffset.FromUnixTimeSeconds(Exp) - DateTimeOffset.Now).TotalDays) : null;
+    [JsonIgnore] public double? Elapsed => Exp > Created && Created > 0 ? Math.Clamp((DateTimeOffset.Now.ToUnixTimeSeconds() - Created) / (double)(Exp - Created), 0, 1) : null;
+}
+
 public class AppData
 {
     public List<Account> Accounts { get; set; } = new();
@@ -39,6 +55,10 @@ public class AppData
     public bool HeroTrailer { get; set; } = true;
     public bool AutoNext { get; set; } = true;
     public string SubLang { get; set; } = "ar";
+    public string Appearance { get; set; } = "auto";      // auto | light | dark
+    public int AutoUpdDays { get; set; } = 1;             // كل كم يوم تتحدث القوائم من السيرفر (0 = يدوي)
+    public Dictionary<string, AccountInfo> AccInfo { get; set; } = new();
+    public string DownloadDir { get; set; } = "";
 }
 
 /// <summary>كل بيانات التطبيق بملف واحد في %AppData%\URROX</summary>

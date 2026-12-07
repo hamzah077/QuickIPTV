@@ -19,11 +19,11 @@ public class Overlay : Window
     readonly Grid root = new();
     readonly Grid chrome = new();               // كل الأزرار (تختفي مع بعض)
     readonly TextBlock title = U.T("", 18, null, FontWeights.SemiBold);
-    readonly TextBlock sub = U.T("", 13, U.Text2);
-    readonly TextBlock status = U.T("", 15, U.Text2, null, 3);
+    readonly TextBlock sub = U.T("", 13, Dk.Text2);
+    readonly TextBlock status = U.T("", 15, Dk.Text2, null, 3);
     readonly Border statusBox;
     readonly SeekBar seek = new();
-    readonly TextBlock tCur = U.T("0:00", 13, U.Text2), tLeft = U.T("0:00", 13, U.Text2);
+    readonly TextBlock tCur = U.T("0:00", 13, Dk.Text2), tLeft = U.T("0:00", 13, Dk.Text2);
     readonly Button playBtn, nextBtn, liveBtn, skipBtn, epBtn, back10, fwd10, volBtn, fullBtn, pipBtn, tracksBtn, speedBtn;
     readonly SeekBar vol = new() { Width = 90 };
     readonly Border epPanel;
@@ -31,7 +31,7 @@ public class Overlay : Window
     readonly StackPanel epSeasons = new() { Orientation = Orientation.Horizontal };
     readonly Border nextCard;
     readonly TextBlock nextText = U.T("", 14, null, FontWeights.SemiBold);
-    readonly TextBlock nextCount = U.T("", 12, U.Muted);
+    readonly TextBlock nextCount = U.T("", 12, Dk.Muted);
     readonly Image nextImg = Img.New();
     readonly Border flash;                       // أيقونة تشغيل/إيقاف بالنص تومض
     readonly TextBlock flashIcon = new() { FontFamily = U.Icons, FontSize = 34, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
@@ -50,6 +50,8 @@ public class Overlay : Window
         FlowDirection = FlowDirection.RightToLeft;
         FontFamily = U.Font;
         UseLayoutRounding = true;
+        Resources = Theme.DarkDictionary();       // المشغل دايم غامق
+        Foreground = Brushes.White;
 
         // ── فوق: تدرج + رجوع + العنوان
         var topG = new Border { VerticalAlignment = VerticalAlignment.Top, Height = 120, IsHitTestVisible = false,
@@ -107,11 +109,11 @@ public class Overlay : Window
         ng.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
         ng.ColumnDefinitions.Add(new ColumnDefinition());
         var ni = new Grid { Width = 150, Height = 84, Clip = new RectangleGeometry(new Rect(0, 0, 150, 84), 6, 6) };
-        ni.Children.Add(new Border { Background = U.Card }); ni.Children.Add(nextImg);
+        ni.Children.Add(new Border { Background = Dk.Card }); ni.Children.Add(nextImg);
         ng.Children.Add(ni);
         var nt = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(nt, 1);
-        nt.Children.Add(U.T("الحلقة التالية", 12, U.Muted));
+        nt.Children.Add(U.T("الحلقة التالية", 12, Dk.Muted));
         nt.Children.Add(nextText);
         nt.Children.Add(nextCount);
         var nb = U.Row(8,
@@ -123,7 +125,7 @@ public class Overlay : Window
         ng.Children.Add(nt);
         nextCard = new Border
         {
-            Child = ng, Background = U.B("#E61C1D21"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderBrush = U.Line, BorderThickness = new Thickness(1),
+            Child = ng, Background = U.B("#E61C1D21"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderBrush = Dk.Line, BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24, 0, 24, 130), Width = 460,
             Visibility = Visibility.Collapsed, Effect = U.Shadow(30, 0.5),
         };
@@ -143,7 +145,7 @@ public class Overlay : Window
         ep.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = epList, Padding = new Thickness(10, 0, 10, 10) });
         epPanel = new Border
         {
-            Width = 400, HorizontalAlignment = HorizontalAlignment.Left, Background = U.B("#F2141518"), BorderBrush = U.Line, BorderThickness = new Thickness(0, 0, 1, 0),
+            Width = 400, HorizontalAlignment = HorizontalAlignment.Left, Background = U.B("#F2141518"), BorderBrush = Dk.Line, BorderThickness = new Thickness(0, 0, 1, 0),
             Child = ep, Visibility = Visibility.Collapsed,
         };
 
@@ -459,8 +461,8 @@ public class Overlay : Window
             if (isCur) { b.Background = U.B("#1FFFFFFF"); cur = b; }
             var g = new DockPanel();
             var art = new Grid { Width = 128, Height = 72, Clip = new RectangleGeometry(new Rect(0, 0, 128, 72), 5, 5) };
-            art.Children.Add(new Border { Background = U.Card });
-            art.Children.Add(new TextBlock { Text = e.Num.ToString(), FontSize = 22, FontWeight = FontWeights.Bold, Foreground = U.Faint, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            art.Children.Add(new Border { Background = Dk.Card });
+            art.Children.Add(new TextBlock { Text = e.Num.ToString(), FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Dk.Faint, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
             var img = Img.New(); art.Children.Add(img);
             Img.Set(img, e.Image, 260);
             var h = Store.Find("ep:" + e.Id);
@@ -468,7 +470,7 @@ public class Overlay : Window
             g.Children.Add(art);
             var tx = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             tx.Children.Add(U.T("الحلقة " + e.Num + (isCur ? "  ·  تشتغل الحين" : ""), 14, null, FontWeights.SemiBold));
-            if (!string.IsNullOrWhiteSpace(e.Plot)) tx.Children.Add(U.T(e.Plot, 12, U.Muted, null, 2));
+            if (!string.IsNullOrWhiteSpace(e.Plot)) tx.Children.Add(U.T(e.Plot, 12, Dk.Muted, null, 2));
             g.Children.Add(tx);
             b.Content = g;
             b.Click += (_, _) => { if (pw.Item?.Key != "ep:" + ep.Id) pw.PlayEpisode(ep); CloseEpisodes(); };

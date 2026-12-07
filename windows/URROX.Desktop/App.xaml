@@ -2,50 +2,42 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnMainWindowClose">
+    <!-- الألوان كلها من Theme.cs (فاتح/ليلي) بمفاتيح: Bg, Text, PrimaryBg … والقوالب تستخدمها DynamicResource عشان تتبدل وقت التشغيل -->
     <Application.Resources>
-        <!-- الألوان (ويندوز ١١ غامق) -->
-        <SolidColorBrush x:Key="Bg" Color="#FF0F0F11"/>
-        <SolidColorBrush x:Key="Chrome" Color="#FF1E1F23"/>
-        <SolidColorBrush x:Key="Surface" Color="#FF1A1B1F"/>
-        <SolidColorBrush x:Key="Surface2" Color="#FF26272C"/>
-        <SolidColorBrush x:Key="Stroke" Color="#1FFFFFFF"/>
-        <SolidColorBrush x:Key="Text" Color="#FFFFFFFF"/>
-        <SolidColorBrush x:Key="Text2" Color="#C7FFFFFF"/>
-        <SolidColorBrush x:Key="Muted" Color="#99FFFFFF"/>
-        <SolidColorBrush x:Key="Hover" Color="#14FFFFFF"/>
-        <SolidColorBrush x:Key="Pressed" Color="#0AFFFFFF"/>
-        <SolidColorBrush x:Key="Selected" Color="#14FFFFFF"/>
         <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, Tahoma</FontFamily>
 
         <Style TargetType="{x:Type TextBlock}">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="Foreground" Value="{StaticResource Text}"/>
             <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
         </Style>
 
-        <!-- زر بدون شكل (بطاقات، أيقونات): الشكل من المحتوى -->
+        <!-- زر بدون شكل (بطاقات): الشكل من المحتوى -->
         <Style x:Key="Bare" TargetType="{x:Type Button}">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Foreground" Value="{StaticResource Text}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Button}">
                         <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- زر أيقونة/نص شفاف: يفتح شوي بالمرور -->
+        <!-- زر شفاف (أيقونات، قوائم): يفتح شوي بالمرور، والكتابة بلون النص -->
         <Style x:Key="Ghost" TargetType="{x:Type Button}">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{StaticResource Text}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="12,0"/>
@@ -57,46 +49,50 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Button}">
-                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6"/>
+                            <Border x:Name="h" Background="Transparent" CornerRadius="6" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Hover}"/></Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Pressed}"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="White"/><Setter TargetName="b" Property="BorderThickness" Value="2"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="h" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="h" Property="Background" Value="{DynamicResource Pressed}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="h" Property="BorderBrush" Value="{DynamicResource InputFocus}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- زر رمادي شفاف بإطار رفيع (المفضلة، التفاصيل…) -->
+        <!-- زر رمادي ناعم (المفضلة، الإعلان…) -->
         <Style x:Key="Soft" TargetType="{x:Type Button}" BasedOn="{StaticResource Ghost}">
-            <Setter Property="Background" Value="#1FFFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource Soft}"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Padding" Value="16,0"/>
         </Style>
 
-        <!-- الزر الأساسي: أبيض والكلام داكن -->
+        <!-- الزر الأساسي: الليلي أبيض وكتابته سوداء، الفاتح أسود وكتابته بيضاء -->
         <Style x:Key="Primary" TargetType="{x:Type Button}">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#FF111111"/>
+            <Setter Property="Background" Value="{DynamicResource PrimaryBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryFg}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Padding" Value="20,0"/>
             <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Button}">
                         <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#FFE8E8E8"/></Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="#FFD0D0D0"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource PrimaryHover}"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource PrimaryPressed}"/></Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.5"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -104,9 +100,14 @@
             </Setter>
         </Style>
 
-        <!-- أزرار أقسام القائمة الجانبية -->
+        <!-- زر خطر (حذف) -->
+        <Style x:Key="Danger" TargetType="{x:Type Button}" BasedOn="{StaticResource Soft}">
+            <Setter Property="Foreground" Value="{DynamicResource Red}"/>
+        </Style>
+
+        <!-- أقسام القائمة الجانبية -->
         <Style x:Key="Nav" TargetType="{x:Type RadioButton}">
-            <Setter Property="Foreground" Value="#C7FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Height" Value="38"/>
@@ -118,15 +119,15 @@
                     <ControlTemplate TargetType="{x:Type RadioButton}">
                         <Grid>
                             <Border x:Name="b" Background="Transparent" CornerRadius="6"/>
-                            <Border x:Name="bar" Width="3" Height="16" CornerRadius="2" Background="White" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                            <Border x:Name="bar" Width="3" Height="16" CornerRadius="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left" Visibility="Collapsed"/>
                             <ContentPresenter Margin="14,0" VerticalAlignment="Center"/>
                         </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Hover}"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource Selected}"/>
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Selected}"/>
                                 <Setter TargetName="bar" Property="Visibility" Value="Visible"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -137,9 +138,10 @@
 
         <!-- خانة كتابة -->
         <Style TargetType="{x:Type TextBox}">
-            <Setter Property="Background" Value="#0FFFFFFF"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Text}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="14"/>
@@ -149,20 +151,22 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type TextBox}">
-                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" BorderBrush="#24FFFFFF" BorderThickness="1">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#99FFFFFF"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource InputFocus}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.5"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
         <Style TargetType="{x:Type PasswordBox}">
-            <Setter Property="Background" Value="#0FFFFFFF"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Text}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="10,0"/>
@@ -171,20 +175,23 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type PasswordBox}">
-                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" BorderBrush="#24FFFFFF" BorderThickness="1">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource InputFocus}"/></Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- شريط تمرير رفيع (ويندوز ١١) -->
+        <!-- شريط تمرير رفيع -->
         <Style x:Key="ThinThumb" TargetType="{x:Type Thumb}">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Thumb}">
-                        <Border Background="#55FFFFFF" CornerRadius="3"/>
+                        <Border Background="{DynamicResource Thumb}" CornerRadius="3"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -221,7 +228,7 @@
 
         <!-- عناصر القوائم (القنوات، التصنيفات) -->
         <Style x:Key="Row" TargetType="{x:Type ListBoxItem}">
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Padding" Value="10,6"/>
@@ -234,10 +241,10 @@
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Hover}"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="#1FFFFFFF"/>
-                                <Setter TargetName="b" Property="BorderBrush" Value="#26FFFFFF"/>
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Selected}"/>
+                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Stroke}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -246,6 +253,7 @@
         </Style>
         <Style x:Key="Plain" TargetType="{x:Type ListBox}">
             <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
             <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
@@ -254,14 +262,63 @@
             <Setter Property="ItemContainerStyle" Value="{StaticResource Row}"/>
         </Style>
 
-        <!-- القوائم المنسدلة (أزرار الترجمة والصوت) -->
+        <!-- القوائم المنسدلة: خلفية وكتابة واضحة بالوضعين -->
         <Style TargetType="{x:Type ContextMenu}">
-            <Setter Property="Background" Value="#F2202024"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FlowDirection" Value="RightToLeft"/>
+            <Setter Property="HasDropShadow" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ContextMenu}">
+                        <Border Background="{DynamicResource MenuBg}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="8" Padding="4" Margin="0,0,8,8">
+                            <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.3"/></Border.Effect>
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="{x:Type MenuItem}">
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type MenuItem}">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="5" Padding="10,7,14,7" MinWidth="180">
+                            <DockPanel>
+                                <TextBlock x:Name="chk" DockPanel.Dock="Left" Width="22" Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Visibility="Hidden" Foreground="{DynamicResource Accent}"/>
+                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource MenuHover}"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="chk" Property="Visibility" Value="Visible"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="{x:Type Separator}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Separator}">
+                        <Border Height="1" Margin="8,4" Background="{DynamicResource Stroke}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="{x:Type ToolTip}">
+            <Setter Property="Background" Value="{DynamicResource MenuBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="8,4"/>
         </Style>
     </Application.Resources>
 </Application>

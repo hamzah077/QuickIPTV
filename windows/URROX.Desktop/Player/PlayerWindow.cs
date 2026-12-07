@@ -28,6 +28,11 @@ public class PlayItem
 public class PlayerWindow : Window
 {
     static PlayerWindow open;
+    /// <summary>المشغل المفتوح الحين (للقائمة الجانبية: يشغل الآن)</summary>
+    public static PlayerWindow Now => open;
+    public static event Action StateChanged;
+    public bool IsPaused => P?.Paused ?? false;
+    bool lastPaused;
     readonly Grid root = new() { Background = Brushes.Black };
     readonly MpvHost host;
     readonly Overlay ov;
@@ -76,6 +81,7 @@ public class PlayerWindow : Window
             try { ov.Close(); } catch { }
             host.Dispose();
             if (open == this) open = null;
+            StateChanged?.Invoke();
             Sync.Kick(500);
             Application.Current.MainWindow?.Activate();
             if (item?.Live == true && Nav.Main != null) Dispatcher.BeginInvoke(new Action(() => (Application.Current.MainWindow as MainWindow)?.ResumeLivePreview()), DispatcherPriority.Background);
@@ -110,7 +116,7 @@ public class PlayerWindow : Window
     {
         Open(new PlayItem
         {
-            Key = v.Key, Type = "movie", Title = v.Name, Url = Catalog.Api.VodUrl(v.Id, ext ?? v.Ext), Image = Tmdb.Cached("bd", v.Id, false) is { Length: > 0 } bd ? bd : PosterOf(v), Start = start,
+            Key = v.Key, Type = "movie", Title = v.Name, Url = Downloads.LocalFile(v.Key) ?? Catalog.Api.VodUrl(v.Id, ext ?? v.Ext), Image = Tmdb.Cached("bd", v.Id, false) is { Length: > 0 } bd ? bd : PosterOf(v), Start = start,
         });
     }
 
@@ -131,7 +137,7 @@ public class PlayerWindow : Window
     {
         Key = "ep:" + e.Id, Type = "episode", Title = Tmdb.Clean(s.Name).name is { Length: > 0 } n ? n : s.Name,
         Sub = $"الموسم {e.Season} · الحلقة {e.Num}" + (string.IsNullOrWhiteSpace(e.Title) || e.Title.Contains("S0") || e.Title.Contains(s.Name) ? "" : " · " + e.Title),
-        Url = Catalog.Api.EpisodeUrl(e.Id, e.Ext), Image = string.IsNullOrEmpty(e.Image) ? PosterOf(s) : e.Image,
+        Url = Downloads.LocalFile("ep:" + e.Id) ?? Catalog.Api.EpisodeUrl(e.Id, e.Ext), Image = string.IsNullOrEmpty(e.Image) ? PosterOf(s) : e.Image,
         SeriesId = s.Id, Season = e.Season, Ep = e.Num, Start = start,
     };
 
@@ -143,6 +149,13 @@ public class PlayerWindow : Window
 
     static PlayItem LiveItem(Channel c) => new() { Key = c.Key, Type = "live", Title = c.Name, Url = Catalog.Api.LiveUrl(c.Id), Image = c.Logo };
 
+    /// <summary>تشغيل ملف محمل (بدون نت) — نفس مفتاح السجل عشان التقدم مشترك</summary>
+    public static void PlayDownload(DownloadItem d) => Open(new PlayItem
+    {
+        Key = d.Key, Type = d.Type, Title = d.Title, Sub = d.Sub, Url = d.File, Image = d.Image, SeriesId = d.SeriesId, Season = d.Season, Ep = d.Ep,
+        Start = Store.ResumePoint(d.Key),
+    });
+
     public static void PlayUrl(string title, string url, double start) => Open(new PlayItem { Key = "url:" + url, Type = "movie", Title = title, Url = url, Start = start });
 
     // ───────── mpv
@@ -151,7 +164,7 @@ public class PlayerWindow : Window
     {
         if (P == null) return;
         if (P.Error != null) { ov.Error(P.Error + "\nتأكد إن ملف libmpv-2.dll جنب البرنامج"); return; }
-        P.Changed += () => ov.Tick();
+        P.Changed += () => { ov.Tick(); if (P != null && P.Paused != lastPaused) { lastPaused = P.Paused; StateChanged?.Invoke(); } };
         P.FileLoaded += () => { ov.OnFileLoaded(); ApplySubPref(); saveTimer.Start(); };
         P.TracksChanged += ApplySubPref;
         P.Ended += ok =>
@@ -168,6 +181,7 @@ public class PlayerWindow : Window
         endedHandled = false;
         Title = it.Title;
         ov.SetItem(it);
+        StateChanged?.Invoke();
         P?.Load(it.Url, it.Start);
         if (it.Live) Store.Record(new HistoryItem { Key = it.Key, Type = "live", Title = it.Title, Image = it.Image, Url = it.Url });
     }

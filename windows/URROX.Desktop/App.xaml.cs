@@ -11,6 +11,7 @@ public partial class App : Application
         base.OnStartup(e);
         DispatcherUnhandledException += OnError;
         Store.Load();
+        Ui.Theme.Apply();
         Tmdb.Load();
         var flush = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         flush.Tick += (_, _) => Tmdb.Flush();
