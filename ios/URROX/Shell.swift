@@ -287,18 +287,12 @@ private struct PadDetailsHost: View {
     let owner: AppSection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let nav = DetailsNav.shared
-    /// القائمة الجانبية (لو مفتوحة) تطفو فوق المحتوى: الصفحة تبدأ جنبها مو تحتها
-    @State private var side: CGFloat = 0
     var body: some View {
         ZStack {
-            // ياخذ مقاس الشاشة كامل دايما (قبل: فاضي = مقاسه صفر بالنص = مكان القائمة الجانبية يطلع صفر والصفحة تنفتح تحتها)
-            Color.clear.allowsHitTesting(false)
-                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { v in
-                    var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { side = v }
-                }
             if let it = nav.item, it.tab == owner {
+                // بدون إزاحة يدوية: الصفحة نفسها تحترم مكان القائمة الجانبية (المنطقة الآمنة) والخلفية تمتد وراها مغبشة
+                // (الإزاحة اليدوية + المنطقة الآمنة = القائمة تنحسب مرتين = فراغ أسود بعرضها)
                 DetailsOverlay(item: it)
-                    .padding(.leading, side)
                     .id(it.id)
                     .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
                         insertion: .opacity.combined(with: .scale(scale: 0.94)),
