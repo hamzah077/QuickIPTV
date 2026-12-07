@@ -99,7 +99,7 @@ struct LiveView: View {
     @Namespace private var chipNS
 
     private var visible: [Channel] {
-        SearchNorm.tokens(q).isEmpty ? inCat : found
+        (SearchNorm.tokens(q).isEmpty ? inCat : found).uniqued()
     }
     private var inCat: [Channel] {
         if cat == Self.favCat { return favChannels }
@@ -112,7 +112,7 @@ struct LiveView: View {
     static let allCat = "__all"
     private var favChannels: [Channel] {
         let ids = Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil })
-        return ids.isEmpty ? [] : model.channels.filter { ids.contains($0.id) }
+        return ids.isEmpty ? [] : model.channels.filter { ids.contains($0.id) }.uniqued()
     }
 
     var body: some View {
@@ -325,62 +325,77 @@ struct LiveView: View {
 
     /// آخر القنوات اللي شفتها (الأحدث أول)
     private var recentChannels: [Channel] {
-        let m = Dictionary(model.channels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var seen = Set<String>()
-        return model.history.lazy.filter { $0.type == "live" && $0.key.hasPrefix("live:") }
-            .compactMap { m[String($0.key.dropFirst(5))] }
-            .filter { seen.insert($0.id).inserted }
-            .prefix(20).map { $0 }
+        var m: [String: Channel] = [:]
+        for c in model.channels where m[c.id] == nil { m[c.id] = c }
+        var seen = Set<String>(), out: [Channel] = []
+        for h in model.history where h.type == "live" && h.key.hasPrefix("live:") {
+            guard let c = m[String(h.key.dropFirst(5))], seen.insert(c.id).inserted else { continue }
+            out.append(c)
+            if out.count >= 20 { break }
+        }
+        return out
     }
+
+    /// التصنيفات بدون تكرار (بعض السيرفرات تكرر رقم التصنيف = الشبكة الكسولة تطيح البرنامج)
+    private var uniqueCats: [Category] { model.liveCats.uniqued() }
 
     /// المباشر بأسلوب Apple Music: البحث فوق، القنوات الأخيرة والمفضلة دوائر بشعاراتها، والتصنيفات مربعات ملونة.
     /// تختار تصنيف = قائمة قنواته (والكبسولات فوق تثبت). القناة تنفتح بصفحتها: الفيديو فوق والدليل/القنوات تحت.
     private var phoneLive: some View {
         let home = cat.isEmpty && SearchNorm.tokens(q).isEmpty
         let favs = favChannels
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                if home {
-                    if let w = watching {
-                        LiveNowWatchingCard(ch: w, playing: pc.isLive && pc.req?.key == "live:\(w.id)") { open(w) }
-                            .padding(.horizontal, 16).padding(.top, 6)
+        return Group {
+            if home {
+                // الصفحة الأولى: عادي (مو كسول) — قليلة العناصر
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let w = watching {
+                            LiveNowWatchingCard(ch: w, playing: pc.isLive && pc.req?.key == "live:\(w.id)") { open(w) }
+                                .padding(.horizontal, 16).padding(.top, 6)
+                        }
+                        let rec = recentChannels
+                        if !rec.isEmpty { circleRow(String(localized: "الأخيرة"), rec, all: nil) }
+                        if !favs.isEmpty { circleRow(String(localized: "مفضلتك"), Array(favs.prefix(30)), all: Self.favCat) }
+                        categoryGrid
                     }
-                    let rec = recentChannels
-                    if !rec.isEmpty { circleRow(String(localized: "الأخيرة"), rec, all: nil) }
-                    if !favs.isEmpty { circleRow(String(localized: "مفضلتك"), favs, all: Self.favCat) }
-                    categoryGrid
-                } else {
-                    Section {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(listTitle).font(.title3.weight(.bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            Text("\(visible.count) قناة").font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 2)
-                        ForEach(visible) { ch in
-                            LiveGuideRow(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch) }
-                                .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
-                                .padding(.horizontal, 16)
-                                .transition(.opacity.combined(with: .offset(x: 14)))
-                        }
-                    } header: {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                phoneChip(String(localized: "التصنيفات"), "", icon: "square.grid.2x2")
-                                phoneChip(String(localized: "كل القنوات"), Self.allCat)
-                                if !favs.isEmpty { phoneChip(String(localized: "المفضلة"), Self.favCat) }
-                                ForEach(model.liveCats) { c in phoneChip(c.name, c.id) }
-                            }
-                            .padding(.horizontal, 16)
-                        }
-                        .padding(.vertical, 8)
-                        .background(Theme.bg.opacity(0.96))
-                    }
+                    .padding(.bottom, 100)
                 }
+                .transition(.opacity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        Section {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(listTitle).font(.title3.weight(.bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                                Spacer()
+                                Text("\(visible.count) قناة").font(.footnote).foregroundStyle(Theme.muted)
+                            }
+                            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 2)
+                            ForEach(visible) { ch in
+                                LiveGuideRow(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch) }
+                                    .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
+                                    .padding(.horizontal, 16)
+                            }
+                        } header: {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    phoneChip(String(localized: "التصنيفات"), "", icon: "square.grid.2x2")
+                                    phoneChip(String(localized: "كل القنوات"), Self.allCat)
+                                    if !favs.isEmpty { phoneChip(String(localized: "المفضلة"), Self.favCat) }
+                                    ForEach(uniqueCats) { c in phoneChip(c.name, c.id) }
+                                }
+                                .padding(.horizontal, 16)
+                            }
+                            .padding(.vertical, 8)
+                            .background(Theme.bg.opacity(0.96))
+                        }
+                    }
+                    .padding(.bottom, 100)
+                }
+                .transition(.opacity)
             }
-            .padding(.bottom, 100)
-            .animation(.smooth(duration: 0.3), value: home)
         }
+        .animation(.smooth(duration: 0.3), value: home)
         .scrollDismissesKeyboard(.interactively)
         .sensoryFeedback(.impact(weight: .light), trigger: current?.id)        // اهتزاز خفيف لما تفتح قناة
         .overlay {
@@ -410,7 +425,7 @@ struct LiveView: View {
             }
             .padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: 14) {
                     ForEach(list) { ch in
                         Button { play(ch, list: list) } label: {
                             VStack(spacing: 6) {
@@ -439,7 +454,7 @@ struct LiveView: View {
                 .padding(.horizontal, 16)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 categoryTile(String(localized: "كل القنوات"), Self.allCat, model.channels.count, 0)
-                ForEach(Array(model.liveCats.enumerated()), id: \.element.id) { i, c in
+                ForEach(Array(uniqueCats.enumerated()), id: \.element.id) { i, c in
                     categoryTile(c.name, c.id, counts[c.id] ?? 0, i + 1)
                 }
             }
@@ -1018,7 +1033,7 @@ struct DetailsView: View {
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
                         guard isPad, abs(w - pageW) > 1 else { return }
-                        if pageW == 0 { pageW = w } else { withAnimation(.smooth(duration: 0.35)) { pageW = w } }
+                        var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageW = w }      // فوراً: البوستر يعبي المكان من أول لحظة
                     }
                 if isPad { padHero } else { phoneHero }
                 VStack(alignment: .leading, spacing: 34) {
@@ -1259,7 +1274,6 @@ struct DetailsView: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18),
                                    .init(color: .clear, location: 0.6), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
         }
-        .modifier(ExtendUnderSidebar())          // الخلفية تمتد ورا القائمة الجانبية مغبشة
         .animation(.easeOut(duration: 0.3), value: url)
         .allowsHitTesting(false)
     }

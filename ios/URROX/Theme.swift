@@ -274,7 +274,10 @@ struct CachedImage: View {
     @State private var img: UIImage?
     @State private var imgKey = ""                      // الخلايا تنعاد تستخدم: لازم نعرف الصورة لأي رابط
 
-    private var px: CGFloat { max(size.width, size.height) * scale * (contentMode == .fill ? 1.6 : 1) }
+    private var px: CGFloat {
+        let v = max(size.width, size.height) * scale * (contentMode == .fill ? 1.6 : 1)
+        return v.isFinite ? min(max(v, 0), 8000) : 0          // مقاس غريب (لا نهائي) كان يطيح Int(px)
+    }
     private var key: String { "\(url)#\(Int(px))" }
 
     var body: some View {

@@ -67,7 +67,7 @@ final class AppModel {
         await step(0) { p in
             async let c = api.liveCategories(); let v = try await api.liveStreams(progress: p)
             let cats = (try? await c) ?? []
-            await MainActor.run { if !cats.isEmpty { self.liveCats = cats }; if !v.isEmpty { self.channels = ChannelLogos.apply(v) } }
+            await MainActor.run { if !cats.isEmpty { self.liveCats = cats.uniqued() }; if !v.isEmpty { self.channels = ChannelLogos.apply(v.uniqued()) } }
             return v.count
         }
         await step(1) { p in
@@ -186,8 +186,8 @@ final class AppModel {
             for await part in g {
                 guard current?.id == acc.id else { continue }            // غيرت الحساب بالنص؟ نتجاهل
                 switch part {                                            // فاضي = فشل الطلب: نخلي المحفوظ
-                case .liveCats(let v): if !v.isEmpty { liveCats = v }
-                case .channels(let v): if !v.isEmpty { channels = ChannelLogos.apply(v) }
+                case .liveCats(let v): if !v.isEmpty { liveCats = v.uniqued() }
+                case .channels(let v): if !v.isEmpty { channels = ChannelLogos.apply(v.uniqued()) }
                 case .movieCats(let v): if !v.isEmpty { movieCats = v }
                 case .movies(let v): if !v.isEmpty { movies = v }
                 case .seriesCats(let v): if !v.isEmpty { seriesCats = v }
