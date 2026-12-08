@@ -907,7 +907,10 @@ class DetailsActivity : Activity() {
         val W = resources.displayMetrics.widthPixels
         val H = resources.displayMetrics.heightPixels
         // أقصر من قبل: الرفوف/الحلقات تبدأ تحت القصة على طول (قبل: فراغ كبير تحتها)
-        val heroH = (H * (if (series) 0.58f else 0.6f)).toInt().coerceAtLeast(dp(if (series) 300 else 320) + inT).coerceAtMost((H * 0.9f).toInt())
+        // التابلت (أسلوب الآيباد): الإعلان بنسبة العرض، والكتابة تحت يسار/يمين الصفحة بدون بوستر جنبها
+        val tablet = !isTv() && resources.configuration.smallestScreenWidthDp >= 600
+        val heroH = if (tablet) minOf((W * 0.56f).toInt(), (H * 0.82f).toInt())
+            else (H * (if (series) 0.58f else 0.6f)).toInt().coerceAtLeast(dp(if (series) 300 else 320) + inT).coerceAtMost((H * 0.9f).toInt())
         val keepY = phoneScroll?.scrollY ?: 0
         val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         phoneScroll = sc
@@ -950,6 +953,31 @@ class DetailsActivity : Activity() {
                 intArrayOf(0x59000000, 0x00000000))
         }, FrameLayout.LayoutParams(MATCH, dp(90), Gravity.TOP))
 
+        if (tablet) {
+            // الآيباد: الاسم بتصميمه (360×110) ← التصنيفات ← الأزرار ← القصة (٣ أسطر)، كلها بأسفل الإعلان وعرضها ٥٠٠
+            val cw = dp(500).coerceAtMost((W * 0.5f).toInt())
+            val tinfo = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.START
+                setPaddingRelative(dp(44) + maxOf(inL, inR), 0, dp(24), dp(30))
+            }
+            val logo = logoUrl
+            if (!logo.isNullOrEmpty()) {
+                tinfo.addView(ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    load(logo) { size(1000, 400); crossfade(250) }
+                }, lp(dp(360), dp(110)))
+            } else tinfo.addView(text(name, 40f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                setShadowLayer(dpf(12f), 0f, dpf(2f), 0x59000000)
+                if (logo == null) alpha = 0f
+            }, lp(cw, WRAP))
+            val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
+            tinfo.addView(text(top, 15f, 0xE6FFFFFF.toInt()), lp(cw, WRAP).apply { topMargin = dp(8) })
+            tinfo.addView(actions(compact = false), lp(cw, WRAP).apply { topMargin = dp(12) })
+            tinfo.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3 } }, lp(cw, WRAP))
+            hero.addView(tinfo, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM))
+        } else {
         // الكتابة (يمين): البوستر جنب [الاسم بتصميمه ← التصنيفات ← الأزرار]، وتحتهم القصة
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.START
@@ -981,6 +1009,7 @@ class DetailsActivity : Activity() {
         info.addView(head, lp(WRAP, WRAP))
         info.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3 } }, lp((W * 0.48f).toInt(), WRAP))
         hero.addView(info, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        }
         hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
             FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply { topMargin = inT + dp(8); marginEnd = dp(12) + maxOf(inL, inR) })
         // زر الصوت: يطلع لما يشتغل التيزر
