@@ -929,13 +929,9 @@ class DetailsActivity : Activity() {
         hero.addView(FrameLayout(this).apply {
             alpha = 0f
             addView(View(this@DetailsActivity).apply {
-                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
-                    intArrayOf(0x802C2C30.toInt(), 0x402C2C30, 0x002C2C30))
-            }, FrameLayout.LayoutParams((W * 0.5f).toInt(), MATCH, Gravity.END))
-            addView(View(this@DetailsActivity).apply {
                 background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(0xF22C2C30.toInt(), 0xB32C2C30.toInt(), 0x002C2C30))
-            }, FrameLayout.LayoutParams(MATCH, (heroH * 0.6f).toInt(), Gravity.BOTTOM))
+                    intArrayOf(0xE62C2C30.toInt(), 0x802C2C30.toInt(), 0x002C2C30))
+            }, FrameLayout.LayoutParams(MATCH, (heroH * 0.36f).toInt(), Gravity.BOTTOM))
         }.also { sideGray = it }, FrameLayout.LayoutParams(MATCH, MATCH))
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
