@@ -108,10 +108,10 @@ setTimeout(function(){if(!player||!player.getPlayerState)post('failed');},15000)
     var muted = true
 }
 
-/// ترجمة التيزر (مثل Apple TV): النص يجي من ترجمة يوتيوب نفسها ويطلع بالأعلى بخط أبيض بدون صندوق. مطفية افتراضياً وتنحفظ
+/// ترجمة التيزر (مثل Apple TV): النص يجي من ترجمة يوتيوب نفسها ويطلع بالأعلى بخط أبيض بدون صندوق. شغالة افتراضياً من أول لحظة، والزر يطفيها وينحفظ اختيارك
 @MainActor @Observable final class HeroCaptions {
     static let shared = HeroCaptions()
-    var on: Bool = UserDefaults.standard.bool(forKey: "heroCC") { didSet { UserDefaults.standard.set(on, forKey: "heroCC"); if !on { text = "" } } }
+    var on: Bool = (UserDefaults.standard.object(forKey: "heroCC") as? Bool) ?? true { didSet { UserDefaults.standard.set(on, forKey: "heroCC"); if !on { text = "" } } }
     var text = ""
 }
 
