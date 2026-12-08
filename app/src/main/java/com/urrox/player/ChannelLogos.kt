@@ -37,29 +37,51 @@ object ChannelLogos {
 
     private fun refresh() {
         val f = file ?: return
+        // ننتظر شوي: أول دخول يكون يحمل القوائم الكبيرة، وما نبي الاثنين يزاحمون الذاكرة
+        runCatching { Thread.sleep(60_000) }
+        while (ListsUpdate.running) runCatching { Thread.sleep(5_000) }
         runCatching {
             val c = URL(SRC).openConnection() as HttpURLConnection
-            c.connectTimeout = 10000; c.readTimeout = 30000
+            c.connectTimeout = 10000; c.readTimeout = 60000
             if (c.responseCode != 200) return
-            val arr = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
             val best = HashMap<String, Pair<Int, String>>()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val ch = o.optString("channel"); val url = o.optString("url")
-                if (ch.isEmpty() || url.isEmpty()) continue
-                val fmt = o.optString("format").uppercase()
-                if (fmt == "SVG" || fmt == "AVIF" || url.lowercase().endsWith(".svg")) continue        // ما تنعرض بالصور العادية
-                val parts = ch.split('.')
-                val k = norm(parts[0]); if (k.isEmpty()) continue
-                val country = parts.getOrNull(1)?.lowercase().orEmpty()
-                var score = 0
-                if (country in arab) score += 8
-                if (o.isNull("feed")) score += 4
-                if (o.optBoolean("in_use")) score += 2
-                val tags = o.optJSONArray("tags")?.let { t -> (0 until t.length()).map { t.optString(it) } }.orEmpty()
-                if ("white" !in tags && "black" !in tags) score += 1          // ملون: يبان على الفاتح والغامق
-                if (o.optInt("width") >= 200) score += 1
-                if ((best[k]?.first ?: -1) < score) best[k] = score to url
+            // قراءة تدفقية (الملف كبير جداً: قبل كان ينقرأ كله بالذاكرة ويكرش الأجهزة الضعيفة)
+            android.util.JsonReader(java.io.InputStreamReader(c.inputStream.buffered(64 * 1024), Charsets.UTF_8)).use { r ->
+                r.beginArray()
+                while (r.hasNext()) {
+                    var ch = ""; var url = ""; var fmt = ""; var hasFeed = false; var inUse = false; var width = 0
+                    var colored = true
+                    r.beginObject()
+                    while (r.hasNext()) {
+                        when (r.nextName()) {
+                            "channel" -> ch = if (r.peek() == android.util.JsonToken.NULL) { r.nextNull(); "" } else r.nextString()
+                            "url" -> url = if (r.peek() == android.util.JsonToken.NULL) { r.nextNull(); "" } else r.nextString()
+                            "format" -> fmt = if (r.peek() == android.util.JsonToken.NULL) { r.nextNull(); "" } else r.nextString().uppercase()
+                            "feed" -> if (r.peek() == android.util.JsonToken.NULL) { r.nextNull() } else { hasFeed = true; r.skipValue() }
+                            "in_use" -> if (r.peek() == android.util.JsonToken.BOOLEAN) inUse = r.nextBoolean() else r.skipValue()
+                            "width" -> if (r.peek() == android.util.JsonToken.NUMBER) width = r.nextInt() else r.skipValue()
+                            "tags" -> if (r.peek() == android.util.JsonToken.BEGIN_ARRAY) {
+                                r.beginArray()
+                                while (r.hasNext()) { val t = if (r.peek() == android.util.JsonToken.STRING) r.nextString() else { r.skipValue(); "" }; if (t == "white" || t == "black") colored = false }
+                                r.endArray()
+                            } else r.skipValue()
+                            else -> r.skipValue()
+                        }
+                    }
+                    r.endObject()
+                    if (ch.isEmpty() || url.isEmpty()) continue
+                    if (fmt == "SVG" || fmt == "AVIF" || url.lowercase().endsWith(".svg")) continue        // ما تنعرض بالصور العادية
+                    val parts = ch.split('.')
+                    val k = norm(parts[0]); if (k.isEmpty()) continue
+                    val country = parts.getOrNull(1)?.lowercase().orEmpty()
+                    var score = 0
+                    if (country in arab) score += 8
+                    if (!hasFeed) score += 4
+                    if (inUse) score += 2
+                    if (colored) score += 1          // ملون: يبان على الفاتح والغامق
+                    if (width >= 200) score += 1
+                    if ((best[k]?.first ?: -1) < score) best[k] = score to url
+                }
             }
             if (best.isEmpty()) return
             val m = best.mapValues { it.value.second }
