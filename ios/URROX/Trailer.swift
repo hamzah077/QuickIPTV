@@ -348,7 +348,7 @@ function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!st
 function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
 // (أزرار يوتيوب مخفية من داخل المشغل نفسه — playerCSS — فالبوستر يختفي أول ما يمشي الفيديو)
 var HOLD=0.25, ccOn=false;
-// الترجمة: عربي لو موجودة، وإلا ترجمة يوتيوب التلقائية للعربي (لو التيزر فيه ترجمة أصلاً)
+// الترجمة: عربي لو موجودة، وإلا إنجليزي
 function setCC(on){
   ccOn=on;
   try{ if(!on){player.unloadModule('captions');return;} player.loadModule('captions'); }catch(e){post('diag:cc loadModule fail '+e);return;}
@@ -361,9 +361,11 @@ function ccTry(n){
     var l=player.getOption('captions','tracklist')||[];
     if(n%3===0)post('diag:cc try '+n+' tracks='+l.map(function(t){return t.languageCode}).join('/'));
     if(l.length){
-      var ar=null; for(var i=0;i<l.length;i++){if(l[i].languageCode==='ar'){ar=l[i];break;}}
-      if(ar){player.setOption('captions','track',{languageCode:'ar'});}
-      else{player.setOption('captions','track',{languageCode:l[0].languageCode});player.setOption('captions','translationLanguage','ar');}
+      // عربي لو موجود، وإلا إنجليزي، وإلا أول مسار
+      var pick=null; for(var i=0;i<l.length&&!pick;i++){if(l[i].languageCode==='ar')pick=l[i];}
+      for(var j=0;j<l.length&&!pick;j++){if((l[j].languageCode||'').indexOf('en')===0)pick=l[j];}
+      if(!pick)pick=l[0];
+      player.setOption('captions','track',{languageCode:pick.languageCode});
       return;
     }
   }catch(e){}

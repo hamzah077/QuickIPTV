@@ -93,7 +93,7 @@ final class Xtream: @unchecked Sendable {
         // الطلبات العادية (تسجيل الدخول وغيره): طلب عادي بدون أي إضافات — العداد بس لقوائم التحديث
         guard let progress else {
             var req = URLRequest(url: url)
-            if action == nil { req.timeoutInterval = 8 }          // فحص الدخول: سيرفر ميت ما نستنى عليه ٤٥ ثانية (والعناوين البديلة تنتظر)
+            if action == nil { req.timeoutInterval = 5 }          // فحص الدخول: سيرفر ميت ما نستنى عليه أكثر من ٥ ثواني (والعناوين البديلة تنتظر)
             let (data, resp) = try await session.data(for: req)
             if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
             return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])

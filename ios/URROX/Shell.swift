@@ -414,6 +414,10 @@ struct LoginView: View {
                     .onSubmit { focus = nil; Task { await submit() } }        // زر "انتقال" في الكيبورد يدخل مباشرة
                     .id(Field.server)
                 if let err { Text(err).font(.footnote).foregroundStyle(Theme.red) }
+                if busy {
+                    HStack(spacing: 8) { ProgressView(); Text("جار البحث عن سيرفر شغّال…").font(.footnote).foregroundStyle(Theme.muted) }
+                        .frame(maxWidth: .infinity)
+                }
                 Button { focus = nil; Task { await submit() } } label: {
                     HStack { if busy { ProgressView() }; Text(edit == nil ? String(localized: "دخول") : String(localized: "حفظ")).font(.headline) }
                         .frame(maxWidth: .infinity).frame(height: 52)
