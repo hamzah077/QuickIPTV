@@ -25,7 +25,13 @@ struct Account: Codable, Identifiable, Hashable {
 /// رموز الخوادم: يكتب المستخدم الرمز بدل العنوان ويتحول لعناوين الخادم (مع البورت) — أول عنوان هو الأساسي
 enum ServerCodes {
     static let codes: [String: [String]] = [
-        // "111": ["http://example1.com:8080", "http://example2.com:8080"],   ← العناوين تنحط هنا
+        "111": [
+            "http://u643-a.store:2095",
+            "http://u729-v.space:2095",
+            "http://u7436-u.world:2095",
+            "http://ui-mi.com:2095",
+            "http://live-sa.com:2095",
+        ],
     ]
     /// خانة الخادم: عنوان، أو عدة عناوين (سطر/فاصلة)، أو رمز → قائمة عناوين مطبّعة. فاضي = رمز مو معروف
     static func resolve(_ text: String) -> [String] {
