@@ -1046,6 +1046,7 @@ struct DetailsView: View {
         // الآيباد: رجعت أو رحت لقسم ثاني وهو شغال = يوقف ويحفظ وين وقفت
         // (الجوال: التشغيل بصفحته الخاصة فوق كل شي، تسحبها لتحت تصير مشغل صغير)
         .onDisappear {
+            teaser = nil; teaserShown = false          // طلعت من الصفحة: التيزر وصوته يوقف على طول
             if !PlayerController.phone, playingHere { pc.leftHost() }
             // الجوال: رجعت من الصفحة وهو شغال = يصير نافذة عائمة (زي الأندرويد)، وتكبيرها يفتح صفحته
             else if PlayerController.phone, !inPanel, playingHere, !pc.mini, !pc.fullscreen, pc.watchVod == nil {
@@ -1162,7 +1163,7 @@ struct DetailsView: View {
     private var phoneTopBar: some View {
         HStack(spacing: 10) {
             if let onBack {
-                Button { onBack() } label: {
+                Button { teaser = nil; teaserShown = false; onBack() } label: {
                     Image(systemName: "chevron.backward").font(.title3.weight(.semibold)).frame(width: 46, height: 46)
                 }
                 .glassCircle()

@@ -266,8 +266,10 @@ struct HeroTrailer: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.evaluateJavaScript("try{player.pauseVideo();player.mute()}catch(e){}")       // الصوت يوقف لحظتها
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "urrox")
         uiView.loadHTMLString("", baseURL: nil)
+        Task { @MainActor in HeroCaptions.shared.text = "" }
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {

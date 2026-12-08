@@ -1114,6 +1114,8 @@ struct PhoneHomeTV: View {
         // مرّرت: ضباب يتلاشى فوق (ورا الساعة والجزيرة)
         .overlay(alignment: .top) { TopFade().opacity(scrolled ? 1 : 0) }
         // (بدون «اسحب للتحديث»: كان يتعارض مع تمدد الإعلان ويعيد تحميل الصفحة وأنت تسحب — التحديث من الإعدادات)
+        // طلعت من الصفحة (قسم ثاني/صفحة فوقها): التيزر وصوته يوقف على طول
+        .onDisappear { trailerID = nil; trailerPlaying = false; trailerPage = -1 }
         .task(id: "\(kind)|\(model.movies.count)|\(model.seriesList.count)|\(model.movieCats.count)|\(model.seriesCats.count)") { buildCatRows() }
         .onChange(of: rankKey, initial: true) { top = topWatched }
         .task(id: "\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")") { await loadHeroInfo() }

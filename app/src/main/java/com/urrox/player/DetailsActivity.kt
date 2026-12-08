@@ -2575,6 +2575,12 @@ class DetailsActivity : Activity() {
 
     private var paused = false
 
+    /** طلعت من الصفحة (رجوع/زر الرجوع): التيزر وصوته يوقف على طول، قبل حركة الإغلاق */
+    override fun finish() {
+        stopTeaser()
+        super.finish()
+    }
+
     override fun onPause() {
         super.onPause()
         paused = true
