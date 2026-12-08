@@ -206,6 +206,10 @@ object Store {
         set(v) = p.edit().putBoolean("liveAutoPreview", v).apply()
 
     /** الإعلان الكبير بالرئيسية (الجوال): يثبت ٤ ثواني = تريلره يشتغل مكانه بدون صوت */
+    /** ترجمة التيزر (زر CC): شغالة افتراضياً من أول لحظة */
+    var heroCC: Boolean
+        get() = p.getBoolean("heroCC", true)
+        set(v) = p.edit().putBoolean("heroCC", v).apply()
     var heroTrailer: Boolean
         get() = p.getBoolean("heroTrailer", true)        // شغال افتراضياً بكل الأجهزة (حتى الضعيفة) — يطفى من الإعدادات بس
         set(v) = p.edit().putBoolean("heroTrailer", v).apply()

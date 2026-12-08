@@ -815,6 +815,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x59000000)
         }, lp(0, WRAP, 1f))
         // زر الصوت: يطلع لما يشتغل تريلر الإعلان (مكتوم من البداية)
+        bar.addView(HeroTeaser.ccButton(a), lp(a.dp(40), a.dp(40)).apply { marginStart = a.dp(8) })
         heroMute = HeroTeaser.muteButton(a).also { bar.addView(it, lp(a.dp(40), a.dp(40)).apply { marginStart = a.dp(8) }) }
         for ((ic, label, go) in listOf(Triple(R.drawable.ic_download, "التحميلات", "downloads"))) {
             bar.addView(FrameLayout(a).apply {
@@ -832,6 +833,8 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             }, lp(a.dp(42), a.dp(42)).apply { marginStart = a.dp(10) })
         }
         box.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        // ترجمة التيزر: بالأعلى تحت صف الأزرار
+        box.addView(HeroTeaser.captionView(a), FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { topMargin = a.dp(58); marginStart = a.dp(28); marginEnd = a.dp(28) })
         v.addView(box, lp(MATCH, WRAP))
     }
 
@@ -961,6 +964,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             } }
             // وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
             @android.webkit.JavascriptInterface fun hide() { w.post { if (trailerWeb === w) { w.animate().alpha(0f).setDuration(200).start(); HeroTeaser.showButton(heroMute, false) } } }
+            @android.webkit.JavascriptInterface fun cc(t: String) { w.post { if (trailerWeb === w) HeroTeaser.setCaption(t) } }
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && trailerWeb === w) { done = true; onEnd() } } }
         }, "URROX")
         // بنفس مقاس الصورة بالضبط — الفيديو يتكبر داخله (يتعبى ويتقص: عنوان يوتيوب وعلاماته برا)

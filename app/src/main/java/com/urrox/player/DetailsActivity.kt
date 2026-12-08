@@ -304,7 +304,7 @@ class DetailsActivity : Activity() {
     /** زر الصوت الحالي (ينبني مع الصفحة) — يطلع على طول لو التيزر شغال */
     private var teaserMute: View? = null
     private var teaserShown = false
-    private fun muteBtn(b: View) { teaserMute = b; if (teaserShown) { b.visibility = View.VISIBLE; b.alpha = 1f } }
+    private fun muteBtn(b: View) { teaserMute = b; if (teaserShown) HeroTeaser.showButton(b, true) }
 
     /** يجهز البوستر الكبير (النسخة السريعة) وشعار الاسم بالذاكرة — بحد أقصى ١٫٥ ث — وبعدها تطلع الصفحة */
     private fun prepareOpen(cover: View) {
@@ -1013,8 +1013,13 @@ class DetailsActivity : Activity() {
         hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
             FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply { topMargin = inT + dp(8); marginEnd = dp(12) + maxOf(inL, inR) })
         // زر الصوت: يطلع لما يشتغل التيزر
+        hero.addView(HeroTeaser.ccButton(this),
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(8); marginStart = dp(16) + maxOf(inL, inR) + dp(54) })
         hero.addView(HeroTeaser.muteButton(this).also { muteBtn(it) },
             FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(8); marginStart = dp(16) + maxOf(inL, inR) })
+        // ترجمة التيزر: بالأعلى تحت صف الأزرار
+        hero.addView(HeroTeaser.captionView(this),
+            FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { topMargin = inT + dp(64); marginStart = dp(28) + maxOf(inL, inR); marginEnd = dp(28) + maxOf(inL, inR) })
         col.addView(hero, lp(MATCH, heroH))
 
         val side = dp(24) + maxOf(inL, inR)
@@ -1199,11 +1204,15 @@ class DetailsActivity : Activity() {
         }
         tools.addView(glassCircle(R.drawable.ic_share, "مشاركة", 46) { share() }.apply { background = focusBg(normal = 0, radius = 23); tag = "share" })
         // زر الصوت: يطلع لما يشتغل التيزر (مكتوم من البداية)
+        tools.addView(HeroTeaser.ccButton(this).apply { background = focusBg(normal = 0, radius = 23) }, lp(dp(46), dp(46)))
         tools.addView(HeroTeaser.muteButton(this).apply { background = focusBg(normal = 0, radius = 23) }.also { muteBtn(it) }, lp(dp(46), dp(46)))
         heroTop += tools
         hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(46), Gravity.TOP or Gravity.END).apply {
             topMargin = inT + dp(6); marginEnd = dp(16) + maxOf(inL, inR)
         })
+        // ترجمة التيزر: بالأعلى تحت صف الأزرار
+        hero.addView(HeroTeaser.captionView(this),
+            FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { topMargin = inT + dp(60); marginStart = dp(28) + maxOf(inL, inR); marginEnd = dp(28) + maxOf(inL, inR) })
         if (!series) hero.post { refreshDl() }
         return hero
     }

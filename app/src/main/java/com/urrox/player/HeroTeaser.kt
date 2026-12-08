@@ -16,7 +16,7 @@ object HeroTeaser {
         private set
     private val webs = java.util.WeakHashMap<android.webkit.WebView, Boolean>()
     private val buttons = mutableListOf<java.lang.ref.WeakReference<android.widget.ImageView>>()
-    fun track(w: android.webkit.WebView) { webs[w] = true }
+    fun track(w: android.webkit.WebView) { webs[w] = true; bindCaptions(w) }
     fun applyMute(w: android.webkit.WebView) {
         w.evaluateJavascript(if (muted) "try{player.mute()}catch(e){}" else "try{player.unMute();player.setVolume(100)}catch(e){}", null)
     }
@@ -43,13 +43,74 @@ object HeroTeaser {
         paint(iv)
         setOnClickListener { toggle(); performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK) }
     }
-    /** يطلع الزر بتلاشي لما يبدأ التيزر يعرض، ويختفي لما يوقف/يخلص */
+    /** يطلع الزر (وزر الترجمة اللي جنبه) بتلاشي لما يبدأ التيزر يعرض، ويختفي لما يوقف/يخلص */
     fun showButton(b: View?, on: Boolean) {
+        if (!on) setCaption("")
         b ?: return
-        b.animate().cancel()
-        if (on) { if (b.visibility != View.VISIBLE) { b.visibility = View.VISIBLE; b.alpha = 0f }; b.animate().alpha(1f).setDuration(250).start() }
-        else if (b.visibility == View.VISIBLE) b.animate().alpha(0f).setDuration(200).withEndAction { b.visibility = View.GONE }.start()
+        val all = listOf(b) + ccButtons.mapNotNull { it.get() }.filter { it.parent != null && it.parent === b.parent }
+        all.forEach { v ->
+            v.animate().cancel()
+            if (on) { if (v.visibility != View.VISIBLE) { v.visibility = View.VISIBLE; v.alpha = 0f }; v.animate().alpha(1f).setDuration(250).start() }
+            else if (v.visibility == View.VISIBLE) v.animate().alpha(0f).setDuration(200).withEndAction { v.visibility = View.GONE }.start()
+        }
     }
+
+    // ---------- الترجمة (مثل Apple TV): من ترجمة يوتيوب نفسها (عربي، وإلا إنجليزي)، نص أبيض بالأعلى بدون صندوق ----------
+    private val ccButtons = mutableListOf<java.lang.ref.WeakReference<android.widget.FrameLayout>>()
+    private val ccViews = mutableListOf<java.lang.ref.WeakReference<android.widget.TextView>>()
+    private var capText = ""
+    fun setCaption(t: String) {
+        capText = t
+        val show = Store.heroCC && t.isNotEmpty()
+        ccViews.removeAll { it.get() == null }
+        ccViews.forEach { r -> r.get()?.let { tv -> if (show) { tv.text = t; tv.visibility = View.VISIBLE } else tv.visibility = View.GONE } }
+    }
+    fun applyCC(w: android.webkit.WebView) { w.evaluateJavascript("try{setCC(${Store.heroCC})}catch(e){}", null) }
+    fun toggleCC() {
+        Store.heroCC = !Store.heroCC
+        if (!Store.heroCC) setCaption("") else setCaption(capText)
+        webs.keys.toList().forEach { if (it.tag != DEAD) applyCC(it) }
+        ccButtons.removeAll { it.get() == null }
+        ccButtons.forEach { r -> r.get()?.let { paintCC(it) } }
+    }
+    private fun paintCC(b: android.widget.FrameLayout) {
+        (b.getChildAt(0) as? android.widget.TextView)?.setTextColor(if (Store.heroCC) 0xFFFFD60A.toInt() else -0x1)
+        b.contentDescription = if (Store.heroCC) "إيقاف الترجمة" else "تشغيل الترجمة"
+    }
+    /** زر الترجمة CC (دائرة زجاج غامقة جنب زر الصوت) — مخفي لين يشتغل التيزر */
+    fun ccButton(ctx: Context): android.widget.FrameLayout = android.widget.FrameLayout(ctx).apply {
+        val d = ctx.resources.displayMetrics.density
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x8C1C1C1E.toInt()); setStroke((d).toInt(), 0x33FFFFFF)
+        }
+        isClickable = true; isFocusable = true; visibility = View.GONE; alpha = 0f
+        addView(android.widget.TextView(ctx).apply {
+            text = "CC"; textSize = 12f; typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = android.view.Gravity.CENTER
+        }, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        ccButtons += java.lang.ref.WeakReference(this)
+        paintCC(this)
+        setOnClickListener { toggleCC(); performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK) }
+    }
+    /** نص الترجمة: أبيض بظل خفيف بدون صندوق (يتحط بالأعلى تحت صف الأزرار) */
+    fun captionView(ctx: Context): android.widget.TextView = android.widget.TextView(ctx).apply {
+        val d = ctx.resources.displayMetrics.density
+        setTextColor(-0x1); textSize = 15f; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        gravity = android.view.Gravity.CENTER; maxLines = 3
+        setShadowLayer(4f * d, 0f, d, 0xE6000000.toInt())
+        visibility = View.GONE; isClickable = false; isFocusable = false
+        ccViews += java.lang.ref.WeakReference(this)
+    }
+    /** يستقبل نص الترجمة من داخل مشغل يوتيوب (إطار ثاني) بالطريقة الرسمية */
+    private fun bindCaptions(w: android.webkit.WebView) {
+        runCatching {
+            if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)) return
+            androidx.webkit.WebViewCompat.addWebMessageListener(w, "urroxcc",
+                setOf("https://www.youtube.com", "https://www.youtube-nocookie.com")) { _, msg, _, _, _ ->
+                if (w.tag != DEAD) setCaption(msg.data ?: "")
+            }
+        }
+    }
+
     /** يركّب التيزر داخل [slot] (بمقاس الصورة)؛ يطلع بتلاشي أول ما يبدأ يعرض. يرجع المشغل (عشان توقفه) */
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     fun start(ctx: Context, slot: FrameLayout, ids: String, onVisible: (Boolean) -> Unit = {}, onEnd: () -> Unit): android.webkit.WebView? {
@@ -83,6 +144,7 @@ object HeroTeaser {
                 else w.animate().alpha(1f).setDuration(900).start()
             } }
             @android.webkit.JavascriptInterface fun hide() { w.post { if (w.tag != DEAD) { w.animate().alpha(0f).setDuration(200).start(); onVisible(false) } } }
+            @android.webkit.JavascriptInterface fun cc(t: String) { w.post { if (w.tag != DEAD) setCaption(t) } }
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && w.tag != DEAD) { done = true; onVisible(false); onEnd() } } }
         }, "URROX")
         w.setBackgroundColor(0)
@@ -97,11 +159,30 @@ object HeroTeaser {
     fun coverVideo(w: android.webkit.WebView) {
         runCatching {
             if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
-            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w,
-                "(function(){var s=document.createElement('style');s.textContent='.html5-video-container,.html5-main-video,video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:cover!important}';(document.head||document.documentElement).appendChild(s);})();",
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w, PLAYER_JS,
                 setOf("https://www.youtube.com", "https://www.youtube-nocookie.com"))
         }
     }
+
+    /** داخل صفحة مشغل يوتيوب: الفيديو يعبّي المكان، وترجمة يوتيوب نفسها تنخفي (نرسم نصها بأنفسنا) ونص الترجمة يوصل للتطبيق */
+    private val PLAYER_JS = """
+(function(){
+  if (location.hostname.indexOf('youtube') < 0) return;
+  var s = document.createElement('style');
+  s.textContent = '.html5-video-container,.html5-main-video,video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:cover!important}.ytp-caption-window-container{opacity:0!important}';
+  (document.head || document.documentElement).appendChild(s);
+  var last = '';
+  setInterval(function(){
+    var segs = document.querySelectorAll('.ytp-caption-segment'), t = '';
+    for (var i = 0; i < segs.length; i++) t += (t ? ' ' : '') + segs[i].textContent;
+    t = t.replace(/\s+/g, ' ').trim();
+    if (t.length < 140 && /الإعدادات|settings|Einstellungen|configuración|paramètres/i.test(t)) t = t.replace(/^.*?(الإعدادات|settings|Einstellungen|configuración|paramètres)/i, '').trim();
+    if (t === last) return;
+    last = t;
+    try { if (window.urroxcc) window.urroxcc.postMessage(t); else if (window.URROX && window.URROX.cc) window.URROX.cc(t); } catch (e) {}
+  }, 250);
+})();
+"""
 
     fun stop(w: android.webkit.WebView?) {
         w ?: return
@@ -123,7 +204,23 @@ object HeroTeaser {
 var ids='$id'.split(','), ix=0, guard=null;
 function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
 (function(){var w=window.innerWidth,h=window.innerHeight,cw=Math.max(h*2.134,w*1.2),p=document.getElementById('p');p.style.width=cw+'px';p.style.height=(cw*0.5625)+'px';})();
-var player, started=false, shown=false, timer=null;
+var player, started=false, shown=false, timer=null, ccPicked=false;
+// الترجمة: تنحمل دايم من بداية الفيديو (يوتيوب ما يحمّلها لو انطلبت بعد ما يبدأ). عربي لو موجود، وإلا إنجليزي، وإلا أول مسار
+function setCC(on){ if(on){ try{player.loadModule('captions');}catch(e){} ccTry(0); } }
+function ccTry(n){
+  if(n>14)return;
+  try{
+    var l=player.getOption('captions','tracklist')||[];
+    if(l.length){
+      var pick=null; for(var i=0;i<l.length&&!pick;i++){if(l[i].languageCode==='ar')pick=l[i];}
+      for(var j=0;j<l.length&&!pick;j++){if((l[j].languageCode||'').indexOf('en')===0)pick=l[j];}
+      if(!pick)pick=l[0];
+      player.setOption('captions','track',{languageCode:pick.languageCode});
+      return;
+    }
+  }catch(e){}
+  setTimeout(function(){ccTry(n+1);},700);
+}
 function want(){
   if(timer)return;
   var t0=player.getCurrentTime();
@@ -134,10 +231,10 @@ function want(){
 }
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube.com',
-    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
+    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:1,cc_lang_pref:'ar',hl:'ar',origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){
-              if(e.data===1){want();return;}
+              if(e.data===1){if(!ccPicked){ccPicked=true;ccTry(0);}want();return;}
               if(timer){clearInterval(timer);timer=null;}
               if(e.data===0){URROX.ended();return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;URROX.hide();}
