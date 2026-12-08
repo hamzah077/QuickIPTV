@@ -1005,58 +1005,6 @@ class DetailsActivity : Activity() {
         root.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
-    /** (الشكل القديم للعرض — ما يستخدم) */
-    @Suppress("unused")
-    private fun oldRenderWide() {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(inL + dp(12), inT + dp(10), inR + dp(12), 0)
-        }
-        // خلفية خفيفة من صورة العمل
-        root.addView(ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.12f
-            load(icon.ifEmpty { null }) { size(640, 360) }
-        }, FrameLayout.LayoutParams(MATCH, MATCH))
-        root.addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
-
-        val screenH = resources.displayMetrics.heightPixels - inT - inB
-        val side = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
-        val sideCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, inB + dp(16)) }
-        side.addView(sideCol)
-
-        if (series) {
-            // يمين: بطاقة المسلسل والأزرار — يسار: المواسم والحلقات
-            val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-            top.addView(backButton(), lp(dp(40), dp(40)))
-            top.addView(poster(), lp(dp(if (isTv()) 96 else 72), dp(if (isTv()) 144 else 108)).apply { marginStart = dp(4); marginEnd = dp(12) })
-            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            t.addView(text(kicker, 12f, C.MUTED, lines = 2))
-            t.addView(text(name, if (isTv()) 22f else 17f, C.TEXT, bold = true, lines = 3).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, dp(3), 0, 0) })
-            top.addView(t, lp(0, WRAP, 1f))
-            sideCol.addView(top)
-            sideCol.addView(actions(compact = true), lp(MATCH, WRAP).apply { topMargin = dp(12) })
-            sideCol.addView(plotView())
-            row.addView(side, lp(0, MATCH, 0.42f))
-            row.addView(View(this).apply { setBackgroundColor(C.BORDER) }, lp(1, MATCH).apply { setMargins(dp(12), 0, dp(4), 0) })
-
-            val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            seasonChips()?.let { right.addView(it, lp(MATCH, WRAP).apply { bottomMargin = dp(4) }) }
-            if (!loaded) right.addView(loadingView())
-            episodes.header = null
-            right.addView(episodeList().apply { setPadding(0, 0, 0, inB + dp(16)) }, lp(MATCH, 0, 1f))
-            row.addView(right, lp(0, MATCH, 0.58f))
-        } else {
-            // الفيلم: البوستر بجنب والمعلومات بجنب
-            val posterH = (screenH - dp(30)).coerceAtMost(dp(if (isTv()) 360 else 300))
-            val pc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            pc.addView(backButton(), lp(dp(40), dp(40)))
-            row.addView(pc)
-            row.addView(poster(), lp(posterH * 2 / 3, posterH).apply { marginEnd = dp(18); topMargin = dp(4) })
-            info(sideCol, big = isTv())
-            row.addView(side, lp(0, MATCH, 1f))
-        }
-    }
-
     @Suppress("DEPRECATION")
     private fun backButton() = iconButton(R.drawable.ic_chev_right, "رجوع") { onBackPressed() }.apply {
         background = focusBg(normal = 0x66000000, radius = 22)
