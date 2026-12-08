@@ -418,7 +418,9 @@ struct LoginView: View {
                     HStack { if busy { ProgressView() }; Text(edit == nil ? String(localized: "دخول") : String(localized: "حفظ")).font(.headline) }
                         .frame(maxWidth: .infinity).frame(height: 52)
                         .background(Color.primary, in: Capsule()).foregroundStyle(Theme.bg)
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
                 .disabled(busy)
                 .padding(.top, 6)
                 .id("go")
