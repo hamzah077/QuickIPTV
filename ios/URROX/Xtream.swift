@@ -93,7 +93,7 @@ final class Xtream: @unchecked Sendable {
         // الطلبات العادية (تسجيل الدخول وغيره): طلب عادي بدون أي إضافات — العداد بس لقوائم التحديث
         guard let progress else {
             var req = URLRequest(url: url)
-            if action == nil { req.timeoutInterval = 15 }
+            if action == nil { req.timeoutInterval = 8 }
             let (data, resp) = try await session.data(for: req)
             if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
             return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
@@ -146,7 +146,7 @@ final class Xtream: @unchecked Sendable {
         c.queryItems = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
         guard let url = c.url else { throw XError.badServer }
         var req = URLRequest(url: url)
-        req.timeoutInterval = 15
+        req.timeoutInterval = 8
         let (data, resp) = try await session.data(for: req)
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
         guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],

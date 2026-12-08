@@ -194,6 +194,7 @@ struct RootView: View {
             else if ProcessInfo.processInfo.arguments.contains("-uiDemoPlayer") { DemoPlayerShell() }
             else if DebugFlags.value("-vodURL") != nil { DemoVodShell() }
             else if let t = DebugFlags.value("-trailerDemo") { DemoTrailerShell(id: t) }
+            else if let srv = DebugFlags.value("-loginTest") { DemoLoginShell(server: srv) }
             else { realRoot }
             #else
             realRoot
@@ -342,6 +343,36 @@ struct DemoDetailsShell: View {
             try? await Task.sleep(for: .seconds(1.5))
             NotificationCenter.default.post(name: .init("demoCloseDetails"), object: nil)   // زر الرجوع الحقيقي
         }
+    }
+}
+
+/// تجربة الدخول (-loginTest 111 -loginUser x -loginPass y): يفحص كل عنوان لحاله (الوقت والرد) ثم الدخول الحقيقي
+struct DemoLoginShell: View {
+    let server: String
+    @State private var lines: [String] = []
+    var body: some View {
+        ScrollView { VStack(alignment: .leading) { ForEach(lines, id: \.self) { Text($0).font(.caption.monospaced()) } }.padding(.top, 60) }
+            .task {
+                let u = DebugFlags.value("-loginUser") ?? "test", p = DebugFlags.value("-loginPass") ?? "test"
+                let hosts = ServerCodes.resolve(server)
+                func log(_ s: String) { dbg("DEMO login " + s); lines.append(s) }
+                log("hosts=\(hosts.count)")
+                for h in hosts {
+                    var c = URLComponents(string: "\(h)/player_api.php")!
+                    c.queryItems = [URLQueryItem(name: "username", value: u), URLQueryItem(name: "password", value: p)]
+                    var r = URLRequest(url: c.url!); r.timeoutInterval = 8
+                    r.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
+                    let t0 = Date()
+                    do {
+                        let (d, resp) = try await URLSession.shared.data(for: r)
+                        log("\(h) code=\((resp as? HTTPURLResponse)?.statusCode ?? -1) bytes=\(d.count) t=\(String(format: "%.1f", Date().timeIntervalSince(t0))) body=\(String(decoding: d.prefix(80), as: UTF8.self))")
+                    } catch { log("\(h) ERR \((error as NSError).code) \(error.localizedDescription) t=\(String(format: "%.1f", Date().timeIntervalSince(t0)))") }
+                }
+                let a = Account(id: "t", name: "t", server: hosts.first ?? "", username: u, password: p, alts: hosts.count > 1 ? Array(hosts.dropFirst()) : nil)
+                let t0 = Date()
+                do { let ui = try await Xtream(a).login(); log("LOGIN OK status=\(ui["status"] ?? "") t=\(String(format: "%.1f", Date().timeIntervalSince(t0)))") }
+                catch { log("LOGIN FAIL \(error.localizedDescription) t=\(String(format: "%.1f", Date().timeIntervalSince(t0)))") }
+            }
     }
 }
 
