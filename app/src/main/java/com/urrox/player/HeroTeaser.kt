@@ -116,7 +116,7 @@ object HeroTeaser {
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
 #w{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;pointer-events:none}
-#p{position:absolute;left:50%;top:50%;height:120vh;width:max(213.4vh,120vw);transform:translate(-50%,-50%);pointer-events:none}</style></head>
+#p{position:absolute;left:50%;top:50%;--cw:max(213.4vh,120vw);width:var(--cw);height:calc(var(--cw)*0.5625);transform:translate(-50%,-50%);pointer-events:none}</style></head>
 <body><div id="w"><div id="p"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
