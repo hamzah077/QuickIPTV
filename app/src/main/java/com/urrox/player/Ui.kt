@@ -37,7 +37,7 @@ object C {
     /** المظهر الفاتح (الجوال فقط): يتحدد من الإعدادات (تلقائي/فاتح/ليلي) — التلفزيون ليلي دايماً */
     @JvmField var light = false
     fun resolve(ctx: android.content.Context) {
-        light = !isTv() && when (Store.appearance) {
+        light = !Device.isTv(ctx) && when (Store.appearance) {
             "light" -> true
             "dark" -> false
             else -> (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES
