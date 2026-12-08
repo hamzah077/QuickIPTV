@@ -266,6 +266,9 @@ struct HeroTrailer: UIViewRepresentable {
             guard let s = message.body as? String else { return }
             if s.hasPrefix("cc:") {
                 let t = String(s.dropFirst(3))
+                #if DEBUG
+                dbg("DEMO yt cc text=[\(t)]")
+                #endif
                 DispatchQueue.main.async { MainActor.assumeIsolated { if HeroCaptions.shared.on || t.isEmpty { withAnimation(.easeOut(duration: 0.15)) { HeroCaptions.shared.text = t } } } }
                 return
             }
@@ -348,13 +351,15 @@ var HOLD=0.25, ccOn=false;
 // الترجمة: عربي لو موجودة، وإلا ترجمة يوتيوب التلقائية للعربي (لو التيزر فيه ترجمة أصلاً)
 function setCC(on){
   ccOn=on;
-  try{ if(!on){player.unloadModule('captions');return;} player.loadModule('captions'); }catch(e){return;}
+  try{ if(!on){player.unloadModule('captions');return;} player.loadModule('captions'); }catch(e){post('diag:cc loadModule fail '+e);return;}
+  post('diag:cc on');
   ccTry(0);
 }
 function ccTry(n){
   if(!ccOn||n>14)return;
   try{
     var l=player.getOption('captions','tracklist')||[];
+    if(n%3===0)post('diag:cc try '+n+' tracks='+l.map(function(t){return t.languageCode}).join('/'));
     if(l.length){
       var ar=null; for(var i=0;i<l.length;i++){if(l[i].languageCode==='ar'){ar=l[i];break;}}
       if(ar){player.setOption('captions','track',{languageCode:'ar'});}
@@ -362,6 +367,7 @@ function ccTry(n){
       return;
     }
   }catch(e){}
+  if(n===14)post('diag:cc no tracks');
   setTimeout(function(){ccTry(n+1);},700);
 }
 function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}

@@ -355,7 +355,8 @@ struct DemoTrailerShell: View {
                 Color.black
                 ZStack {
                     HeroTrailer(videoID: id, onPlaying: { dbg("DEMO yt playing"); withAnimation(.easeOut(duration: 0.35)) { shown = true } },
-                                onEnd: { dbg("DEMO yt ended/failed") }, onHide: { dbg("DEMO yt hide"); shown = false })
+                                onEnd: { dbg("DEMO yt ended/failed") }, onHide: { dbg("DEMO yt hide"); shown = false }, cc: HeroCaptions.shared.on)
+                    HeroCaptionText(topPadding: 90)
                     Color.gray.opacity(shown ? 0 : 0.35)
                 }
                 .frame(width: g.size.width, height: g.size.height * 0.74)
