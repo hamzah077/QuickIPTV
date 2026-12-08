@@ -111,6 +111,34 @@ class BlurFadeImage(ctx: Context, private val from: Float, private val to: Float
     }
 }
 
+/** بلر لجهة الكتابة (يمين): الصورة مغبشة، تذوب لليسار ولفوق */
+class BlurSideImage(ctx: Context) : ImageView(ctx) {
+    private val pv = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private val ph = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    init {
+        scaleType = ScaleType.CENTER_CROP
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val r = 22f * ctx.resources.displayMetrics.density
+            setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+        } else visibility = GONE
+    }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        pv.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(0, -0x1, -0x1), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP)
+        // يمين = كامل، يذوب لليسار (العرض من اليمين لليسار حسب لغة الواجهة)
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        ph.shader = if (rtl) LinearGradient(0f, 0f, w.toFloat(), 0f, intArrayOf(-0x1, -0x1, 0), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        else LinearGradient(0f, 0f, w.toFloat(), 0f, intArrayOf(0, -0x1, -0x1), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    }
+    override fun onDraw(c: Canvas) {
+        val s = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        super.onDraw(c)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), pv)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ph)
+        c.restoreToCount(s)
+    }
+}
+
 /** اسم الفيلم/المسلسل بتصميمه (شعار TMDB، صورة شفافة) — وإذا ما فيه = الكتابة [text] نفسها */
 object TitleArt {
     fun view(ctx: Context, id: String, series: Boolean, name: String, text: android.widget.TextView, w: Int, h: Int, start: Boolean = false): View {

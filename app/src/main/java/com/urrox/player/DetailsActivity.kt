@@ -928,6 +928,10 @@ class DetailsActivity : Activity() {
         // رمادي ذايب (يطلع والتيزر شغال): خفيف من جهة الكتابة، وتحت الفلم والبوستر يذوب بلون الصفحة
         hero.addView(FrameLayout(this).apply {
             alpha = 0f
+            // بلر تحت الاسم من جهة اليمين (يمين الشاشة حسب اللغة): صورة مغبشة تذوب لليسار ولفوق
+            addView(BlurSideImage(this@DetailsActivity).apply {
+                load(backdrop.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(640, 360) }
+            }, FrameLayout.LayoutParams((W * 0.5f).toInt(), (heroH * 0.75f).toInt(), Gravity.END or Gravity.BOTTOM))
             addView(View(this@DetailsActivity).apply {
                 background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
                     intArrayOf(0xE62C2C30.toInt(), 0x802C2C30.toInt(), 0x002C2C30))
