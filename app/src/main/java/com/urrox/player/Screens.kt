@@ -1907,7 +1907,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     }
 
     // ---------- الجوال (أسلوب إعدادات iOS): عنوان كبير، مجموعات بكروت مدورة، أيقونات بمربعات ملونة ----------
-    private val iosCard = 0xFF1C1C1E.toInt()
+    private val iosCard get() = if (C.light) 0xFFFFFFFF.toInt() else 0xFF1C1C1E.toInt()
 
     private fun buildPhone() {
         col.removeAllViews(); first = null
@@ -1938,6 +1938,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         group("المشاهدة", listOf(
             ios(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() }, 0xFFFF453A.toInt()),
             ios(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") }, 0xFF30D158.toInt()),
+            ios(a.listRow(R.drawable.ic_settings, "المظهر", when (Store.appearance) { "light" -> "فاتح"; "dark" -> "ليلي"; else -> "تلقائي" }) { chooseAppearance() }, 0xFF8E8E93.toInt()),
             ios(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() }, 0xFF8E8E93.toInt()),
             ios(heroTrailerRow(), 0xFFFF9F0A.toInt()),
         ))
@@ -2426,6 +2427,17 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             row.findViewWithTag<TextView>("value")?.text = v()
         }
         return row
+    }
+
+    private fun chooseAppearance() {
+        val opts = arrayOf("تلقائي", "فاتح", "ليلي")
+        val keys = arrayOf("auto", "light", "dark")
+        AlertDialog.Builder(a, dialogTheme)
+            .setTitle("المظهر")
+            .setSingleChoiceItems(opts, keys.indexOf(Store.appearance).coerceAtLeast(0)) { d, w ->
+                Store.appearance = keys[w]; d.dismiss()
+                C.resolve(a); a.recreate()          // يعيد بناء الشاشات بالألوان الجديدة
+            }.show()
     }
 
     private fun chooseFormat() {

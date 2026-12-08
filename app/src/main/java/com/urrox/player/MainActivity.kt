@@ -79,6 +79,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyAppearance()
         Perf.init(this)                  // جهاز ضعيف؟ (الإعلان المتحرك يطفى افتراضياً والتحميل أخف)
         ChannelLogos.init(this)          // شعارات القنوات (iptv-org): الفهرس المحفوظ + تحديث بالخلفية
         Glass.tv = isTv()

@@ -34,26 +34,46 @@ object Fonts {
 
 /** ألوان التطبيق (نفس ثيم نسخة الكمبيوتر الداكن). */
 object C {
-    const val BG = 0xFF111317.toInt()
-    const val RAIL = 0xFF0C0E11.toInt()
-    const val PANEL = 0xFF15181D.toInt()
-    const val SURFACE = 0xFF1A1D23.toInt()
-    const val SURFACE2 = 0xFF21252C.toInt()
-    const val SURFACE3 = 0xFF2A2F38.toInt()
-    const val BORDER = 0xFF23272F.toInt()
-    const val HOVER = 0xFF1F232A.toInt()
-    const val TEXT = 0xFFEEF0F4.toInt()
-    const val TEXT2 = 0xFFC3C8D1.toInt()
-    const val MUTED = 0xFF8B92A0.toInt()
-    const val FAINT = 0xFF5C6370.toInt()
-    const val ACCENT = 0xFF7AA2FF.toInt()
-    const val ACCENT_SOFT = 0x337AA2FF
+    /** المظهر الفاتح (الجوال فقط): يتحدد من الإعدادات (تلقائي/فاتح/ليلي) — التلفزيون ليلي دايماً */
+    @JvmField var light = false
+    fun resolve(ctx: android.content.Context) {
+        light = !isTv() && when (Store.appearance) {
+            "light" -> true
+            "dark" -> false
+            else -> (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+    private fun p(d: Long, l: Long) = (if (light) l else d).toInt()
+    val BG get() = p(0xFF111317, 0xFFF2F2F7)
+    val RAIL get() = p(0xFF0C0E11, 0xFFE9E9EF)
+    val PANEL get() = p(0xFF15181D, 0xFFFFFFFF)
+    val SURFACE get() = p(0xFF1A1D23, 0xFFFFFFFF)
+    val SURFACE2 get() = p(0xFF21252C, 0xFFE9E9EF)
+    val SURFACE3 get() = p(0xFF2A2F38, 0xFFDCDCE3)
+    val BORDER get() = p(0xFF23272F, 0xFFD8D8DE)
+    val HOVER get() = p(0xFF1F232A, 0xFFE5E5EB)
+    val TEXT get() = p(0xFFEEF0F4, 0xFF111114)
+    val TEXT2 get() = p(0xFFC3C8D1, 0xFF3A3A40)
+    val MUTED get() = p(0xFF8B92A0, 0xFF6C6C74)
+    val FAINT get() = p(0xFF5C6370, 0xFF9A9AA2)
+    val ACCENT get() = p(0xFF7AA2FF, 0xFF0A6CFF)
+    val ACCENT_SOFT get() = p(0x337AA2FF, 0x290A6CFF)
     const val LIVE = 0xFFE5484D.toInt()
     const val HEART = 0xFFF0506E.toInt()
-    const val PRIMARY = 0xFFF1F3F7.toInt()
-    const val PRIMARY_TEXT = 0xFF0E1116.toInt()
+    val PRIMARY get() = p(0xFFF1F3F7, 0xFF16181D)
+    val PRIMARY_TEXT get() = p(0xFF0E1116, 0xFFFFFFFF)
     /** تحديد التلفزيون: رمادي فاتح (أهدأ من الأبيض الصافي) والكتابة داكنة فوقه */
     const val FOCUS = 0xFFCDD2DA.toInt()
+}
+
+/** ألوان خلفية النافذة وأيقونات شريط الحالة حسب المظهر (فاتح/ليلي) */
+fun android.app.Activity.applyAppearance() {
+    C.resolve(this)
+    runCatching {
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(C.BG))
+        val ic = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        ic.isAppearanceLightStatusBars = C.light; ic.isAppearanceLightNavigationBars = C.light
+    }
 }
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()

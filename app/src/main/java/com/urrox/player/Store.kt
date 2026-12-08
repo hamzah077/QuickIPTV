@@ -248,6 +248,10 @@ object Store {
         if (k.size != l.size) writeReminders(k)
     }
 
+    /** المظهر: auto | light | dark (الجوال) */
+    var appearance: String
+        get() = p.getString("appearance", "auto") ?: "auto"
+        set(v) = p.edit().putString("appearance", v).apply()
     var liveFormat: String
         get() = p.getString("liveFormat", "m3u8") ?: "m3u8"
         set(v) = p.edit().putString("liveFormat", v).apply()
