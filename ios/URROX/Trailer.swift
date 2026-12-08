@@ -108,6 +108,55 @@ setTimeout(function(){if(!player||!player.getPlayerState)post('failed');},15000)
     var muted = true
 }
 
+/// ترجمة التيزر (مثل Apple TV): النص يجي من ترجمة يوتيوب نفسها ويطلع بالأعلى بخط أبيض بدون صندوق. مطفية افتراضياً وتنحفظ
+@MainActor @Observable final class HeroCaptions {
+    static let shared = HeroCaptions()
+    var on: Bool = UserDefaults.standard.bool(forKey: "heroCC") { didSet { UserDefaults.standard.set(on, forKey: "heroCC"); if !on { text = "" } } }
+    var text = ""
+}
+
+/// زر الترجمة CC (دائرة زجاج، تتعبى بالأبيض لما تكون شغالة)
+struct HeroCCButton: View {
+    var size: CGFloat = 42
+    @State private var cc = HeroCaptions.shared
+    var body: some View {
+        Button { cc.on.toggle() } label: {
+            Image(systemName: cc.on ? "captions.bubble.fill" : "captions.bubble")
+                .font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(cc.on ? Color.black : Color.white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: size, height: size)
+        }
+        .glassTint(size / 2, cc.on ? Color.white.opacity(0.9) : Color.black.opacity(0.3))
+        .environment(\.colorScheme, .dark)
+        .accessibilityLabel(cc.on ? String(localized: "إيقاف الترجمة") : String(localized: "تشغيل الترجمة"))
+        .sensoryFeedback(.selection, trigger: cc.on)
+    }
+}
+
+/// أزرار التيزر: الترجمة ثم الصوت
+struct HeroMediaButtons: View {
+    var size: CGFloat = 42
+    var body: some View { HStack(spacing: 8) { HeroCCButton(size: size); HeroMuteButton(size: size) } }
+}
+
+/// نص الترجمة: أبيض بظل خفيف بدون صندوق، بالأعلى (تحت صف الأزرار)
+struct HeroCaptionText: View {
+    var topPadding: CGFloat = 0
+    @State private var cc = HeroCaptions.shared
+    var body: some View {
+        if cc.on && !cc.text.isEmpty {
+            Text(cc.text)
+                .font(.system(size: 15, weight: .medium)).foregroundStyle(.white)
+                .multilineTextAlignment(.center).lineLimit(3)
+                .shadow(color: .black.opacity(0.9), radius: 3, y: 1).shadow(color: .black.opacity(0.6), radius: 8)
+                .padding(.horizontal, 28).padding(.top, topPadding)
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false).accessibilityHidden(true)
+                .transition(.opacity)
+        }
+    }
+}
+
 /// زر الصوت (دائرة زجاج زي Apple TV) — يطلع بس والتيزر شغال
 struct HeroMuteButton: View {
     var size: CGFloat = 42
@@ -137,8 +186,10 @@ struct HeroTrailer: UIViewRepresentable {
     var onHide: () -> Void = {}
     /// مكتوم؟ (من HeroSound) — يتغير = ينفذ بالمشغل على طول
     var muted: Bool = true
+    /// الترجمة شغالة؟ (من HeroCaptions)
+    var cc: Bool = false
 
-    func makeCoordinator() -> Coordinator { Coordinator(videoID: videoID, onPlaying: onPlaying, onEnd: onEnd, onHide: onHide) }
+    func makeCoordinator() -> Coordinator { let c = Coordinator(videoID: videoID, onPlaying: onPlaying, onEnd: onEnd, onHide: onHide); c.cc = cc; return c }
 
     /// مشغل يوتيوب بنسخة الكمبيوتر: بدون أزرار فوق الفيديو (نسخة الجوال تحط زر إيقاف بالنص أول ما يبدأ،
     /// وما نقدر نضغط داخل يوتيوب من التطبيق — الآيفون يمنع اللمس الوهمي داخل صفحات المواقع الثانية)
@@ -186,6 +237,7 @@ struct HeroTrailer: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
         if context.coordinator.muted != muted { context.coordinator.muted = muted; context.coordinator.applyMute() }
+        if context.coordinator.cc != cc { context.coordinator.cc = cc; context.coordinator.applyCC() }
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
@@ -202,6 +254,8 @@ struct HeroTrailer: UIViewRepresentable {
         private var done = false
         private var desktop = true
         var muted = true
+        var cc = false
+        func applyCC() { web?.evaluateJavaScript("try{setCC(\(cc ? "true" : "false"))}catch(e){}") }
         func applyMute() {
             web?.evaluateJavaScript(muted ? "try{player.mute()}catch(e){}" : "try{player.unMute();player.setVolume(100)}catch(e){}")
         }
@@ -210,6 +264,11 @@ struct HeroTrailer: UIViewRepresentable {
         }
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let s = message.body as? String else { return }
+            if s.hasPrefix("cc:") {
+                let t = String(s.dropFirst(3))
+                DispatchQueue.main.async { MainActor.assumeIsolated { if HeroCaptions.shared.on || t.isEmpty { withAnimation(.easeOut(duration: 0.15)) { HeroCaptions.shared.text = t } } } }
+                return
+            }
             if s.hasPrefix("diag:") {
                 #if DEBUG
                 dbg("DEMO yt " + s)
@@ -219,14 +278,14 @@ struct HeroTrailer: UIViewRepresentable {
             DispatchQueue.main.async {
                 guard !self.done else { return }
                 switch s {
-                case "playing": self.applyMute(); self.onPlaying()
-                case "hide": self.onHide()
+                case "playing": self.applyMute(); if self.cc { self.applyCC() }; self.onPlaying()
+                case "hide": MainActor.assumeIsolated { HeroCaptions.shared.text = "" }; self.onHide()
                 case "failed" where self.desktop:
                     // نسخة الكمبيوتر ما اشتغلت على هالجهاز: نرجع لمشغل الجوال (أحسن من ما يطلع تريلر)
                     self.desktop = false
                     self.web?.customUserAgent = nil
                     self.web?.loadHTMLString(HeroTrailer.html(self.videoID), baseURL: URL(string: "https://urrox.app/"))
-                default: self.done = true; self.onEnd()
+                default: self.done = true; MainActor.assumeIsolated { HeroCaptions.shared.text = "" }; self.onEnd()
                 }
             }
         }
@@ -252,6 +311,14 @@ struct HeroTrailer: UIViewRepresentable {
         + '.ytp-touch-mode .ytp-chrome-controls{display:none!important}';
       function add(){ var st = document.createElement('style'); st.textContent = css; (document.head || document.documentElement).appendChild(st); }
       if (document.documentElement) add(); else document.addEventListener('DOMContentLoaded', add);
+      // نص الترجمة: نقراه من مشغل يوتيوب (مخفي بالصفحة) ونرسله للتطبيق يرسمه بالأعلى
+      var lastCC = '';
+      setInterval(function(){
+        var segs = document.querySelectorAll('.ytp-caption-segment'), t = '';
+        for (var i = 0; i < segs.length; i++) t += (t ? ' ' : '') + segs[i].textContent;
+        t = t.replace(/\\s+/g, ' ').trim();
+        if (t !== lastCC) { lastCC = t; try { window.webkit.messageHandlers.urrox.postMessage('cc:' + t); } catch(e) {} }
+      }, 250);
       setTimeout(function(){
         var p = document.querySelector('.html5-video-player');
         try { window.webkit.messageHandlers.urrox.postMessage('diag:' + navigator.userAgent.slice(0, 70) + ' | touch=' + navigator.maxTouchPoints + ' | ' + (p ? p.className : 'noplayer')); } catch(e) {}
@@ -277,7 +344,26 @@ var ids='\(id)'.split(','), ix=0;
 function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;post('failed');}},ix+1<ids.length?5000:12000); }
 function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
 // (أزرار يوتيوب مخفية من داخل المشغل نفسه — playerCSS — فالبوستر يختفي أول ما يمشي الفيديو)
-var HOLD=0.25;
+var HOLD=0.25, ccOn=false;
+// الترجمة: عربي لو موجودة، وإلا ترجمة يوتيوب التلقائية للعربي (لو التيزر فيه ترجمة أصلاً)
+function setCC(on){
+  ccOn=on;
+  try{ if(!on){player.unloadModule('captions');return;} player.loadModule('captions'); }catch(e){return;}
+  ccTry(0);
+}
+function ccTry(n){
+  if(!ccOn||n>14)return;
+  try{
+    var l=player.getOption('captions','tracklist')||[];
+    if(l.length){
+      var ar=null; for(var i=0;i<l.length;i++){if(l[i].languageCode==='ar'){ar=l[i];break;}}
+      if(ar){player.setOption('captions','track',{languageCode:'ar'});}
+      else{player.setOption('captions','track',{languageCode:l[0].languageCode});player.setOption('captions','translationLanguage','ar');}
+      return;
+    }
+  }catch(e){}
+  setTimeout(function(){ccTry(n+1);},700);
+}
 function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
 function want(){
   if(timer)return;

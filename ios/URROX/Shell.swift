@@ -1077,9 +1077,13 @@ struct PhoneHomeTV: View {
                     // الآيباد: زر الصوت تحت الشريط اللي فوق (يطلع لما يشتغل التريلر)
                     .overlay(alignment: .topTrailing) {
                         if isPad && trailerPlaying {
-                            HeroMuteButton(size: 44).padding(.trailing, 28).padding(.top, Self.topInset + 64)
+                            HeroMediaButtons(size: 44).padding(.trailing, 28).padding(.top, Self.topInset + 64)
                                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
                         }
+                    }
+                    // ترجمة التيزر: بالأعلى تحت صف الأزرار
+                    .overlay(alignment: .top) {
+                        if trailerPlaying { HeroCaptionText(topPadding: Self.topInset + (isPad ? 120 : 56)).ignoresSafeArea(edges: .top) }
                     }
                     .animation(.easeOut(duration: 0.25), value: trailerPlaying)
                 if let e = model.error, model.movies.isEmpty {
@@ -1155,7 +1159,7 @@ struct PhoneHomeTV: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             // زر الصوت: يطلع لما يشتغل تريلر الإعلان (مكتوم من البداية)
-            if trailerPlaying { HeroMuteButton().transition(.opacity.combined(with: .scale(scale: 0.8))).padding(.trailing, 8) }
+            if trailerPlaying { HeroMediaButtons().transition(.opacity.combined(with: .scale(scale: 0.8))).padding(.trailing, 8) }
             Button(action: onProfile) {
                 Text(String(model.current?.name.first ?? "U").uppercased())
                     .font(.headline.weight(.bold)).foregroundStyle(.white)
@@ -1699,7 +1703,7 @@ struct ParallaxPoster: View {
             .onDisappear { zoom = false }
             .overlay {
                 if let t = trailer {
-                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd, onHide: onTrailerHide, muted: HeroSound.shared.muted)
+                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd, onHide: onTrailerHide, muted: HeroSound.shared.muted, cc: HeroCaptions.shared.on)
                         .id(t)          // فيديو ثاني = مشغل جديد (ما يكمل القديم بنفس المكان)
                         .opacity(trailerShown ? 1 : 0)
                         .allowsHitTesting(false)

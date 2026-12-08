@@ -1120,6 +1120,8 @@ struct DetailsView: View {
         // أزرار فوق (رجوع، تحميل ومشاركة) نرسمها بأنفسنا بدل شريط التنقل حق النظام:
         // شريط النظام كان يغير المنطقة الآمنة بعد ما تخلص حركة الفتح = الصفحة تنط لفوق آخر الحركة
         .overlay(alignment: .top) { phoneTopBar }
+        // ترجمة التيزر: بالأعلى تحت صف الأزرار
+        .overlay(alignment: .top) { if teaserShown { HeroCaptionText(topPadding: Self.topInset + 46 + 12).ignoresSafeArea(edges: .top) } }
         .fullScreenCover(isPresented: $showTrailer, onDismiss: { pickedTrailer = nil }) { TrailerPlayer(videoID: pickedTrailer ?? trailerID) }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .init("demoScrollDetails"))) { n in
@@ -1180,7 +1182,7 @@ struct DetailsView: View {
             }
             Spacer()
             // زر الصوت: يطلع لما يشتغل التيزر (مكتوم من البداية)
-            if teaserShown { HeroMuteButton(size: 46).transition(.opacity.combined(with: .scale(scale: 0.8))) }
+            if teaserShown { HeroMediaButtons(size: 46).transition(.opacity.combined(with: .scale(scale: 0.8))) }
             HStack(spacing: 0) {
                 if !vod.isSeries {
                     DownloadButton(req: { movieRequest() }, key: "movie:\(vod.id)", size: 46)
@@ -1322,7 +1324,8 @@ struct DetailsView: View {
                             onPlaying: { withAnimation(.easeOut(duration: 0.35)) { teaserShown = true } },
                             onEnd: { withAnimation(.easeInOut(duration: 0.5)) { teaserShown = false; teaser = nil } },
                             onHide: { withAnimation(.easeOut(duration: 0.2)) { teaserShown = false } },
-                            muted: HeroSound.shared.muted)
+                            muted: HeroSound.shared.muted,
+                            cc: HeroCaptions.shared.on)
                     .id(t)
                     .opacity(teaserShown ? 1 : 0)
                     .allowsHitTesting(false)
@@ -1455,7 +1458,8 @@ struct DetailsView: View {
                                         onPlaying: { withAnimation(.easeOut(duration: 0.35)) { teaserShown = true } },
                                         onEnd: { withAnimation(.easeInOut(duration: 0.5)) { teaserShown = false; teaser = nil } },
                                         onHide: { withAnimation(.easeOut(duration: 0.2)) { teaserShown = false } },
-                                        muted: HeroSound.shared.muted)
+                                        muted: HeroSound.shared.muted,
+                            cc: HeroCaptions.shared.on)
                                 .id(t)
                                 .opacity(teaserShown ? 1 : 0)
                                 .allowsHitTesting(false)
