@@ -114,7 +114,10 @@ final class PlayerController {
         return ["m3u8", "mp4", "m4v", "mov", "mp3", "m4a"].contains(ext) ? .av : .mpv
     }
 
+    @ObservationIgnored private var hostSwitches = 0
+
     func play(_ r0: PlayRequest) {
+        hostSwitches = 0
         Keyboard.hide()                     // جاي من البحث؟ الكيبورد ينزل
         var r = r0
         // محمل بالجهاز؟ نشغله منه (بدون إنترنت)
@@ -222,6 +225,14 @@ final class PlayerController {
             guard let self, self.engine == .mpv else { return }
             if error {
                 if par, self.lastMpvT < 0, let rr = self.req { self.playMPV(rr, parallel: false); return }
+                // الخادم خرب: نبدل لعنوان بديل (لو الحساب عنده) ونعيد التشغيل من نفس المكان
+                if self.hostSwitches < 4, var rr = self.req, let api = AppModel.shared.api, let nu = api.switchHost(from: rr.url) {
+                    self.hostSwitches += 1
+                    if self.lastMpvT > 0 { rr.start = self.lastMpvT }
+                    rr.url = nu; self.req = rr
+                    self.playMPV(rr, parallel: false)
+                    return
+                }
                 self.buffering = false
                 self.failed = String(localized: "تعذر التشغيل. حاول مرة أخرى أو جرب محتوى آخر.")
             } else {

@@ -8,6 +8,35 @@ struct Account: Codable, Identifiable, Hashable {
     var server: String
     var username: String
     var password: String
+    /// عناوين بديلة للخادم: لو الأساسي ما اشتغل أو خرب بعد الدخول يجرّب الباقي
+    var alts: [String]? = nil
+
+    /// كل العناوين بالترتيب (الأساسي أول)
+    var servers: [String] {
+        var out: [String] = []
+        for s in [server] + (alts ?? []) {
+            let n = Xtream.normalize(s)
+            if !n.isEmpty, !out.contains(n) { out.append(n) }
+        }
+        return out
+    }
+}
+
+/// رموز الخوادم: يكتب المستخدم الرمز بدل العنوان ويتحول لعناوين الخادم (مع البورت) — أول عنوان هو الأساسي
+enum ServerCodes {
+    static let codes: [String: [String]] = [
+        // "111": ["http://example1.com:8080", "http://example2.com:8080"],   ← العناوين تنحط هنا
+    ]
+    /// خانة الخادم: عنوان، أو عدة عناوين (سطر/فاصلة)، أو رمز → قائمة عناوين مطبّعة. فاضي = رمز مو معروف
+    static func resolve(_ text: String) -> [String] {
+        let toks = text.components(separatedBy: CharacterSet(charactersIn: " \n\t,;،")).filter { !$0.isEmpty }
+        guard !toks.isEmpty else { return [] }
+        if toks.count == 1, let c = codes[toks[0]] { return c.map(Xtream.normalize).filter { !$0.isEmpty } }
+        if toks.count == 1, toks[0].allSatisfy(\.isNumber) { return [] }
+        var out: [String] = []
+        for t in toks { let n = Xtream.normalize(t); if !out.contains(n) { out.append(n) } }
+        return out
+    }
 }
 
 // MARK: - المحتوى

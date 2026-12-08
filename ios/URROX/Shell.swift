@@ -408,7 +408,7 @@ struct LoginView: View {
                     .focused($focus, equals: .user).submitLabel(.next).onSubmit { focus = .pass }.id(Field.user)
                 field(String(localized: "كلمة المرور"), String(localized: "كلمة المرور"), $pass, secure: true, icon: "lock", content: .password)
                     .focused($focus, equals: .pass).submitLabel(.next).onSubmit { focus = .server }.id(Field.pass)
-                field(String(localized: "عنوان الخادم"), String(localized: "http://example.com:8080 أو الصق رابط الاشتراك"), $server, ltr: true, icon: "globe", content: .URL, keyboard: .URL)
+                field(String(localized: "عنوان الخادم"), String(localized: "عنوان الخادم أو الرمز (أو الصق رابط الاشتراك)"), $server, ltr: true, icon: "globe", content: .URL, keyboard: .URL)
                     .focused($focus, equals: .server)
                     .submitLabel(.go)
                     .onSubmit { focus = nil; Task { await submit() } }        // زر "انتقال" في الكيبورد يدخل مباشرة
@@ -446,7 +446,7 @@ struct LoginView: View {
         }
         .animation(.easeOut(duration: 0.2), value: focus == nil)
         }
-        .onAppear { if let e = edit { name = e.name; user = e.username; pass = e.password; server = e.server } }
+        .onAppear { if let e = edit { name = e.name; user = e.username; pass = e.password; server = e.servers.joined(separator: ", ") } }
         .alert("استرجاع النسخة", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } })) {
             Button((picked?.password ?? "").isEmpty ? String(localized: "تعبئة البيانات") : String(localized: "استرجاع ودخول")) {
                 guard let b = picked else { return }
@@ -527,8 +527,10 @@ struct LoginView: View {
     private func submit() async {
         splitLink()
         guard !user.isEmpty, !pass.isEmpty, !server.isEmpty else { err = String(localized: "املأ جميع الحقول"); return }
+        let list = ServerCodes.resolve(server)
+        guard let first = list.first else { err = String(localized: "الرمز غير معروف — اكتب عنوان الخادم أو رمز صحيح"); return }
         busy = true; err = nil
-        let a = Account(id: edit?.id ?? UUID().uuidString, name: name.isEmpty ? user : name, server: server, username: user, password: pass)
+        let a = Account(id: edit?.id ?? UUID().uuidString, name: name.isEmpty ? user : name, server: first, username: user, password: pass, alts: list.count > 1 ? Array(list.dropFirst()) : nil)
         do {
             if edit != nil { try await model.updateAccount(a) } else { try await model.addAccount(a) }
             if let b = pendingBackup { model.applyBackup(b); pendingBackup = nil }      // النسخة الاحتياطية

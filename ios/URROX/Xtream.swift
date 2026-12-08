@@ -3,15 +3,27 @@ import Foundation
 /// اتصال سيرفر Xtream Codes (نفس طلبات نسخة الأندرويد)
 final class Xtream: @unchecked Sendable {
     let acc: Account
-    let base: String
+    /// كل عناوين الخادم: الأساسي أول، والباقي بدائل تنجرّب تلقائياً لو الحالي ما اشتغل
+    let hosts: [String]
+    private let lock = NSLock()
+    nonisolated(unsafe) private var _base: String
+    /// العنوان اللي شغال الحين (يتبدل لما يفشل)
+    var base: String { lock.lock(); defer { lock.unlock() }; return _base }
     private let session: URLSession
+
+    static func normalize(_ s: String) -> String {
+        var b = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if b.isEmpty { return "" }
+        if !b.lowercased().hasPrefix("http") { b = "http://" + b }
+        while b.hasSuffix("/") { b.removeLast() }
+        return b
+    }
 
     init(_ acc: Account) {
         self.acc = acc
-        var b = acc.server.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !b.lowercased().hasPrefix("http") { b = "http://" + b }
-        while b.hasSuffix("/") { b.removeLast() }
-        base = b
+        let hs = acc.servers.isEmpty ? [Xtream.normalize(acc.server)] : acc.servers
+        hosts = hs
+        _base = hs[0]
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 45                  // قوائم الأفلام كبيرة على بعض السيرفرات
         cfg.httpMaximumConnectionsPerHost = 6
@@ -26,6 +38,38 @@ final class Xtream: @unchecked Sendable {
         return "\(u)/\(p)"
     }
 
+    /// المشغل فشل (الخادم خرب): نبدل لعنوان بديل. يرجع الرابط بالعنوان الجديد أو nil لو ما فيه بديل
+    func switchHost(from url: URL) -> URL? {
+        let s = url.absoluteString
+        let cur = hosts.first { s.hasPrefix($0) } ?? base
+        guard hosts.count > 1, let i = hosts.firstIndex(of: cur) else { return nil }
+        let next = hosts[(i + 1) % hosts.count]
+        guard next != cur else { return nil }
+        lock.lock(); _base = next; lock.unlock()
+        return URL(string: next + s.dropFirst(cur.count))
+    }
+
+    /// جرّب العنوان الحالي، ولو فشل بسبب اتصال/خطأ خادم (5xx) جرّب الباقي، والناجح يصير الحالي. أخطاء الدخول ما تنتقل.
+    private func failover<T>(_ run: (String) async throws -> T) async throws -> T {
+        var last: Error?
+        let cur = base
+        for h in [cur] + hosts.filter({ $0 != cur }) {
+            do {
+                let r = try await run(h)
+                lock.lock(); _base = h; lock.unlock()
+                return r
+            } catch {
+                if error is CancellationError { throw error }
+                if let xe = error as? XError {
+                    if case .http(let c) = xe, c >= 500 { last = error; continue }
+                    throw error          // دخول غلط / خطأ عادي: ما نبدل العنوان
+                }
+                last = error
+            }
+        }
+        throw last ?? XError.badServer
+    }
+
     // MARK: روابط التشغيل
     func liveURL(_ id: String, fmt: String = "m3u8") -> URL? { URL(string: "\(base)/live/\(up)/\(id).\(fmt)") }
     func vodURL(_ id: String, ext: String) -> URL? { URL(string: "\(base)/movie/\(up)/\(id).\(ext)") }
@@ -36,7 +80,11 @@ final class Xtream: @unchecked Sendable {
     typealias Progress = @Sendable (Double) -> Void
 
     private func api(_ action: String?, _ extra: [String: String] = [:], progress: Progress? = nil) async throws -> Any {
-        var c = URLComponents(string: "\(base)/player_api.php")!
+        try await failover { h in try await apiOnce(h, action, extra, progress: progress) }
+    }
+
+    private func apiOnce(_ host: String, _ action: String?, _ extra: [String: String], progress: Progress?) async throws -> Any {
+        var c = URLComponents(string: "\(host)/player_api.php")!
         var q = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
         if let action { q.append(URLQueryItem(name: "action", value: action)) }
         for (k, v) in extra { q.append(URLQueryItem(name: k, value: v)) }
@@ -109,7 +157,7 @@ final class Xtream: @unchecked Sendable {
     private static let infoLock = NSLock()
     nonisolated(unsafe) private static var vodCache: [String: [String: Any]] = [:]
     nonisolated(unsafe) private static var seriesCache: [String: (info: [String: Any], seasons: [Int: [Episode]])] = [:]
-    private func cacheKey(_ id: String) -> String { "\(base)|\(acc.username)|\(id)" }
+    private func cacheKey(_ id: String) -> String { "\(hosts[0])|\(acc.username)|\(id)" }
 
     /// معلومات المسلسل + الحلقات مرتبة حسب الموسم
     func seriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {

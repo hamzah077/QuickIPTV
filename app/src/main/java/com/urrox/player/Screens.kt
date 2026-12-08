@@ -244,7 +244,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
                 .setMessage(info)
                 .setPositiveButton(if (acc?.password.isNullOrEmpty()) "تعبئة البيانات" else "استرجاع ودخول") { _, _ ->
                     pendingBackup = o
-                    acc?.let { name.setText(it.name); user.setText(it.username); server.setText(it.server); if (it.password.isNotEmpty()) pass.setText(it.password) }
+                    acc?.let { name.setText(it.name); user.setText(it.username); server.setText(it.servers.joinToString(", ")); if (it.password.isNotEmpty()) pass.setText(it.password) }
                     if (!acc?.password.isNullOrEmpty()) submit() else pass.requestFocus()
                 }
                 .setNegativeButton("إلغاء", null).show()
