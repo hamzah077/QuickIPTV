@@ -903,7 +903,7 @@ class DetailsActivity : Activity() {
         val W = resources.displayMetrics.widthPixels
         val H = resources.displayMetrics.heightPixels
         // أقصر من قبل: الرفوف/الحلقات تبدأ تحت القصة على طول (قبل: فراغ كبير تحتها)
-        val heroH = (H * (if (series) 0.66f else 0.8f)).toInt()
+        val heroH = (H * (if (series) 0.58f else 0.6f)).toInt().coerceAtLeast(dp(if (series) 300 else 320) + inT).coerceAtMost((H * 0.9f).toInt())
         val keepY = phoneScroll?.scrollY ?: 0
         val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         phoneScroll = sc
@@ -925,11 +925,18 @@ class DetailsActivity : Activity() {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
                 intArrayOf(0xF2000000.toInt(), 0xB3000000.toInt(), 0x4D000000, 0x00000000))
         }.also { sideBlack = it }, FrameLayout.LayoutParams(MATCH, MATCH))
-        hero.addView(View(this).apply {
+        // رمادي ذايب (يطلع والتيزر شغال): خفيف من جهة الكتابة، وتحت الفلم والبوستر يذوب بلون الصفحة
+        hero.addView(FrameLayout(this).apply {
             alpha = 0f
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
-                intArrayOf(0xD92C2C30.toInt(), 0xA62C2C30.toInt(), 0x4D2C2C30, 0x002C2C30))
-        }.also { sideGray = it }, FrameLayout.LayoutParams((W * 0.62f).toInt(), MATCH, Gravity.END))
+            addView(View(this@DetailsActivity).apply {
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
+                    intArrayOf(0x802C2C30.toInt(), 0x402C2C30, 0x002C2C30))
+            }, FrameLayout.LayoutParams((W * 0.5f).toInt(), MATCH, Gravity.END))
+            addView(View(this@DetailsActivity).apply {
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                    intArrayOf(0xF22C2C30.toInt(), 0xB32C2C30.toInt(), 0x002C2C30))
+            }, FrameLayout.LayoutParams(MATCH, (heroH * 0.6f).toInt(), Gravity.BOTTOM))
+        }.also { sideGray = it }, FrameLayout.LayoutParams(MATCH, MATCH))
         hero.addView(View(this).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(C.BG, bg or 0x00000000))
