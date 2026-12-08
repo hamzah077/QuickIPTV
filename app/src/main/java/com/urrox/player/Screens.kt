@@ -430,6 +430,18 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
     }
 
     /** صفحة الإعلان: الصورة والتظليل (أول عنصرين) — تكبر مع السحب، وتتحرك أبطأ وتغمق مع التمرير لفوق */
+    /** الصفحة اللي تغطي أكبر جزء من الإعلان (مو لازم تظهر كاملة) */
+    private fun heroCurOf(rv: RecyclerView): Int {
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return -1
+        var best = -1; var bestW = 0
+        for (k in 0 until lm.childCount) {
+            val v = lm.getChildAt(k) ?: continue
+            val w = minOf(v.right, rv.width) - maxOf(v.left, 0)
+            if (w > bestW) { bestW = w; best = lm.getPosition(v) }
+        }
+        return best
+    }
+
     private fun heroFx(f: FrameLayout) {
         val h = heroH.toFloat().coerceAtLeast(1f)
         val s = (h + pull) / h
@@ -758,7 +770,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     if (st != RecyclerView.SCROLL_STATE_IDLE) return
                     for (k in 0 until rv.childCount) rv.getChildAt(k).alpha = 1f
                     textLayer.animate().alpha(1f).setDuration(150).start()
-                    (rv.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }?.let { showText(it) }
+                    heroCurOf(rv).takeIf { it >= 0 }?.let { showText(it) }
                 }
             })
             // نقاط الصفحات
@@ -778,7 +790,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     override fun run() {
                         if (!pager.isAttachedToWindow) return
                         if (trailerWeb == null && pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home" && a.hasWindowFocus() && items.size > 1) {
-                            val cur = (pager.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition()
+                            val cur = heroCurOf(pager)
                             if (cur >= 0) pager.smoothScrollToPosition((cur + 1) % items.size)
                         }
                         pager.postDelayed(this, 7000)
@@ -789,7 +801,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
                         if (st == RecyclerView.SCROLL_STATE_DRAGGING) { rv.removeCallbacks(tick); rv.postDelayed(tick, 7000) }
                         if (st != RecyclerView.SCROLL_STATE_IDLE) return
-                        (rv.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }?.let { paint(it) }
+                        heroCurOf(rv).takeIf { it >= 0 }?.let { paint(it) }
                     }
                 })
                 box.addView(dots, FrameLayout.LayoutParams(MATCH, a.dp(6), Gravity.TOP).apply { topMargin = h - a.dp(16) })
@@ -827,7 +839,9 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 
     private fun heroTrailers(pager: RecyclerView, slot: FrameLayout, items: List<HeroItem>, h: Int) {
         if (a.tv) return
-        fun cur() = (pager.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition()
+        // الصفحة الظاهرة: أكثر وحدة تغطي الشاشة (ما نشترط ظهورها كاملة: بالعرض كانت تقف بالنص والتيزر ما يشتغل)
+        fun cur(): Int = heroCurOf(pager)
+        var snapTried = false
         fun stop() {
             val w = trailerWeb ?: return
             trailerWeb = null
@@ -876,19 +890,16 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         arm = Runnable { pager.removeCallbacks(start); if (trailerWeb == null) pager.postDelayed(start, 300) }
         pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
-                if (st == RecyclerView.SCROLL_STATE_DRAGGING) { pager.removeCallbacks(start); stop() }
+                if (st == RecyclerView.SCROLL_STATE_DRAGGING) { snapTried = false; pager.removeCallbacks(start); stop() }
                 if (st == RecyclerView.SCROLL_STATE_IDLE) {
-                    // وقف بين صفحتين (نص الصورة): كمّل لأقرب صفحة بدل ما يبقى واقف بالنص
+                    // وقف بين صفحتين (نص الصورة): مرة وحدة نكمل لأقرب صفحة، وبعدها نبدأ التيزر عادي
                     val lm = rv.layoutManager as? LinearLayoutManager
-                    if (lm != null && lm.findFirstCompletelyVisibleItemPosition() < 0) {
-                        val f = lm.findFirstVisibleItemPosition()
-                        val v = lm.findViewByPosition(f)
-                        if (f >= 0 && v != null) {
-                            val shown = (minOf(v.right, rv.width) - maxOf(v.left, 0)).coerceAtLeast(0)
-                            val target = (if (shown * 2 >= rv.width) f else f + 1).coerceIn(0, items.size - 1)
-                            rv.post { rv.smoothScrollToPosition(target) }
-                            return
-                        }
+                    val c = cur()
+                    val v = if (c >= 0) lm?.findViewByPosition(c) else null
+                    if (v != null && kotlin.math.abs(v.left) > 3 && !snapTried) {
+                        snapTried = true
+                        rv.post { rv.smoothScrollToPosition(c) }
+                        return
                     }
                     arm.run()
                 }
