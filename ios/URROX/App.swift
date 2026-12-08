@@ -360,6 +360,7 @@ struct DemoLoginShell: View {
                 for h in hosts {
                     var c = URLComponents(string: "\(h)/player_api.php")!
                     c.queryItems = [URLQueryItem(name: "username", value: u), URLQueryItem(name: "password", value: p)]
+                    c.percentEncodedQuery = Xtream.plusSafe(c.percentEncodedQuery)
                     var r = URLRequest(url: c.url!); r.timeoutInterval = 8
                     r.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
                     let t0 = Date()
@@ -392,6 +393,12 @@ struct DemoTrailerShell: View {
                 }
                 .frame(width: g.size.width, height: g.size.height * 0.74)
                 .clipped()
+                .task {
+                    // -heroCCLate: الترجمة تنشغل بعد ما يبدأ التيزر (زي المستخدم لما يضغط CC)
+                    guard DebugFlags.value("-heroCCLate") != nil else { return }
+                    try? await Task.sleep(for: .seconds(10))
+                    HeroCaptions.shared.on = true; dbg("DEMO cc toggled on late")
+                }
             }
             .ignoresSafeArea()
         }

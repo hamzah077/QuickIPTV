@@ -345,6 +345,7 @@ struct HeroTrailer: UIViewRepresentable {
         var segs = document.querySelectorAll('.ytp-caption-segment'), t = '';
         for (var i = 0; i < segs.length; i++) t += (t ? ' ' : '') + segs[i].textContent;
         t = t.replace(/\\s+/g, ' ').trim();
+        if (/الإعدادات|settings|Einstellungen|configuración|paramètres/i.test(t) && t.length < 120) t = t.replace(/^.*?(الإعدادات|settings|Einstellungen|configuración|paramètres)/i, '').trim();
         if (t !== lastCC) { lastCC = t; try { window.webkit.messageHandlers.urrox.postMessage('cc:' + t); } catch(e) {} }
       }, 250);
       setTimeout(function(){
@@ -372,16 +373,13 @@ var ids='\(id)'.split(','), ix=0;
 function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;post('failed');}},ix+1<ids.length?5000:12000); }
 function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
 // (أزرار يوتيوب مخفية من داخل المشغل نفسه — playerCSS — فالبوستر يختفي أول ما يمشي الفيديو)
-var HOLD=0.25, ccOn=false;
+var HOLD=0.25, ccOn=false, ccPicked=false;
 // الترجمة: عربي لو موجودة، وإلا إنجليزي
-function setCC(on){
-  ccOn=on;
-  try{ if(!on){player.unloadModule('captions');return;} player.loadModule('captions'); }catch(e){post('diag:cc loadModule fail '+e);return;}
-  post('diag:cc on');
-  ccTry(0);
-}
+// الترجمة تنحمل دايم من البداية (cc_load_policy:1) — يوتيوب ما يحمّلها لو انطلبت بعد ما يبدأ الفيديو.
+// التطبيق يعرض النص بس لما زر CC شغال (ترجمة يوتيوب نفسها مخفية بالصفحة)
+function setCC(on){ ccOn=on; if(on){ try{player.loadModule('captions');}catch(e){} ccTry(0); } }
 function ccTry(n){
-  if(!ccOn||n>14)return;
+  if(n>14)return;
   try{
     var l=player.getOption('captions','tracklist')||[];
     if(n%3===0)post('diag:cc try '+n+' tracks='+l.map(function(t){return t.languageCode}).join('/'));
@@ -408,11 +406,11 @@ function want(){
 }
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube.com',
-    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:\(cc ? 1 : 0),cc_lang_pref:'ar',hl:'ar',origin:'https://urrox.app'},
+    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:1,cc_lang_pref:'ar',hl:'ar',origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){
               window.webkit.messageHandlers.urrox.postMessage('diag:state '+e.data+' t='+(player.getCurrentTime?player.getCurrentTime().toFixed(1):''));
-              if(e.data===1){want();return;}
+              if(e.data===1){if(!ccPicked){ccPicked=true;ccTry(0);}want();return;}
               if(timer){clearInterval(timer);timer=null;}
               if(e.data===0){post('ended');return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;post('hide');}

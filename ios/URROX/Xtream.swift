@@ -11,6 +11,9 @@ final class Xtream: @unchecked Sendable {
     var base: String { lock.lock(); defer { lock.unlock() }; return _base }
     private let session: URLSession
 
+    /// «+» بالاسم أو كلمة المرور: URLComponents يخليها زي ما هي والسيرفر يقراها مسافة = دخول غلط. نرمزها %2B (زي الأندرويد)
+    static func plusSafe(_ q: String?) -> String? { q?.replacingOccurrences(of: "+", with: "%2B") }
+
     static func normalize(_ s: String) -> String {
         var b = s.trimmingCharacters(in: .whitespacesAndNewlines)
         if b.isEmpty { return "" }
@@ -89,6 +92,7 @@ final class Xtream: @unchecked Sendable {
         if let action { q.append(URLQueryItem(name: "action", value: action)) }
         for (k, v) in extra { q.append(URLQueryItem(name: k, value: v)) }
         c.queryItems = q
+        c.percentEncodedQuery = Xtream.plusSafe(c.percentEncodedQuery)
         guard let url = c.url else { throw XError.badServer }
         // الطلبات العادية (تسجيل الدخول وغيره): طلب عادي بدون أي إضافات — العداد بس لقوائم التحديث
         guard let progress else {
@@ -125,14 +129,20 @@ final class Xtream: @unchecked Sendable {
     /// كل سيرفر له ١٥ ثانية (مثل الأندرويد تقريباً) — السيرفرات البطيئة كانت تاخذ أكثر من ٥ ثواني = «انتهت مهلة الطلب»
     func login() async throws -> [String: Any] {
         let hs = hosts
-        let (host, data): (String, Data) = try await withThrowingTaskGroup(of: (String, Data)?.self) { g in
+        let (host, data): (String, Data) = try await withThrowingTaskGroup(of: Result<(String, Data), Error>.self) { g in
             for h in hs {
                 g.addTask { [self] in
-                    do { return (h, try await self.loginData(h)) } catch { return nil }
+                    do { return .success((h, try await self.loginData(h))) } catch { return .failure(error) }
                 }
             }
-            for try await r in g { if let r { g.cancelAll(); return r } }
-            throw XError.unreachable
+            var refused = false          // سيرفر رد بس رفض البيانات (401/403/404) = الاسم أو كلمة المرور غلط، مو انقطاع
+            for try await r in g {
+                switch r {
+                case .success(let v): g.cancelAll(); return v
+                case .failure(let e): if case XError.http(let c) = e, (400..<500).contains(c) { refused = true }
+                }
+            }
+            throw refused ? XError.badLogin : XError.unreachable
         }
         lock.lock(); _base = host; lock.unlock()
         guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],
@@ -144,6 +154,7 @@ final class Xtream: @unchecked Sendable {
     private func loginData(_ host: String) async throws -> Data {
         var c = URLComponents(string: "\(host)/player_api.php")!
         c.queryItems = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
+        c.percentEncodedQuery = Xtream.plusSafe(c.percentEncodedQuery)
         guard let url = c.url else { throw XError.badServer }
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
