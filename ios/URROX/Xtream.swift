@@ -93,7 +93,7 @@ final class Xtream: @unchecked Sendable {
         // الطلبات العادية (تسجيل الدخول وغيره): طلب عادي بدون أي إضافات — العداد بس لقوائم التحديث
         guard let progress else {
             var req = URLRequest(url: url)
-            if action == nil { req.timeoutInterval = 5 }          // فحص الدخول: سيرفر ميت ما نستنى عليه أكثر من ٥ ثواني (والعناوين البديلة تنتظر)
+            if action == nil { req.timeoutInterval = 15 }
             let (data, resp) = try await session.data(for: req)
             if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
             return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
@@ -121,10 +121,37 @@ final class Xtream: @unchecked Sendable {
     }
 
     /// تسجيل الدخول: يرجع معلومات الاشتراك
+    /// كل العناوين تنجرّب مع بعض بنفس الوقت (مو وحدة ورا الثانية): أول سيرفر يرد بدخول صحيح يصير الحالي.
+    /// كل سيرفر له ١٥ ثانية (مثل الأندرويد تقريباً) — السيرفرات البطيئة كانت تاخذ أكثر من ٥ ثواني = «انتهت مهلة الطلب»
     func login() async throws -> [String: Any] {
-        guard let o = try await api(nil) as? [String: Any], let ui = o["user_info"] as? [String: Any] else { throw XError.badLogin }
-        if (ui.str("auth") == "0") { throw XError.badLogin }
+        let hs = hosts
+        let (host, data): (String, Data) = try await withThrowingTaskGroup(of: (String, Data)?.self) { g in
+            for h in hs {
+                g.addTask { [self] in
+                    do { return (h, try await self.loginData(h)) } catch { return nil }
+                }
+            }
+            for try await r in g { if let r { g.cancelAll(); return r } }
+            throw XError.unreachable
+        }
+        lock.lock(); _base = host; lock.unlock()
+        guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],
+              let ui = o["user_info"] as? [String: Any], ui.str("auth") != "0" else { throw XError.badLogin }
         return ui
+    }
+
+    /// رد سيرفر واحد لتسجيل الدخول (يرمي خطأ لو ما رد، أو رد بشي مو حساب Xtream)
+    private func loginData(_ host: String) async throws -> Data {
+        var c = URLComponents(string: "\(host)/player_api.php")!
+        c.queryItems = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
+        guard let url = c.url else { throw XError.badServer }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 15
+        let (data, resp) = try await session.data(for: req)
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
+        guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],
+              o["user_info"] is [String: Any] else { throw XError.badServer }
+        return data
     }
 
     func liveCategories() async throws -> [Category] {
@@ -223,12 +250,13 @@ final class Xtream: @unchecked Sendable {
 }
 
 enum XError: LocalizedError {
-    case badServer, badLogin, http(Int)
+    case badServer, badLogin, http(Int), unreachable
     var errorDescription: String? {
         switch self {
         case .badServer: return String(localized: "عنوان الخادم غير صحيح")
         case .badLogin: return String(localized: "اسم المستخدم أو كلمة المرور غير صحيحة")
         case .http(let c): return String(localized: "رد الخادم بخطأ (\(c))")
+        case .unreachable: return String(localized: "ما رد أي سيرفر — تأكد من الاتصال أو جرّب بعد شوي")
         }
     }
 }

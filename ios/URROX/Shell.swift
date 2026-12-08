@@ -415,7 +415,7 @@ struct LoginView: View {
                     .id(Field.server)
                 if let err { Text(err).font(.footnote).foregroundStyle(Theme.red) }
                 if busy {
-                    HStack(spacing: 8) { ProgressView(); Text("جار البحث عن سيرفر شغّال…").font(.footnote).foregroundStyle(Theme.muted) }
+                    HStack(spacing: 8) { ProgressView(); Text("جار البحث عن سيرفر شغّال… (يجرّب كل العناوين مع بعض)").font(.footnote).foregroundStyle(Theme.muted) }
                         .frame(maxWidth: .infinity)
                 }
                 Button { focus = nil; Task { await submit() } } label: {

@@ -231,7 +231,7 @@ struct HeroTrailer: UIViewRepresentable {
         w.clipsToBounds = true
         if !mobileTest { w.customUserAgent = Self.desktopUA }
         context.coordinator.web = w
-        w.loadHTMLString(Self.html(videoID), baseURL: URL(string: "https://urrox.app/"))
+        w.loadHTMLString(Self.html(videoID, cc: context.coordinator.cc), baseURL: URL(string: "https://urrox.app/"))
         return w
     }
 
@@ -287,7 +287,7 @@ struct HeroTrailer: UIViewRepresentable {
                     // نسخة الكمبيوتر ما اشتغلت على هالجهاز: نرجع لمشغل الجوال (أحسن من ما يطلع تريلر)
                     self.desktop = false
                     self.web?.customUserAgent = nil
-                    self.web?.loadHTMLString(HeroTrailer.html(self.videoID), baseURL: URL(string: "https://urrox.app/"))
+                    self.web?.loadHTMLString(HeroTrailer.html(self.videoID, cc: self.cc), baseURL: URL(string: "https://urrox.app/"))
                 default: self.done = true; MainActor.assumeIsolated { HeroCaptions.shared.text = "" }; self.onEnd()
                 }
             }
@@ -330,7 +330,7 @@ struct HeroTrailer: UIViewRepresentable {
     """
 
     /// الفيديو ١٦:٩ يتعبى بمكان الصورة (أطول ٢٠٪ = عنوان يوتيوب فوق وشعاره تحت برا) وبالنص
-    static func html(_ id: String) -> String { """
+    static func html(_ id: String, cc: Bool = false) -> String { """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="preconnect" href="https://www.youtube.com"><link rel="preconnect" href="https://i.ytimg.com"><link rel="preconnect" href="https://www.google.com">
@@ -383,7 +383,7 @@ function want(){
 }
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube.com',
-    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
+    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:\(cc ? 1 : 0),cc_lang_pref:'ar',hl:'ar',origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){
               window.webkit.messageHandlers.urrox.postMessage('diag:state '+e.data+' t='+(player.getCurrentTime?player.getCurrentTime().toFixed(1):''));
