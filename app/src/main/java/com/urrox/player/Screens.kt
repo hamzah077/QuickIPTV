@@ -877,7 +877,21 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
                 if (st == RecyclerView.SCROLL_STATE_DRAGGING) { pager.removeCallbacks(start); stop() }
-                if (st == RecyclerView.SCROLL_STATE_IDLE) arm.run()
+                if (st == RecyclerView.SCROLL_STATE_IDLE) {
+                    // وقف بين صفحتين (نص الصورة): كمّل لأقرب صفحة بدل ما يبقى واقف بالنص
+                    val lm = rv.layoutManager as? LinearLayoutManager
+                    if (lm != null && lm.findFirstCompletelyVisibleItemPosition() < 0) {
+                        val f = lm.findFirstVisibleItemPosition()
+                        val v = lm.findViewByPosition(f)
+                        if (f >= 0 && v != null) {
+                            val shown = (minOf(v.right, rv.width) - maxOf(v.left, 0)).coerceAtLeast(0)
+                            val target = (if (shown * 2 >= rv.width) f else f + 1).coerceIn(0, items.size - 1)
+                            rv.post { rv.smoothScrollToPosition(target) }
+                            return
+                        }
+                    }
+                    arm.run()
+                }
             }
         })
         val watch = object : Runnable {
@@ -990,14 +1004,14 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         // العرض: جهة الكتابة (يمين) غامقة وتذوب للجهة الثانية
         if (wide) f.addView(View(a).apply {
-            val bg = C.BG and 0x00FFFFFF
+            val bg = (if (C.light) 0xFF111317.toInt() else C.BG) and 0x00FFFFFF          // الفاتح: الكتابة بيضاء فوق الصورة = التظليل يبقى داكن
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
                 intArrayOf(bg or 0xE6000000.toInt(), bg or 0x80000000.toInt(), bg or 0x00000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
         f.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x40000000, 0x00000000, 0x00000000, (C.BG and 0x00FFFFFF) or 0xA6000000.toInt(), C.BG))
+                intArrayOf(0x40000000, 0x00000000, 0x00000000, ((if (C.light) 0xFF111317.toInt() else C.BG) and 0x00FFFFFF) or 0xA6000000.toInt(), C.BG))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         f.setOnClickListener { x.open() }
     }

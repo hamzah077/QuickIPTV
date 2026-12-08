@@ -116,12 +116,13 @@ object HeroTeaser {
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
 #w{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;pointer-events:none}
-#p{position:absolute;left:50%;top:50%;--cw:max(213.4vh,120vw);width:var(--cw);height:calc(var(--cw)*0.5625);transform:translate(-50%,-50%);pointer-events:none}</style></head>
+#p{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}</style></head>
 <body><div id="w"><div id="p"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var ids='$id'.split(','), ix=0, guard=null;
 function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
+(function(){var w=window.innerWidth,h=window.innerHeight,cw=Math.max(h*2.134,w*1.2),p=document.getElementById('p');p.style.width=cw+'px';p.style.height=(cw*0.5625)+'px';})();
 var player, started=false, shown=false, timer=null;
 function want(){
   if(timer)return;

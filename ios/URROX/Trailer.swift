@@ -266,10 +266,11 @@ struct HeroTrailer: UIViewRepresentable {
 <link rel="preconnect" href="https://www.youtube.com"><link rel="preconnect" href="https://i.ytimg.com"><link rel="preconnect" href="https://www.google.com">
 <style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
 #w{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-#p{position:absolute;left:50%;top:50%;--cw:max(213.4vh,120vw);width:var(--cw);height:calc(var(--cw)*0.5625);transform:translate(-50%,-50%);pointer-events:none}</style></head>
+#p{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}</style></head>
 <body><div id="w"><div id="p"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
+(function(){var w=window.innerWidth,h=window.innerHeight,cw=Math.max(h*2.134,w*1.2),p=document.getElementById('p');p.style.width=cw+'px';p.style.height=(cw*0.5625)+'px';})();
 var player, started=false, shown=false, timer=null, guard=null;
 // أكثر من تريلر (الرسمي أول): لو يوتيوب منع تضمين واحد أو فشل، يجرب اللي بعده
 var ids='\(id)'.split(','), ix=0;
