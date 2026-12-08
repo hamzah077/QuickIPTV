@@ -29,10 +29,8 @@ final class SyncService {
     var ready: Bool { on && !url.trimmingCharacters(in: .whitespaces).isEmpty && model?.current != nil }
 
     static func syncId(server: String, username: String, password: String) -> String {
-        var s = server.trimmingCharacters(in: .whitespaces).lowercased()
-        for p in ["http://", "https://"] where s.hasPrefix(p) { s.removeFirst(p.count) }
-        while s.hasSuffix("/") { s.removeLast() }
-        let raw = "v2|\(s)|\(username.trimmingCharacters(in: .whitespaces).lowercased())|\(password)|\(secret)"
+        // v3: اسم المستخدم + كلمة المرور فقط (بدون الخادم) — نفس الحساب على أي عنوان/رمز يتزامن
+        let raw = "v3|\(username.trimmingCharacters(in: .whitespaces).lowercased())|\(password)|\(secret)"
         return SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 

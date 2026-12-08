@@ -22,8 +22,8 @@ object Sync {
     val busy get() = running.get()
 
     fun syncId(acc: Account): String {
-        val server = acc.server.trim().lowercase().removePrefix("http://").removePrefix("https://").trimEnd('/')
-        val raw = "v2|$server|${acc.username.trim().lowercase()}|${acc.password}|$SECRET"
+        // v3: اسم المستخدم + كلمة المرور فقط (بدون الخادم) — نفس الحساب على أي عنوان/رمز يتزامن
+        val raw = "v3|${acc.username.trim().lowercase()}|${acc.password}|$SECRET"
         return MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
