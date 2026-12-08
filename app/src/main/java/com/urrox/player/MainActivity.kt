@@ -117,9 +117,9 @@ class MainActivity : Activity() {
 
     companion object {
         /** الشريط الجانبي (Material 3): لون الحاويات الثابتة، وكبسولة المختار، ولون غير المختار */
-        private const val RAIL_BG = 0xFF1C1C1E.toInt()
+        private val RAIL_BG get() = if (C.light) 0xFFFFFFFF.toInt() else 0xFF1C1C1E.toInt()
         private const val RAIL_INDICATOR = 0xFF3A3A3F.toInt()
-        private const val RAIL_MUTED = 0xFFC4C6CC.toInt()
+        private val RAIL_MUTED get() = if (C.light) 0xFF8E8E93.toInt() else 0xFFC4C6CC.toInt()
         private const val REQ_AVATAR = 7731
         private const val REQ_BACKUP = 7732
         private const val REQ_VOICE = 7733
@@ -933,6 +933,8 @@ class MainActivity : Activity() {
     }
 
     /** ألوان زر القائمة: مركز = داكن على أبيض، القسم الحالي = أبيض، الباقي = رمادي. */
+    private fun railOn() = if (C.light) C.ACCENT else 0xFFFFFFFF.toInt()
+
     private fun railTint(b: View, key: String, focused: Boolean = b.hasFocus()) {
         // القسم اللي أنت فيه: أحمر (نمط نتفلكس)، والمحدد داكن على أبيض
         val glass = Glass.on
@@ -1126,10 +1128,10 @@ class MainActivity : Activity() {
             if (landscape) {
                 // الشريط الجانبي: الكبسولة خلف الأيقونة بس (Material 3)
                 val icv = b.findViewWithTag<android.widget.ImageView>("ic")
-                icv?.imageTintList = android.content.res.ColorStateList.valueOf(if (on) 0xFFFFFFFF.toInt() else RAIL_MUTED)
+                icv?.imageTintList = android.content.res.ColorStateList.valueOf(if (on) railOn() else RAIL_MUTED)
                 icv?.background = if (on) rounded(RAIL_INDICATOR, dpf(16f)) else null
                 b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
-                    t.setTextColor(if (on) 0xFFFFFFFF.toInt() else RAIL_MUTED); t.typeface = if (on) Fonts.bold else Fonts.regular
+                    t.setTextColor(if (on) railOn() else RAIL_MUTED); t.typeface = if (on) Fonts.bold else Fonts.regular
                 }
                 b.background = focusBg(radius = 16, selected = 0)
             } else b.background = if (on) rounded(0x26FFFFFF, dpf(24f)) else focusBg(radius = 24, selected = 0)

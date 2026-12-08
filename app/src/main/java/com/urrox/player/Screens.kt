@@ -1591,7 +1591,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(14), a.dp(16), 0) }
         col.addView(a.text("بحث", 28f, C.TEXT, bold = true).apply { setPadding(a.dp(2), 0, 0, a.dp(10)) })
         input.apply {
-            background = rounded(0xFF1C1C1F.toInt(), a.dpf(12f))
+            background = rounded(if (C.light) 0xFFFFFFFF.toInt() else 0xFF1C1C1F.toInt(), a.dpf(12f))
             setPaddingRelative(a.dp(12), a.dp(10), a.dp(12), a.dp(10))
             hint = "أفلام، مسلسلات، قنوات"
             val ic = a.getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(C.MUTED); setBounds(0, 0, a.dp(18), a.dp(18)) }
@@ -1656,7 +1656,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
         list.forEach { t ->
             rr.addView(a.text("🕘 $t", 13.5f, C.TEXT).apply {
                 setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7)); isClickable = true
-                background = a.focusBg(normal = 0xFF1C1C1F.toInt(), radius = 17)
+                background = a.focusBg(normal = if (C.light) 0xFFFFFFFF.toInt() else 0xFF1C1C1F.toInt(), radius = 17)
                 setOnClickListener { input.setText(t); input.setSelection(t.length) }
             }, lp(WRAP, WRAP).apply { marginEnd = a.dp(8) })
         }
