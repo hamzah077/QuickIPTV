@@ -118,6 +118,9 @@ class DetailsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         C.resolve(this)
+        // صفحة جديدة: ما ننقل «ارجع عمودي» قديم من مشغل سابق (كان يقلب الصفحة عمودي لحاله)
+        VodHandoff.toPortrait = false
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         Glass.tv = isTv()
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         edgeToEdge()
