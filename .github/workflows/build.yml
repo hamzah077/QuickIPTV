@@ -44,6 +44,7 @@ jobs:
 
       # نسخة رامون: نبدّل شعار التلفزيون بس (نفس الحزمة والتوقيع = تتثبّت فوق النسخة القديمة)
       - name: Build RaMoN APK
+        if: ${{ !contains(github.event.head_commit.message, '[universal-only]') }}   # [universal-only] = العادية بس بدون رامون
         run: |
           cp -r branding/ramon/res/. app/src/main/res/
           ./gradlew --no-daemon :app:assembleRelease
@@ -69,6 +70,7 @@ jobs:
           files: dist/normal/*.apk
 
       - name: Publish RaMoN release
+        if: ${{ !contains(github.event.head_commit.message, '[universal-only]') }}   # [universal-only] = العادية بس بدون رامون
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}-ramon
