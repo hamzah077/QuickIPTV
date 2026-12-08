@@ -133,10 +133,35 @@ struct HeroCCButton: View {
     }
 }
 
-/// أزرار التيزر: الترجمة ثم الصوت
+/// أزرار التيزر: كبسولة زجاج وحدة فيها الترجمة والصوت (زي كبسولة التحميل والمشاركة)
 struct HeroMediaButtons: View {
     var size: CGFloat = 42
-    var body: some View { HStack(spacing: 8) { HeroCCButton(size: size); HeroMuteButton(size: size) } }
+    @State private var cc = HeroCaptions.shared
+    @State private var sound = HeroSound.shared
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { cc.on.toggle() } label: {
+                Image(systemName: cc.on ? "captions.bubble.fill" : "captions.bubble")
+                    .font(.system(size: size * 0.4, weight: .semibold))
+                    .foregroundStyle(cc.on ? Color.yellow : Color.white)
+                    .frame(width: size, height: size).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(cc.on ? String(localized: "إيقاف الترجمة") : String(localized: "تشغيل الترجمة"))
+            Button { sound.muted.toggle() } label: {
+                Image(systemName: sound.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: size, height: size).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(sound.muted ? String(localized: "تشغيل الصوت") : String(localized: "كتم الصوت"))
+        }
+        .frame(height: size)
+        .glassTint(size / 2, .black.opacity(0.3))
+        .environment(\.colorScheme, .dark)
+        .sensoryFeedback(.selection, trigger: cc.on)
+        .sensoryFeedback(.selection, trigger: sound.muted)
+    }
 }
 
 /// نص الترجمة: أبيض بظل خفيف بدون صندوق، بالأعلى (تحت صف الأزرار)
