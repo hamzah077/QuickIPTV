@@ -912,6 +912,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             }
         } catch (_: Throwable) { return }
         trailerWeb = w
+        HeroTeaser.coverVideo(w)
         w.setBackgroundColor(0xFF000000.toInt())
         w.isFocusable = false; w.isVerticalScrollBarEnabled = false; w.isHorizontalScrollBarEnabled = false
         w.settings.javaScriptEnabled = true

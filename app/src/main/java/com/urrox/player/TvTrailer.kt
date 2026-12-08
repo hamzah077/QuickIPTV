@@ -153,6 +153,7 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         val yt = cueYt ?: return
         if (!ok() || web != null) return
         val w = try { android.webkit.WebView(a) } catch (_: Throwable) { return }      // جهاز بدون متصفح: تبقى الصورة
+        HeroTeaser.coverVideo(w)
         web = w
         w.isFocusable = false; w.isFocusableInTouchMode = false
         w.isVerticalScrollBarEnabled = false; w.isHorizontalScrollBarEnabled = false

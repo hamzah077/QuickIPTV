@@ -86,10 +86,21 @@ object HeroTeaser {
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && w.tag != DEAD) { done = true; onVisible(false); onEnd() } } }
         }, "URROX")
         w.setBackgroundColor(0)
+        coverVideo(w)
         slot.addView(w, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         track(w)
         w.loadDataWithBaseURL("https://urrox.app/", html(ids), "text/html", "utf-8", null)
         return w
+    }
+
+    /** داخل مشغل يوتيوب نفسه: الفيديو يعبّي المكان كامل دايم (التيزر الطولي/المربع كان يطلع بأشرطة سودا) — قبل التحميل */
+    fun coverVideo(w: android.webkit.WebView) {
+        runCatching {
+            if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w,
+                "(function(){var s=document.createElement('style');s.textContent='.html5-video-container,.html5-main-video,video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:cover!important}';(document.head||document.documentElement).appendChild(s);})();",
+                setOf("https://www.youtube.com", "https://www.youtube-nocookie.com"))
+        }
     }
 
     fun stop(w: android.webkit.WebView?) {

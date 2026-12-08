@@ -72,4 +72,5 @@ dependencies {
     implementation("androidx.media3:media3-extractor:1.4.1")      // إعدادات بداية سريعة لبث TS
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("io.coil-kt:coil:2.7.0")
+    implementation("androidx.webkit:webkit:1.12.1")      // سكربت داخل مشغل يوتيوب (التيزر يعبّي المكان)
 }
