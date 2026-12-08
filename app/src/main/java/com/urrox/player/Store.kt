@@ -11,14 +11,21 @@ data class Account(
     val server: String,
     val username: String,
     val password: String,
+    /** عناوين بديلة للخادم: لو الأساسي ما اشتغل أو خرب بعد الدخول يجرّب الباقي */
+    val alts: List<String> = emptyList(),
 ) {
+    /** كل العناوين بالترتيب (الأساسي أول) */
+    val servers: List<String> get() = (listOf(server) + alts).map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }.distinct()
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("server", server).put("username", username).put("password", password)
+        .put("alts", org.json.JSONArray(alts))
 
     companion object {
         fun from(o: JSONObject) = Account(
             o.optString("id"), o.optString("name"), o.optString("server"),
             o.optString("username"), o.optString("password"),
+            o.optJSONArray("alts")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
         )
     }
 }

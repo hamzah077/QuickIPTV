@@ -44,12 +44,43 @@ data class Program(val title: String, val desc: String, val start: Long, val end
 
 class XtreamError(msg: String) : Exception(msg)
 
+/** رموز الخوادم: يكتب المستخدم الرمز بدل العنوان ويتحول لعناوين الخادم (مع البورت) — أول عنوان هو الأساسي */
+object ServerCodes {
+    private val codes: Map<String, List<String>> = mapOf(
+        // "111" to listOf("http://example1.com:8080", "http://example2.com:8080"),   ← العناوين تنحط هنا
+    )
+    fun lookup(code: String): List<String>? = codes[code.trim()]
+}
+
 /**
  * عميل Xtream Codes. كل الدوال تحجب (تستدعى داخل Dispatchers.IO).
  * القوائم الكبيرة تنحفظ على الجهاز 6 ساعات، وتنقرأ من الذاكرة بعد أول مرة → فتح فوري.
  */
 class Xtream(val acc: Account, private val cacheDir: File) {
-    private val base = acc.server.trimEnd('/')
+    /** كل عناوين الخادم: الأساسي أول، والباقي بدائل تنجرّب تلقائياً لو الحالي ما اشتغل */
+    val hosts: List<String> = acc.servers.ifEmpty { listOf(acc.server.trimEnd('/')) }
+    /** العنوان اللي شغال الحين (يتبدل لما يفشل) */
+    @Volatile var base: String = hosts.first()
+        private set
+
+    /** جرّب العنوان الحالي، ولو فشل بسبب اتصال/خطأ خادم جرّب الباقي، والناجح يصير الحالي. أخطاء الدخول ما تنتقل. */
+    private fun <T> failover(block: (String) -> T): T {
+        var last: Exception? = null
+        for (h in listOf(base) + hosts.filter { it != base }) {
+            try { val r = block(h); base = h; return r }
+            catch (e: XtreamError) { throw e }
+            catch (e: Exception) { last = e }
+        }
+        throw last ?: XtreamError("تعذر الاتصال")
+    }
+
+    /** المشغل فشل (الخادم خرب): نبدل لعنوان ثاني. يرجع الرابط بالعنوان الجديد أو null لو ما فيه بديل */
+    fun switchHost(failedUrl: String): String? {
+        val cur = hosts.firstOrNull { failedUrl.startsWith(it) } ?: base
+        val next = hosts.getOrNull((hosts.indexOf(cur) + 1) % hosts.size)?.takeIf { it != cur } ?: return null
+        base = next
+        return next + failedUrl.removePrefix(cur)
+    }
     private val mem = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
@@ -69,6 +100,15 @@ class Xtream(val acc: Account, private val cacheDir: File) {
     companion object {
         const val UA = "IPTVSmartersPro"
         private const val TTL = 6 * 3600 * 1000L
+
+        /** خانة الخادم: عنوان، أو عدة عناوين (سطر/فاصلة)، أو رمز → قائمة عناوين مطبّعة (الأول أساسي). فاضي = ما فهمنا */
+        fun resolveServers(text: String): List<String> {
+            val toks = text.trim().split(Regex("[\\s,;،]+")).filter { it.isNotEmpty() }
+            if (toks.isEmpty()) return emptyList()
+            ServerCodes.lookup(toks[0])?.takeIf { toks.size == 1 }?.let { return it.map { a -> normalizeServer(a) }.distinct() }
+            if (toks.size == 1 && toks[0].all { it.isDigit() }) return emptyList()      // رمز مو معروف (أرقام بس)
+            return toks.map { normalizeServer(it) }.distinct()
+        }
 
         fun normalizeServer(s: String): String {
             var x = s.trim().trimEnd('/')
@@ -108,7 +148,11 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                         u = URL(URL(u), c.getHeaderField("Location") ?: throw XtreamError("تحويل بدون رابط")).toString()
                         return@repeat
                     }
-                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غير صحيحة" else "رد الخادم بخطأ $code")
+                    if (code != 200) {
+                        if (code == 401 || code == 403) throw XtreamError("اسم المستخدم أو كلمة المرور غير صحيحة")
+                        if (code >= 500) throw java.io.IOException("رد الخادم بخطأ $code")
+                        throw XtreamError("رد الخادم بخطأ $code")
+                    }
                     val ins = if ("gzip".equals(c.contentEncoding, true)) GZIPInputStream(c.inputStream) else c.inputStream
                     return ins.use { it.readBytes() }
                 } finally {
@@ -134,7 +178,11 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                         u = URL(URL(u), c.getHeaderField("Location") ?: throw XtreamError("تحويل بدون رابط")).toString()
                         return@repeat
                     }
-                    if (code != 200) throw XtreamError(if (code == 401 || code == 403) "اسم المستخدم أو كلمة المرور غير صحيحة" else "رد الخادم بخطأ $code")
+                    if (code != 200) {
+                        if (code == 401 || code == 403) throw XtreamError("اسم المستخدم أو كلمة المرور غير صحيحة")
+                        if (code >= 500) throw java.io.IOException("رد الخادم بخطأ $code")
+                        throw XtreamError("رد الخادم بخطأ $code")
+                    }
                     val ins = if ("gzip".equals(c.contentEncoding, true)) GZIPInputStream(c.inputStream) else c.inputStream
                     out.parentFile?.mkdirs()
                     val tmp = File(out.path + ".tmp")
@@ -165,8 +213,8 @@ class Xtream(val acc: Account, private val cacheDir: File) {
             MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(java.util.Locale.US, it) }
     }
 
-    private fun apiUrl(action: String?, extra: Map<String, String> = emptyMap()): String {
-        val sb = StringBuilder("$base/player_api.php?username=")
+    private fun apiUrl(action: String?, extra: Map<String, String> = emptyMap(), host: String = hosts.first()): String {
+        val sb = StringBuilder("$host/player_api.php?username=")
             .append(URLEncoder.encode(acc.username, "UTF-8"))
             .append("&password=").append(URLEncoder.encode(acc.password, "UTF-8"))
         if (action != null) sb.append("&action=").append(action)
@@ -181,7 +229,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
         // القوائم الكبيرة تبقى لين يجي موعد التحديث التلقائي (أو تحدث يدوي) — ما تنتهي لحالها
         if (!force && f.exists() && f.length() > 2) return f
         return try {
-            httpToFile(url, f, progress = progress)
+            failover { h -> httpToFile(apiUrl(action, host = h), f, progress = progress) }
             f
         } catch (e: Exception) {
             if (f.exists() && f.length() > 2) f else throw XtreamError(friendly(e))
@@ -257,7 +305,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
         val f = File(cacheDir, "xt/${md5(url)}.json")
         if (cache && !force && f.exists() && System.currentTimeMillis() - f.lastModified() < ttl) return f.readText()
         return try {
-            val txt = String(http(url, 60000), Charsets.UTF_8)
+            val txt = String(failover { h -> http(apiUrl(action, extra, h), 60000) }, Charsets.UTF_8)
             if (cache) {
                 f.parentFile?.mkdirs()
                 f.writeText(txt)
@@ -339,7 +387,7 @@ class Xtream(val acc: Account, private val cacheDir: File) {
 
     // ---------- ملخص صغير للرئيسية ----------
     // الرئيسية تحتاج 20 فيلم و20 مسلسل وكم قناة بس — نحفظها بملف صغير عشان ما نقرا القوائم الكاملة عند الفتح.
-    private fun summaryFile(kind: String) = File(cacheDir, "xt/summary_${md5(base + acc.username)}_$kind.bin")
+    private fun summaryFile(kind: String) = File(cacheDir, "xt/summary_${md5(hosts.first() + acc.username)}_$kind.bin")
 
     private fun saveSummaryVod(series: Boolean, list: List<Vod>) {
         val top = list.sortedByDescending { it.added }.take(20)

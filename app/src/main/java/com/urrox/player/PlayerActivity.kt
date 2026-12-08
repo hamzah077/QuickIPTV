@@ -220,12 +220,15 @@ class PlayerActivity : Activity() {
         }
     }
 
+    private var hostSwitches = 0
+
     private val listener: Player.Listener by lazy {
             object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                     if (state == Player.STATE_READY) {
                         status.visibility = View.GONE
+                        hostSwitches = 0
                         if (live) LivePlayer.recovered()
                         if (live && triedTs) Session.preferTs = true     // TS اشتغلت بعد فشل HLS
                     }
@@ -241,6 +244,16 @@ class PlayerActivity : Activity() {
                 override fun onIsPlayingChanged(isPlaying: Boolean) { syncPause() }
 
                 override fun onPlayerError(error: PlaybackException) {
+                    // الخادم خرب (اتصال/خطأ شبكة): نبدل لعنوان بديل لو الحساب عنده وحدة ونعيد التشغيل
+                    val failedUrl = ((if (live) LivePlayer.player else player) ?: player)?.currentMediaItem?.localConfiguration?.uri?.toString()
+                    if (error.errorCode in 2000..2999 && failedUrl != null && hostSwitches < 4) {
+                        Session.api?.switchHost(failedUrl)?.let { nu ->
+                            hostSwitches++
+                            loading.visibility = View.VISIBLE
+                            if (live) LivePlayer.play(this@PlayerActivity, nu, force = true) else start(nu, (player?.currentPosition ?: 0L) / 1000)
+                            return
+                        }
+                    }
                     if (live && !triedTs && Store.liveFormat == "m3u8" && !Session.preferTs) {
                         triedTs = true
                         Session.playlist.getOrNull(Session.playIndex)?.let { c -> Session.api?.let { LivePlayer.play(this@PlayerActivity, it.liveUrl(c.id, "ts"), force = true) } }

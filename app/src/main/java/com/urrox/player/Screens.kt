@@ -136,7 +136,7 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
     private val name = a.field("أي اسم تريده (يظهر في الترحيب)", edit?.name ?: "", rtl = true)
     private val user = a.field("اسم المستخدم", edit?.username ?: "")
     private val pass = a.field("كلمة المرور", edit?.password ?: "", password = true)
-    private val server = a.field("http://example.com:8080  أو الصق رابط الاشتراك كامل", edit?.server ?: "").apply {
+    private val server = a.field("عنوان الخادم أو الرمز  (أو الصق رابط الاشتراك كامل)", edit?.server ?: "").apply {
         imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
     }
     private val err = a.text("", 13f, C.LIVE, lines = 3)
@@ -257,7 +257,9 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
         val u = user.text.toString().trim()
         val p = pass.text.toString()
         if (s.isEmpty() || u.isEmpty() || p.isEmpty()) { err.text = "أكمل رابط الخادم واسم المستخدم وكلمة المرور"; return }
-        val acc = Account(id, name.text.toString().trim().ifEmpty { u }, Xtream.normalizeServer(s), u, p)
+        val list = Xtream.resolveServers(s)
+        if (list.isEmpty()) { err.text = "الرمز غير معروف — اكتب عنوان الخادم أو رمز صحيح"; return }
+        val acc = Account(id, name.text.toString().trim().ifEmpty { u }, list.first(), u, p, list.drop(1))
         err.setTextColor(C.MUTED); err.text = "جار التحقق…"
         a.scope.launch {
             try {
