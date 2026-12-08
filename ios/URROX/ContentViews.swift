@@ -456,70 +456,58 @@ struct LiveView: View {
         .padding(.top, 22)
     }
 
-    /// التصنيفات مربعات ملونة (زي «تصفح» بـ Apple Music) — أول وحدة «كل القنوات»
+    /// التصنيفات قائمة (زي Apple TV): بطاقة رمادية غامقة، كل سطر فيه شعار أول قناة بمربع بزوايا دائرية، والاسم والعدد، وسهم
     private var categoryGrid: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("التصنيفات").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 16)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                categoryTile(String(localized: "كل القنوات"), Self.allCat, model.channels.count, 0)
+            LazyVStack(spacing: 0) {
+                categoryRow(String(localized: "كل القنوات"), Self.allCat, model.channels.count, last: uniqueCats.isEmpty)
                 ForEach(Array(uniqueCats.enumerated()), id: \.element.id) { i, c in
-                    categoryTile(c.name, c.id, counts[c.id] ?? 0, i + 1)
+                    categoryRow(c.name, c.id, counts[c.id] ?? 0, last: i == uniqueCats.count - 1)
                 }
             }
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .padding(.horizontal, 16)
         }
         .padding(.top, 24)
     }
 
-    private static let tileColors: [Color] = [
-        Color(red: 0.12, green: 0.44, blue: 0.29), Color(red: 0.48, green: 0.18, blue: 0.18), Color(red: 0.23, green: 0.25, blue: 0.56),
-        Color(red: 0.54, green: 0.35, blue: 0.12), Color(red: 0.35, green: 0.18, blue: 0.44), Color(red: 0.18, green: 0.37, blue: 0.48),
-        Color(red: 0.45, green: 0.22, blue: 0.36), Color(red: 0.25, green: 0.40, blue: 0.18),
-    ]
-
-    private func categoryTile(_ name: String, _ id: String, _ n: Int, _ i: Int) -> some View {
-        let logos = catLogos[id] ?? []
+    private func categoryRow(_ name: String, _ id: String, _ n: Int, last: Bool) -> some View {
+        let logo = id == Self.allCat ? nil : catLogos[id]?.first
         return Button { withAnimation(.smooth(duration: 0.3)) { cat = id } } label: {
-            ZStack(alignment: .bottomLeading) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Self.tileColors[i % Self.tileColors.count].gradient)
-                // فوق بالطرف: شعارات قنوات التصنيف مكدّسة بزاوية — وإذا ما فيه شعارات: أيقونة نوعه كبيرة وباهتة
-                Group {
-                    if logos.isEmpty {
-                        Image(systemName: Self.catSymbol(name, id))
-                            .font(.system(size: 64, weight: .semibold)).foregroundStyle(.white.opacity(0.24))
-                            .rotationEffect(.degrees(-12))
-                            .offset(x: 8, y: -10)
-                    } else {
-                        HStack(spacing: -12) {
-                            ForEach(Array(logos.enumerated()), id: \.offset) { k, u in
-                                Poster(url: u, radius: 0, contentMode: .fit, placeholder: false)
-                                    .padding(5)
-                                    .frame(width: 40, height: 40)
-                                    .background(.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(.white.opacity(0.35), lineWidth: 1.5))
-                                    .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
-                                    .rotationEffect(.degrees([-8.0, 4, -3][k % 3]))
-                                    .zIndex(Double(3 - k))
-                            }
-                        }
-                        .padding(10)
+            HStack(spacing: 12) {
+                // شعار أول قناة (وإذا ما فيه: أول حرف من اسم التصنيف، و«كل القنوات» أيقونة الشبكة)
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(logo == nil ? Color.white.opacity(0.1) : Color.white)
+                    .frame(width: 44, height: 44)
+                    .overlay {
+                        if let logo { Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false).padding(6) }
+                        else if id == Self.allCat { Image(systemName: "square.grid.2x2.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white) }
+                        else { Text(verbatim: Self.initial(name)).font(.system(size: 19, weight: .bold)).foregroundStyle(.white) }
                     }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: name).font(.headline).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
-                    Text("\(n) قناة").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    Text(verbatim: name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    Text("\(n) قناة").font(.caption).foregroundStyle(Theme.muted)
                 }
-                .padding(12)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
-            .frame(height: 112)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                if !last { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5).padding(.leading, 70) }
+            }
         }
-        .buttonStyle(PressCard(scale: 0.96))
+        .buttonStyle(.plain)
+    }
+
+    /// أول حرف/رقم من اسم التصنيف (بدون رموز وأعلام)
+    static func initial(_ name: String) -> String {
+        let cleaned = name.replacingOccurrences(of: #"^[^\p{L}\p{N}]+"#, with: "", options: .regularExpression)
+        return cleaned.first.map { String($0).uppercased() } ?? "•"
     }
 
     /// أيقونة نوع التصنيف من اسمه (رياضة، أخبار، أطفال…)
