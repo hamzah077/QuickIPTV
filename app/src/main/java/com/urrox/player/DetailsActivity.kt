@@ -953,13 +953,13 @@ class DetailsActivity : Activity() {
 
         if (tablet) {
             // الآيباد: الاسم بتصميمه (360×110) ← التصنيفات ← الأزرار ← القصة (٣ أسطر)، كلها بأسفل الإعلان وعرضها ٥٠٠
-            val cw = dp(420).coerceAtMost((W * 0.46f).toInt())
+            val cw = dp(460).coerceAtMost((W * 0.5f).toInt())
             val tinfo = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT or Gravity.BOTTOM
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 setPadding(dp(44) + maxOf(inL, inR), inT + dp(16), dp(24), dp(6))
             }
-            tinfo.addView(landTitle(logoUrl, dp(360), dp(100), 40f, 15f), lp(WRAP, WRAP))
+            tinfo.addView(landTitle(logoUrl, dp(460), dp(130), 48f, 16f), lp(WRAP, WRAP))
             tinfo.addView(actions(compact = true), lp(cw, WRAP).apply { topMargin = dp(10) })
             tinfo.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp(cw, WRAP).apply { topMargin = dp(4) })
             hero.addView(tinfo, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM or Gravity.LEFT))
@@ -977,7 +977,7 @@ class DetailsActivity : Activity() {
             background = rounded(0x33FFFFFF, dpf(10f)); clipToOutline = true
         }, lp(dp(if (series) 84 else 96), dp(if (series) 126 else 144)).apply { marginEnd = dp(16) })
         val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT }
-        tcol.addView(landTitle(logoUrl, tw.coerceAtMost(dp(400)), dp(94), 33f, 13f), lp(WRAP, WRAP))
+        tcol.addView(landTitle(logoUrl, tw.coerceAtLeast(dp(300)).coerceAtMost(dp(460)), dp(116), 40f, 14f), lp(WRAP, WRAP))
         tcol.addView(actions(compact = true), lp(tw.coerceAtMost(dp(380)), WRAP).apply { topMargin = dp(10) })
         head.addView(tcol, lp(WRAP, WRAP))
         info.addView(head, lp(WRAP, WRAP))
