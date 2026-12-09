@@ -1257,8 +1257,15 @@ struct DetailsView: View {
                         .shadow(color: .black.opacity(0.4), radius: 10, y: 3)
                 }
                 VStack(alignment: .leading, spacing: compact ? 8 : 12) {
-                    padTitleArt(compact: compact)
-                    Text(phoneTopMeta).font(compact ? .subheadline : .body).foregroundStyle(.white.opacity(0.9))
+                    // الاسم وتحته التصنيف بكبسولة بحدود شفافة (زي Apple TV) بمنتصف الاسم
+                    VStack(alignment: .center, spacing: 6) {
+                        padTitleArt(compact: compact)
+                        Text(phoneTopMeta).font(compact ? .caption : .subheadline).foregroundStyle(.white)
+                            .padding(.horizontal, 14).padding(.vertical, 4)
+                            .background(.white.opacity(0.08), in: Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(0.45), lineWidth: 1))
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
                     HStack(spacing: compact ? 10 : 14) {
                         Button { startPrimary() } label: {
                             playPillLabel
@@ -1315,7 +1322,7 @@ struct DetailsView: View {
     @ViewBuilder private func padTitleArt(compact: Bool = false) -> some View {
         let logo = logoURL ?? TMDB.cachedLogo(vod)
         if let logo, !logo.isEmpty {
-            Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false, align: .leading)
+            Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false, align: .center)
                 .frame(width: compact ? 240 : 360, height: compact ? 64 : 110)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
                 .accessibilityLabel(vod.name)
