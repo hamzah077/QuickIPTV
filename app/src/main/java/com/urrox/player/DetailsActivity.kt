@@ -954,7 +954,7 @@ class DetailsActivity : Activity() {
             // الآيباد: الاسم بتصميمه (360×110) ← التصنيفات ← الأزرار ← القصة (٣ أسطر)، كلها بأسفل الإعلان وعرضها ٥٠٠
             val cw = dp(420).coerceAtMost((W * 0.46f).toInt())
             val tinfo = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT or Gravity.BOTTOM
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 setPadding(dp(44) + maxOf(inL, inR), inT + dp(16), dp(24), dp(6))
             }
