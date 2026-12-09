@@ -65,6 +65,9 @@ object HeroTeaser {
         ccViews.removeAll { it.get() == null }
         ccViews.forEach { r -> r.get()?.let { tv -> if (show) { tv.text = t; tv.visibility = View.VISIBLE } else tv.visibility = View.GONE } }
     }
+    /** علامة من داخل المشغل: الفيديو طولي وما قدرنا نعبّي به المكان — نتخطاه للي بعده (أو ننهي التيزر) */
+    const val VMARK = "\u0001V"
+    fun skipVertical(w: android.webkit.WebView) { w.evaluateJavascript("try{if(!next())URROX.ended();}catch(e){}", null) }
     fun applyCC(w: android.webkit.WebView) { w.evaluateJavascript("try{setCC(${Store.heroCC})}catch(e){}", null) }
     fun toggleCC() {
         Store.heroCC = !Store.heroCC
@@ -106,7 +109,7 @@ object HeroTeaser {
             if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)) return
             androidx.webkit.WebViewCompat.addWebMessageListener(w, "urroxcc",
                 setOf("https://www.youtube.com", "https://www.youtube-nocookie.com")) { _, msg, _, _, _ ->
-                if (w.tag != DEAD) setCaption(msg.data ?: "")
+                if (w.tag != DEAD) { val d = msg.data ?: ""; if (d == VMARK) skipVertical(w) else setCaption(d) }
             }
         }
     }
@@ -144,7 +147,7 @@ object HeroTeaser {
                 else w.animate().alpha(1f).setDuration(900).start()
             } }
             @android.webkit.JavascriptInterface fun hide() { w.post { if (w.tag != DEAD) { w.animate().alpha(0f).setDuration(200).start(); onVisible(false) } } }
-            @android.webkit.JavascriptInterface fun cc(t: String) { w.post { if (w.tag != DEAD) setCaption(t) } }
+            @android.webkit.JavascriptInterface fun cc(t: String) { w.post { if (w.tag != DEAD) { if (t == VMARK) skipVertical(w) else setCaption(t) } } }
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && w.tag != DEAD) { done = true; onVisible(false); onEnd() } } }
         }, "URROX")
         w.setBackgroundColor(0)
@@ -171,7 +174,23 @@ object HeroTeaser {
   var s = document.createElement('style');
   s.textContent = '.html5-video-container,.html5-main-video,video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:cover!important}.ytp-caption-window-container{opacity:0!important}';
   (document.head || document.documentElement).appendChild(s);
-  var last = '';
+  var last = '', vbad = 0, vsent = false;
+  function fit(){
+    var v = document.querySelector('video'); if (!v) return;
+    var c = document.querySelector('.html5-video-container');
+    [v, c].forEach(function(e){ if (!e) return;
+      e.style.setProperty('width','100%','important'); e.style.setProperty('height','100%','important');
+      e.style.setProperty('left','0','important'); e.style.setProperty('top','0','important');
+      if (e === v) e.style.setProperty('object-fit','cover','important'); });
+    if (!vsent && v.videoWidth > 0 && v.videoHeight > v.videoWidth) {
+      var r = v.getBoundingClientRect();
+      // طولي ومع التعبئة لسا ما ملا العرض = نتخطاه
+      if (r.width < window.innerWidth * 0.9) { if (++vbad >= 3) { vsent = true;
+        try { if (window.urroxcc) window.urroxcc.postMessage('\u0001V'); else if (window.URROX && window.URROX.cc) window.URROX.cc('\u0001V'); } catch (e) {} } }
+      else vbad = 0;
+    }
+  }
+  setInterval(fit, 400);
   setInterval(function(){
     var segs = document.querySelectorAll('.ytp-caption-segment'), t = '';
     for (var i = 0; i < segs.length; i++) t += (t ? ' ' : '') + segs[i].textContent;

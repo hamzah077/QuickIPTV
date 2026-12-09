@@ -999,7 +999,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             } }
             // وقف/يحمّل (يوتيوب يطلع علاماته): البوستر يرجع فوقه لين يرجع يعرض
             @android.webkit.JavascriptInterface fun hide() { w.post { if (trailerWeb === w) { w.animate().alpha(0f).setDuration(200).start(); HeroTeaser.showButton(heroMute, false) } } }
-            @android.webkit.JavascriptInterface fun cc(t: String) { w.post { if (trailerWeb === w) HeroTeaser.setCaption(t) } }
+            @android.webkit.JavascriptInterface fun cc(t: String) { w.post { if (trailerWeb === w) { if (t == HeroTeaser.VMARK) HeroTeaser.skipVertical(w) else HeroTeaser.setCaption(t) } } }
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && trailerWeb === w) { done = true; onEnd() } } }
         }, "URROX")
         // بنفس مقاس الصورة بالضبط — الفيديو يتكبر داخله (يتعبى ويتقص: عنوان يوتيوب وعلاماته برا)
