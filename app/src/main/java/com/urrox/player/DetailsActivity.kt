@@ -289,8 +289,6 @@ class DetailsActivity : Activity() {
     private var sideGray: View? = null
     private var sideBlur: View? = null
     private fun teaserShade(on: Boolean) {
-        // التيزر شغال: ما يبقى صورة (بلر البوستر) فوقه/تحته — يبان الفيديو نفسه
-
         sideGray?.animate()?.alpha(if (on) 1f else 0f)?.setDuration(900)?.start()
         sideBlack?.animate()?.alpha(if (on) 0.35f else 1f)?.setDuration(900)?.start()
     }
@@ -932,6 +930,10 @@ class DetailsActivity : Activity() {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(0xF2000000.toInt(), 0xB3000000.toInt(), 0x4D000000, 0x00000000))
         }.also { sideBlack = it }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // بلر يذوب تحت العنوان والأزرار والقصة (يسار): كامل عند الكتابة ويذوب لفوق ولليمين
+        hero.addView(BlurSideImage(this@DetailsActivity, solidLeft = true).apply {
+            load(backdrop.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(640, 360) }
+        }.also { sideBlur = it }, FrameLayout.LayoutParams((W * 0.6f).toInt(), (heroH * 0.85f).toInt(), Gravity.LEFT or Gravity.BOTTOM))
         // رمادي ذايب (يطلع والتيزر شغال): خفيف من جهة الكتابة، وتحت الفلم والبوستر يذوب بلون الصفحة
         hero.addView(FrameLayout(this).apply {
             alpha = 0f
@@ -963,8 +965,8 @@ class DetailsActivity : Activity() {
                     scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
                     layoutDirection = View.LAYOUT_DIRECTION_LTR
                     load(logo) { size(1000, 400); crossfade(250) }
-                }, lp(dp(300), dp(84)))
-            } else tinfo.addView(text(name, 34f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+                }, lp(dp(360), dp(100)))
+            } else tinfo.addView(text(name, 40f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                 setShadowLayer(dpf(12f), 0f, dpf(2f), 0x59000000)
                 if (logo == null) alpha = 0f
@@ -994,8 +996,8 @@ class DetailsActivity : Activity() {
                 scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 load(logo) { size(1000, 400); crossfade(250) }
-            }, lp(tw.coerceAtMost(dp(340)), dp(80)))
-        } else tcol.addView(text(name, 28f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+            }, lp(tw.coerceAtMost(dp(400)), dp(94)))
+        } else tcol.addView(text(name, 33f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             setShadowLayer(dpf(10f), 0f, dpf(2f), 0x66000000)
             if (logo == null) alpha = 0f          // ينتظر الشعار (أول مرة بس)
