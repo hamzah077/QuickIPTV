@@ -956,7 +956,7 @@ class DetailsActivity : Activity() {
             val tinfo = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp(44) + maxOf(inL, inR), inT + dp(72), dp(24), dp(28))
+                setPadding(dp(44) + maxOf(inL, inR), inT + dp(16), dp(24), dp(6))
             }
             val logo = logoUrl
             if (!logo.isNullOrEmpty()) {
@@ -978,9 +978,9 @@ class DetailsActivity : Activity() {
         } else {
         // الكتابة (يمين): البوستر جنب [الاسم بتصميمه ← التصنيفات ← الأزرار]، وتحتهم القصة
         val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT or Gravity.BOTTOM
             layoutDirection = View.LAYOUT_DIRECTION_LTR
-            setPadding(dp(24) + maxOf(inL, inR), inT + dp(if (series) 48 else 64), 0, dp(12))
+            setPadding(dp(24) + maxOf(inL, inR), inT + dp(16), 0, dp(6))
         }
         val tw = (W * 0.36f).toInt()
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
@@ -1007,7 +1007,7 @@ class DetailsActivity : Activity() {
         head.addView(tcol, lp(WRAP, WRAP))
         info.addView(head, lp(WRAP, WRAP))
         info.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp((W * 0.48f).toInt(), WRAP))
-        hero.addView(info, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP or Gravity.LEFT))
+        hero.addView(info, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM or Gravity.LEFT))
         }
         hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
             FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.RIGHT).apply { topMargin = inT + dp(8); rightMargin = dp(12) + maxOf(inL, inR) })
