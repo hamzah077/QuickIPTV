@@ -114,8 +114,7 @@ class PlayerActivity : Activity() {
         bar = PlayerBar(this, live = live, autoHide = true).apply {
             fullscreenMode = true
             if (!isTv()) onFullscreen = {
-                // زر التصغير: الأفلام ترجع للمشغل الصغير عمودي، والمباشر للشاشة الصغيرة (بدون انقطاع)
-                if (!live) VodHandoff.toPortrait = true
+                // زر التصغير: يرجع للصفحة (أفقي) بدون صفحة عمودية قديمة فيها المشغل؛ المباشر للشاشة الصغيرة (بدون انقطاع)
                 finish()
             }
             if (live) {

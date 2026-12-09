@@ -544,14 +544,11 @@ class DetailsActivity : Activity() {
     /** يرجع عمودي: الشاشة تلف فورا والفيديو يبدأ بنفس شكله الأفقي ثم يلف ويصغر لمكانه. */
     private fun exitFs() {
         if (!fs || animating) return
-        @Suppress("DEPRECATION")
-        exitSign = if (windowManager.defaultDisplay.rotation == android.view.Surface.ROTATION_270) -1f else 1f
-        fsPending = -1
-        setWindowOpaque(true)
-        setRotationAnim(rotationJumpcut)
-        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        portraitLocked = true          // يبقى عمودي (حتى لو الجوال بيدك أفقي) لين تكبر مرة ثانية أو تطلع
-        fsTimeout()
+        // الأفقي: ما نرجع لصفحة عمودية فيها المشغل — نوقف المشغل ونبقى بصفحة الفلم الأفقية
+        saveMini(); stopMini()
+        fsPending = 0
+        setWindowOpaque(false)
+        render()
     }
 
     /** لو لف الشاشة ما وصل (نادر): نكمل على كل حال. */
