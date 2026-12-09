@@ -959,20 +959,7 @@ class DetailsActivity : Activity() {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 setPadding(dp(44) + maxOf(inL, inR), inT + dp(16), dp(24), dp(6))
             }
-            val logo = logoUrl
-            if (!logo.isNullOrEmpty()) {
-                tinfo.addView(ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR
-                    load(logo) { size(1000, 400); crossfade(250) }
-                }, lp(dp(360), dp(100)))
-            } else tinfo.addView(text(name, 40f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                setShadowLayer(dpf(12f), 0f, dpf(2f), 0x59000000)
-                if (logo == null) alpha = 0f
-            }, lp(cw, WRAP))
-            val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
-            tinfo.addView(text(top, 15f, 0xE6FFFFFF.toInt()).apply { gravity = Gravity.LEFT; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }, lp(cw, WRAP).apply { topMargin = dp(6) })
+            tinfo.addView(landTitle(logoUrl, dp(360), dp(100), 40f, 15f), lp(WRAP, WRAP))
             tinfo.addView(actions(compact = true), lp(cw, WRAP).apply { topMargin = dp(10) })
             tinfo.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp(cw, WRAP).apply { topMargin = dp(4) })
             hero.addView(tinfo, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM or Gravity.LEFT))
@@ -990,20 +977,7 @@ class DetailsActivity : Activity() {
             background = rounded(0x33FFFFFF, dpf(10f)); clipToOutline = true
         }, lp(dp(if (series) 84 else 96), dp(if (series) 126 else 144)).apply { marginEnd = dp(16) })
         val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT }
-        val logo = logoUrl
-        if (!logo.isNullOrEmpty()) {
-            tcol.addView(ImageView(this).apply {
-                scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
-                load(logo) { size(1000, 400); crossfade(250) }
-            }, lp(tw.coerceAtMost(dp(400)), dp(94)))
-        } else tcol.addView(text(name, 33f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
-            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-            setShadowLayer(dpf(10f), 0f, dpf(2f), 0x66000000)
-            if (logo == null) alpha = 0f          // ينتظر الشعار (أول مرة بس)
-        }, lp(tw, WRAP))
-        val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
-        tcol.addView(text(top, 13f, 0xE6FFFFFF.toInt()).apply { gravity = Gravity.LEFT; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }, lp(tw, WRAP).apply { topMargin = dp(6) })
+        tcol.addView(landTitle(logoUrl, tw.coerceAtMost(dp(400)), dp(94), 33f, 13f), lp(WRAP, WRAP))
         tcol.addView(actions(compact = true), lp(tw.coerceAtMost(dp(380)), WRAP).apply { topMargin = dp(10) })
         head.addView(tcol, lp(WRAP, WRAP))
         info.addView(head, lp(WRAP, WRAP))
@@ -1037,6 +1011,29 @@ class DetailsActivity : Activity() {
         }, lp(MATCH, WRAP))
         sc.addView(col)
         root.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    /** الأفقي: الاسم (شعار أو كتابة) وتحته التصنيف بكبسولة بحدود شفافة (زي Apple TV) — بمنتصف الاسم */
+    private fun landTitle(logo: String?, w: Int, h: Int, nameSize: Float, pillSize: Float): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        if (!logo.isNullOrEmpty()) {
+            box.addView(ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true; contentDescription = name
+                load(logo) { size(1000, 400); crossfade(250) }
+            }, lp(w, h))
+        } else box.addView(text(name, nameSize, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG; gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setShadowLayer(dpf(10f), 0f, dpf(2f), 0x66000000)
+            maxWidth = w
+            if (logo == null) alpha = 0f          // ينتظر الشعار (أول مرة بس)
+        }, lp(WRAP, WRAP))
+        val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
+        box.addView(text(top, pillSize, 0xFFFFFFFF.toInt()).apply {
+            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+            background = rounded(0x14FFFFFF, dpf(20f), 0x73FFFFFF, dp(1))
+        }, lp(WRAP, WRAP).apply { topMargin = dp(4) })
+        return box
     }
 
     @Suppress("DEPRECATION")
