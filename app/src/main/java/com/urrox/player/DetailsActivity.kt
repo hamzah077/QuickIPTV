@@ -290,7 +290,7 @@ class DetailsActivity : Activity() {
     private var sideBlur: View? = null
     private fun teaserShade(on: Boolean) {
         // التيزر شغال: ما يبقى صورة (بلر البوستر) فوقه/تحته — يبان الفيديو نفسه
-        sideBlur?.animate()?.alpha(if (on) 0f else 1f)?.setDuration(900)?.start()
+
         sideGray?.animate()?.alpha(if (on) 1f else 0f)?.setDuration(900)?.start()
         sideBlack?.animate()?.alpha(if (on) 0.35f else 1f)?.setDuration(900)?.start()
     }
@@ -932,11 +932,6 @@ class DetailsActivity : Activity() {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(0xF2000000.toInt(), 0xB3000000.toInt(), 0x4D000000, 0x00000000))
         }.also { sideBlack = it }, FrameLayout.LayoutParams(MATCH, MATCH))
-        // بلر جهة العنوان (زي بلر البوستر بالعمودي): دايماً ظاهر، تحت الاسم والأزرار والقصة
-        hero.addView(BlurSideImage(this@DetailsActivity, solidLeft = true).apply {
-            load(backdrop.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(640, 360) }
-            alpha = if (teaserShown) 0f else 1f
-        }.also { sideBlur = it }, FrameLayout.LayoutParams((W * 0.62f).toInt(), (heroH * 0.75f).toInt(), Gravity.LEFT or Gravity.BOTTOM))
         // رمادي ذايب (يطلع والتيزر شغال): خفيف من جهة الكتابة، وتحت الفلم والبوستر يذوب بلون الصفحة
         hero.addView(FrameLayout(this).apply {
             alpha = 0f
