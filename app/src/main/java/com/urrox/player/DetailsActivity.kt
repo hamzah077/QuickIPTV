@@ -1023,13 +1023,13 @@ class DetailsActivity : Activity() {
             val w = r - l; val h = b - t
             if (w <= 0 || h <= 0 || (w == orr - ol && h == ob - ot)) return@addOnLayoutChangeListener
             runCatching {
-                // قناع الشفافية: أفقي (كامل لين 30% ثم يذوب لين 65%) × عمودي (يبدأ من 30% ويكمل لتحت)
+                // قناع الشفافية: أفقي (كامل لين 30% ثم يذوب لين 65%) × عمودي (يبدأ من 8% ويكمل لتحت)
                 val mw = 64; val mh = 36
                 val bm = android.graphics.Bitmap.createBitmap(mw, mh, android.graphics.Bitmap.Config.ARGB_8888)
                 for (y in 0 until mh) for (x in 0 until mw) {
                     val fx = x / (mw - 1f); val fy = y / (mh - 1f)
                     val ax = if (fx <= 0.3f) 1f else if (fx >= 0.65f) 0f else 1f - (fx - 0.3f) / 0.35f
-                    val ay = if (fy <= 0.3f) 0f else ((fy - 0.3f) / 0.4f).coerceAtMost(1f)
+                    val ay = if (fy <= 0.08f) 0f else ((fy - 0.08f) / 0.37f).coerceAtMost(1f)
                     bm.setPixel(x, y, ((ax * ay * 255).toInt() shl 24) or 0xFFFFFF)
                 }
                 val sh = android.graphics.BitmapShader(bm, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
