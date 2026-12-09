@@ -916,13 +916,17 @@ class DetailsActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, inB + dp(32)); layoutDirection = View.LAYOUT_DIRECTION_LTR }   // أفقي: كل شي من اليسار
 
         val hero = FrameLayout(this)
-        hero.addView(ImageView(this).apply {
+        // الخلفية + التيزر بطبقة وحدة: عليها بلر حقيقي شفاف يذوب تحت العنوان والأزرار (يغبّش اللي وراه مباشرة)
+        val base = FrameLayout(this)
+        base.addView(ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             load(backdrop.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(1280, 720); crossfade(250) }
         }.also { wideBgs += it }, FrameLayout.LayoutParams(MATCH, MATCH))
         // التيزر فوق الصورة (يطلع بتلاشي أول ما يبدأ يعرض)
         (teaserSlot.parent as? ViewGroup)?.removeView(teaserSlot)
-        hero.addView(teaserSlot, FrameLayout.LayoutParams(MATCH, MATCH))
+        base.addView(teaserSlot, FrameLayout.LayoutParams(MATCH, MATCH))
+        hero.addView(base, FrameLayout.LayoutParams(MATCH, MATCH))
+        landBlur(base)
         hero.post { startTeaser() }
         // تظليل جهة الكتابة (يمين): الصورة = أسود يذوب — التيزر شغال = رمادي ذايب (زي الآيفون)، وتحت تذوب بلون الصفحة
         val bg = C.BG and 0x00FFFFFF
@@ -930,10 +934,6 @@ class DetailsActivity : Activity() {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(0xF2000000.toInt(), 0xB3000000.toInt(), 0x4D000000, 0x00000000))
         }.also { sideBlack = it }, FrameLayout.LayoutParams(MATCH, MATCH))
-        // بلر يذوب تحت العنوان والأزرار والقصة (يسار): كامل عند الكتابة ويذوب لفوق ولليمين
-        hero.addView(BlurSideImage(this@DetailsActivity, solidLeft = true).apply {
-            load(backdrop.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(640, 360) }
-        }.also { sideBlur = it }, FrameLayout.LayoutParams((W * 0.6f).toInt(), (heroH * 0.85f).toInt(), Gravity.LEFT or Gravity.BOTTOM))
         // رمادي ذايب (يطلع والتيزر شغال): خفيف من جهة الكتابة، وتحت الفلم والبوستر يذوب بلون الصفحة
         hero.addView(FrameLayout(this).apply {
             alpha = 0f
@@ -1011,6 +1011,36 @@ class DetailsActivity : Activity() {
         }, lp(MATCH, WRAP))
         sc.addView(col)
         root.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    /**
+     * بلر حقيقي (أندرويد 12+) على اللي وراه مباشرة (الصورة أو التيزر الشغال): كامل تحت العنوان والأزرار (يسار تحت)
+     * ويذوب لفوق ولليمين بدون حافة. الأقدم من 12: بدون بلر (التظليل يكفي).
+     */
+    private fun landBlur(v: View) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        v.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+            val w = r - l; val h = b - t
+            if (w <= 0 || h <= 0 || (w == orr - ol && h == ob - ot)) return@addOnLayoutChangeListener
+            runCatching {
+                // قناع الشفافية: أفقي (كامل لين 30% ثم يذوب لين 65%) × عمودي (يبدأ من 30% ويكمل لتحت)
+                val mw = 64; val mh = 36
+                val bm = android.graphics.Bitmap.createBitmap(mw, mh, android.graphics.Bitmap.Config.ARGB_8888)
+                for (y in 0 until mh) for (x in 0 until mw) {
+                    val fx = x / (mw - 1f); val fy = y / (mh - 1f)
+                    val ax = if (fx <= 0.3f) 1f else if (fx >= 0.65f) 0f else 1f - (fx - 0.3f) / 0.35f
+                    val ay = if (fy <= 0.3f) 0f else ((fy - 0.3f) / 0.4f).coerceAtMost(1f)
+                    bm.setPixel(x, y, ((ax * ay * 255).toInt() shl 24) or 0xFFFFFF)
+                }
+                val sh = android.graphics.BitmapShader(bm, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+                sh.setLocalMatrix(android.graphics.Matrix().apply { setScale(w / mw.toFloat(), h / mh.toFloat()) })
+                val rad = dpf(26f)
+                val blurred = android.graphics.RenderEffect.createBlurEffect(rad, rad, android.graphics.Shader.TileMode.CLAMP)
+                val masked = android.graphics.RenderEffect.createBlendModeEffect(blurred, android.graphics.RenderEffect.createShaderEffect(sh), android.graphics.BlendMode.DST_IN)
+                val same = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
+                v.setRenderEffect(android.graphics.RenderEffect.createBlendModeEffect(same, masked, android.graphics.BlendMode.SRC_OVER))
+            }
+        }
     }
 
     /** الأفقي: الاسم (شعار أو كتابة) وتحته التصنيف بكبسولة بحدود شفافة (زي Apple TV) — بمنتصف الاسم */
