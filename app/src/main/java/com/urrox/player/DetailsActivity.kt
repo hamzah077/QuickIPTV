@@ -909,7 +909,7 @@ class DetailsActivity : Activity() {
         // أقصر من قبل: الرفوف/الحلقات تبدأ تحت القصة على طول (قبل: فراغ كبير تحتها)
         // التابلت (أسلوب الآيباد): الإعلان بنسبة العرض، والكتابة تحت يسار/يمين الصفحة بدون بوستر جنبها
         val tablet = !isTv() && resources.configuration.smallestScreenWidthDp >= 600
-        val heroH = if (tablet) minOf((W * 0.56f).toInt(), (H * 0.82f).toInt())
+        val heroH = if (tablet) minOf((W * 0.62f).toInt(), (H * 0.9f).toInt())
             else (H * (if (series) 0.58f else 0.6f)).toInt().coerceAtLeast(dp(if (series) 300 else 320) + inT).coerceAtMost((H * 0.9f).toInt())
         val keepY = phoneScroll?.scrollY ?: 0
         val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
@@ -955,11 +955,11 @@ class DetailsActivity : Activity() {
 
         if (tablet) {
             // الآيباد: الاسم بتصميمه (360×110) ← التصنيفات ← الأزرار ← القصة (٣ أسطر)، كلها بأسفل الإعلان وعرضها ٥٠٠
-            val cw = dp(500).coerceAtMost((W * 0.5f).toInt())
+            val cw = dp(420).coerceAtMost((W * 0.46f).toInt())
             val tinfo = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp(44) + maxOf(inL, inR), 0, dp(24), dp(30))
+                setPadding(dp(44) + maxOf(inL, inR), inT + dp(72), dp(24), dp(28))
             }
             val logo = logoUrl
             if (!logo.isNullOrEmpty()) {
@@ -967,16 +967,16 @@ class DetailsActivity : Activity() {
                     scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
                     layoutDirection = View.LAYOUT_DIRECTION_LTR
                     load(logo) { size(1000, 400); crossfade(250) }
-                }, lp(dp(360), dp(110)))
-            } else tinfo.addView(text(name, 40f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+                }, lp(dp(300), dp(84)))
+            } else tinfo.addView(text(name, 34f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                 setShadowLayer(dpf(12f), 0f, dpf(2f), 0x59000000)
                 if (logo == null) alpha = 0f
             }, lp(cw, WRAP))
             val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
-            tinfo.addView(text(top, 15f, 0xE6FFFFFF.toInt()), lp(cw, WRAP).apply { topMargin = dp(8) })
-            tinfo.addView(actions(compact = false), lp(cw, WRAP).apply { topMargin = dp(12) })
-            tinfo.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3 } }, lp(cw, WRAP))
+            tinfo.addView(text(top, 15f, 0xE6FFFFFF.toInt()).apply { gravity = Gravity.LEFT; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }, lp(cw, WRAP).apply { topMargin = dp(6) })
+            tinfo.addView(actions(compact = true), lp(cw, WRAP).apply { topMargin = dp(10) })
+            tinfo.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp(cw, WRAP).apply { topMargin = dp(4) })
             hero.addView(tinfo, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM or Gravity.LEFT))
         } else {
         // الكتابة (يمين): البوستر جنب [الاسم بتصميمه ← التصنيفات ← الأزرار]، وتحتهم القصة
@@ -1005,11 +1005,11 @@ class DetailsActivity : Activity() {
             if (logo == null) alpha = 0f          // ينتظر الشعار (أول مرة بس)
         }, lp(tw, WRAP))
         val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
-        tcol.addView(text(top, 13f, 0xE6FFFFFF.toInt()), lp(tw, WRAP).apply { topMargin = dp(6) })
+        tcol.addView(text(top, 13f, 0xE6FFFFFF.toInt()).apply { gravity = Gravity.LEFT; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }, lp(tw, WRAP).apply { topMargin = dp(6) })
         tcol.addView(actions(compact = true), lp(tw.coerceAtMost(dp(380)), WRAP).apply { topMargin = dp(10) })
         head.addView(tcol, lp(WRAP, WRAP))
         info.addView(head, lp(WRAP, WRAP))
-        info.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3 } }, lp((W * 0.48f).toInt(), WRAP))
+        info.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp((W * 0.48f).toInt(), WRAP))
         hero.addView(info, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP or Gravity.LEFT))
         }
         hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
