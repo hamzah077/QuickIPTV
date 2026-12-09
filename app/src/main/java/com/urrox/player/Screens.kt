@@ -1021,14 +1021,14 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         // العرض: جهة الكتابة (يمين) غامقة وتذوب للجهة الثانية
         if (wide) f.addView(View(a).apply {
-            val bg = (if (C.light) 0xFF111317.toInt() else C.BG) and 0x00FFFFFF          // الفاتح: الكتابة بيضاء فوق الصورة = التظليل يبقى داكن
+            val bg = C.BG and 0x00FFFFFF          // الفاتح: الكتابة بيضاء فوق الصورة = التظليل يبقى داكن
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
                 intArrayOf(bg or 0xE6000000.toInt(), bg or 0x80000000.toInt(), bg or 0x00000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
         f.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x40000000, 0x00000000, 0x00000000, ((if (C.light) 0xFF111317.toInt() else C.BG) and 0x00FFFFFF) or 0xA6000000.toInt(), C.BG))
+                intArrayOf(0x40000000, 0x00000000, 0x00000000, (C.BG and 0x00FFFFFF) or 0xA6000000.toInt(), C.BG))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         f.setOnClickListener { x.open() }
     }
@@ -1622,7 +1622,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(14), a.dp(16), 0) }
         col.addView(a.text("بحث", 28f, C.TEXT, bold = true).apply { setPadding(a.dp(2), 0, 0, a.dp(10)) })
         input.apply {
-            background = rounded(if (C.light) 0xFFFFFFFF.toInt() else 0xFF1C1C1F.toInt(), a.dpf(12f))
+            background = rounded(0xFF1C1C1F.toInt(), a.dpf(12f))
             setPaddingRelative(a.dp(12), a.dp(10), a.dp(12), a.dp(10))
             hint = "أفلام، مسلسلات، قنوات"
             val ic = a.getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(C.MUTED); setBounds(0, 0, a.dp(18), a.dp(18)) }
@@ -1687,7 +1687,7 @@ class SearchScreen(private val a: MainActivity) : Screen {
         list.forEach { t ->
             rr.addView(a.text("🕘 $t", 13.5f, C.TEXT).apply {
                 setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7)); isClickable = true
-                background = a.focusBg(normal = if (C.light) 0xFFFFFFFF.toInt() else 0xFF1C1C1F.toInt(), radius = 17)
+                background = a.focusBg(normal = 0xFF1C1C1F.toInt(), radius = 17)
                 setOnClickListener { input.setText(t); input.setSelection(t.length) }
             }, lp(WRAP, WRAP).apply { marginEnd = a.dp(8) })
         }
@@ -1938,7 +1938,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
     }
 
     // ---------- الجوال (أسلوب إعدادات iOS): عنوان كبير، مجموعات بكروت مدورة، أيقونات بمربعات ملونة ----------
-    private val iosCard get() = if (C.light) 0xFFFFFFFF.toInt() else 0xFF1C1C1E.toInt()
+    private val iosCard get() = 0xFF1C1C1E.toInt()
 
     private fun buildPhone() {
         col.removeAllViews(); first = null
@@ -1969,7 +1969,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         group("المشاهدة", listOf(
             ios(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() }, 0xFFFF453A.toInt()),
             ios(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") }, 0xFF30D158.toInt()),
-            ios(a.listRow(R.drawable.ic_settings, "المظهر", when (Store.appearance) { "light" -> "فاتح"; "dark" -> "ليلي"; else -> "تلقائي" }) { chooseAppearance() }, 0xFF8E8E93.toInt()),
             ios(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() }, 0xFF8E8E93.toInt()),
             ios(heroTrailerRow(), 0xFFFF9F0A.toInt()),
         ))
@@ -2458,17 +2457,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             row.findViewWithTag<TextView>("value")?.text = v()
         }
         return row
-    }
-
-    private fun chooseAppearance() {
-        val opts = arrayOf("تلقائي", "فاتح", "ليلي")
-        val keys = arrayOf("auto", "light", "dark")
-        AlertDialog.Builder(a, dialogTheme)
-            .setTitle("المظهر")
-            .setSingleChoiceItems(opts, keys.indexOf(Store.appearance).coerceAtLeast(0)) { d, w ->
-                Store.appearance = keys[w]; d.dismiss()
-                C.resolve(a); a.recreate()          // يعيد بناء الشاشات بالألوان الجديدة
-            }.show()
     }
 
     private fun chooseFormat() {
