@@ -444,6 +444,27 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         return best
     }
 
+    /** يروح لصفحة الإعلان ويثبت عليها بالضبط (محاذاة البداية) — smoothScrollToPosition العادي أحياناً يوقف بنص الصفحة */
+    private fun heroGo(rv: RecyclerView, pos: Int) {
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return
+        if (pos !in 0 until (rv.adapter?.itemCount ?: 0)) return
+        lm.startSmoothScroll(object : androidx.recyclerview.widget.LinearSmoothScroller(rv.context) {
+            override fun getHorizontalSnapPreference() = SNAP_TO_START
+            override fun calculateSpeedPerPixel(m: android.util.DisplayMetrics) = 90f / m.densityDpi
+        }.also { it.targetPosition = pos })
+    }
+
+    /** وقف بين صفحتين؟ يكمل لين تثبت الصفحة (بدون ما يعتمد على مرة وحدة) */
+    private fun heroSettle(rv: RecyclerView, tries: IntArray) {
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return
+        val c = heroCurOf(rv)
+        val v = if (c >= 0) lm.findViewByPosition(c) else null
+        val d = v?.left ?: 0
+        if (v == null || kotlin.math.abs(d) <= 2) { tries[0] = 0; return }
+        if (tries[0]++ >= 4) { tries[0] = 0; rv.scrollBy(d, 0); return }
+        rv.post { if (rv.scrollState == RecyclerView.SCROLL_STATE_IDLE) rv.smoothScrollBy(d, 0) }
+    }
+
     private fun heroFx(f: FrameLayout) {
         val h = heroH.toFloat().coerceAtLeast(1f)
         val s = (h + pull) / h
@@ -768,8 +789,11 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     }
                     textLayer.alpha = (1f - off * 2.4f).coerceAtLeast(0.12f)
                 }
+                private val settleTries = intArrayOf(0)
                 override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
+                    if (st == RecyclerView.SCROLL_STATE_DRAGGING) settleTries[0] = 0
                     if (st != RecyclerView.SCROLL_STATE_IDLE) return
+                    heroSettle(rv, settleTries)
                     for (k in 0 until rv.childCount) rv.getChildAt(k).alpha = 1f
                     textLayer.animate().alpha(1f).setDuration(150).start()
                     heroCurOf(rv).takeIf { it >= 0 }?.let { showText(it) }
@@ -793,7 +817,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                         if (!pager.isAttachedToWindow) return
                         if (trailerWeb == null && pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home" && a.hasWindowFocus() && items.size > 1) {
                             val cur = heroCurOf(pager)
-                            if (cur >= 0) pager.smoothScrollToPosition((cur + 1) % items.size)
+                            if (cur >= 0) heroGo(pager, (cur + 1) % items.size)
                         }
                         pager.postDelayed(this, 7000)
                     }
@@ -879,7 +903,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 play(slot, yt, h) {
                     // خلص (أو يوتيوب رفضه): يرجع البوستر ويتقلب للي بعده
                     stop()
-                    if (items.size > 1 && pager.isAttachedToWindow) pager.smoothScrollToPosition((cur().coerceAtLeast(0) + 1) % items.size)
+                    if (items.size > 1 && pager.isAttachedToWindow) heroGo(pager, (cur().coerceAtLeast(0) + 1) % items.size)
                 }
             }
         }
@@ -903,7 +927,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     val v = if (c >= 0) lm?.findViewByPosition(c) else null
                     if (v != null && kotlin.math.abs(v.left) > 3 && !snapTried) {
                         snapTried = true
-                        rv.post { rv.smoothScrollToPosition(c) }
+                        heroGo(rv, c)
                         return
                     }
                     arm.run()
