@@ -906,8 +906,8 @@ class DetailsActivity : Activity() {
         // أقصر من قبل: الرفوف/الحلقات تبدأ تحت القصة على طول (قبل: فراغ كبير تحتها)
         // التابلت (أسلوب الآيباد): الإعلان بنسبة العرض، والكتابة تحت يسار/يمين الصفحة بدون بوستر جنبها
         val tablet = !isTv() && resources.configuration.smallestScreenWidthDp >= 600
-        val heroH = if (tablet) minOf((W * 0.62f).toInt(), (H * 0.9f).toInt())
-            else (H * (if (series) 0.58f else 0.6f)).toInt().coerceAtLeast(dp(if (series) 300 else 320) + inT).coerceAtMost((H * 0.9f).toInt())
+        val heroH = if (tablet) minOf((W * 0.5f).toInt(), (H * 0.72f).toInt())
+            else (H * (if (series) 0.5f else 0.52f)).toInt().coerceAtLeast(dp(if (series) 270 else 290) + inT).coerceAtMost((H * 0.9f).toInt())
         val keepY = phoneScroll?.scrollY ?: 0
         val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         phoneScroll = sc
@@ -930,9 +930,9 @@ class DetailsActivity : Activity() {
                 intArrayOf(0xF2000000.toInt(), 0xB3000000.toInt(), 0x4D000000, 0x00000000))
         }.also { sideBlack = it }, FrameLayout.LayoutParams(MATCH, MATCH))
         // بلر جهة العنوان (زي بلر البوستر بالعمودي): دايماً ظاهر، تحت الاسم والأزرار والقصة
-        hero.addView(BlurSideImage(this@DetailsActivity).apply {
+        hero.addView(BlurSideImage(this@DetailsActivity, solidLeft = true).apply {
             load(backdrop.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(640, 360) }
-        }, FrameLayout.LayoutParams((W * 0.5f).toInt(), (heroH * 0.75f).toInt(), Gravity.LEFT or Gravity.BOTTOM))
+        }, FrameLayout.LayoutParams((W * 0.62f).toInt(), (heroH * 0.75f).toInt(), Gravity.LEFT or Gravity.BOTTOM))
         // رمادي ذايب (يطلع والتيزر شغال): خفيف من جهة الكتابة، وتحت الفلم والبوستر يذوب بلون الصفحة
         hero.addView(FrameLayout(this).apply {
             alpha = 0f
