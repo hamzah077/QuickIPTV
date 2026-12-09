@@ -446,12 +446,23 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
 
     /** يروح لصفحة الإعلان ويثبت عليها بالضبط (محاذاة البداية) — smoothScrollToPosition العادي أحياناً يوقف بنص الصفحة */
     private fun heroGo(rv: RecyclerView, pos: Int) {
-        val lm = rv.layoutManager as? LinearLayoutManager ?: return
-        if (pos !in 0 until (rv.adapter?.itemCount ?: 0)) return
-        lm.startSmoothScroll(object : androidx.recyclerview.widget.LinearSmoothScroller(rv.context) {
-            override fun getHorizontalSnapPreference() = SNAP_TO_START
-            override fun calculateSpeedPerPixel(m: android.util.DisplayMetrics) = 90f / m.densityDpi
-        }.also { it.targetPosition = pos })
+        val cur = heroCurOf(rv)
+        if (cur < 0 || pos !in 0 until (rv.adapter?.itemCount ?: 0) || rv.width == 0) return
+        if (pos == cur) { heroSettle(rv, intArrayOf(0)); return }
+        // نمشي بمسافة محسوبة بالضبط (صفحة كاملة) — ما نعتمد على smoothScrollToPosition اللي يوقف بالنص أحياناً
+        val sign = if (rv.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
+        if (pos < cur && cur - pos > 1) {
+            // من الأخير للأول: تلاشي بدل ما يمر على كل الصفحات
+            rv.animate().alpha(0f).setDuration(180).withEndAction {
+                rv.scrollToPosition(pos)
+                rv.post {
+                    rv.smoothScrollBy(sign, 0)          // يطلق حالة التمرير عشان الكتابة والنقاط تتحدث ويثبت بالضبط
+                    rv.animate().alpha(1f).setDuration(260).start()
+                }
+            }.start()
+            return
+        }
+        rv.smoothScrollBy(sign * (pos - cur) * rv.width, 0, android.view.animation.DecelerateInterpolator(1.4f), 520)
     }
 
     /** وقف بين صفحتين؟ يكمل لين تثبت الصفحة (بدون ما يعتمد على مرة وحدة) */
