@@ -922,6 +922,7 @@ struct DetailsView: View {
     /// الجوال (الصفحة فوق كل شي): زر الرجوع حقها — بدون شريط تنقل النظام
     var onBack: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var vsize
 
     // بدون قيم أولية: تتعين مرة وحدة في init (SDK 27 خلى @State ماكرو)
     @State private var plot: String
@@ -1076,7 +1077,7 @@ struct DetailsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
-                if isPad { padHero } else { phoneHero }
+                if isPad || landscapeLayout { padHero } else { phoneHero }
                 VStack(alignment: .leading, spacing: 34) {
                     if vod.isSeries { episodes }
                     trailerShelf.id("trailers")
@@ -1091,6 +1092,7 @@ struct DetailsView: View {
                 .padding(.top, 26)
             }
             .padding(.bottom, 120)            // آخر شي يطلع فوق شريط التبويبات
+            .environment(\.layoutDirection, landscapeLayout ? .leftToRight : AppLang.direction)      // أفقي: كل شي من اليسار
         }
         .scrollIndicators(.hidden)
         // عرض الصفحة من الحاوية نفسها (مو من المحتوى): قبل كان يقيس عرض المحتوى اللي هو نفسه بعرض الإعلان (= عرض الشاشة كامل)
@@ -1157,6 +1159,14 @@ struct DetailsView: View {
     static var screenW: CGFloat {
         let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
         return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).width
+    }
+    static var winH: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).height
+    }
+    /// الوضع الأفقي: الآيفون (ارتفاع مضغوط) أو الآيباد لما العرض أكبر من الطول — العنوان والبوستر والمحتوى كله يبدأ من اليسار
+    private var landscapeLayout: Bool {
+        isPad ? Self.screenW > Self.winH : vsize == .compact
     }
 
     /// زر رجوع دائري يسار، وكبسولة زجاج يمين فيها التحميل والمشاركة (زي Apple TV)
@@ -1230,46 +1240,62 @@ struct DetailsView: View {
     /// بعدها حد مستقيم والصفحة سوداء (زي Apple TV بالضبط). الكتابة فوقها بيضاء دايم
     /// الآيباد (زي Apple TV): خلفية عريضة بدون كتابة بعرض الصفحة والتيزر فيها، والاسم بتصميمه والأزرار والقصة تحت بالبداية
     private var padHero: some View {
-        let W = pageW > 0 ? pageW : Self.screenW
-        let H = min(W * 0.56, PhoneHomeTV.screenH * 0.82)
+        let land = landscapeLayout
+        let compact = !isPad
+        let W = compact ? Self.screenW : (pageW > 0 ? pageW : Self.screenW)
+        let H = compact ? max(250, min(W * 0.5, Self.winH * 0.96)) : min(W * 0.56, PhoneHomeTV.screenH * 0.82)
+        let tm = !tmdbPoster.isEmpty ? tmdbPoster : (TMDB.cachedPoster(vod) ?? "")
+        let posterURL = !tm.isEmpty ? TMDB.preview(tm) : CachedImage.hiRes(bigPoster.isEmpty ? vod.icon : bigPoster)
+        let pw: CGFloat = compact ? 84 : 112
         return ZStack(alignment: .bottomLeading) {
             padArt
-            VStack(alignment: .leading, spacing: 12) {
-                padTitleArt
-                Text(phoneTopMeta).font(.body).foregroundStyle(.white.opacity(0.9))
-                HStack(spacing: 14) {
-                    Button { startPrimary() } label: {
-                        playPillLabel
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 26)
-                            .frame(minWidth: 200).frame(height: 52)
-                            .background { HoloPill() }
-                            .contentShape(Capsule())
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
-                    }
-                    .buttonStyle(PressCard(scale: 0.95))
-                    .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
-                    Button { model.toggleFav(key) } label: {
-                        Image(systemName: model.isFav(key) ? "checkmark" : "plus")
-                            .font(.title2.weight(.semibold)).foregroundStyle(.white)
-                            .frame(width: 52, height: 52)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .glassCircle()
-                    .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
+            HStack(alignment: .bottom, spacing: compact ? 14 : 18) {
+                // أفقي: البوستر جنب العنوان (يسار)
+                if land {
+                    Poster(url: posterURL, radius: 10, placeholder: true)
+                        .frame(width: pw, height: pw * 1.5)
+                        .shadow(color: .black.opacity(0.4), radius: 10, y: 3)
                 }
-                .padding(.top, 4)
-                VStack(alignment: .leading, spacing: 10) {
-                    phonePlot
-                    phoneInfoRow
+                VStack(alignment: .leading, spacing: compact ? 8 : 12) {
+                    padTitleArt(compact: compact)
+                    Text(phoneTopMeta).font(compact ? .subheadline : .body).foregroundStyle(.white.opacity(0.9))
+                    HStack(spacing: compact ? 10 : 14) {
+                        Button { startPrimary() } label: {
+                            playPillLabel
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, compact ? 20 : 26)
+                                .frame(minWidth: compact ? 150 : 200).frame(height: compact ? 44 : 52)
+                                .background { HoloPill() }
+                                .contentShape(Capsule())
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
+                        }
+                        .buttonStyle(PressCard(scale: 0.95))
+                        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
+                        Button { model.toggleFav(key) } label: {
+                            Image(systemName: model.isFav(key) ? "checkmark" : "plus")
+                                .font(.title2.weight(.semibold)).foregroundStyle(.white)
+                                .frame(width: compact ? 44 : 52, height: compact ? 44 : 52)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        .glassCircle()
+                        .accessibilityLabel(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
+                    }
+                    .padding(.top, 4)
+                    VStack(alignment: .leading, spacing: 10) {
+                        phonePlot
+                        if !compact { phoneInfoRow }
+                    }
+                    .padding(.top, 2)
                 }
-                .padding(.top, 2)
+                .frame(maxWidth: compact ? 440 : 500, alignment: .leading)
             }
-            .frame(maxWidth: 500, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(.white)
-            .padding(.horizontal, 44).padding(.bottom, 30)
+            .padding(.horizontal, compact ? 28 : 44).padding(.bottom, compact ? 16 : 30)
         }
         .frame(width: W, height: H)
+        // أفقي: العنوان والبوستر يسار (حتى بالعربي)، وزر الرجوع يبقى يمين
+        .environment(\.layoutDirection, land ? .leftToRight : AppLang.direction)
         .task(id: "teaser|\(heroTrailerOn)|\(pc.req == nil)") {
             if teaser != nil { withAnimation(.easeOut(duration: 0.3)) { teaser = nil; teaserShown = false } }
             guard heroTrailerOn, pc.req == nil else { return }
@@ -1286,16 +1312,16 @@ struct DetailsView: View {
     }
 
     /// الآيباد: اسم الفيلم بتصميمه بالبداية (وإذا ما فيه = كتابة)
-    @ViewBuilder private var padTitleArt: some View {
+    @ViewBuilder private func padTitleArt(compact: Bool = false) -> some View {
         let logo = logoURL ?? TMDB.cachedLogo(vod)
         if let logo, !logo.isEmpty {
             Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false, align: .leading)
-                .frame(width: 360, height: 110)
+                .frame(width: compact ? 240 : 360, height: compact ? 64 : 110)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
                 .accessibilityLabel(vod.name)
                 .transition(.opacity)
         } else {
-            Text(vod.name).font(.system(size: 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
+            Text(vod.name).font(.system(size: compact ? 30 : 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
                 .opacity(logo == nil ? 0 : 1)
         }

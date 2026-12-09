@@ -915,7 +915,7 @@ class DetailsActivity : Activity() {
         val sc = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         phoneScroll = sc
         if (keepY > 0) sc.post { sc.scrollTo(0, keepY) }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, inB + dp(32)) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, inB + dp(32)); layoutDirection = View.LAYOUT_DIRECTION_LTR }   // أفقي: كل شي من اليسار
 
         val hero = FrameLayout(this)
         hero.addView(ImageView(this).apply {
@@ -929,13 +929,13 @@ class DetailsActivity : Activity() {
         // تظليل جهة الكتابة (يمين): الصورة = أسود يذوب — التيزر شغال = رمادي ذايب (زي الآيفون)، وتحت تذوب بلون الصفحة
         val bg = C.BG and 0x00FFFFFF
         hero.addView(View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(0xF2000000.toInt(), 0xB3000000.toInt(), 0x4D000000, 0x00000000))
         }.also { sideBlack = it }, FrameLayout.LayoutParams(MATCH, MATCH))
         // بلر جهة العنوان (زي بلر البوستر بالعمودي): دايماً ظاهر، تحت الاسم والأزرار والقصة
         hero.addView(BlurSideImage(this@DetailsActivity).apply {
             load(backdrop.ifEmpty { tmdbHiRes(icon) }.ifEmpty { null }) { size(640, 360) }
-        }, FrameLayout.LayoutParams((W * 0.5f).toInt(), (heroH * 0.75f).toInt(), Gravity.END or Gravity.BOTTOM))
+        }, FrameLayout.LayoutParams((W * 0.5f).toInt(), (heroH * 0.75f).toInt(), Gravity.LEFT or Gravity.BOTTOM))
         // رمادي ذايب (يطلع والتيزر شغال): خفيف من جهة الكتابة، وتحت الفلم والبوستر يذوب بلون الصفحة
         hero.addView(FrameLayout(this).apply {
             alpha = 0f
@@ -957,14 +957,15 @@ class DetailsActivity : Activity() {
             // الآيباد: الاسم بتصميمه (360×110) ← التصنيفات ← الأزرار ← القصة (٣ أسطر)، كلها بأسفل الإعلان وعرضها ٥٠٠
             val cw = dp(500).coerceAtMost((W * 0.5f).toInt())
             val tinfo = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.START
-                setPaddingRelative(dp(44) + maxOf(inL, inR), 0, dp(24), dp(30))
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                setPadding(dp(44) + maxOf(inL, inR), 0, dp(24), dp(30))
             }
             val logo = logoUrl
             if (!logo.isNullOrEmpty()) {
                 tinfo.addView(ImageView(this).apply {
                     scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
-                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
                     load(logo) { size(1000, 400); crossfade(250) }
                 }, lp(dp(360), dp(110)))
             } else tinfo.addView(text(name, 40f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
@@ -976,12 +977,13 @@ class DetailsActivity : Activity() {
             tinfo.addView(text(top, 15f, 0xE6FFFFFF.toInt()), lp(cw, WRAP).apply { topMargin = dp(8) })
             tinfo.addView(actions(compact = false), lp(cw, WRAP).apply { topMargin = dp(12) })
             tinfo.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3 } }, lp(cw, WRAP))
-            hero.addView(tinfo, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM))
+            hero.addView(tinfo, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM or Gravity.LEFT))
         } else {
         // الكتابة (يمين): البوستر جنب [الاسم بتصميمه ← التصنيفات ← الأزرار]، وتحتهم القصة
         val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.START
-            setPaddingRelative(dp(24) + maxOf(inL, inR), inT + dp(if (series) 48 else 64), 0, dp(12))
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(24) + maxOf(inL, inR), inT + dp(if (series) 48 else 64), 0, dp(12))
         }
         val tw = (W * 0.36f).toInt()
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
@@ -989,12 +991,12 @@ class DetailsActivity : Activity() {
             elevation = dpf(6f)
             background = rounded(0x33FFFFFF, dpf(10f)); clipToOutline = true
         }, lp(dp(if (series) 84 else 96), dp(if (series) 126 else 144)).apply { marginEnd = dp(16) })
-        val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.START }
+        val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT }
         val logo = logoUrl
         if (!logo.isNullOrEmpty()) {
             tcol.addView(ImageView(this).apply {
                 scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = name
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
                 load(logo) { size(1000, 400); crossfade(250) }
             }, lp(tw.coerceAtMost(dp(340)), dp(80)))
         } else tcol.addView(text(name, 28f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
@@ -1008,15 +1010,15 @@ class DetailsActivity : Activity() {
         head.addView(tcol, lp(WRAP, WRAP))
         info.addView(head, lp(WRAP, WRAP))
         info.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3 } }, lp((W * 0.48f).toInt(), WRAP))
-        hero.addView(info, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        hero.addView(info, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP or Gravity.LEFT))
         }
         hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply { topMargin = inT + dp(8); marginEnd = dp(12) + maxOf(inL, inR) })
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.RIGHT).apply { topMargin = inT + dp(8); rightMargin = dp(12) + maxOf(inL, inR) })
         // زر الصوت: يطلع لما يشتغل التيزر
         hero.addView(HeroTeaser.ccButton(this),
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(8); marginStart = dp(16) + maxOf(inL, inR) + dp(54) })
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) + dp(54) })
         hero.addView(HeroTeaser.muteButton(this).also { muteBtn(it) },
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(8); marginStart = dp(16) + maxOf(inL, inR) })
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) })
         // ترجمة التيزر: بالأعلى تحت صف الأزرار
         hero.addView(HeroTeaser.captionView(this),
             FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { topMargin = inT + dp(64); marginStart = dp(28) + maxOf(inL, inR); marginEnd = dp(28) + maxOf(inL, inR) })
@@ -1662,7 +1664,7 @@ class DetailsActivity : Activity() {
         val bg = C.BG and 0x00FFFFFF
         // تظليل: غامق من جهة الكلام (يمين) ومن تحت عشان الكتابة تنقرى فوق أي صورة
         root.addView(View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 if (Glass.on) intArrayOf(bg or 0x45000000, bg or 0x1F000000, bg or 0x08000000)      // جلاس: جهة القائمة/الكلام أفتح
                 else intArrayOf(bg or 0xFA000000.toInt(), bg or 0xD9000000.toInt(), bg or 0x40000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1675,8 +1677,8 @@ class DetailsActivity : Activity() {
         // فوق: البوستر (يمين) + معلومات العمل والأزرار جنبه (حواف آمنة 48/27)
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPaddingRelative(inR + dp(48), inT + dp(27), 0, 0)
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(inL + dp(48), inT + dp(27), 0, 0)
         }
         val posterV = FrameLayout(this).apply {
             background = rounded(C.SURFACE2, dpf(12f)); clipToOutline = true
@@ -1691,13 +1693,13 @@ class DetailsActivity : Activity() {
         head.addView(posterV, lp(dp(127), dp(190)).apply { marginEnd = dp(24) })
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         hero.addView(text(kicker, 13f, C.MUTED, lines = 1))
         // الاسم: شعاره من الموقع (TMDB) — ما فيه = كتابة، ما ندري بعد = ننتظر (ما يطلع مكتوب وبعدين يتبدل)
         val lg = logoUrl
         if (!lg.isNullOrEmpty()) hero.addView(ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_END; layoutDirection = View.LAYOUT_DIRECTION_LTR
+            scaleType = ImageView.ScaleType.FIT_START; layoutDirection = View.LAYOUT_DIRECTION_LTR
             contentDescription = name
             load(lg) { size(900, 300); crossfade(160) }
         }, lp(MATCH, dp(72)).apply { topMargin = dp(4); bottomMargin = dp(8) })
@@ -1713,19 +1715,19 @@ class DetailsActivity : Activity() {
         hero.addView(heroPlotT)
         hero.addView(tvActions(), lp(WRAP, WRAP).apply { topMargin = dp(16) })
         head.addView(hero, lp(0, WRAP, 1f))
-        root.addView(head, FrameLayout.LayoutParams((sw * 0.74f).toInt(), WRAP, Gravity.TOP or Gravity.RIGHT))      // البوستر والكلام يمين (عربي)
+        root.addView(head, FrameLayout.LayoutParams((sw * 0.74f).toInt(), WRAP, Gravity.TOP or Gravity.LEFT))      // البوستر والكلام يسار
 
         // تحت: مثبت بأسفل الشاشة
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPaddingRelative(inR + dp(48), 0, 0, inB + dp(27))
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(inL + dp(48), 0, 0, inB + dp(27))
         }
         if (series) {
             seasonChips()?.let { bottom.addView(it, lp(MATCH, WRAP).apply { bottomMargin = dp(4) }) }
             if (!loaded) bottom.addView(loadingView())
             episodes.header = null
-            bottom.addView(episodeList().apply { setPaddingRelative(0, dp(4), dp(48), dp(4)) }, lp(MATCH, WRAP))
+            bottom.addView(episodeList().apply { setPadding(0, dp(4), dp(48), dp(4)) }, lp(MATCH, WRAP))
             (seriesResume()?.first)?.let { showHeroEp(it) } ?: run { heroEpT?.visibility = View.GONE }
         } else {
             heroEpT?.visibility = View.GONE
