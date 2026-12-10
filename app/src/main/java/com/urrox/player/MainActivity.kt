@@ -1677,7 +1677,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        tvTrailer?.stop()
+        tvTrailer?.stop(now = true)
         // فتحت فيديو/قناة/فيلم من البحث: الكيبورد ينزل (ما يبقى فوق الصفحة الجديدة ولا لما ترجع)
         currentFocus?.let { v ->
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)

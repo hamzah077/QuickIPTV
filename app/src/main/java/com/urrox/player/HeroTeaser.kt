@@ -207,9 +207,14 @@ object HeroTeaser {
         w ?: return
         w.tag = DEAD
         w.animate().cancel()
+        runCatching { w.evaluateJavascript("try{player.stopVideo()}catch(e){}", null) }     // يفك الفيديو والنت فورا
         (w.parent as? android.view.ViewGroup)?.removeView(w)
-        runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
+        runCatching { w.onPause(); w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
+        webs.remove(w)
     }
+
+    /** المشغل انفتح: أي تيزر باقي (بأي صفحة) يتقفل فورا عشان الفلم ياخذ النت وفك الفيديو كامل */
+    fun killAll() { webs.keys.toList().forEach { if (it.tag != DEAD) stop(it) } }
 
     fun html(id: String) = """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">

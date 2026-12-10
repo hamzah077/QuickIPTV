@@ -78,6 +78,7 @@ class PlayerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Glass.tv = isTv()
+        HeroTeaser.killAll()
         // الجوال (أسلوب Apple TV): المشغل يطلع من تحت، ولما تقفله ينزل لتحت (نفس الآيفون)
         if (!isTv() && !intent.getBooleanExtra("handoff", false)) {
             if (android.os.Build.VERSION.SDK_INT >= 34) {

@@ -99,14 +99,21 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
     /** طلعت من الشاشة / فتحت صفحة: يوقف وما يرجع إلا مع تحديد جديد. */
     fun clear() { cueYt = null; cueKey = null; stop() }
 
-    fun stop() {
+    /** now = طلعنا للمشغل: يوقف ويتشال فورا (بدون تلاشي) عشان ما ياخذ النت ولا فك الفيديو من الفلم */
+    fun stop(now: Boolean = false) {
         slot.removeCallbacks(start)
         val w = web ?: return
         web = null
         chip.animate().cancel(); chip.animate().alpha(0f).setDuration(200).start()
         showSub(null)
-        runCatching { w.evaluateJavascript("try{soundOut(250,false)}catch(e){}", null) }      // الصوت ينزل بسرعة قبل ما يختفي
         w.animate().cancel()
+        if (now) {
+            runCatching { w.evaluateJavascript("try{player.stopVideo()}catch(e){}", null) }
+            slot.removeView(w)
+            runCatching { w.onPause(); w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
+            return
+        }
+        runCatching { w.evaluateJavascript("try{soundOut(250,false)}catch(e){}", null) }      // الصوت ينزل بسرعة قبل ما يختفي
         w.animate().alpha(0f).setDuration(280).withEndAction {
             slot.removeView(w)
             runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
