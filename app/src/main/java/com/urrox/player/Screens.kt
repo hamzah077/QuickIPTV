@@ -463,6 +463,22 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             return
         }
         rv.smoothScrollBy(sign * (pos - cur) * rv.width, 0, android.view.animation.DecelerateInterpolator(1.4f), 520)
+        // حارس: إذا بعد ثانية تقريباً الصفحة ما وصلت أو وقفت بالنص (لأي سبب) نكمل بالقوة ونطلق التحديث (الكتابة والنقاط)
+        rv.postDelayed({
+            if (!rv.isAttachedToWindow || rv.scrollState == RecyclerView.SCROLL_STATE_DRAGGING) return@postDelayed
+            val lm = rv.layoutManager as? LinearLayoutManager ?: return@postDelayed
+            val c = heroCurOf(rv)
+            val v = if (c >= 0) lm.findViewByPosition(c) else null
+            if (c != pos || (v != null && kotlin.math.abs(v.left) > 2)) {
+                rv.stopScroll()
+                if (c != pos) rv.scrollToPosition(pos)
+                rv.post {
+                    val v2 = lm.findViewByPosition(pos)
+                    if (v2 != null && v2.left != 0) rv.scrollBy(v2.left, 0)
+                    rv.smoothScrollBy(sign, 0)          // يطلق حالة التمرير عشان تتحدث الكتابة والنقاط
+                }
+            }
+        }, 1100)
     }
 
     /** وقف بين صفحتين؟ يكمل لين تثبت الصفحة (بدون ما يعتمد على مرة وحدة) */
