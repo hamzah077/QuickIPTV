@@ -31,6 +31,23 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     private val posterW = a.dp(if (a.tv) 124 else 100)
     private val rows = object : RecyclerView(a) {
         override fun getBottomFadingEdgeStrength(): Float = if (a.nf) 0f else super.getBottomFadingEdgeStrength()
+        // الجوال/التابلت: إذا بدأت اللمسة على الإعلان (أول عنصر) وكانت السحبة أفقية = القائمة ما تتدخل أبدا (الإعلان يتقلب)
+        private var hx = 0f; private var hy = 0f; private var onHero = false; private var hLock = false
+        private val hSlop = android.view.ViewConfiguration.get(a).scaledTouchSlop
+        override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+            if (!a.tv) when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    hx = e.x; hy = e.y; hLock = false
+                    onHero = (0 until childCount).any { k -> getChildAt(k).let { c -> getChildAdapterPosition(c) == 0 && e.y >= c.top && e.y <= c.bottom } }
+                }
+                android.view.MotionEvent.ACTION_MOVE -> if (onHero) {
+                    val ax = kotlin.math.abs(e.x - hx); val ay = kotlin.math.abs(e.y - hy)
+                    if (!hLock && ax > hSlop && ax >= ay * 0.7f) hLock = true
+                    if (hLock) return false
+                }
+            }
+            return super.onInterceptTouchEvent(e)
+        }
     }.apply {
         if (a.nf) {
             // الصفوف تقص على حدودها (ما تطلع فوق الإعلان) والصف اللي فوق يذوب بنعومة
