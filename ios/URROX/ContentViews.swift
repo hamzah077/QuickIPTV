@@ -3081,6 +3081,9 @@ struct DetailsOverlay: View {
     @State private var faded = false
     /// الفتح من البوستر: ٠ = بمقاس البوستر، ١ = الشاشة كاملة
     @State private var zoomP: Double = 0
+    /// لون خلفية الصفحة من البوستر
+    @State private var tint: Color? = nil
+    @Environment(\.colorScheme) private var scheme
 
     private var size: CGSize { frame.size }
     private static var screen: CGSize {
@@ -3101,7 +3104,16 @@ struct DetailsOverlay: View {
 
         // بدون NavigationStack (الأزرار فوق نرسمها بأنفسنا) — والمنطقة الآمنة تنشال من الحاوية برا (PhoneShell)
         DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { close() })
-        .background(Theme.bg.ignoresSafeArea())
+        // خلفية بلون البوستر (تذوب للخلفية العادية تحت) — تتبدل بنعومة أول ما اللون يجهز
+        .background {
+            ZStack(alignment: .top) {
+                Theme.bg
+                if let t = tint { LinearGradient(colors: [t, Theme.bg], startPoint: .top, endPoint: .bottom).frame(height: 720).transition(.opacity) }
+            }
+            .ignoresSafeArea()
+            .animation(.easeInOut(duration: 0.5), value: tint)
+        }
+        .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
         .environment(\.layoutDirection, dir)                  // الصفحة نفسها بلغتها (عربي/إنجليزي)
         // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة
         // أسلوب Apple TV: وأنت تسحب الصفحة تصغر وتصير بطاقة تتبع إصبعك، وتفلتها = ترجع للبوستر بمقاسه وزواياه
