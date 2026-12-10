@@ -706,6 +706,10 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 clipChildren = false; clipToPadding = false
             }
             heroPager = pager
+            // بدون حركة تبديل العناصر: لما توصل الصورة العريضة (notifyItemChanged) كانت الصفحة الأولى بالعرض تتبدل بحركة وتتلخبط مع التقليب
+            pager.itemAnimator = null
+            // متى بدأت الصفحة الحالية تبان (يتجدد مع كل ثبات وأول ما توصل صورة الصفحة): العد ٧ ثواني منها مو من بناء الصفحة
+            var lastSettle = android.os.SystemClock.uptimeMillis()
             androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
             box.addView(pager, FrameLayout.LayoutParams(MATCH, h))
             // أسلوب Apple TV (مثل الآيفون): الكتابة والأزرار ثابتة تحت — تبهت وأنت تسحب، وتتبدل بالتلاشي بمكانها
@@ -762,7 +766,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                                 if (bd.isNotEmpty() && a.landscape) runCatching {
                                     loader.execute(coil.request.ImageRequest.Builder(a).data(bd).size(1280, 720).build())
                                 }
-                                if (heroBackdrop[key].isNullOrEmpty()) { heroBackdrop[key] = bd; if (a.landscape) pager.adapter?.notifyItemChanged(i) }
+                                if (heroBackdrop[key].isNullOrEmpty()) { heroBackdrop[key] = bd; if (a.landscape) { pager.adapter?.notifyItemChanged(i); if (heroCurOf(pager) == i) lastSettle = android.os.SystemClock.uptimeMillis() } }
                             }
                             if (heroPoster[key].isNullOrEmpty()) {
                                 val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() }.orEmpty()
@@ -820,6 +824,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
                     if (st == RecyclerView.SCROLL_STATE_DRAGGING) settleTries[0] = 0
                     if (st != RecyclerView.SCROLL_STATE_IDLE) return
+                    lastSettle = android.os.SystemClock.uptimeMillis()
                     heroSettle(rv, settleTries)
                     for (k in 0 until rv.childCount) rv.getChildAt(k).alpha = 1f
                     textLayer.animate().alpha(1f).setDuration(150).start()
@@ -842,6 +847,9 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 val tick = object : Runnable {
                     override fun run() {
                         if (!pager.isAttachedToWindow) return
+                        // الصفحة لسا ما كملت ٧ ثواني ظاهرة (مثلاً أول صفحة تأخرت صورتها): ننتظر الباقي
+                        val left = 7000 - (android.os.SystemClock.uptimeMillis() - lastSettle)
+                        if (left > 400) { pager.postDelayed(this, left); return }
                         if (trailerWeb == null && pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home" && a.hasWindowFocus() && items.size > 1) {
                             val cur = heroCurOf(pager)
                             if (cur >= 0) heroGo(pager, (cur + 1) % items.size)
