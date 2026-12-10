@@ -237,28 +237,35 @@ struct PlayerOverlay: View {
 
     private var controls: some View {
         ZStack {
-            Color.black.opacity(0.35).allowsHitTesting(false)
+            // تغميق خفيف فوق وتحت بس (الزجاج الشفاف يحتاج خلفية هادية) — الوسط يبقى واضح
+            LinearGradient(stops: [.init(color: .black.opacity(0.5), location: 0), .init(color: .black.opacity(0.12), location: 0.3),
+                                   .init(color: .black.opacity(0.12), location: 0.6), .init(color: .black.opacity(0.55), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
             VStack(spacing: 0) {
                 // فوق: تصغير + العنوان … ترجمة · إعدادات · صورة داخل صورة · AirPlay
                 HStack(spacing: 10) {
                     if !compact {
-                        iconButton("chevron.down") { onFullscreen() }
+                        iconButton("chevron.down") { onFullscreen() }.playerGlass(22)
                     } else if let f = onDragDown, PlayerController.phone {
-                        iconButton("chevron.down") { f(10_000, true) }          // صفحة التشغيل: تصغير للمشغل الصغير
+                        iconButton("chevron.down") { f(10_000, true) }.playerGlass(22)          // صفحة التشغيل: تصغير للمشغل الصغير
                     }
                     // ملء الشاشة (فيلم/حلقة): الاسم بالشريط اللي تحت (أسلوب Apple TV) — فوق بس بالصغير والمباشر
                     if compact || pc.isLive {
                         Text(titleLine).font(compact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold)).lineLimit(1)
                     }
                     Spacer()
-                    // نفس الأندرويد: زر الترجمة لحاله، وزر الإعدادات (السرعة، الصوت، الترجمة)
-                    if !pc.isLive {
-                        iconButton("captions.bubble") { if compact { openMenu(.subs) } else { menu = .main } }
-                        iconButton("gearshape") { menu = .main }
+                    // نفس الأندرويد: زر الترجمة لحاله، وزر الإعدادات (السرعة، الصوت، الترجمة) — كلها بكبسولة زجاج وحدة
+                    HStack(spacing: 2) {
+                        if !pc.isLive {
+                            iconButton("captions.bubble") { if compact { openMenu(.subs) } else { menu = .main } }
+                            iconButton("gearshape") { menu = .main }
+                        }
+                        if !compact, pc.engine == .av, PiP.shared.available { iconButton("pip.enter") { PiP.shared.start() } }
+                        AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
+                            .accessibilityLabel("AirPlay")
                     }
-                    if !compact, pc.engine == .av, PiP.shared.available { iconButton("pip.enter") { PiP.shared.start() } }
-                    AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
-                        .accessibilityLabel("AirPlay")
+                    .padding(.horizontal, 6).playerGlass(23)
                 }
                 .padding(.horizontal, compact ? 8 : 20)
                 .padding(.top, compact ? 6 : 14)
@@ -284,7 +291,7 @@ struct PlayerOverlay: View {
                             .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
                     }
                 }
-                .glassGroup(when: isPad)   // الآيباد (iOS 26): أزرار التحكم تنرسم زجاج وحدة (بدون ما تندمج ببعض)
+                .glassGroup()   // iOS 26: أزرار التحكم تنرسم زجاج وحدة (بدون ما تندمج ببعض)
                 .environment(\.layoutDirection, .leftToRight)
                 Spacer()
 
@@ -313,14 +320,14 @@ struct PlayerOverlay: View {
                         Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
                             .frame(width: 46, height: 46)
                     }
-                    .buttonStyle(GlassPress(radius: 23))
+                    .buttonStyle(GlassPress(radius: 23, clear: true))
                     .accessibilityLabel(String(localized: "إغلاق"))
                     HStack(spacing: 2) {
                         if pc.engine == .av, PiP.shared.available { iconButton("pip.enter") { PiP.shared.start() } }
                         AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
                             .accessibilityLabel("AirPlay")
                     }
-                    .padding(.horizontal, 6).glass(23)
+                    .padding(.horizontal, 6).playerGlass(23)
                     Spacer()
                         HStack(spacing: 2) {
                             // الآيفون: زر يقلب الشاشة أفقي (على اليمين)، ونفسه يرجعها عمودي
@@ -330,7 +337,7 @@ struct PlayerOverlay: View {
                             iconButton("captions.bubble") { openMenu(.subs) }
                             iconButton("gearshape") { menu = .main }
                         }
-                        .padding(.horizontal, 6).glass(23)
+                        .padding(.horizontal, 6).playerGlass(23)
                 }
                 // عمودي: تحت الجزيرة/النوتش (المشغل يغطي الشاشة كلها بدون حواف آمنة)
                 .padding(.horizontal, 22).padding(.top, vsize == .regular ? Self.safe.top + 6 : 14)
@@ -369,7 +376,7 @@ struct PlayerOverlay: View {
                     Button { menu = .main; scheduleHide() } label: {
                         Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40)
                     }
-                    .buttonStyle(GlassPress())
+                    .buttonStyle(GlassPress(clear: true))
                     .accessibilityLabel(String(localized: "الإعدادات"))
                 } else {
                     // أفقي: السرعة · الصوت · الترجمة (كبسولة زجاج)
@@ -378,7 +385,7 @@ struct PlayerOverlay: View {
                         iconButton("waveform") { openMenu(.audio) }
                         iconButton("captions.bubble") { openMenu(.subs) }
                     }
-                    .padding(.horizontal, 6).glass(23)
+                    .padding(.horizontal, 6).playerGlass(23)
                     .environment(\.layoutDirection, .leftToRight)
                 }
             }
@@ -425,7 +432,7 @@ struct PlayerOverlay: View {
                     }
                     .padding(.horizontal, 14).frame(height: 40)
                 }
-                .buttonStyle(GlassPress(radius: 20))
+                .buttonStyle(GlassPress(radius: 20, clear: true))
             }
             if let now {
                 TimelineView(.periodic(from: .now, by: 30)) { t in
@@ -453,7 +460,7 @@ struct PlayerOverlay: View {
                         }
                         .padding(.leading, 8).padding(.trailing, 16).frame(height: 44)
                     }
-                    .buttonStyle(GlassPress(radius: 22))
+                    .buttonStyle(GlassPress(radius: 22, clear: true))
                     .accessibilityLabel(String(localized: "القنوات"))
                     Spacer(minLength: 0)
                 }
@@ -493,7 +500,7 @@ struct PlayerOverlay: View {
         Button { action(); scheduleHide() } label: {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
         }
-        .buttonStyle(GlassPress(radius: 20))
+        .buttonStyle(GlassPress(radius: 20, clear: true))
     }
 
     /// المشغل الصغير/العمودي: نفس الشكل القديم
@@ -528,7 +535,7 @@ struct PlayerOverlay: View {
         }
         .padding(.horizontal, compact ? 10 : 20)
         .padding(.bottom, compact ? 4 : 14)
-        .background { if !compact { Color.clear.glass(22).padding(.horizontal, 8) } }
+        .background { if !compact { Color.clear.playerGlass(22).padding(.horizontal, 8) } }
         .padding(.bottom, compact ? 0 : 8)
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -590,7 +597,7 @@ struct PlayerOverlay: View {
         .frame(height: 56)
         }
         .padding(.leading, 22).padding(.trailing, 8)
-        .glass(pc.isLive ? 28 : 24)
+        .playerGlass(pc.isLive ? 28 : 24)
         .padding(.horizontal, 40)
         .padding(.bottom, 16)
         .environment(\.layoutDirection, .leftToRight)
@@ -668,7 +675,7 @@ struct PlayerOverlay: View {
         Button { action(); scheduleHide() } label: {
             Image(systemName: sym).font(.system(size: size * 0.42, weight: .semibold)).frame(width: size, height: size)
         }
-        .buttonStyle(GlassPress())
+        .buttonStyle(GlassPress(clear: true))
         .accessibilityIdentifier(sym)
         .accessibilityLabel(Self.label(sym))
     }
@@ -1405,7 +1412,7 @@ extension View {
     /// الآيفون: زي ما كان
     @ViewBuilder
     fileprivate func barPill(compact: Bool) -> some View {
-        if isPad { self.buttonStyle(.plain).glass(interactive: true, when: compact) } else { self.glass() }
+        if isPad { self.buttonStyle(.plain).glass(interactive: true, when: compact) } else { self.playerGlass() }
     }
 }
 

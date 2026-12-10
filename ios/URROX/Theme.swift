@@ -307,14 +307,17 @@ struct CachedImage: View {
 /// قبل: الزجاج التفاعلي (glassEffect .interactive) كان ياخذ اللمسة قبل الزر = أحيانا ما ينفذ.
 struct GlassPress: ButtonStyle {
     var radius: CGFloat = 999
+    /// المشغل فوق الفيديو: زجاج شفاف (Liquid Glass «clear») بدل العادي
+    var clear = false
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         // تأثير ليكود جلاس وأنت ضاغط: الزجاج ينتفخ ويضوي (لمعة بيضاء من فوق) ويرجع بنابض —
         // بدون الزجاج التفاعلي حق النظام (كان ياكل اللمسة)
-        return configuration.label
-            .contentShape(shape)
-            .glassTint(radius, .white.opacity(pressed ? 0.28 : 0))
+        return Group {
+            if clear { configuration.label.contentShape(shape).playerGlass(radius, tint: .white.opacity(pressed ? 0.28 : 0)) }
+            else { configuration.label.contentShape(shape).glassTint(radius, .white.opacity(pressed ? 0.28 : 0)) }
+        }
             .overlay {
                 shape.fill(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0)], startPoint: .top, endPoint: .center))
                     .opacity(pressed ? 1 : 0)
@@ -326,6 +329,20 @@ struct GlassPress: ButtonStyle {
 }
 
 extension View {
+    /// زجاج المشغل (فوق الفيديو): Liquid Glass الشفاف — الفيديو يبان من خلاله بدون بلر رمادي. iOS 26+؛ قبلها الزجاج العادي
+    @ViewBuilder
+    func playerGlass(_ radius: CGFloat = 999, tint: Color = .clear) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.clear.tint(tint), in: .rect(cornerRadius: radius))
+        } else {
+            self.glass(radius)
+        }
+        #else
+        self.glass(radius)
+        #endif
+    }
+
     /// زجاج بلون خفيف فوقه (يتحرك ناعم لما يتغير اللون)
     @ViewBuilder
     func glassTint(_ radius: CGFloat, _ tint: Color) -> some View {
