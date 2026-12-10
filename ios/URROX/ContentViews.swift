@@ -3006,8 +3006,11 @@ struct ZoomIn: ViewModifier, Animatable {
                     ZStack {
                         Theme.bg
                         if !poster.isEmpty {
+                            // الصورة بمقاسها الأصلي (من الكاش) وتتكبر بنفس نسبة المستطيل — قبل: تبقى صغيرة بنص مستطيل أسود
                             CachedImage(url: poster, size: rect.size)
+                                .scaleEffect(max(w / max(rect.width, 1), h / max(rect.height, 1)), anchor: .center)
                                 .frame(width: w, height: h)
+                                .clipped()
                                 .opacity(1 - fade)          // البوستر يبقى واضح، والصفحة تظهر فوقه بالتدريج
                         }
                     }
