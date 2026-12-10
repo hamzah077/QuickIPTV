@@ -164,7 +164,7 @@ class DetailsActivity : Activity() {
             setContentView(shell)
         } else setContentView(root)
         root.onSystemInsets { l, t, r, b ->
-            if (l != inL || t != inT || r != inR || b != inB) { inL = l; inT = t; inR = r; inB = b; render() }
+            if (l != inL || t != inT || r != inR || b != inB) { inL = l; inT = t; inR = r; inB = b; renderSoon() }
         }
         hist = Store.history().associateBy { it.key }
         render()
@@ -215,7 +215,7 @@ class DetailsActivity : Activity() {
         scope.launch {
             if (logoUrl == null) {
                 logoUrl = withContext(Bg.io) { runCatching { TMDB.logo(id, series, name, null) }.getOrNull() } ?: ""
-                if (loaded) render()
+                if (loaded) renderSoon()
             }
             // التيزر ورا البوستر الكبير: بعد ما تستقر الصفحة
             delay(800)
@@ -272,7 +272,7 @@ class DetailsActivity : Activity() {
                 withContext(Bg.io) { runCatching { TMDB.trailerList(id, series, name, rawInfo) }.getOrNull() }
             }?.takeIf { it.isNotEmpty() }?.let { trailer = it }
             loaded = true
-            render()
+            renderSoon()
             pendingPlay?.let { pendingPlay = null; playEpisode(it) }
             // ما لقى بالاسم: برقم TMDB من السيرفر
             if (bigPoster.isEmpty() || bigPoster == tmdbHiRes(icon)) {
@@ -319,7 +319,7 @@ class DetailsActivity : Activity() {
                 p.await(); l.await()
             }
             // الشعار وصل: الصفحة تنبني فيه (بدل الاسم المخفي)
-            TMDB.cachedLogo(id, series)?.let { if (logoUrl == null) { logoUrl = it; render() } }
+            TMDB.cachedLogo(id, series)?.let { if (logoUrl == null) { logoUrl = it; renderSoon() } }
             cover.animate().alpha(0f).setDuration(350).withEndAction { (cover.parent as? ViewGroup)?.removeView(cover) }.start()
         }
     }
@@ -338,7 +338,7 @@ class DetailsActivity : Activity() {
         scope.launch {
             launch {
                 val o = withContext(Bg.io) { runCatching { TMDB.overview(id, series, name) }.getOrNull() } ?: return@launch
-                tmPlot = o; plot = o; if (loaded) render()
+                tmPlot = o; plot = o; if (loaded) renderSoon()
             }
             val r = withContext(Bg.io) {
                 Triple(runCatching { TMDB.credits(id, series, name) }.getOrDefault(emptyList()),
@@ -346,7 +346,7 @@ class DetailsActivity : Activity() {
                     if (series) null else runCatching { TMDB.collection(id, name) }.getOrNull())
             }
             tmCast = r.first; tmVideos = r.second; tmCollection = r.third
-            if (r.first.isNotEmpty() || r.second.isNotEmpty() || r.third != null) render()
+            if (r.first.isNotEmpty() || r.second.isNotEmpty() || r.third != null) renderSoon()
         }
     }
     /** حلقات الموسم المعروض من TMDB (مرة وحدة لكل موسم) — توصل = البطاقات تتحدث */
@@ -775,7 +775,17 @@ class DetailsActivity : Activity() {
     private var topSlot: FrameLayout? = null
     private var slotBack: View? = null
 
+    /** إعادة بناء مؤجلة: بيانات الصفحة توصل متتابعة (الشعار، القصة، الممثلين…) وكل وحدة كانت تبني الصفحة من جديد = الأزرار ترمش.
+     *  بالتلفزيون نجمعها كلها في بناء واحد */
+    private val soonRender = Runnable { render() }
+    private fun renderSoon() {
+        if (!isTv()) { render(); return }
+        root.removeCallbacks(soonRender)
+        root.postDelayed(soonRender, 250)
+    }
+
     private fun render() {
+        root.removeCallbacks(soonRender)
         bigImgs.clear(); blurImgs.clear()
         val focusTag = root.findFocus()?.tag as? String
         epList?.adapter = null          // القائمة القديمة تفك ارتباطها قبل ما نبني الجديدة
