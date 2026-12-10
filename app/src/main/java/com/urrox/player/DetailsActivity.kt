@@ -1696,6 +1696,12 @@ class DetailsActivity : Activity() {
             tvBg = this
             loadTvBg(this)
         }, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (Glass.on) {
+            // ليكود جلاس: التيزر يشتغل ورا الصفحة مكان الصورة المموهة (تحت التظليل والكلام)
+            (teaserSlot.parent as? ViewGroup)?.removeView(teaserSlot)
+            root.addView(teaserSlot, FrameLayout.LayoutParams(MATCH, MATCH))
+            root.post { startTeaser() }
+        }
         val bg = C.BG and 0x00FFFFFF
         // تظليل: غامق من جهة الكلام (يمين) ومن تحت عشان الكتابة تنقرى فوق أي صورة
         root.addView(View(this).apply {
