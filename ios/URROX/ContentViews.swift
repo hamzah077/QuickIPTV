@@ -2995,8 +2995,10 @@ struct ZoomIn: ViewModifier, Animatable {
         let f = max(0, min(1, (p - Self.split * 0.85) / (1 - Self.split * 0.85)))
         let fade = f * f * (3 - 2 * f)
         let x = rect.minX * (1 - e), y = rect.minY * (1 - e)
-        let w = rect.width + (W - rect.width) * e, h = rect.height + (H - rect.height) * e
-        let r = 12 + 28 * e
+        // الوجهة: البوستر يصير بانر الصفحة (عرض الشاشة × طول الغلاف) وزواياه تتربع — مو شاشة كاملة
+        let tH = min(W * 1.5, H)
+        let w = rect.width + (W - rect.width) * e, h = rect.height + (tH - rect.height) * e
+        let r = 12 * (1 - e)
         content
             .opacity(p >= 1 ? 1 : fade)
             .background(alignment: .topLeading) {
@@ -3006,7 +3008,7 @@ struct ZoomIn: ViewModifier, Animatable {
                         if !poster.isEmpty {
                             CachedImage(url: poster, size: rect.size)
                                 .frame(width: w, height: h)
-                                .opacity(1 - min(1, t / 0.7))
+                                .opacity(1 - fade)          // البوستر يبقى واضح، والصفحة تظهر فوقه بالتدريج
                         }
                     }
                     .frame(width: w, height: h)
