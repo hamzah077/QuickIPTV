@@ -492,6 +492,13 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         rv.post { if (rv.scrollState == RecyclerView.SCROLL_STATE_IDLE) rv.smoothScrollBy(d, 0) }
     }
 
+    /** تحديث صفحة الإعلان بدون ما يصادف التمرير: إذا فيه تمرير ننتظر لين يثبت (إعادة بناء الصفحة وقت الحركة كانت توقف التقليب بالنص) */
+    private fun heroRefresh(pager: RecyclerView, i: Int, tries: Int = 0) {
+        if (!pager.isAttachedToWindow) return
+        if (pager.scrollState != RecyclerView.SCROLL_STATE_IDLE && tries < 20) { pager.postDelayed({ heroRefresh(pager, i, tries + 1) }, 400); return }
+        pager.adapter?.notifyItemChanged(i)
+    }
+
     private fun heroFx(f: FrameLayout) {
         val h = heroH.toFloat().coerceAtLeast(1f)
         val s = (h + pull) / h
@@ -766,14 +773,14 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                                 if (bd.isNotEmpty() && a.landscape) runCatching {
                                     loader.execute(coil.request.ImageRequest.Builder(a).data(bd).size(1280, 720).build())
                                 }
-                                if (heroBackdrop[key].isNullOrEmpty()) { heroBackdrop[key] = bd; if (a.landscape) { pager.adapter?.notifyItemChanged(i); if (heroCurOf(pager) == i) lastSettle = android.os.SystemClock.uptimeMillis() } }
+                                if (heroBackdrop[key].isNullOrEmpty()) { heroBackdrop[key] = bd; if (a.landscape) { heroRefresh(pager, i); if (heroCurOf(pager) == i) lastSettle = android.os.SystemClock.uptimeMillis() } }
                             }
                             if (heroPoster[key].isNullOrEmpty()) {
                                 val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() }.orEmpty()
                                 if (tm.isNotEmpty()) runCatching {
                                     loader.execute(coil.request.ImageRequest.Builder(a).data(tm).size(1080, 1620).build())
                                 }
-                                if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; if (!a.landscape) pager.adapter?.notifyItemChanged(i) }
+                                if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; if (!a.landscape) heroRefresh(pager, i) }
                             }
                             logo.await()
                         } finally { gate.release() }
@@ -801,7 +808,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                         TMDB.init(a)
                         val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, info) }.getOrNull() }
                         (tm ?: listOf("cover_big", "movie_image", "cover").map { info.optString(it).trim() }.firstOrNull { it.startsWith("http") }?.let { hiRes(it) })?.let { u ->
-                            if (heroPoster[key] == "") { heroPoster[key] = u; pager.adapter?.notifyItemChanged(i) }
+                            if (heroPoster[key] == "") { heroPoster[key] = u; heroRefresh(pager, i) }
                         }
                     }
                     if (i == shown) showText(i, force = true)
