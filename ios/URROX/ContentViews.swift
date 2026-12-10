@@ -774,7 +774,7 @@ struct VodGridView: View {
                 ForEach(items) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Poster(url: v.icon).aspectRatio(2 / 3, contentMode: .fit)    // بدون ظل: عشرات الظلال بالشبكة تثقل التمرير
+                            Poster(url: v.icon).aspectRatio(2 / 3, contentMode: .fit).overlay(alignment: .topLeading) { VodBadges(v: v) }    // بدون ظل: عشرات الظلال بالشبكة تثقل التمرير
                             Text(v.name).font(.caption).lineLimit(1).foregroundStyle(.primary)
                         }
                         .contentShape(Rectangle())
@@ -893,6 +893,7 @@ struct VodGridView: View {
                             DetailsLink(vod: v) {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Poster(url: v.icon, radius: 12).frame(width: isPad ? 150 : 110, height: isPad ? 225 : 165)
+                                        .overlay(alignment: .topLeading) { VodBadges(v: v) }
                                     Text(v.name).font(.footnote.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
                                 }
                                 .frame(width: isPad ? 150 : 110, alignment: .leading)
@@ -1403,6 +1404,8 @@ struct DetailsView: View {
                     phoneInfoRow
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .playerGlass(22)
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
             }
