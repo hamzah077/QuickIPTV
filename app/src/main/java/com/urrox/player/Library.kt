@@ -31,23 +31,6 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     private val posterW = a.dp(if (a.tv) 124 else 100)
     private val rows = object : RecyclerView(a) {
         override fun getBottomFadingEdgeStrength(): Float = if (a.nf) 0f else super.getBottomFadingEdgeStrength()
-        // الجوال/التابلت: إذا بدأت اللمسة على الإعلان (أول عنصر) وكانت السحبة أفقية = القائمة ما تتدخل أبدا (الإعلان يتقلب)
-        private var hx = 0f; private var hy = 0f; private var onHero = false; private var hLock = false
-        private val hSlop = android.view.ViewConfiguration.get(a).scaledTouchSlop
-        override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
-            if (!a.tv) when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    hx = e.x; hy = e.y; hLock = false
-                    onHero = (0 until childCount).any { k -> getChildAt(k).let { c -> getChildAdapterPosition(c) == 0 && e.y >= c.top && e.y <= c.bottom } }
-                }
-                android.view.MotionEvent.ACTION_MOVE -> if (onHero) {
-                    val ax = kotlin.math.abs(e.x - hx); val ay = kotlin.math.abs(e.y - hy)
-                    if (!hLock && ax > hSlop && ax >= ay * 0.7f) hLock = true
-                    if (hLock) return false
-                }
-            }
-            return super.onInterceptTouchEvent(e)
-        }
     }.apply {
         if (a.nf) {
             // الصفوف تقص على حدودها (ما تطلع فوق الإعلان) والصف اللي فوق يذوب بنعومة
@@ -142,17 +125,39 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
 
     /** الجوال/التابلت: نفس إعلان الرئيسية (بوسترات + تيزر) فوق الرفوف */
     private val heroHost: HomeScreen? = if (a.tv) null else HomeScreen(a, kind)
-    private val heroAdapter by lazy { object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        override fun getItemCount() = 1
-        override fun getItemViewType(position: Int) = 9002
-        override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int): RecyclerView.ViewHolder {
-            val v = heroHost!!.libHero
-            (v.parent as? ViewGroup)?.removeView(v)
-            v.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-            return object : RecyclerView.ViewHolder(v) {}
+    /** الإعلان فوق القائمة (مو داخلها): السحب الأفقي له لحاله، والرأسي نمرره للقائمة. ينزاح مع التمرير. */
+    private val heroTop: FrameLayout? = if (a.tv) null else object : FrameLayout(a) {
+        private val slop = android.view.ViewConfiguration.get(a).scaledTouchSlop
+        private var dx0 = 0f; private var dy0 = 0f; private var fwd = false
+        override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { dx0 = e.x; dy0 = e.y; fwd = false }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val ax = kotlin.math.abs(e.x - dx0); val ay = kotlin.math.abs(e.y - dy0)
+                    if (ay > slop && ay > ax * 1.2f) return true
+                }
+            }
+            return false
         }
-        override fun onBindViewHolder(vh: RecyclerView.ViewHolder, i: Int) {}
-    } }
+        override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+            if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) return true
+            val c = android.view.MotionEvent.obtain(e)
+            c.offsetLocation(0f, translationY)
+            if (!fwd) { fwd = true; c.action = android.view.MotionEvent.ACTION_DOWN; rows.dispatchTouchEvent(c); c.action = e.action }
+            rows.dispatchTouchEvent(c)
+            c.recycle()
+            if (e.actionMasked == android.view.MotionEvent.ACTION_UP || e.actionMasked == android.view.MotionEvent.ACTION_CANCEL) fwd = false
+            return true
+        }
+    }
+
+    /** يزيح الإعلان مع تمرير القائمة (مكان أول عنصر = أسفل الإعلان) */
+    private fun syncHero() {
+        val h = heroTop ?: return
+        val c0 = (0 until rows.childCount).map { rows.getChildAt(it) }.minByOrNull { it.top }
+        val pos = c0?.let { rows.getChildAdapterPosition(it) } ?: 0
+        h.translationY = if (c0 == null) 0f else if (pos == 0) (c0.top - rows.paddingTop).toFloat().coerceAtMost(0f) else -h.height.toFloat()
+    }
 
     override fun onConfig() { heroHost?.libConfig() }
 
@@ -173,12 +178,28 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         }
         rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf }     // التلفزيون: الصف المحدد فوق
         // الجوال (أسلوب Apple TV): بطاقة كبيرة لأحدث عنوان فوق الرفوف
-        rows.adapter = if (a.tv) shelfAdapter else androidx.recyclerview.widget.ConcatAdapter(heroAdapter, shelfAdapter)
+        rows.adapter = shelfAdapter
         rows.setHasFixedSize(true)
         rows.itemAnimator = null              // بدون حركات = سحب أنعم
         rows.setItemViewCacheSize(4)          // الصفوف اللي طلعت للتو تبقى جاهزة لو رجعت لها
         rows.setItemViewCacheSize(4)
-        main.addView(rows, lp(MATCH, 0, 1f))
+        if (heroTop != null) {
+            val body = FrameLayout(a)
+            body.addView(rows, FrameLayout.LayoutParams(MATCH, MATCH))
+            heroHost!!.libHero.let { hv -> (hv.parent as? ViewGroup)?.removeView(hv); heroTop.addView(hv, FrameLayout.LayoutParams(MATCH, WRAP)) }
+            body.addView(heroTop, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+            rows.clipToPadding = false
+            // القائمة تبدأ تحت الإعلان بالضبط
+            heroTop.addOnLayoutChangeListener { v, _, t, _, b, _, _, _, _ ->
+                val h = b - t
+                if (rows.paddingTop != h) { rows.setPadding(rows.paddingLeft, h, rows.paddingRight, rows.paddingBottom); rows.post { (rows.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0); syncHero() } }
+            }
+            rows.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = syncHero()
+            })
+            rows.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncHero() }
+            main.addView(body, lp(MATCH, 0, 1f))
+        } else main.addView(rows, lp(MATCH, 0, 1f))
         root.addView(main)
 
         // شبكة "الكل"
