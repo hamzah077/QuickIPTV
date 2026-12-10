@@ -123,6 +123,22 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         }
     } }
 
+    /** الجوال/التابلت: نفس إعلان الرئيسية (بوسترات + تيزر) فوق الرفوف */
+    private val heroHost: HomeScreen? = if (a.tv) null else HomeScreen(a, kind)
+    private val heroAdapter by lazy { object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = 1
+        override fun getItemViewType(position: Int) = 9002
+        override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int): RecyclerView.ViewHolder {
+            val v = heroHost!!.libHero
+            (v.parent as? ViewGroup)?.removeView(v)
+            v.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+            return object : RecyclerView.ViewHolder(v) {}
+        }
+        override fun onBindViewHolder(vh: RecyclerView.ViewHolder, i: Int) {}
+    } }
+
+    override fun onConfig() { heroHost?.libConfig() }
+
     init {
         val root = FrameLayout(a)
         val main = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
@@ -132,7 +148,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             // التلفزيون (نتفلكس): الإعلان فوق بدل العنوان — والبحث في القائمة الجانبية
             main.addView(hb.view, lp(MATCH, WRAP))
             TvHero.watchFocus(main) { nv -> onTvFocus(nv) }
-        } else {
+        } else if (heroHost == null) {
             val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(16), a.dp(12), a.dp(8), a.dp(4)) }
             head.addView(a.text(title, 20f, C.TEXT, bold = true), lp(0, WRAP, 1f))
             if (a.tv) head.addView(a.iconButton(R.drawable.ic_search, "بحث", 48) { a.openExtra("search") })
@@ -140,7 +156,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         }
         rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf }     // التلفزيون: الصف المحدد فوق
         // الجوال (أسلوب Apple TV): بطاقة كبيرة لأحدث عنوان فوق الرفوف
-        rows.adapter = if (a.tv) shelfAdapter else androidx.recyclerview.widget.ConcatAdapter(featAdapter, shelfAdapter)
+        rows.adapter = if (a.tv) shelfAdapter else androidx.recyclerview.widget.ConcatAdapter(heroAdapter, shelfAdapter)
         rows.setHasFixedSize(true)
         rows.itemAnimator = null              // بدون حركات = سحب أنعم
         rows.setItemViewCacheSize(4)          // الصفوف اللي طلعت للتو تبقى جاهزة لو رجعت لها
@@ -220,7 +236,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         cats.forEach { c -> byCat[c.id]?.takeIf { it.isNotEmpty() }?.let { list.add(Shelf(c.id, c.name, it)) } }
         shelfAdapter.items = list.filter { it.items.isNotEmpty() }
         hero?.setFeatured(all.maxByOrNull { it.added })
-        if (!a.tv) featAdapter.v = all.maxByOrNull { it.added }
+        heroHost?.setLibraryItems(all.sortedByDescending { it.added })
         empty.text = "لا يوجد $title"
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
         pendingCat?.let { pendingCat = null; openCategory(it) }
@@ -297,7 +313,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
 
     /** نعيد بناء الصفوف بس لو المفضلة تغيرت (غير كذا الصفحة تبقى زي ما هي: نفس المكان ونفس الصور). */
     private var builtFavs: List<String>? = null
-    override fun onHide() { hero?.onHide() }        // طلعت من الصفحة: الإعلان وكل شي فيها يوقف على طول
+    override fun onHide() { hero?.onHide(); heroHost?.libHide() }        // طلعت من الصفحة: الإعلان وكل شي فيها يوقف على طول
 
     override fun onShow() {
         hero?.restore()

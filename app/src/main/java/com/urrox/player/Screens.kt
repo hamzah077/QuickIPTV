@@ -283,7 +283,19 @@ class LoginScreen(private val a: MainActivity, edit: Account?) : Screen {
 /** صور TMDB: المقاس الأصلي بدل الصغير (w185/w500…) — غير كذا نفس الرابط */
 fun tmdbHiRes(u: String): String = Regex("/t/p/[^/]+/").let { r -> if (u.contains("image.tmdb.org/t/p/")) r.replaceFirst(u, "/t/p/original/") else u }
 
-class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
+class HomeScreen(private val a: MainActivity, private val only: String? = null) : Screen, EpgAware {
+    /** اسم التبويب اللي الإعلان فيه ("home" أو "movie" أو "series") — الإعلان يشتغل بس وهو قدامك */
+    private val tab get() = only ?: "home"
+    /** وضع الأفلام/المسلسلات (الجوال): الإعلان بس، يتركب فوق رفوف المكتبة */
+    private var libItems: List<Vod> = emptyList()
+    val libHero: View get() = heroSlot
+    fun setLibraryItems(l: List<Vod>) {
+        libItems = l
+        slot("hero", "lib:" + l.take(5).joinToString { it.id } + "|" + a.landscape, heroSlot) { fillHero(it, null) }
+    }
+    fun libConfig() { sigs.remove("hero"); setLibraryItems(libItems) }
+    fun libHide() { heroStop?.invoke() }
+
     private companion object {
         /** كود تريلر يوتيوب لكل فيلم/مسلسل (فاضي = ما له) — طلب واحد للسيرفر لكل عنصر */
         val trailerIds = HashMap<String, String>()
@@ -678,7 +690,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                     else a.playHistory(h)
                 })
         }
-        ((newMovies ?: emptyList()).take(3) + (newSeries ?: emptyList()).take(2)).forEach { x ->
+        (if (only != null) libItems.take(5) else (newMovies ?: emptyList()).take(3) + (newSeries ?: emptyList()).take(2)).forEach { x ->
             // «تشغيل»: المشغل على طول (المسلسل: يكمل من وين وصلت أو أول حلقة) — البوستر/الاسم = صفحته
             items += HeroItem(x.name, if (x.isSeries) "مسلسل جديد" else "فيلم جديد", x.icon, null, "تشغيل", R.drawable.ic_play,
                 { playNow(x) }, if (x.isSeries) "series" else "movie", x.id, tId = x.id, tSeries = x.isSeries, details = { a.openDetails(x) })
@@ -853,11 +865,12 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
                 // يتقلب لحاله كل ٧ ثواني (تقليب بيدك = العداد يبدأ من جديد)
                 val tick = object : Runnable {
                     override fun run() {
-                        if (!pager.isAttachedToWindow) return
+                        // انشالت من الشاشة (مثلا مكتبة الأفلام تمرر لتحت): ما نقتل التقليب، نكمل لما ترجع
+                        if (!pager.isAttachedToWindow) { pager.postDelayed(this, 7000); return }
                         // الصفحة لسا ما كملت ٧ ثواني ظاهرة (مثلاً أول صفحة تأخرت صورتها): ننتظر الباقي
                         val left = 7000 - (android.os.SystemClock.uptimeMillis() - lastSettle)
                         if (left > 400) { pager.postDelayed(this, left); return }
-                        if (trailerWeb == null && pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == "home" && a.hasWindowFocus() && items.size > 1) {
+                        if (trailerWeb == null && pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == tab && a.hasWindowFocus() && items.size > 1) {
                             val cur = heroCurOf(pager)
                             if (cur >= 0) heroGo(pager, (cur + 1) % items.size)
                         }
@@ -877,7 +890,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         }
         // فوق (زي Apple TV): «الرئيسية» كبيرة، وبالجهة الثانية التحميلات وصورة الحساب (تفتح الإعدادات) — البحث بالشريط تحت
         val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(a.dp(20), a.dp(6), a.dp(16), 0) }
-        bar.addView(a.text("الرئيسية", 32f, 0xFFFFFFFF.toInt(), bold = true).apply {
+        bar.addView(a.text(when (only) { "movie" -> "الأفلام"; "series" -> "المسلسلات"; else -> "الرئيسية" }, 32f, 0xFFFFFFFF.toInt(), bold = true).apply {
             setShadowLayer(a.dpf(8f), 0f, a.dpf(1f), 0x59000000)
         }, lp(0, WRAP, 1f))
         // زر الصوت: يطلع لما يشتغل تريلر الإعلان (مكتوم من البداية)
@@ -922,7 +935,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
             runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
         }
         heroStop = { stop() }          // يبدأ من جديد بس والرئيسية قدامك (ok)
-        fun ok() = Store.heroTrailer && pager.isAttachedToWindow && a.current == "home" && a.hasWindowFocus() &&
+        fun ok() = Store.heroTrailer && pager.isAttachedToWindow && a.current == tab && a.hasWindowFocus() &&
             pager.scrollState == RecyclerView.SCROLL_STATE_IDLE
         lateinit var arm: Runnable
         val start = Runnable {
@@ -979,7 +992,7 @@ class HomeScreen(private val a: MainActivity) : Screen, EpgAware {
         val watch = object : Runnable {
             override fun run() {
                 if (!pager.isAttachedToWindow) { stop(); return }
-                if (trailerWeb != null && !(Store.heroTrailer && a.current == "home" && a.hasWindowFocus())) { stop(); arm.run() }
+                if (trailerWeb != null && !(Store.heroTrailer && a.current == tab && a.hasWindowFocus())) { stop(); arm.run() }
                 pager.postDelayed(this, 1000)
             }
         }
