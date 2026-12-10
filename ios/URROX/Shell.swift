@@ -859,6 +859,7 @@ private struct RankedPoster: View {
             VStack(alignment: .leading, spacing: 5) {
                 Poster(url: v.icon, radius: 12)
                     .frame(width: 104, height: 156)
+                    .overlay(alignment: .bottomLeading) { VodBadges(v: v) }
                     .overlay(alignment: .topLeading) {
                         Text(verbatim: "\(rank)")
                             .font(.system(size: 26, weight: .heavy, design: .rounded))
@@ -888,6 +889,7 @@ private struct RecentPoster: View {
             VStack(alignment: .leading, spacing: 5) {
             Poster(url: v.icon, radius: 12)
                 .frame(width: 104, height: 156)
+                .overlay(alignment: .topLeading) { VodBadges(v: v) }
                 .overlay(alignment: .bottomTrailing) {
                     if v.added > 0 {
                         Text(Date(timeIntervalSince1970: TimeInterval(v.added)).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))

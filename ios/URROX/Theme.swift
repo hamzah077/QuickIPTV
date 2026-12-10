@@ -90,6 +90,29 @@ extension View {
     }
 }
 
+/// شارات صغيرة على البوستر: «جديد» (آخر ١٤ يوم) و«4K» — من بيانات القائمة بس
+struct VodBadges: View {
+    let v: Vod
+    var body: some View {
+        let isNew = v.added > 0 && Date().timeIntervalSince1970 - Double(v.added) < 14 * 86_400
+        let up = v.name.uppercased()
+        let uhd = up.contains("4K") || up.contains("UHD")
+        if isNew || uhd {
+            HStack(spacing: 4) {
+                if uhd { tag("4K", fill: .black.opacity(0.6)) }
+                if isNew { tag(String(localized: "جديد"), fill: Theme.red.opacity(0.9)) }
+            }
+            .padding(5)
+            .allowsHitTesting(false)
+        }
+    }
+    private func tag(_ t: String, fill: Color) -> some View {
+        Text(t).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(fill, in: Capsule())
+    }
+}
+
 // MARK: - صورة من رابط (مع كاش بسيط)
 
 struct Poster: View {
