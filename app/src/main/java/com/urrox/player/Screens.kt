@@ -555,6 +555,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     }
 
     private fun refresh() {
+        if (only != null) { libConfig(); return }       // وضع الأفلام/المسلسلات: الإعلان بس (ما نبني صفحة الرئيسية)
         if (!shell) buildShell()
         val hist = Store.history()
         val cont = Store.continueWatching().ifEmpty { Store.displayHistory().filter { it.type != "live" } }.take(15)   // مسلسل = مدخل واحد
