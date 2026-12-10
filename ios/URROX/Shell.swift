@@ -859,7 +859,6 @@ private struct RankedPoster: View {
             VStack(alignment: .leading, spacing: 5) {
                 Poster(url: v.icon, radius: 12)
                     .frame(width: 104, height: 156)
-                    .overlay(alignment: .bottomLeading) { VodBadges(v: v) }
                     .overlay(alignment: .topLeading) {
                         Text(verbatim: "\(rank)")
                             .font(.system(size: 26, weight: .heavy, design: .rounded))
@@ -889,7 +888,6 @@ private struct RecentPoster: View {
             VStack(alignment: .leading, spacing: 5) {
             Poster(url: v.icon, radius: 12)
                 .frame(width: 104, height: 156)
-                .overlay(alignment: .topLeading) { VodBadges(v: v) }
                 .overlay(alignment: .bottomTrailing) {
                     if v.added > 0 {
                         Text(Date(timeIntervalSince1970: TimeInterval(v.added)).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
@@ -1205,11 +1203,10 @@ struct PhoneHomeTV: View {
             let cur = min(page, f.count - 1)
             let x = f[cur]
             let hh = heroH
-            let peek = !isPad && f.count > 1          // الآيفون: البوستر اللي بعده يبان على الجنب
             ZStack(alignment: .bottom) {
                 // الصور: تنسحب مع إصبعك (وتتقلب لحالها بنفس الانسحاب)
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: peek ? 10 : 0) {
+                    LazyHStack(spacing: 0) {
                         ForEach(0..<f.count, id: \.self) { i in
                             // التريلر داخل صورة الإعلان نفسها (ورا التظليل والكتابة والأزرار — ما يغطي شي) وبنفس مقاسها بالضبط
                             ParallaxPoster(url: f[i].image, kenBurns: true, h: hh, fallback: nil,      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
@@ -1217,8 +1214,7 @@ struct PhoneHomeTV: View {
                                            onTrailerPlaying: { withAnimation(.easeOut(duration: 0.35)) { trailerPlaying = true } },
                                            onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },
                                            onTrailerEnd: { trailerEnded(count: f.count) })
-                                .containerRelativeFrame(.horizontal) { w, _ in peek ? w - 36 : w }
-                                .clipShape(OpenTopRounded(r: peek ? 22 : 0))
+                                .containerRelativeFrame(.horizontal)
                                 // الضغط على البوستر (أو الاسم فوقه) = صفحة الفيلم/المسلسل
                                 .contentShape(Rectangle())
                                 .onTapGesture { DetailsNav.open(f[i].vod, from: TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint() }) }
@@ -1228,12 +1224,12 @@ struct PhoneHomeTV: View {
                     }
                     .scrollTargetLayout()
                 }
-                .modifier(HeroSnap(peek: peek))
+                .scrollTargetBehavior(.paging)
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()           // الصورة تكبر لفوق وقت السحب (القص من الجوانب وتحت تحت)
                 .modifier(SideEdgeClear())      // الآيباد: بدون ظل/بلر النظام جنب القائمة الجانبية
                 .scrollPosition(id: Binding(get: { Optional(cur) }, set: { if let v = $0 { page = v } }))
-                .modifier(HeroSwipeFade(fade: heroFade, peek: peek))
+                .modifier(HeroSwipeFade(fade: heroFade))
                 // العنوان والأزرار والشرح: ثابتين بمكانهم — يبهتون وأنت تسحب، ويتبدلون بالتلاشي (أسلوب Apple TV)
                 HeroFadeLayer(fade: heroFade) {
                     heroText(x)
@@ -1759,42 +1755,14 @@ extension View {
 @Observable final class HeroFade { var v: CGFloat = 0 }
 
 /// iOS 18+: كم الصورة بعيدة عن صفحة كاملة وهي تنسحب
-/// تثبيت التقليب: صفحة كاملة (الآيباد) أو بطاقة بطاقة والجنب يبان (الآيفون)
-private struct HeroSnap: ViewModifier {
-    let peek: Bool
-    @ViewBuilder func body(content: Content) -> some View {
-        if peek { content.contentMargins(.horizontal, 18, for: .scrollContent).scrollTargetBehavior(.viewAligned) }
-        else { content.scrollTargetBehavior(.paging) }
-    }
-}
-
-/// قص من الجوانب وتحت بزوايا مدورة — فوق مفتوح (الصورة تكبر لفوق وقت السحب)
-private struct OpenTopRounded: Shape {
-    var r: CGFloat
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let top = rect.minY - 3000
-        p.move(to: CGPoint(x: rect.minX, y: top))
-        p.addLine(to: CGPoint(x: rect.maxX, y: top))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
-        if r > 0 { p.addArc(center: CGPoint(x: rect.maxX - r, y: rect.maxY - r), radius: r, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false) }
-        p.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
-        if r > 0 { p.addArc(center: CGPoint(x: rect.minX + r, y: rect.maxY - r), radius: r, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false) }
-        p.closeSubpath()
-        return p
-    }
-}
-
 private struct HeroSwipeFade: ViewModifier {
     let fade: HeroFade
-    var peek = false
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             // الآيباد مع القائمة الجانبية: الإزاحة فيها حافة القائمة (المنطقة الآمنة) — نحسب الصفحة بدونها
             // (قبل: الإزاحة ما تنقسم على العرض = الكتابة تبقى باهتة كأنك بنص السحب)
             content.onScrollGeometryChange(for: CGFloat.self, of: { g in
-                // الآيفون (بطاقات): خطوة الصفحة = عرض البطاقة + المسافة
-                let w = peek ? g.containerSize.width - 26 : g.containerSize.width - g.contentInsets.leading - g.contentInsets.trailing
+                let w = g.containerSize.width - g.contentInsets.leading - g.contentInsets.trailing
                 guard w > 0 else { return 0 }
                 let x = (g.contentOffset.x + g.contentInsets.leading) / w
                 return (abs(x - x.rounded()) * 20).rounded() / 20          // خطوات صغيرة (ما يحدث مع كل بكسل)
