@@ -291,7 +291,7 @@ class PlayerActivity : Activity() {
     private var aspectToast: android.widget.TextView? = null
     private val aspectNames = arrayOf("ملائم", "تكبير", "مط", "16:9", "4:3")
 
-    private fun cycleAspect(): String {
+    private fun cycleAspect(): Int {
         val m = (Store.aspectMode + 1) % aspectNames.size
         Store.aspectMode = m
         applyAspect(m)
@@ -300,14 +300,14 @@ class PlayerActivity : Activity() {
             t.animate().cancel(); t.alpha = 1f
             t.animate().alpha(0f).setStartDelay(1300).setDuration(300).start()
         }
-        return aspectNames[m]
+        return m
     }
 
     /** ملائم/تكبير/مط = الصورة بكامل الشاشة بطريقة العرض؛ 16:9 و 4:3 = مربع بالمقاس بالنص والصورة تتمط عليه */
     private fun applyAspect(mode: Int) {
         if (!::pv.isInitialized) return
         val m = mode.coerceIn(0, aspectNames.size - 1)
-        if (::bar.isInitialized) bar.setAspectLabel(aspectNames[m])
+        if (::bar.isInitialized) bar.setAspectMode(m)
         val root = pv.parent as? View ?: return
         val lp = pv.layoutParams as? FrameLayout.LayoutParams ?: return
         var w = MATCH; var h = MATCH

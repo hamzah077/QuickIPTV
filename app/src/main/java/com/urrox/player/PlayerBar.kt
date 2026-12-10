@@ -61,16 +61,18 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     /** زر "مباشر": الرجوع للحظة الحالية. */
     var onLive: (() -> Unit)? = null
-    /** زر وضع الصورة (التلفزيون): ينقل للوضع اللي بعده ويرجع اسمه. null = مخفي */
-    var onAspect: (() -> String)? = null
+    /** زر وضع الصورة (التلفزيون): ينقل للوضع اللي بعده ويرجع رقمه. null = مخفي */
+    var onAspect: (() -> Int)? = null
         set(v) { field = v; btnAspect.visibility = if (v != null) View.VISIBLE else View.GONE; nfAspect.visibility = btnAspect.visibility }
-    private var aspectLabel: String? = null
-    /** يكتب الوضع الحالي على الزر (أفلام ومباشر) */
-    fun setAspectLabel(name: String) {
-        aspectLabel = name
-        val t = "الصورة: $name"
-        if (nfAspectPair.second.text.toString() != t) nfAspectPair.second.text = t
-        (btnAspect.getChildAt(1) as? TextView)?.let { if (it.text.toString() != t) it.text = t }
+    private val aspectIcons = intArrayOf(R.drawable.ic_aspect_fit, R.drawable.ic_aspect_zoom, R.drawable.ic_aspect_stretch, R.drawable.ic_aspect_169, R.drawable.ic_aspect_43)
+    private val aspectNames = arrayOf("ملائم", "تكبير", "مط", "16:9", "4:3")
+    /** أيقونة الوضع الحالي على الزر (أفلام ومباشر) — بدون كتابة */
+    fun setAspectMode(m: Int) {
+        val i = m.coerceIn(0, aspectIcons.size - 1)
+        for (b in listOf(nfAspect, btnAspect)) {
+            (b.getChildAt(0) as? android.widget.ImageView)?.setImageResource(aspectIcons[i])
+            b.contentDescription = "وضع الصورة: ${aspectNames[i]}"
+        }
     }
 
     /** ضغطة على الشاشة: لو رجعت true ما نبدل ظهور الأزرار (مثلا تقفل قائمة القنوات). */
@@ -187,9 +189,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     }
     private val btnAspect = pill().apply {
         contentDescription = "وضع الصورة"
-        addView(act.icon(R.drawable.ic_aspect, 0xFFFFFFFF.toInt(), 22), LinearLayout.LayoutParams(act.dp(22), act.dp(22)))
-        addView(act.text("الصورة: ملائم", 13f, 0xFFFFFFFF.toInt(), bold = true).apply { maxLines = 1; includeFontPadding = false; setPadding(act.dp(6), 0, 0, 0) })
-        setOnClickListener { onAspect?.invoke()?.let { setAspectLabel(it) }; poke() }
+        addView(act.icon(R.drawable.ic_aspect_fit, 0xFFFFFFFF.toInt(), 22), LinearLayout.LayoutParams(act.dp(22), act.dp(22)))
+        setOnClickListener { onAspect?.invoke()?.let { setAspectMode(it) }; poke() }
         visibility = View.GONE
     }
     private val btnChannels = pill().apply {
@@ -1435,8 +1436,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private val nfAudio = nfButton(R.drawable.ic_cc, "الصوت والترجمة") { audioSubs() }.first
     private val nfSpeedPair = nfButton(R.drawable.ic_speed, "السرعة") { speedDialog() }
     private val nfSpeed = nfSpeedPair.first
-    private val nfAspectPair = nfButton(R.drawable.ic_aspect, "الصورة: ملائم") { onAspect?.invoke()?.let { setAspectLabel(it) } }
-    private val nfAspect = nfAspectPair.first
+    private val nfAspect = nfButton(R.drawable.ic_aspect_fit, "") { onAspect?.invoke()?.let { setAspectMode(it) } }.let { (b, t) ->
+        b.removeView(t); b.setPadding(act.dp(11), 0, act.dp(11), 0); b
+    }
 
     private fun audioSubs() {
         AlertDialog.Builder(act, dialogTheme).setTitle("الصوت والترجمة")
