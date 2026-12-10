@@ -64,8 +64,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     /** زر وضع الصورة (التلفزيون): ينقل للوضع اللي بعده ويرجع رقمه. null = مخفي */
     var onAspect: (() -> Int)? = null
         set(v) { field = v; btnAspect.visibility = if (v != null) View.VISIBLE else View.GONE; nfAspect.visibility = btnAspect.visibility }
-    private val aspectIcons = intArrayOf(R.drawable.ic_aspect_fit, R.drawable.ic_aspect_zoom, R.drawable.ic_aspect_stretch, R.drawable.ic_aspect_169, R.drawable.ic_aspect_43)
-    private val aspectNames = arrayOf("ملائم", "تكبير", "مط", "16:9", "4:3")
+    private val aspectIcons = intArrayOf(R.drawable.ic_aspect_fit, R.drawable.ic_aspect_zoom, R.drawable.ic_aspect_stretch, R.drawable.ic_aspect_orig)
+    private val aspectNames = arrayOf("ملائم", "تكبير", "مط", "الأصلي")
     /** أيقونة الوضع الحالي على الزر (أفلام ومباشر) — بدون كتابة */
     fun setAspectMode(m: Int) {
         val i = m.coerceIn(0, aspectIcons.size - 1)

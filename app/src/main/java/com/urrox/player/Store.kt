@@ -259,9 +259,9 @@ object Store {
         if (k.size != l.size) writeReminders(k)
     }
 
-    /** وضع الصورة بالتلفزيون: 0 ملائم · 1 تكبير · 2 مط · 3 = 16:9 · 4 = 4:3 (ينحفظ لكل شي) */
+    /** وضع الصورة بالتلفزيون: 0 ملائم · 1 تكبير · 2 مط · 3 الأصلي (مقاس الفيديو) — ينحفظ لكل شي */
     var aspectMode: Int
-        get() = p.getInt("aspectMode", 0)
+        get() = p.getInt("aspectMode", 0).let { if (it in 0..3) it else 0 }
         set(v) = p.edit().putInt("aspectMode", v).apply()
 
     var liveFormat: String

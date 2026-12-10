@@ -122,7 +122,7 @@ class PlayerActivity : Activity() {
         // شريط الأزرار تحت: يمين/يسار مقسم (نفس الشكل بالجوال والتلفزيون)
         bar = PlayerBar(this, live = live, autoHide = true).apply {
             fullscreenMode = true
-            // التلفزيون: زر وضع الصورة (ملائم · تكبير · مط · 16:9 · 4:3) — آخر اختيار ينحفظ لكل شي
+            // التلفزيون: زر وضع الصورة (ملائم · تكبير · مط · الأصلي) — آخر اختيار ينحفظ لكل شي
             if (isTv()) onAspect = { cycleAspect() }
             if (!isTv()) onFullscreen = {
                 // زر التصغير: يرجع للصفحة (أفقي) بدون صفحة عمودية قديمة فيها المشغل؛ المباشر للشاشة الصغيرة (بدون انقطاع)
@@ -234,6 +234,7 @@ class PlayerActivity : Activity() {
 
     private val listener: Player.Listener by lazy {
             object : Player.Listener {
+                override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) { if (isTv() && Store.aspectMode == 3) applyAspect(3) }
                 override fun onPlaybackStateChanged(state: Int) {
                     loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                     if (state == Player.STATE_READY) {
@@ -289,7 +290,7 @@ class PlayerActivity : Activity() {
 
     // ---------- وضع الصورة (التلفزيون) ----------
     private var aspectToast: android.widget.TextView? = null
-    private val aspectNames = arrayOf("ملائم", "تكبير", "مط", "16:9", "4:3")
+    private val aspectNames = arrayOf("ملائم", "تكبير", "مط", "الأصلي")
 
     private fun cycleAspect(): Int {
         val m = (Store.aspectMode + 1) % aspectNames.size
@@ -303,7 +304,7 @@ class PlayerActivity : Activity() {
         return m
     }
 
-    /** ملائم/تكبير/مط = الصورة بكامل الشاشة بطريقة العرض؛ 16:9 و 4:3 = مربع بالمقاس بالنص والصورة تتمط عليه */
+    /** ملائم/تكبير/مط = الصورة بكامل الشاشة بطريقة العرض؛ الأصلي = مقاس الفيديو الحقيقي من السيرفر بالنص (بدون تكبير ولا تصغير) */
     private fun applyAspect(mode: Int) {
         if (!::pv.isInitialized) return
         val m = mode.coerceIn(0, aspectNames.size - 1)
@@ -311,14 +312,18 @@ class PlayerActivity : Activity() {
         val root = pv.parent as? View ?: return
         val lp = pv.layoutParams as? FrameLayout.LayoutParams ?: return
         var w = MATCH; var h = MATCH
-        val ratio = when (m) { 3 -> 16f / 9f; 4 -> 4f / 3f; else -> 0f }
-        if (ratio > 0f && root.width > 0 && root.height > 0) {
-            if (root.width.toFloat() / root.height > ratio) { h = root.height; w = (root.height * ratio).toInt() }
-            else { w = root.width; h = (root.width / ratio).toInt() }
+        if (m == 3) {
+            val vs = ((if (live) LivePlayer.player else player) ?: player)?.videoSize
+            if (vs != null && vs.width > 0 && vs.height > 0 && root.width > 0 && root.height > 0) {
+                val px = vs.width * vs.pixelWidthHeightRatio
+                // أكبر من الشاشة: يتصغر ليناسبها (ما يتقص)
+                val k = minOf(1f, root.width / px, root.height.toFloat() / vs.height)
+                w = (px * k).toInt(); h = (vs.height * k).toInt()
+            }
         }
         pv.resizeMode = when (m) {
             1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            2, 3, 4 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            2, 3 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
         if (lp.width != w || lp.height != h || lp.gravity != android.view.Gravity.CENTER) {
