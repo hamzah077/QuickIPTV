@@ -55,44 +55,11 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         setPadding(a.dp(14), a.dp(6), a.dp(14), a.dp(6))
         setShadowLayer(4f, 0f, 1f, 0xCC000000.toInt())
     }
-    private class Cue(val s: Double, val e: Double, val t: String)
-    @Volatile private var cues: List<Cue> = emptyList()
-    private var cuesFor: String? = null
     private var subShown: String? = null
 
-    /** يجيب ملف ترجمة الإعلان من يوتيوب (json3) بخيط ثاني */
-    private fun loadCues(id: String) {
-        if (cuesFor == id) return
-        cuesFor = id; cues = emptyList(); showSub(null)
-        Thread {
-            var got: List<Cue> = emptyList()
-            for (lang in listOf("ar", "en")) {
-                got = runCatching { fetchCues(id, lang) }.getOrDefault(emptyList())
-                if (got.isNotEmpty()) break
-            }
-            slot.post { if (cuesFor == id) cues = got }
-        }.start()
-    }
-
-    private fun fetchCues(id: String, lang: String): List<Cue> {
-        val c = java.net.URL("https://www.youtube.com/api/timedtext?v=$id&lang=$lang&fmt=json3").openConnection() as java.net.HttpURLConnection
-        c.connectTimeout = 5000; c.readTimeout = 5000
-        c.setRequestProperty("User-Agent", "Mozilla/5.0")
-        val body = try { c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
-        if (body.isBlank()) return emptyList()
-        val ev = org.json.JSONObject(body).optJSONArray("events") ?: return emptyList()
-        val out = ArrayList<Cue>()
-        for (i in 0 until ev.length()) {
-            val e = ev.optJSONObject(i) ?: continue
-            val segs = e.optJSONArray("segs") ?: continue
-            val sb = StringBuilder()
-            for (j in 0 until segs.length()) sb.append(segs.optJSONObject(j)?.optString("utf8").orEmpty())
-            val t = sb.toString().replace('\n', ' ').trim()
-            if (t.isEmpty()) continue
-            val st = e.optLong("tStartMs") / 1000.0
-            out += Cue(st, st + e.optLong("dDurationMs", 2000) / 1000.0, t)
-        }
-        return out
+    private fun onCc(w: android.webkit.WebView, t: String) {
+        if (web !== w || t == HeroTeaser.VMARK) return
+        showSub(if (t.isBlank() || w.alpha < 0.5f) null else t)
     }
 
     private fun showSub(t: String?) {
@@ -137,7 +104,7 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         val w = web ?: return
         web = null
         chip.animate().cancel(); chip.animate().alpha(0f).setDuration(200).start()
-        cuesFor = null; cues = emptyList(); showSub(null)
+        showSub(null)
         runCatching { w.evaluateJavascript("try{soundOut(250,false)}catch(e){}", null) }      // الصوت ينزل بسرعة قبل ما يختفي
         w.animate().cancel()
         w.animate().alpha(0f).setDuration(280).withEndAction {
@@ -154,6 +121,12 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
         if (!ok() || web != null) return
         val w = try { android.webkit.WebView(a) } catch (_: Throwable) { return }      // جهاز بدون متصفح: تبقى الصورة
         HeroTeaser.coverVideo(w)
+        // الترجمة: يوتيوب نفسه يشغّلها (ترجمته الأصلية مخفية) ونصها يوصلنا ونعرضه فوق بالنص
+        runCatching {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER))
+                androidx.webkit.WebViewCompat.addWebMessageListener(w, "urroxcc",
+                    setOf("https://www.youtube.com", "https://www.youtube-nocookie.com")) { _, msg, _, _, _ -> onCc(w, msg.data ?: "") }
+        }
         web = w
         w.isFocusable = false; w.isFocusableInTouchMode = false
         w.isVerticalScrollBarEnabled = false; w.isHorizontalScrollBarEnabled = false
@@ -178,19 +151,14 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
                 w.postDelayed({ if (web === w) { w.evaluateJavascript("try{soundIn()}catch(e){}", null); chipSound(true) } }, wait)
             } }
             // يحمّل/وقف: الصورة ترجع فوقه لين يرجع يعرض
-            @android.webkit.JavascriptInterface fun hide() { w.post { if (web === w) w.animate().alpha(0f).setDuration(200).start() } }
+            @android.webkit.JavascriptInterface fun hide() { w.post { if (web === w) { w.animate().alpha(0f).setDuration(200).start(); showSub(null) } } }
             @android.webkit.JavascriptInterface fun prog(f: Float) { w.post {
                 if (web !== w) return@post
                 val pw = (chipBar.parent as? View)?.width ?: return@post
                 chipBar.layoutParams = (chipBar.layoutParams as FrameLayout.LayoutParams).apply { width = (pw * f.coerceIn(0f, 1f)).toInt() }
             } }
-            // الإعلان اللي اشتغل فعلا (لو الأول رُفض ياخذ اللي بعده) = نجيب ترجمته
-            @android.webkit.JavascriptInterface fun vid(id: String) { w.post { if (web === w) loadCues(id) } }
-            // الوقت الحالي: نعرض سطر الترجمة اللي يطابقه
-            @android.webkit.JavascriptInterface fun t(sec: Double) { w.post {
-                if (web !== w || w.alpha < 0.5f) { showSub(null); return@post }
-                showSub(cues.lastOrNull { sec >= it.s && sec < it.e }?.t)
-            } }
+            // نص الترجمة من داخل مشغل يوتيوب (احتياط للأجهزة القديمة)
+            @android.webkit.JavascriptInterface fun cc(t: String) { w.post { onCc(w, t) } }
             // خلص (أو يوتيوب رفضه): ترجع الصورة
             @android.webkit.JavascriptInterface fun ended() { w.post { if (!done && web === w) { done = true; cueYt = null; stop() } } }
         }, "URROX")
@@ -218,9 +186,18 @@ class TvTrailer(private val a: MainActivity, private val slot: FrameLayout) {
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var ids='$id'.split(','), ix=0, guard=null;
-function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
+function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} ccPicked=false; player.loadVideoById(ids[ix]); arm(); return true; }
 (function(){var w=window.innerWidth,h=window.innerHeight,cw=Math.max(h*2.134,w*1.2),p=document.getElementById('p');p.style.width=cw+'px';p.style.height=(cw*0.5625)+'px';})();
-var player, started=false, shown=false, timer=null, pt=null, vt=null, cap=null;
+var player, started=false, shown=false, timer=null, pt=null, vt=null, cap=null, ccPicked=false;
+// الترجمة: عربي لو موجود، وإلا إنجليزي، وإلا أول مسار
+function ccTry(n){
+  if(n>14)return;
+  try{ player.loadModule('captions'); var l=player.getOption('captions','tracklist')||[];
+    if(l.length){ var pick=null; for(var i=0;i<l.length&&!pick;i++){if(l[i].languageCode==='ar')pick=l[i];}
+      for(var j=0;j<l.length&&!pick;j++){if((l[j].languageCode||'').indexOf('en')===0)pick=l[j];}
+      if(!pick)pick=l[0]; player.setOption('captions','track',{languageCode:pick.languageCode}); return; } }catch(e){}
+  setTimeout(function(){ccTry(n+1);},700);
+}
 function soundIn(){ if(!player||!player.unMute)return; clearInterval(vt); var v=0; player.setVolume(0); player.unMute();
   vt=setInterval(function(){ v+=5; try{player.setVolume(Math.min(v,60));}catch(e){} if(v>=60)clearInterval(vt); },165); }
 function soundOut(ms,end){ clearInterval(vt); if(!player||!player.getVolume){ if(end)URROX.ended(); return; } var v=player.getVolume(), st=Math.max(1,v/(ms/50));
@@ -230,17 +207,16 @@ function want(){
   var t0=player.getCurrentTime();
   timer=setInterval(function(){
     if(player.getPlayerState()!==1){clearInterval(timer);timer=null;return;}
-    if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;URROX.vid(ids[ix]);URROX.playing();}
+    if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;URROX.playing();}
   },80);
 }
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube.com',
-    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,origin:'https://urrox.app'},
+    playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:1,cc_lang_pref:'ar',hl:'ar',origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);
-              pt=setInterval(function(){try{var d=player.getDuration();if(d>0)URROX.prog(player.getCurrentTime()/d);}catch(x){}},500);
-              setInterval(function(){try{if(started)URROX.t(player.getCurrentTime());}catch(x){}},250);},
+              pt=setInterval(function(){try{var d=player.getDuration();if(d>0)URROX.prog(player.getCurrentTime()/d);}catch(x){}},500);},
             onStateChange:function(e){
-              if(e.data===1){want(); if(!cap)cap=setTimeout(function(){soundOut(1000,true);},60000); return;}
+              if(e.data===1){if(!ccPicked){ccPicked=true;ccTry(0);}want(); if(!cap)cap=setTimeout(function(){soundOut(1000,true);},60000); return;}
               if(timer){clearInterval(timer);timer=null;}
               if(e.data===0){URROX.ended();return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;URROX.hide();}
