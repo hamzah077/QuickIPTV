@@ -726,6 +726,20 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                 clipChildren = false; clipToPadding = false
             }
             heroPager = pager
+            // الأفلام/المسلسلات: الإعلان داخل قائمة رأسية — السحب الأفقي لازم يبقى للإعلان (ما تسرقه القائمة)، والرأسي يرجع للقائمة
+            if (only != null) pager.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+                private var dx0 = 0f; private var dy0 = 0f
+                override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
+                    when (e.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> { dx0 = e.x; dy0 = e.y; rv.parent?.requestDisallowInterceptTouchEvent(true) }
+                        android.view.MotionEvent.ACTION_MOVE -> {
+                            val ax = kotlin.math.abs(e.x - dx0); val ay = kotlin.math.abs(e.y - dy0)
+                            if (ay > slop && ay > ax * 1.5f) rv.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    return false
+                }
+            })
             // بدون حركة تبديل العناصر: لما توصل الصورة العريضة (notifyItemChanged) كانت الصفحة الأولى بالعرض تتبدل بحركة وتتلخبط مع التقليب
             pager.itemAnimator = null
             // متى بدأت الصفحة الحالية تبان (يتجدد مع كل ثبات وأول ما توصل صورة الصفحة): العد ٧ ثواني منها مو من بناء الصفحة
