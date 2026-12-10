@@ -936,6 +936,9 @@ struct PhoneHomeTV: View {
     @Environment(PlayerController.self) private var pc
     @State private var page = 0
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
+    /// لون الخلفية من بوستر الإعلان الحالي (الآيفون)
+    @State private var tint: Color? = nil
     /// «الأكثر مشاهدة عندك» محسوبة مرة وحدة (مو مع كل تقليبة للإعلان)
     @State private var top: [Vod] = []
     /// مرّرت لتحت (يطلع الضباب فوق) — يتغير مرة وحدة عند الحد، مو مع كل حركة
@@ -1101,6 +1104,23 @@ struct PhoneHomeTV: View {
                     .mask { Rectangle().padding(.vertical, -60) }
             }
             .padding(.bottom, 24)
+            // الآيفون: خلفية بلون البوستر — ثابتة لين نهاية الإعلان وبعدها تذوب للخلفية العادية (تتحرك مع التمرير)
+            .background(alignment: .top) {
+                if let t = tint, !isPad {
+                    VStack(spacing: 0) {
+                        t.frame(height: heroH + 400)
+                        LinearGradient(colors: [t, Theme.bg], startPoint: .top, endPoint: .bottom).frame(height: 460)
+                    }
+                    .offset(y: -400)          // يغطي فوق الإعلان كمان (لما تسحب لتحت)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.6), value: tint)
+        }
+        .environment(\.heroTint, isPad ? nil : tint)
+        .task(id: "\(features.isEmpty ? "" : features[min(page, features.count - 1)].image)|\(scheme == .dark)") {
+            guard !isPad, !features.isEmpty else { tint = nil; return }
+            tint = await PosterTint.color(url: features[min(page, features.count - 1)].image, dark: scheme == .dark) ?? tint
         }
         .scrollBounceBehavior(.always)
         .modifier(SideEdgeClear())              // الآيباد: الكتابة جنب القائمة الجانبية واضحة (بدون ظل/بلر الطرف)
@@ -1802,14 +1822,16 @@ struct TopFade: View {
 
 /// تظليل الإعلان: ظل خفيف فوق (الساعة تبان) ويذوب بلون الخلفية من تحت — نفسه بالصفحة وبالطبقة الممدودة
 struct HeroShade: View {
+    @Environment(\.heroTint) private var tint
+    private var end: Color { tint ?? Theme.bg }
     /// التريلر شغال (زي Apple TV): أسفل الإعلان يصير رمادي غامق بدل الأسود — يتبدل بهدوء
     var gray = false
     var body: some View {
         // ظل أخف: فوق شوي (للعنوان والأزرار)، والصورة واضحة لين قريب الكتابة تحت
         ZStack {
             LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
-                                   .init(color: .clear, location: 0.55), .init(color: Theme.bg.opacity(0.65), location: 0.82),
-                                   .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+                                   .init(color: .clear, location: 0.55), .init(color: end.opacity(0.65), location: 0.82),
+                                   .init(color: end, location: 1)], startPoint: .top, endPoint: .bottom)
                 .opacity(gray ? 0 : 1)
             LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
                                    .init(color: Self.trailerGray.opacity(0), location: 0.5), .init(color: Self.trailerGray.opacity(0.85), location: 0.72),

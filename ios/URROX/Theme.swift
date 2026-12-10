@@ -201,6 +201,40 @@ extension EnvironmentValues {
 }
 
 
+// MARK: - لون الخلفية التابع للبوستر (أسلوب Apple TV)
+
+private struct HeroTintKey: EnvironmentKey { static let defaultValue: Color? = nil }
+extension EnvironmentValues {
+    /// لون الخلفية المأخوذ من بوستر الإعلان (nil = الخلفية العادية)
+    var heroTint: Color? { get { self[HeroTintKey.self] } set { self[HeroTintKey.self] = newValue } }
+}
+
+enum PosterTint {
+    /// اللون السائد للصورة (متوسط صورة مصغرة جدا) — يرجع RGB خام
+    static func dominant(_ img: UIImage) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
+        guard let cg = img.cgImage else { return nil }
+        var px = [UInt8](repeating: 0, count: 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: cs,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (CGFloat(px[0]) / 255, CGFloat(px[1]) / 255, CGFloat(px[2]) / 255)
+    }
+    /// نضبط اللون للخلفية: داكن مشبع بالثيم الغامق، فاتح خفيف بالثيم الفاتح (عشان الكتابة تبقى مقروءة)
+    static func background(_ c: (r: CGFloat, g: CGFloat, b: CGFloat), dark: Bool) -> Color {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(red: c.r, green: c.g, blue: c.b, alpha: 1).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        if dark { return Color(hue: h, saturation: min(max(s, 0.25), 0.75), brightness: min(max(b, 0.16), 0.30)) }
+        return Color(hue: h, saturation: min(s, 0.30), brightness: 0.96)
+    }
+    static func color(url: String, dark: Bool) async -> Color? {
+        guard let u = URL(string: CachedImage.hiRes(url)) ?? URL(string: url),
+              let img = await ImageStore.shared.load(u, px: 64), let c = dominant(img) else { return nil }
+        return background(c, dark: dark)
+    }
+}
+
 // MARK: - صور مع ذاكرة (بدال AsyncImage اللي يعيد التنزيل مع كل تمرير)
 
 /// يحمل الصورة مرة وحدة، يصغرها لمقاس الخانة (أخف على الذاكرة والتمرير)، ويحفظها بالذاكرة وبالجهاز
