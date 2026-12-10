@@ -774,7 +774,7 @@ struct VodGridView: View {
                 ForEach(items) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Poster(url: v.icon).aspectRatio(2 / 3, contentMode: .fit)    // بدون ظل: عشرات الظلال بالشبكة تثقل التمرير
+                            VodPoster(vod: v).aspectRatio(2 / 3, contentMode: .fit)    // بدون ظل: عشرات الظلال بالشبكة تثقل التمرير
                             Text(v.name).font(.caption).lineLimit(1).foregroundStyle(.primary)
                         }
                         .contentShape(Rectangle())
@@ -892,7 +892,7 @@ struct VodGridView: View {
                         ForEach(list) { v in
                             DetailsLink(vod: v) {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Poster(url: v.icon, radius: 12).frame(width: isPad ? 150 : 110, height: isPad ? 225 : 165)
+                                    VodPoster(vod: v, radius: 12).frame(width: isPad ? 150 : 110, height: isPad ? 225 : 165)
                                     Text(v.name).font(.footnote.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
                                 }
                                 .frame(width: isPad ? 150 : 110, alignment: .leading)
@@ -1991,7 +1991,7 @@ struct DetailsView: View {
                     LazyHStack(spacing: 12) {
                         ForEach(sim) { v in
                             DetailsLink(vod: v) {
-                                Poster(url: v.icon, radius: 10).frame(width: w, height: w * 1.5).contentShape(Rectangle())
+                                VodPoster(vod: v, radius: 10).frame(width: w, height: w * 1.5).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(v.name)
@@ -2008,7 +2008,7 @@ struct DetailsView: View {
                         ForEach(sim) { v in
                             DetailsLink(vod: v) {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Poster(url: v.icon, radius: 10).frame(width: isPad ? 130 : 104, height: isPad ? 195 : 156)
+                                    VodPoster(vod: v, radius: 10).frame(width: isPad ? 130 : 104, height: isPad ? 195 : 156)
                                     Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
                                 }
                                 .frame(width: isPad ? 130 : 104, alignment: .leading)
@@ -2580,7 +2580,7 @@ struct SearchResults: View {
                 ForEach(vs) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 5) {
-                            Poster(url: v.icon, radius: 10).frame(width: 100, height: 150)
+                            VodPoster(vod: v, radius: 10).frame(width: 100, height: 150)
                             Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
                         }
                         .frame(width: 100, alignment: .leading)
@@ -3133,7 +3133,7 @@ struct DetailsOverlay: View {
         .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
         .allowsHitTesting(!flying)
         // الفتح: الصفحة تكبر من البوستر — كل فريم محسوب من تقدم واحد (قبل: انتقال SwiftUI يوصل ٩٣٪ وينط للشاشة كاملة بفريم واحد)
-        .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen, poster: item.vod.icon))
+        .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen, poster: VodPoster.url(item.vod)))
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
         // مكان الصفحة: بس لما تكون بمقاسها الكامل — وقت التكبير يتغير كل فريم، وكل تغيير يعيد بناء الصفحة كاملة (= تقطيع)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in

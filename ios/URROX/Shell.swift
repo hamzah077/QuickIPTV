@@ -638,7 +638,7 @@ struct HomeView: View {
                     SectionHeader(title: String(localized: "مضاف حديثا"))
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: padCols(min: 130)), spacing: 14) {
                         ForEach(recent) { v in
-                            DetailsLink(vod: v) { Color.clear.aspectRatio(2 / 3, contentMode: .fit).overlay { Poster(url: v.icon) } }
+                            DetailsLink(vod: v) { Color.clear.aspectRatio(2 / 3, contentMode: .fit).overlay { VodPoster(vod: v) } }
                                 .accessibilityLabel(v.name)
                         }
                     }
@@ -667,7 +667,7 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(items) { v in
-                        DetailsLink(vod: v) { Poster(url: v.icon).frame(width: 110, height: 162) }
+                        DetailsLink(vod: v) { VodPoster(vod: v).frame(width: 110, height: 162) }
                             .accessibilityLabel(v.name)
                     }
                 }.padding(.horizontal, 16)
@@ -857,7 +857,7 @@ private struct RankedPoster: View {
     var body: some View {
         DetailsLink(vod: v) {
             VStack(alignment: .leading, spacing: 5) {
-                Poster(url: v.icon, radius: 12)
+                VodPoster(vod: v, radius: 12)
                     .frame(width: 104, height: 156)
                     .overlay(alignment: .topLeading) {
                         Text(verbatim: "\(rank)")
@@ -886,7 +886,7 @@ private struct RecentPoster: View {
         let fav = model.isFav(key)
         DetailsLink(vod: v) {
             VStack(alignment: .leading, spacing: 5) {
-            Poster(url: v.icon, radius: 12)
+            VodPoster(vod: v, radius: 12)
                 .frame(width: 104, height: 156)
                 .overlay(alignment: .bottomTrailing) {
                     if v.added > 0 {
