@@ -259,6 +259,11 @@ object Store {
         if (k.size != l.size) writeReminders(k)
     }
 
+    /** وضع الصورة بالتلفزيون: 0 ملائم · 1 تكبير · 2 مط · 3 = 16:9 · 4 = 4:3 (ينحفظ لكل شي) */
+    var aspectMode: Int
+        get() = p.getInt("aspectMode", 0)
+        set(v) = p.edit().putInt("aspectMode", v).apply()
+
     var liveFormat: String
         get() = p.getString("liveFormat", "m3u8") ?: "m3u8"
         set(v) = p.edit().putString("liveFormat", v).apply()

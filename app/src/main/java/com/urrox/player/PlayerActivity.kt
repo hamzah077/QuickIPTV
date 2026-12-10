@@ -110,10 +110,20 @@ class PlayerActivity : Activity() {
             isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
         root.addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (isTv()) {
+            root.addOnLayoutChangeListener { _, l, t, r, b, l0, t0, r0, b0 -> if (r - l != r0 - l0 || b - t != b0 - t0) applyAspect(Store.aspectMode) }
+            aspectToast = text("", 15f, 0xFFFFFFFF.toInt(), bold = true).apply {
+                setPadding(dp(16), dp(7), dp(16), dp(7)); alpha = 0f
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dpf(20f); setColor(0x99000000.toInt()) }
+            }
+            root.addView(aspectToast, FrameLayout.LayoutParams(WRAP, WRAP, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(28) })
+        }
 
         // شريط الأزرار تحت: يمين/يسار مقسم (نفس الشكل بالجوال والتلفزيون)
         bar = PlayerBar(this, live = live, autoHide = true).apply {
             fullscreenMode = true
+            // التلفزيون: زر وضع الصورة (ملائم · تكبير · مط · 16:9 · 4:3) — آخر اختيار ينحفظ لكل شي
+            if (isTv()) onAspect = { cycleAspect() }
             if (!isTv()) onFullscreen = {
                 // زر التصغير: يرجع للصفحة (أفقي) بدون صفحة عمودية قديمة فيها المشغل؛ المباشر للشاشة الصغيرة (بدون انقطاع)
                 finish()
@@ -275,6 +285,46 @@ class PlayerActivity : Activity() {
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN
                 or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+    }
+
+    // ---------- وضع الصورة (التلفزيون) ----------
+    private var aspectToast: android.widget.TextView? = null
+    private val aspectNames = arrayOf("ملائم", "تكبير", "مط", "16:9", "4:3")
+
+    private fun cycleAspect(): String {
+        val m = (Store.aspectMode + 1) % aspectNames.size
+        Store.aspectMode = m
+        applyAspect(m)
+        aspectToast?.let { t ->
+            t.text = "الصورة: ${aspectNames[m]}"
+            t.animate().cancel(); t.alpha = 1f
+            t.animate().alpha(0f).setStartDelay(1300).setDuration(300).start()
+        }
+        return aspectNames[m]
+    }
+
+    /** ملائم/تكبير/مط = الصورة بكامل الشاشة بطريقة العرض؛ 16:9 و 4:3 = مربع بالمقاس بالنص والصورة تتمط عليه */
+    private fun applyAspect(mode: Int) {
+        if (!::pv.isInitialized) return
+        val m = mode.coerceIn(0, aspectNames.size - 1)
+        if (::bar.isInitialized) bar.setAspectLabel(aspectNames[m])
+        val root = pv.parent as? View ?: return
+        val lp = pv.layoutParams as? FrameLayout.LayoutParams ?: return
+        var w = MATCH; var h = MATCH
+        val ratio = when (m) { 3 -> 16f / 9f; 4 -> 4f / 3f; else -> 0f }
+        if (ratio > 0f && root.width > 0 && root.height > 0) {
+            if (root.width.toFloat() / root.height > ratio) { h = root.height; w = (root.height * ratio).toInt() }
+            else { w = root.width; h = (root.width / ratio).toInt() }
+        }
+        pv.resizeMode = when (m) {
+            1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            2, 3, 4 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        if (lp.width != w || lp.height != h || lp.gravity != android.view.Gravity.CENTER) {
+            lp.width = w; lp.height = h; lp.gravity = android.view.Gravity.CENTER
+            pv.layoutParams = lp
+        }
     }
 
     private fun start(url: String, startSec: Long) {

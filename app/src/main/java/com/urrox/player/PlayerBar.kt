@@ -61,6 +61,17 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     /** زر "مباشر": الرجوع للحظة الحالية. */
     var onLive: (() -> Unit)? = null
+    /** زر وضع الصورة (التلفزيون): ينقل للوضع اللي بعده ويرجع اسمه. null = مخفي */
+    var onAspect: (() -> String)? = null
+        set(v) { field = v; btnAspect.visibility = if (v != null) View.VISIBLE else View.GONE; nfAspect.visibility = btnAspect.visibility }
+    private var aspectLabel: String? = null
+    /** يكتب الوضع الحالي على الزر (أفلام ومباشر) */
+    fun setAspectLabel(name: String) {
+        aspectLabel = name
+        val t = "الصورة: $name"
+        if (nfAspectPair.second.text.toString() != t) nfAspectPair.second.text = t
+        (btnAspect.getChildAt(1) as? TextView)?.let { if (it.text.toString() != t) it.text = t }
+    }
 
     /** ضغطة على الشاشة: لو رجعت true ما نبدل ظهور الأزرار (مثلا تقفل قائمة القنوات). */
     var onTap: (() -> Boolean)? = null
@@ -173,6 +184,13 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         contentDescription = "مباشر"
         addView(liveText)
         setOnClickListener { onLive?.invoke(); poke() }
+    }
+    private val btnAspect = pill().apply {
+        contentDescription = "وضع الصورة"
+        addView(act.icon(R.drawable.ic_aspect, 0xFFFFFFFF.toInt(), 22), LinearLayout.LayoutParams(act.dp(22), act.dp(22)))
+        addView(act.text("الصورة: ملائم", 13f, 0xFFFFFFFF.toInt(), bold = true).apply { maxLines = 1; includeFontPadding = false; setPadding(act.dp(6), 0, 0, 0) })
+        setOnClickListener { onAspect?.invoke()?.let { setAspectLabel(it) }; poke() }
+        visibility = View.GONE
     }
     private val btnChannels = pill().apply {
         contentDescription = "القنوات"
@@ -937,7 +955,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private fun arrangeTv() {
         tvBig = true
         compact = false
-        val parts = listOf<View>(btnBack, btnPlay, btnFwd, btnPrev, btnNext, btnSettings, btnFull, btnLive, btnChannels, btnCC,
+        val parts = listOf<View>(btnBack, btnPlay, btnFwd, btnPrev, btnNext, btnSettings, btnFull, btnLive, btnChannels, btnAspect, btnCC,
             tPos, tDur, seekLine, progRow, leftGroup, rightGroup, btnRow, spacer, tvTitle, tvSub, tvTitleBox, tvTimeRow, tvTimeSpacer, rowBox)
         for (v in parts) (v.parent as? android.view.ViewGroup)?.removeView(v)
         for (g in listOf(leftGroup, rightGroup, btnRow, tvTitleBox, tvTimeRow)) g.removeAllViews()
@@ -975,7 +993,10 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 leftGroup.addView(b, LinearLayout.LayoutParams(WRAP, s).apply { marginEnd = g })
             }
         }
-        if (live) { if (onChannels != null) rightGroup.addView(btnChannels, LinearLayout.LayoutParams(WRAP, s)) }
+        if (live) {
+            rightGroup.addView(btnAspect, LinearLayout.LayoutParams(WRAP, s).apply { marginEnd = g })      // يطلع لما ينحط onAspect
+            if (onChannels != null) rightGroup.addView(btnChannels, LinearLayout.LayoutParams(WRAP, s))
+        }
         else {
             // الكلاسيكي: الحلقات (كل المواسم) + الصوت والترجمة + السرعة — أزرار مباشرة
             for (b in listOf<View>(nfEps, nfAudio, nfSpeed)) {
@@ -984,7 +1005,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             }
         }
         for (b in listOf(btnPlay, btnPrev, btnNext, btnCC, btnSettings)) { tvStyle(b, 22f); b.visibility = View.VISIBLE; b.alpha = 1f }
-        tvStyle(btnLive, 22f); tvStyle(btnChannels, 22f)
+        tvStyle(btnLive, 22f); tvStyle(btnChannels, 22f); tvStyle(btnAspect, 22f)
         btnRow.addView(leftGroup, LinearLayout.LayoutParams(WRAP, WRAP))
         btnRow.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
         btnRow.addView(rightGroup, LinearLayout.LayoutParams(WRAP, WRAP))
@@ -1414,6 +1435,8 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private val nfAudio = nfButton(R.drawable.ic_cc, "الصوت والترجمة") { audioSubs() }.first
     private val nfSpeedPair = nfButton(R.drawable.ic_speed, "السرعة") { speedDialog() }
     private val nfSpeed = nfSpeedPair.first
+    private val nfAspectPair = nfButton(R.drawable.ic_aspect, "الصورة: ملائم") { onAspect?.invoke()?.let { setAspectLabel(it) } }
+    private val nfAspect = nfAspectPair.first
 
     private fun audioSubs() {
         AlertDialog.Builder(act, dialogTheme).setTitle("الصوت والترجمة")
@@ -1425,7 +1448,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         netflix = true
         for (v in listOf<View>(nfProg, nfTitle, nfBtns)) (v.parent as? android.view.ViewGroup)?.removeView(v)
         for (g in listOf(nfProg, nfBtns)) g.removeAllViews()
-        for (v in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed, nfPrev)) (v.parent as? android.view.ViewGroup)?.removeView(v)
+        for (v in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed, nfAspect, nfPrev)) (v.parent as? android.view.ViewGroup)?.removeView(v)
         panel.setPadding(act.dp(48), act.dp(120), act.dp(48), act.dp(30))
         val s = act.dp(44)
         tvStyle(btnPlay, 22f); btnPlay.visibility = View.VISIBLE; btnPlay.alpha = 1f
@@ -1435,14 +1458,14 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         panel.addView(nfProg, LinearLayout.LayoutParams(MATCH, WRAP))
         panel.addView(nfTitle, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
         val h = act.dp(42)
-        for (b in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed, nfPrev))
+        for (b in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed, nfAspect, nfPrev))
             nfBtns.addView(b, LinearLayout.LayoutParams(WRAP, h).apply { marginStart = act.dp(6); marginEnd = act.dp(6) })
         if (Glass.on) {
             // ليكود جلاس: كل الأزرار والشريط داخل كبسولة زجاج داكنة عائمة تحت، والأزرار كبسولات زجاج
             panel.background = Glass.Pane(panel, act.dpf(34f), dark = true)
             panel.setPadding(act.dp(26), act.dp(16), act.dp(26), act.dp(16))
             (panel.layoutParams as? LayoutParams)?.let { it.setMargins(act.dp(40), 0, act.dp(40), act.dp(22)); panel.layoutParams = it }
-            for (b in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed, nfPrev)) b.background = Glass.button(b, act.dpf(21f), backdrop = false)
+            for (b in listOf<View>(nfNext, nfEps, nfAudio, nfSpeed, nfAspect, nfPrev)) b.background = Glass.button(b, act.dpf(21f), backdrop = false)
             // «تخطي المقدمة» و«الحلقة التالية»: كبسولة فاتحة، والمحددة عدسة بيضاء بحافة (نفس لغة التحديد)
             // زجاج داكن فوق الفيديو، والكتابة بيضاء — والمحدد يزيد عليه أبيض شفاف (نفس القائمة الجانبية)
             for (f in listOf<View>(introFloat, nextFloat)) {
@@ -1485,6 +1508,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         nfNext.visibility = if (n != null && n.hasNext) View.VISIBLE else View.GONE
         nfPrev.visibility = if (n != null && n.hasPrev) View.VISIBLE else View.GONE
         nfEps.visibility = if (n != null && episodesProvider != null) View.VISIBLE else View.GONE
+        nfAspect.visibility = if (onAspect != null) View.VISIBLE else View.GONE
         val sp = p?.playbackParameters?.speed ?: 1f
         val lbl = if (sp == 1f) "السرعة (1x)" else "السرعة (${sp}x)"
         if (nfSpeedPair.second.text.toString() != lbl) nfSpeedPair.second.text = lbl
@@ -1504,6 +1528,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         nfNext.visibility = if (n != null && n.hasNext) View.VISIBLE else View.GONE
         nfPrev.visibility = if (n != null && n.hasPrev) View.VISIBLE else View.GONE
         nfEps.visibility = if (n != null && episodesProvider != null) View.VISIBLE else View.GONE
+        nfAspect.visibility = if (onAspect != null) View.VISIBLE else View.GONE
         val sp = p?.playbackParameters?.speed ?: 1f
         val lbl = if (sp == 1f) "السرعة (1x)" else "السرعة (${sp}x)"
         if (nfSpeedPair.second.text.toString() != lbl) nfSpeedPair.second.text = lbl
