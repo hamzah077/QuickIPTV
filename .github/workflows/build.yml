@@ -36,6 +36,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build normal APKs
+        if: ${{ !contains(github.event.head_commit.message, '[ramon-only]') }}   # [ramon-only] = رامون بس بدون العادية
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleRelease
@@ -46,6 +47,7 @@ jobs:
       - name: Build RaMoN APK
         if: ${{ !contains(github.event.head_commit.message, '[universal-only]') }}   # [universal-only] = العادية بس بدون رامون
         run: |
+          chmod +x gradlew
           cp -r branding/ramon/res/. app/src/main/res/
           ./gradlew --no-daemon :app:assembleRelease
           mkdir -p dist/ramon
@@ -58,6 +60,7 @@ jobs:
           path: dist/**/*.apk
 
       - name: Publish release
+        if: ${{ !contains(github.event.head_commit.message, '[ramon-only]') }}   # [ramon-only] = رامون بس بدون العادية
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
