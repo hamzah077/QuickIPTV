@@ -106,6 +106,8 @@ struct PlayerOverlay: View {
     /// أسلوب Apple TV (أفلام وحلقات): شريحتا Info و Continue Watching تحت الاسم
     enum VTab: Hashable { case info, recent }
     @State private var vtab: VTab?
+    @State private var panelDrag: CGFloat = 0
+    @State private var listAtTop = true
     @State private var infoPlot = ""
     @State private var infoEp: TMDBEpisode?
     /// الحلقات داخل المشغل (أسلوب Apple TV): لوح زجاج من تحت والفيديو يكمل وراه
@@ -535,7 +537,7 @@ struct PlayerOverlay: View {
         let on = vtab == tab
         return Button {
             hideTask?.cancel()
-            vtab = on ? nil : tab
+            withAnimation(.smooth(duration: 0.38)) { vtab = on ? nil : tab }
             if on { scheduleHide() }
         } label: {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
@@ -565,6 +567,19 @@ struct PlayerOverlay: View {
     /// لوح Info / Continue Watching: الشرائح فوق ومحتواها تحتها (الفيديو يكمل وراه)
     @ViewBuilder private var vodPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if vsize == .regular {
+                // عمودي (زي Apple TV): أزرار التشغيل تبقى فوق والقائمة تطلع من تحت
+                Spacer(minLength: 0)
+                HStack(spacing: 36) {
+                    roundButton("gobackward.10", size: 52) { seekTen(-1) }
+                    roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 72) { pc.togglePlay() }
+                    roundButton("goforward.10", size: 52) { seekTen(1) }
+                }
+                .glassGroup(spacing: 30)
+                .frame(maxWidth: .infinity)
+                .environment(\.layoutDirection, .leftToRight)
+                Spacer(minLength: 0)
+            }
             HStack(spacing: 8) {
                 vodChip("Info", .info)
                 vodChip("Continue Watching", .recent)
@@ -572,11 +587,30 @@ struct PlayerOverlay: View {
             }
             .glassGroup(spacing: 8)
             if vtab == .info { infoContent } else { recentContent }
-            if vtab == .info { Spacer(minLength: 0) }
+            if vtab == .info || vsize != .regular { Spacer(minLength: 0) }
         }
-        .padding(.horizontal, 26).padding(.top, 14)
+        .padding(.horizontal, vsize == .regular ? 24 : 26).padding(.top, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(LinearGradient(colors: [.black.opacity(0.0), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .offset(y: panelDrag)
+        .opacity(1 - Double(min(panelDrag, 300)) / 700)
+        // سحب لتحت = يقفل اللوحة (زي Apple TV) — القائمة لازم تكون بأولها
+        .simultaneousGesture(DragGesture(minimumDistance: 14)
+            .onChanged { d in
+                guard d.translation.height > 0, abs(d.translation.height) > abs(d.translation.width), listAtTop || vtab == .info else { return }
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { panelDrag = d.translation.height * 0.9 }
+            }
+            .onEnded { d in
+                let close = panelDrag > 80 || (panelDrag > 20 && d.predictedEndTranslation.height > 260)
+                if close {
+                    withAnimation(.smooth(duration: 0.3)) { vtab = nil; panelDrag = 0 }
+                    scheduleHide()
+                } else {
+                    withAnimation(.smooth(duration: 0.3)) { panelDrag = 0 }
+                }
+            })
+        .transition(.move(edge: .bottom).combined(with: .opacity))
         .task(id: pc.req?.key) { await loadInfo() }
     }
 
@@ -672,21 +706,28 @@ struct PlayerOverlay: View {
                     ForEach(rows) { r in
                         Button { r.play() } label: {
                             HStack(spacing: 12) {
-                                Poster(url: r.image, radius: 7).frame(width: 84, height: 48)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(verbatim: r.title).font(.callout).lineLimit(1)
-                                    Text(verbatim: r.sub).font(.footnote).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                                Poster(url: r.image, radius: 6).frame(width: 96, height: 54)
+                                    .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(.white.opacity(0.15), lineWidth: 0.5) }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: r.title).font(.system(size: 15)).lineLimit(1)
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.white)
+                                            .frame(width: 20, height: 20).background(.white.opacity(0.2), in: Circle())
+                                        Text(verbatim: r.sub).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.62)).lineLimit(1)
+                                    }
                                 }
                                 Spacer(minLength: 6)
                                 rowMenu(r)
                             }
-                            .padding(.vertical, 9).contentShape(Rectangle())
+                            .padding(.vertical, 11).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        Divider().overlay(.white.opacity(0.18))
+                        Rectangle().fill(.white.opacity(0.16)).frame(height: 0.5).padding(.leading, 108)
                     }
                 }
             }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y <= $0.contentInsets.top + 1 } action: { _, v in listAtTop = v }
+            .scrollBounceBehavior(.basedOnSize)
         } else {
             // أفقي: صف بطاقات ١٦:٩ (الصورة والاسم تحتها وسطر الحالة)
             ScrollView(.horizontal, showsIndicators: false) {
