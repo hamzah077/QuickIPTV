@@ -1830,6 +1830,8 @@ struct TopFade: View {
 struct HeroShade: View {
     @Environment(\.heroTint) private var tint
     private var end: Color { tint ?? Theme.bg }
+    /// التريلر شغال: أسفل الإعلان بلون خلفية الفيلم نفسه (مو رمادي ثابت) — غير كذا الرمادي القديم
+    private var grayEnd: Color { tint ?? Self.trailerGray }
     /// التريلر شغال (زي Apple TV): أسفل الإعلان يصير رمادي غامق بدل الأسود — يتبدل بهدوء
     var gray = false
     var body: some View {
@@ -1840,8 +1842,8 @@ struct HeroShade: View {
                                    .init(color: end, location: 1)], startPoint: .top, endPoint: .bottom)
                 .opacity(gray ? 0 : 1)
             LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
-                                   .init(color: Self.trailerGray.opacity(0), location: 0.5), .init(color: Self.trailerGray.opacity(0.85), location: 0.72),
-                                   .init(color: Self.trailerGray, location: 0.9)], startPoint: .top, endPoint: .bottom)
+                                   .init(color: grayEnd.opacity(0), location: 0.5), .init(color: grayEnd.opacity(0.85), location: 0.72),
+                                   .init(color: grayEnd, location: 0.9)], startPoint: .top, endPoint: .bottom)
                 .opacity(gray ? 1 : 0)
         }
         .animation(.easeInOut(duration: 1.2), value: gray)

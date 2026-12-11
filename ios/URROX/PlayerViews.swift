@@ -1591,32 +1591,49 @@ struct PlaybackTimes: View {
 }
 
 
-// MARK: - شريط مستوى الصوت (أسلوب Apple TV) — مستوى الجهاز الفعلي
+// MARK: - شريط مستوى الصوت (أسلوب Apple TV) — شريط تعبئة بدون مقبض، يغير مستوى الجهاز الفعلي
 
-struct SystemVolumeSlider: UIViewRepresentable {
+/// يمسك شريط الصوت الحقيقي (MPVolumeView) مخفي — نغير قيمته من شريطنا المرسوم
+@MainActor final class SystemVolume {
+    static let shared = SystemVolume()
+    weak var slider: UISlider?
+    func set(_ v: Float) { slider?.value = v }
+}
+
+struct VolumeHost: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
-        let v = MPVolumeView(frame: .zero)
-        v.tintColor = .white
+        let v = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        DispatchQueue.main.async { SystemVolume.shared.slider = v.subviews.compactMap { $0 as? UISlider }.first }
         return v
     }
     func updateUIView(_ v: MPVolumeView, context: Context) {
-        for case let s as UISlider in v.subviews {
-            s.minimumTrackTintColor = .white
-            s.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.3)
-        }
+        if SystemVolume.shared.slider == nil { SystemVolume.shared.slider = v.subviews.compactMap { $0 as? UISlider }.first }
     }
 }
 
 struct VolumeCapsule: View {
     @State private var vol: Float = AVAudioSession.sharedInstance().outputVolume
     var body: some View {
-        HStack(spacing: 8) {
-            SystemVolumeSlider().frame(height: 30)
+        HStack(spacing: 12) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.3))
+                    Capsule().fill(.white).frame(width: max(7, g.size.width * CGFloat(vol)))
+                }
+                .frame(height: 7).frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { d in
+                    let x = Float(min(max(d.location.x / max(g.size.width, 1), 0), 1))
+                    vol = x; SystemVolume.shared.set(x)
+                })
+            }
+            .frame(height: 34)
             Image(systemName: vol <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 15, weight: .semibold)).frame(width: 22)
+                .font(.system(size: 17, weight: .semibold)).frame(width: 26)
         }
-        .padding(.horizontal, 14).frame(width: 200, height: 46)
+        .padding(.horizontal, 18).frame(width: 210, height: 46)
         .playerGlass(23)
+        .background { VolumeHost().frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false) }
         .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { vol = $0 }
         .accessibilityLabel(String(localized: "مستوى الصوت"))
     }
