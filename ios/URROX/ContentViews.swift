@@ -3138,7 +3138,7 @@ struct DetailsOverlay: View {
         .offset(x: dx, y: dy)
         .opacity(faded ? 0 : 1)
         .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
-        .allowsHitTesting(!flying)
+        .allowsHitTesting(!flying && !faded)
         // الفتح: الصفحة تكبر من البوستر — كل فريم محسوب من تقدم واحد (قبل: انتقال SwiftUI يوصل ٩٣٪ وينط للشاشة كاملة بفريم واحد)
         .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen, poster: item.heroImage ?? VodPoster.url(item.vod), heroSized: item.heroImage != nil))
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
@@ -3197,7 +3197,12 @@ struct DetailsOverlay: View {
     /// الرجوع: من بوستر = تطير له وتذوب فيه بحركة محددة الوقت (تخلص بالضبط، بدون ذيل)، غير كذا الحركة العادية
     func close() {
         guard item.source != nil, !reduceMotion, frame.width > 1 else { DetailsNav.close(); return }
-        guard !flying else { return }
+        guard !flying, !faded else { return }
+        // من الإعلان الكبير: الصفحة ما تصغر ولا تتحرك — تذوب بمكانها وتكشف الإعلان تحتها (نفس مبدأ الفتح)
+        if item.heroImage != nil {
+            withAnimation(.easeInOut(duration: 0.34)) { faded = true } completion: { DetailsNav.close(animated: false) }
+            return
+        }
         withAnimation(.timingCurve(0.3, 0.1, 0.15, 1, duration: 0.36)) { flying = true }
         // تذوب بآخر الطريق (فوق البوستر نفسه) — وأول ما تختفي تنشال
         withAnimation(.easeIn(duration: 0.16).delay(0.2)) { faded = true } completion: {
