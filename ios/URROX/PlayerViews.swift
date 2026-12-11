@@ -107,6 +107,7 @@ struct PlayerOverlay: View {
     enum VTab: Hashable { case info, recent }
     @State private var vtab: VTab?
     @State private var panelDrag: CGFloat = 0
+    @State private var rowsIn = false
     @State private var listAtTop = true
     @State private var infoPlot = ""
     @State private var infoEp: TMDBEpisode?
@@ -580,14 +581,22 @@ struct PlayerOverlay: View {
                 .environment(\.layoutDirection, .leftToRight)
                 Spacer(minLength: 0)
             }
-            HStack(spacing: 8) {
-                vodChip("Info", .info)
-                vodChip("Continue Watching", .recent)
-                Spacer(minLength: 0)
+            // الأزرار مثبتة فوق، والقائمة تتمرر من تحتها (زي Apple TV)
+            ZStack(alignment: .top) {
+                Group {
+                    if vtab == .info { infoContent.padding(.top, 54) } else { recentContent }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                HStack(spacing: 8) {
+                    vodChip("Info", .info)
+                    vodChip("Continue Watching", .recent)
+                    Spacer(minLength: 0)
+                }
+                .glassGroup(spacing: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .glassGroup(spacing: 8)
-            if vtab == .info { infoContent } else { recentContent }
-            if vtab == .info || vsize != .regular { Spacer(minLength: 0) }
+            .frame(maxHeight: vsize == .regular ? .infinity : nil)
+            if vtab == .info && vsize != .regular { Spacer(minLength: 0) }
         }
         .padding(.horizontal, vsize == .regular ? 24 : 26).padding(.top, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -611,6 +620,7 @@ struct PlayerOverlay: View {
                 }
             })
         .transition(.move(edge: .bottom).combined(with: .opacity))
+        .onAppear { rowsIn = false; DispatchQueue.main.async { rowsIn = true } }
         .task(id: pc.req?.key) { await loadInfo() }
     }
 
@@ -703,7 +713,7 @@ struct PlayerOverlay: View {
             // عمودي (زي Apple TV): قائمة صفوف — صورة صغيرة، الاسم، «متابعة · …»، «···»، وخط بين الصفوف
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    ForEach(rows) { r in
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                         Button { r.play() } label: {
                             HStack(spacing: 12) {
                                 Poster(url: r.image, radius: 6).frame(width: 96, height: 54)
@@ -722,12 +732,16 @@ struct PlayerOverlay: View {
                             .padding(.vertical, 11).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .opacity(rowsIn ? 1 : 0).offset(y: rowsIn ? 0 : 22)
+                        .animation(.smooth(duration: 0.45).delay(min(Double(i), 9) * 0.04), value: rowsIn)
                         Rectangle().fill(.white.opacity(0.16)).frame(height: 0.5).padding(.leading, 108)
                     }
                 }
             }
             .modifier(AtTopReader(atTop: $listAtTop))
+            .contentMargins(.top, 54, for: .scrollContent)
             .scrollBounceBehavior(.basedOnSize)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07)], startPoint: .top, endPoint: .bottom))
         } else {
             // أفقي: صف بطاقات ١٦:٩ (الصورة والاسم تحتها وسطر الحالة)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -735,12 +749,12 @@ struct PlayerOverlay: View {
                     ForEach(rows) { r in
                         Button { r.play() } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                Poster(url: r.image, radius: 10).frame(width: 150, height: 84)
+                                Poster(url: r.image, radius: 10).frame(width: 190, height: 107)
                                     .overlay(alignment: .bottom) {
                                         if let h = r.history, h.dur > 0 { ProgressView(value: min(h.pos / h.dur, 1)).tint(.white).padding(8) }
                                     }
-                                Text(verbatim: r.title).font(.footnote.weight(.semibold)).lineLimit(1).frame(width: 150, alignment: .leading)
-                                Text(verbatim: r.sub).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1).frame(width: 150, alignment: .leading)
+                                Text(verbatim: r.title).font(.footnote.weight(.semibold)).lineLimit(1).frame(width: 190, alignment: .leading)
+                                Text(verbatim: r.sub).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1).frame(width: 190, alignment: .leading)
                             }
                         }
                         .buttonStyle(.plain)
@@ -748,6 +762,7 @@ struct PlayerOverlay: View {
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
+            .padding(.top, 54)
         }
     }
 

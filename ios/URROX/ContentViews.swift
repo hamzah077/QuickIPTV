@@ -3162,11 +3162,11 @@ struct DetailsOverlay: View {
         let src = item.source ?? .zero
         let fs = min(max(src.width / W, 0.05), 0.95)
         let srcH = min(src.height, src.width * 1.5)       // البوستر بس (بدون اسم الفيلم تحته)
-        let pullScale = reduceMotion ? 1 : 1 - min(pull / H, 1) * 0.5
+        let pullScale = reduceMotion ? 1 : 1 - min(pull / H, 1) * 0.4
         let scale = flying ? fs : pullScale
         // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
         let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
-        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.45)
+        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.9)
         let card = flying || pull > 0
 
         // بدون NavigationStack (الأزرار فوق نرسمها بأنفسنا) — والمنطقة الآمنة تنشال من الحاوية برا (PhoneShell)
@@ -3185,7 +3185,7 @@ struct DetailsOverlay: View {
         // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة
         // أسلوب Apple TV: وأنت تسحب الصفحة تصغر وتصير بطاقة تتبع إصبعك، وتفلتها = ترجع للبوستر بمقاسه وزواياه
         .mask(alignment: .top) {
-            RoundedRectangle(cornerRadius: flying ? 12 / fs : (pull > 0 ? 44 : 0), style: .continuous)
+            RoundedRectangle(cornerRadius: flying ? 12 / fs : (pull > 0 ? 40 : 0), style: .continuous)
                 .frame(height: flying ? min(srcH / fs, H) : (card ? H : H + 2000))
                 .offset(y: card ? 0 : -1000)
         }
