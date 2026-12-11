@@ -726,7 +726,7 @@ struct PlayerOverlay: View {
                     }
                 }
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y <= $0.contentInsets.top + 1 } action: { _, v in listAtTop = v }
+            .modifier(AtTopReader(atTop: $listAtTop))
             .scrollBounceBehavior(.basedOnSize)
         } else {
             // أفقي: صف بطاقات ١٦:٩ (الصورة والاسم تحتها وسطر الحالة)
@@ -1737,5 +1737,16 @@ struct VolumeCapsule: View {
         .background { VolumeHost().frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false) }
         .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { vol = $0 }
         .accessibilityLabel(String(localized: "مستوى الصوت"))
+    }
+}
+
+
+/// يعرف لو القائمة بأولها (للسحب لتحت = قفل اللوحة) — iOS 18+، وقبلها تبقى «بأولها» دايم
+private struct AtTopReader: ViewModifier {
+    @Binding var atTop: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y <= $0.contentInsets.top + 1 } action: { _, v in atTop = v }
+        } else { content }
     }
 }
