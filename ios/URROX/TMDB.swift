@@ -262,6 +262,12 @@ extension TMDB {
     private static func xSet(_ k: String, _ v: Any) { xLock.lock(); xMem[k] = v; xLock.unlock() }
     private static func vk(_ vod: Vod) -> String { (vod.isSeries ? "series:" : "movie:") + vod.id }
 
+    /// رابط الفيلم/المسلسل بموقع TMDB (للمشاركة) — nil = ما لقينا رقمه
+    static func webURL(_ vod: Vod) async -> URL? {
+        guard let id = await tmdbID(vod, info: nil), id > 0 else { return nil }
+        return URL(string: "https://www.themoviedb.org/\(vod.isSeries ? "tv" : "movie")/\(id)")
+    }
+
     /// القصة بلغة التطبيق: عربي (لو موجودة بالعربي) أو إنجليزي — nil = ما فيه (تبقى قصة السيرفر)
     static func overview(_ vod: Vod) async -> String? {
         let ar = AppLang.isArabic

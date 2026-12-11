@@ -1,4 +1,5 @@
 import AVKit
+import MediaPlayer
 import SwiftUI
 
 // MARK: - سطح الفيديو (AVPlayerLayer) + صورة داخل صورة
@@ -102,6 +103,11 @@ struct PlayerOverlay: View {
     enum PMenu: Identifiable { case main, speed, audio, subs; var id: Self { self } }
     @State private var menu: PMenu?
     @State private var showChannels = false
+    /// أسلوب Apple TV (أفلام وحلقات): شريحتا Info و Continue Watching تحت الاسم
+    enum VTab: Hashable { case info, recent }
+    @State private var vtab: VTab?
+    @State private var infoPlot = ""
+    @State private var infoEp: TMDBEpisode?
     /// الحلقات داخل المشغل (أسلوب Apple TV): لوح زجاج من تحت والفيديو يكمل وراه
     @State private var showEpisodes = false
     @State private var epSeason = 0
@@ -221,6 +227,7 @@ struct PlayerOverlay: View {
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .animation(.easeOut(duration: 0.2), value: toast)
         .onAppear { scheduleHide() }
+        .onChange(of: visible) { _, v in if !v { vtab = nil } }
         // ملء الشاشة: القائمة داخل المشغل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
         .overlay {
             if menu == .main && !compact { optionsPanel.transition(.opacity) }          // لوح زجاج: الصوت والترجمة والسرعة كبسولات
@@ -326,11 +333,19 @@ struct PlayerOverlay: View {
                         if pc.engine == .av, PiP.shared.available { iconButton("pip.enter") { PiP.shared.start() } }
                         AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
                             .accessibilityLabel("AirPlay")
+                        if isVod {
+                            iconButton("square.and.arrow.up") { shareCurrent() }
+                            // الآيفون: زر يقلب الشاشة أفقي، ونفسه يرجعها عمودي
+                            if PlayerController.phone { iconButton(vsize == .regular ? "rotate.right" : "rotate.left") { toggleRotation() } }
+                        }
                     }
                     .padding(.horizontal, 6).playerGlass(23)
                     Spacer()
+                    if isVod {
+                        // أسلوب Apple TV: شريط مستوى الصوت فوق اليمين
+                        VolumeCapsule()
+                    } else {
                         HStack(spacing: 2) {
-                            // الآيفون: زر يقلب الشاشة أفقي (على اليمين)، ونفسه يرجعها عمودي
                             if PlayerController.phone {
                                 iconButton(vsize == .regular ? "rotate.right" : "rotate.left") { toggleRotation() }
                             }
@@ -338,11 +353,13 @@ struct PlayerOverlay: View {
                             iconButton("gearshape") { menu = .main }
                         }
                         .padding(.horizontal, 6).playerGlass(23)
+                    }
                 }
                 // عمودي: تحت الجزيرة/النوتش (المشغل يغطي الشاشة كلها بدون حواف آمنة)
                 .padding(.horizontal, 22).padding(.top, vsize == .regular ? Self.safe.top + 6 : 14)
                 .environment(\.layoutDirection, .leftToRight)
 
+                if isVod, vtab != nil { vodPanel } else {
                 Spacer()
                 HStack(spacing: vsize == .regular ? 36 : 70) {
                     roundButton("gobackward.10", size: 60) { seekTen(-1) }
@@ -356,6 +373,7 @@ struct PlayerOverlay: View {
                 Spacer()
 
                 if pc.isLive { liveBottom } else { appleBottom }
+                }
             }
             .foregroundStyle(.white)
         }
@@ -371,7 +389,7 @@ struct PlayerOverlay: View {
                     Text(pc.req?.title ?? "").font(.title2.weight(.bold)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                if vsize == .regular {
+                if vsize == .regular && !isVod {
                     // عمودي (زي Apple TV): «⋯» دائرة تفتح الإعدادات
                     Button { menu = .main; scheduleHide() } label: {
                         Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40)
@@ -397,11 +415,15 @@ struct PlayerOverlay: View {
                 PlaybackTime(scrub: scrub)
             }
             HStack(spacing: 8) {
+                if isVod {
+                    vodChip("Info", .info)
+                    vodChip("Continue Watching", .recent)
+                }
                 if pc.queue != nil {
                     applePill(String(localized: "الحلقات")) { epSeason = pc.req?.season ?? 0; showEpisodes = true; visible = false }
                     if pc.hasNext { applePill(String(localized: "الحلقة التالية")) { pc.learnManualNext(); pc.next() } }
                 }
-                applePill(String(localized: "الصوت والترجمة")) { menu = .main }
+                if !isVod { applePill(String(localized: "الصوت والترجمة")) { menu = .main } }
                 Spacer(minLength: 0)
             }
             .glassGroup(spacing: 8)
@@ -494,6 +516,138 @@ struct PlayerOverlay: View {
     /// الحواف الآمنة للشاشة (الجزيرة فوق وخط الرجوع تحت)
     static var safe: UIEdgeInsets {
         (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.safeAreaInsets ?? .zero
+    }
+
+    // MARK: أسلوب Apple TV للأفلام والحلقات (بدون InSight)
+
+    private var isVod: Bool { pc.req.map { $0.type != "live" } ?? false }
+
+    /// العمل الحالي كـ Vod (فيلم، أو المسلسل للحلقة)
+    private var curVod: Vod? {
+        guard let r = pc.req, r.type != "live" else { return nil }
+        return r.type == "episode"
+            ? Vod(id: r.seriesId, name: r.title, icon: r.image, categoryId: "", ext: "", rating: "", isSeries: true, added: 0)
+            : Vod(id: String(r.key.dropFirst(6)), name: r.title, icon: r.image, categoryId: "",
+                  ext: (r.url.absoluteString as NSString).pathExtension, rating: "", isSeries: false, added: 0)
+    }
+
+    private func vodChip(_ t: String, _ tab: VTab) -> some View {
+        let on = vtab == tab
+        return Button {
+            hideTask?.cancel()
+            vtab = on ? nil : tab
+            if on { scheduleHide() }
+        } label: {
+            Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
+                .foregroundStyle(on ? Color.black : .white)
+                .background(on ? Color.white : .clear, in: Capsule())
+        }
+        .buttonStyle(GlassPress(radius: 20, clear: true))
+    }
+
+    /// المشاركة: الاسم + رابط صفحته بـ TMDB
+    private func shareCurrent() {
+        guard let v = curVod else { return }
+        let title = pc.req?.title ?? v.name
+        Task { @MainActor in
+            var items: [Any] = [title]
+            if let u = await TMDB.webURL(v) { items.append(u) }
+            guard let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
+            var top = root
+            while let p = top.presentedViewController { top = p }
+            let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            vc.popoverPresentationController?.sourceView = top.view
+            vc.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: 60, width: 1, height: 1)
+            top.present(vc, animated: true)
+        }
+    }
+
+    /// لوح Info / Continue Watching: الشرائح فوق ومحتواها تحتها (الفيديو يكمل وراه)
+    @ViewBuilder private var vodPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                vodChip("Info", .info)
+                vodChip("Continue Watching", .recent)
+                Spacer(minLength: 0)
+            }
+            .glassGroup(spacing: 8)
+            if vtab == .info { infoContent } else { recentContent }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 26).padding(.top, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(LinearGradient(colors: [.black.opacity(0.0), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .task(id: pc.req?.key) { await loadInfo() }
+    }
+
+    private func loadInfo() async {
+        infoPlot = ""; infoEp = nil
+        guard let r = pc.req, let v = curVod else { return }
+        if r.type == "episode", r.season > 0, let e = await TMDB.season(v, r.season)[r.epNum] { infoEp = e; infoPlot = e.overview }
+        if infoPlot.isEmpty { infoPlot = await TMDB.overview(v) ?? "" }
+    }
+
+    private var infoContent: some View {
+        let r = pc.req
+        return HStack(alignment: .top, spacing: 16) {
+            Poster(url: infoEp?.still.isEmpty == false ? infoEp!.still : (r?.image ?? ""), radius: 10)
+                .frame(width: 150, height: 96)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(r?.title ?? "").font(.headline).lineLimit(1)
+                if let s = r?.sub, !s.isEmpty { Text(s).font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
+                if !infoPlot.isEmpty { Text(infoPlot).font(.footnote).foregroundStyle(.white.opacity(0.85)).lineLimit(3) }
+                if pc.duration > 0 { Text(fmtTime(pc.duration)).font(.caption).foregroundStyle(.white.opacity(0.65)) }
+            }
+            Spacer(minLength: 8)
+            VStack(spacing: 8) {
+                Button { pc.seek(to: 0); vtab = nil; scheduleHide() } label: {
+                    Label(String(localized: "من البداية"), systemImage: "play.fill").font(.footnote.weight(.semibold))
+                        .frame(width: 150, height: 40)
+                }
+                .buttonStyle(GlassPress(radius: 14, clear: true))
+                Button {
+                    guard let v = curVod else { return }
+                    onFullscreen()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { DetailsNav.open(v) }
+                } label: {
+                    Label(String(localized: "إلى صفحة العمل"), systemImage: "info.circle").font(.footnote.weight(.semibold))
+                        .frame(width: 150, height: 40)
+                }
+                .buttonStyle(GlassPress(radius: 14, clear: true))
+            }
+            .glassGroup(spacing: 8)
+        }
+    }
+
+    private var recentContent: some View {
+        let cur = pc.req?.key
+        let items = AppModel.shared.history.filter { $0.type != "live" && $0.key != cur && $0.meaningful && !$0.finished }
+            .sorted { $0.ts > $1.ts }.prefix(12)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(Array(items)) { h in
+                    Button {
+                        guard let u = URL(string: h.url) else { return }
+                        vtab = nil
+                        pc.play(PlayRequest(url: u, key: h.key, title: h.title, sub: h.sub, type: h.type, image: h.image,
+                                            seriesId: h.seriesId, season: h.season, epNum: h.epNum, start: h.pos))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Poster(url: h.image, radius: 10).frame(width: 96, height: 144)
+                                .overlay(alignment: .bottom) {
+                                    if h.dur > 0 {
+                                        ProgressView(value: min(h.pos / h.dur, 1)).tint(.white).padding(8)
+                                    }
+                                }
+                            Text(h.title).font(.caption.weight(.semibold)).lineLimit(1).frame(width: 96, alignment: .leading)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .overlay { if items.isEmpty { Text(String(localized: "ما فيه شي تكمله")).font(.footnote).foregroundStyle(.white.opacity(0.7)) } }
     }
 
     private func applePill(_ t: String, _ action: @escaping () -> Void) -> some View {
@@ -1433,5 +1587,37 @@ struct PlaybackTimes: View {
             PlaybackScrubber(scrub: $scrub, apple: apple, onBegin: onBegin, onEnd: onEnd)
             Text("-" + fmtTime(max(0, pc.duration - cur))).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(apple ? 0.75 : 1)).fixedSize()
         }
+    }
+}
+
+
+// MARK: - شريط مستوى الصوت (أسلوب Apple TV) — مستوى الجهاز الفعلي
+
+struct SystemVolumeSlider: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let v = MPVolumeView(frame: .zero)
+        v.tintColor = .white
+        return v
+    }
+    func updateUIView(_ v: MPVolumeView, context: Context) {
+        for case let s as UISlider in v.subviews {
+            s.minimumTrackTintColor = .white
+            s.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.3)
+        }
+    }
+}
+
+struct VolumeCapsule: View {
+    @State private var vol: Float = AVAudioSession.sharedInstance().outputVolume
+    var body: some View {
+        HStack(spacing: 8) {
+            SystemVolumeSlider().frame(height: 30)
+            Image(systemName: vol <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 15, weight: .semibold)).frame(width: 22)
+        }
+        .padding(.horizontal, 14).frame(width: 200, height: 46)
+        .playerGlass(23)
+        .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { vol = $0 }
+        .accessibilityLabel(String(localized: "مستوى الصوت"))
     }
 }
