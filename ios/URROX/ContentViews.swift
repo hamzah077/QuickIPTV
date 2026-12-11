@@ -2051,7 +2051,7 @@ struct DetailsView: View {
                         } else {
                             // الآيفون (زي Apple TV): «الموسم ١ ⇅» نص عريض بدون كبسولة
                             HStack(spacing: 5) {
-                                Text("الموسم \(season)").font(.title3.weight(.bold))
+                                Text("الموسم \(season)").font(.title2.weight(.bold))
                                 Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
                             }
                             .foregroundStyle(.primary).frame(height: Btn.regular).contentShape(Rectangle())
@@ -2067,7 +2067,7 @@ struct DetailsView: View {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 16) {
-                        ForEach(seasons[season] ?? []) { e in episodeTile(e, frontier: frontier).frame(width: isPad ? 300 : 250).id(e.id) }
+                        ForEach(seasons[season] ?? []) { e in episodeTile(e, frontier: frontier).frame(width: isPad ? 300 : 290).id(e.id) }
                     }
                     .scrollTargetLayout()
                 }
@@ -2103,8 +2103,63 @@ struct DetailsView: View {
         }
     }
 
+    @ViewBuilder private func episodeTile(_ e: Episode, frontier: String?) -> some View {
+        if isPad { episodeTilePad(e, frontier: frontier) } else { episodeCard(e, frontier: frontier) }
+    }
+
+    /// الآيفون (أسلوب Apple TV): بطاقة كبيرة — اللقطة فوق وتذوب بخلفية مغبشة منها، تحتها «EPISODE N» والعنوان والقصة، وآخرها ▶ المدة و«···»
+    private func episodeCard(_ e: Episode, frontier: String?) -> some View {
+        let k = "ep:\(e.id)"
+        let h = model.history.first { $0.key == k }
+        let playing = pc.req?.key == k
+        let watched = h?.finished ?? false
+        let tm = tmSeasons[e.season]?[e.num]
+        let plot = e.plot.isEmpty ? (tm?.overview ?? "") : e.plot
+        let title = e.title.isEmpty || e.title.lowercased().contains("episode") ? (tm?.name.isEmpty == false ? tm!.name : e.title) : e.title
+        let dur = !e.duration.isEmpty ? e.duration : ((tm?.runtime ?? 0) > 0 ? String(localized: "\(tm!.runtime) د") : "")
+        let still = tm?.still.isEmpty == false ? tm!.still : (e.image.isEmpty ? vod.icon : e.image)
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return Button { TapOrigin.rect = TapOrigin.episodes[e.id]; playEpisode(e) } label: {
+            ZStack(alignment: .top) {
+                // خلفية مغبشة من اللقطة نفسها + تغميق
+                Poster(url: still, radius: 0).blur(radius: 26).overlay(Color.black.opacity(0.5))
+                // اللقطة الواضحة فوق وتذوب لتحت
+                Poster(url: still, radius: 0).frame(height: 150)
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                VStack(alignment: .leading, spacing: 5) {
+                    Spacer(minLength: 128)
+                    Text(String(localized: "الحلقة \(e.num)")).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7)).textCase(.uppercase)
+                    Text(verbatim: title.isEmpty ? String(localized: "الحلقة \(e.num)") : title).font(.headline).foregroundStyle(.white).lineLimit(1)
+                    if !plot.isEmpty {
+                        Text(verbatim: plot).font(.subheadline).foregroundStyle(.white.opacity(0.72)).lineLimit(3).multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 8) {
+                        Image(systemName: playing ? "waveform" : watched ? "checkmark" : "play.fill").font(.caption2)
+                        if let h, h.dur > 0, h.pos > 30, !watched { ProgressLine(value: h.pos / h.dur, height: 4).frame(width: 46).clipShape(Capsule()) }
+                        Text(verbatim: dur).font(.subheadline.monospacedDigit())
+                        Spacer()
+                        Menu {
+                            Button { playEpisode(e) } label: { Label("تشغيل", systemImage: "play.fill") }
+                            Button { if let r = episodeRequest(e) { Downloads.shared.start(r) } } label: { Label("تحميل", systemImage: "arrow.down.circle") }
+                        } label: { Image(systemName: "ellipsis").font(.body.weight(.bold)).frame(width: 36, height: 28).contentShape(Rectangle()) }
+                    }
+                    .foregroundStyle(.white.opacity(0.85))
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 270)
+            .clipShape(shape)
+            .overlay(shape.stroke(.white.opacity(0.12), lineWidth: 0.5))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TapOrigin.episodes[e.id] = $0 }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+    }
+
     /// الآيباد: الحلقة كبطاقة — صورة ١٦:٩ (رقمها فوق وخط التقدم تحت) وتحتها العنوان والحالة
-    private func episodeTile(_ e: Episode, frontier: String?) -> some View {
+    private func episodeTilePad(_ e: Episode, frontier: String?) -> some View {
         let k = "ep:\(e.id)"
         let h = model.history.first { $0.key == k }
         let playing = pc.req?.key == k

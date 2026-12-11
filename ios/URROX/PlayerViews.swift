@@ -572,7 +572,7 @@ struct PlayerOverlay: View {
             }
             .glassGroup(spacing: 8)
             if vtab == .info { infoContent } else { recentContent }
-            Spacer(minLength: 0)
+            if vtab == .info { Spacer(minLength: 0) }
         }
         .padding(.horizontal, 26).padding(.top, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -619,35 +619,95 @@ struct PlayerOverlay: View {
         }
     }
 
-    private var recentContent: some View {
+    /// صف «Continue Watching»: الحلقة التالية (للمسلسل) ثم اللي توقفت فيه من سجلك
+    private struct RecentRow: Identifiable {
+        let id: String; let title: String; let sub: String; let image: String
+        let play: () -> Void; let history: HistoryItem?
+    }
+
+    private func leftText(_ left: Double) -> String {
+        let m = Int((max(left, 0) / 60).rounded())
+        return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(max(m, 1))m"
+    }
+
+    private var recentRows: [RecentRow] {
+        var rows: [RecentRow] = []
+        if let r = pc.req, r.type == "episode", pc.hasNext {
+            rows.append(RecentRow(id: "next", title: r.title, sub: String(localized: "التالية · م\(r.season)، ح\(r.epNum + 1)"), image: r.image,
+                                  play: { vtab = nil; pc.learnManualNext(); pc.next() }, history: nil))
+        }
         let cur = pc.req?.key
-        let items = AppModel.shared.history.filter { $0.type != "live" && $0.key != cur && $0.meaningful && !$0.finished }
-            .sorted { $0.ts > $1.ts }.prefix(12)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(Array(items)) { h in
-                    Button {
-                        guard let u = URL(string: h.url) else { return }
-                        vtab = nil
-                        pc.play(PlayRequest(url: u, key: h.key, title: h.title, sub: h.sub, type: h.type, image: h.image,
-                                            seriesId: h.seriesId, season: h.season, epNum: h.epNum, start: h.pos))
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Poster(url: h.image, radius: 10).frame(width: 96, height: 144)
-                                .overlay(alignment: .bottom) {
-                                    if h.dur > 0 {
-                                        ProgressView(value: min(h.pos / h.dur, 1)).tint(.white).padding(8)
-                                    }
+        for h in AppModel.shared.history.filter({ $0.type != "live" && $0.key != cur && $0.meaningful && !$0.finished }).sorted(by: { $0.ts > $1.ts }).prefix(12) {
+            let left = leftText(h.dur - h.pos)
+            let sub = h.type == "episode"
+                ? String(localized: "متابعة · م\(h.season)، ح\(h.epNum) · باقي \(left)")
+                : String(localized: "متابعة · باقي \(left)")
+            rows.append(RecentRow(id: h.key, title: h.title, sub: sub, image: h.image, play: {
+                guard let u = URL(string: h.url) else { return }
+                vtab = nil
+                pc.play(PlayRequest(url: u, key: h.key, title: h.title, sub: h.sub, type: h.type, image: h.image,
+                                    seriesId: h.seriesId, season: h.season, epNum: h.epNum, start: h.pos))
+            }, history: h))
+        }
+        return rows
+    }
+
+    private func rowMenu(_ r: RecentRow) -> some View {
+        Menu {
+            Button { r.play() } label: { Label("تشغيل", systemImage: "play.fill") }
+            if let h = r.history {
+                Button(role: .destructive) { AppModel.shared.removeHistory(h); vtab = .recent } label: { Label(String(localized: "إزالة من المتابعة"), systemImage: "minus.circle") }
+            }
+        } label: { Image(systemName: "ellipsis").font(.body.weight(.bold)).frame(width: 40, height: 40).contentShape(Rectangle()) }
+    }
+
+    @ViewBuilder private var recentContent: some View {
+        let rows = recentRows
+        if rows.isEmpty {
+            Text(String(localized: "ما فيه شي تكمله")).font(.footnote).foregroundStyle(.white.opacity(0.7))
+        } else if vsize == .regular {
+            // عمودي (زي Apple TV): قائمة صفوف — صورة صغيرة، الاسم، «متابعة · …»، «···»، وخط بين الصفوف
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    ForEach(rows) { r in
+                        Button { r.play() } label: {
+                            HStack(spacing: 12) {
+                                Poster(url: r.image, radius: 7).frame(width: 84, height: 48)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: r.title).font(.callout).lineLimit(1)
+                                    Text(verbatim: r.sub).font(.footnote).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                                 }
-                            Text(h.title).font(.caption.weight(.semibold)).lineLimit(1).frame(width: 96, alignment: .leading)
+                                Spacer(minLength: 6)
+                                rowMenu(r)
+                            }
+                            .padding(.vertical, 9).contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        Divider().overlay(.white.opacity(0.18))
                     }
-                    .buttonStyle(.plain)
                 }
             }
+        } else {
+            // أفقي: صف بطاقات ١٦:٩ (الصورة والاسم تحتها وسطر الحالة)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(rows) { r in
+                        Button { r.play() } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Poster(url: r.image, radius: 10).frame(width: 150, height: 84)
+                                    .overlay(alignment: .bottom) {
+                                        if let h = r.history, h.dur > 0 { ProgressView(value: min(h.pos / h.dur, 1)).tint(.white).padding(8) }
+                                    }
+                                Text(verbatim: r.title).font(.footnote.weight(.semibold)).lineLimit(1).frame(width: 150, alignment: .leading)
+                                Text(verbatim: r.sub).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1).frame(width: 150, alignment: .leading)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
         }
-        .environment(\.layoutDirection, .leftToRight)
-        .overlay { if items.isEmpty { Text(String(localized: "ما فيه شي تكمله")).font(.footnote).foregroundStyle(.white.opacity(0.7)) } }
     }
 
     private func applePill(_ t: String, _ action: @escaping () -> Void) -> some View {
