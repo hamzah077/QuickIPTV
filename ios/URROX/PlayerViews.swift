@@ -570,7 +570,6 @@ struct PlayerOverlay: View {
         VStack(alignment: .leading, spacing: 14) {
             if vsize == .regular {
                 // عمودي (زي Apple TV): أزرار التشغيل تبقى فوق والقائمة تطلع من تحت
-                Spacer(minLength: 0)
                 HStack(spacing: 36) {
                     roundButton("gobackward.10", size: 52) { seekTen(-1) }
                     roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 72) { pc.togglePlay() }
@@ -578,8 +577,8 @@ struct PlayerOverlay: View {
                 }
                 .glassGroup(spacing: 30)
                 .frame(maxWidth: .infinity)
+                .padding(.top, 36).padding(.bottom, 22)
                 .environment(\.layoutDirection, .leftToRight)
-                Spacer(minLength: 0)
             }
             // الأزرار مثبتة فوق، والقائمة تتمرر من تحتها (زي Apple TV)
             ZStack(alignment: .top) {
@@ -729,7 +728,7 @@ struct PlayerOverlay: View {
                                 Spacer(minLength: 6)
                                 rowMenu(r)
                             }
-                            .padding(.vertical, 11).contentShape(Rectangle())
+                            .padding(.vertical, 9).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .opacity(rowsIn ? 1 : 0).offset(y: rowsIn ? 0 : 22)
@@ -749,12 +748,12 @@ struct PlayerOverlay: View {
                     ForEach(rows) { r in
                         Button { r.play() } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                Poster(url: r.image, radius: 10).frame(width: 190, height: 107)
+                                Poster(url: r.image, radius: 10).frame(width: 210, height: 150)
                                     .overlay(alignment: .bottom) {
                                         if let h = r.history, h.dur > 0 { ProgressView(value: min(h.pos / h.dur, 1)).tint(.white).padding(8) }
                                     }
-                                Text(verbatim: r.title).font(.footnote.weight(.semibold)).lineLimit(1).frame(width: 190, alignment: .leading)
-                                Text(verbatim: r.sub).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1).frame(width: 190, alignment: .leading)
+                                Text(verbatim: r.title).font(.footnote.weight(.semibold)).lineLimit(1).frame(width: 210, alignment: .leading)
+                                Text(verbatim: r.sub).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1).frame(width: 210, alignment: .leading)
                             }
                         }
                         .buttonStyle(.plain)
@@ -1712,19 +1711,26 @@ struct PlaybackTimes: View {
 /// يمسك شريط الصوت الحقيقي (MPVolumeView) مخفي — نغير قيمته من شريطنا المرسوم
 @MainActor final class SystemVolume {
     static let shared = SystemVolume()
-    weak var slider: UISlider?
-    func set(_ v: Float) { slider?.value = v }
+    weak var host: MPVolumeView?
+    /// الشريط الحقيقي يتبني متأخر داخل MPVolumeView — نلقاه وقت الحاجة
+    func set(_ v: Float) {
+        guard let h = host else { return }
+        h.layoutIfNeeded()
+        if let sl = h.subviews.compactMap({ $0 as? UISlider }).first {
+            sl.setValue(v, animated: false)
+            sl.sendActions(for: .valueChanged)
+        }
+    }
 }
 
 struct VolumeHost: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
-        let v = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
-        DispatchQueue.main.async { SystemVolume.shared.slider = v.subviews.compactMap { $0 as? UISlider }.first }
+        let v = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+        v.showsRouteButton = false
+        SystemVolume.shared.host = v
         return v
     }
-    func updateUIView(_ v: MPVolumeView, context: Context) {
-        if SystemVolume.shared.slider == nil { SystemVolume.shared.slider = v.subviews.compactMap { $0 as? UISlider }.first }
-    }
+    func updateUIView(_ v: MPVolumeView, context: Context) { SystemVolume.shared.host = v }
 }
 
 struct VolumeCapsule: View {
@@ -1749,7 +1755,7 @@ struct VolumeCapsule: View {
         }
         .padding(.horizontal, 18).frame(width: 210, height: 46)
         .playerGlass(23)
-        .background { VolumeHost().frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false) }
+        .background { VolumeHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false) }
         .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { vol = $0 }
         .accessibilityLabel(String(localized: "مستوى الصوت"))
     }

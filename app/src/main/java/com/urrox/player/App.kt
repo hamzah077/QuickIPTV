@@ -16,6 +16,23 @@ class App : Application(), ImageLoaderFactory {
         Store.init(this)
         C.resolve(this)
         Downloads.init(this)
+        // أعلى معدل تحديث للشاشة (١٢٠ هرتز) في كل الشاشات
+        registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: android.app.Activity) {
+                runCatching {
+                    @Suppress("DEPRECATION") val d = a.windowManager.defaultDisplay
+                    val cur = d.mode
+                    val best = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate }
+                    if (best != null) a.window.attributes = a.window.attributes.also { it.preferredDisplayModeId = best.modeId; it.preferredRefreshRate = best.refreshRate }
+                }
+            }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityStarted(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
     }
 
     override fun newImageLoader(): ImageLoader =

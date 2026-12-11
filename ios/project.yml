@@ -54,6 +54,7 @@ targets:
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar, en]
         UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true      # ١٢٠ فريم على آيفون ProMotion
         UIBackgroundModes: [audio]              # صورة داخل صورة + الصوت بالخلفية
         # سيرفرات IPTV غالباً http. تنبيه: لا تضيف NSAllowsArbitraryLoadsForMedia هنا —
         # وجوده يخلّي iOS يتجاهل NSAllowsArbitraryLoads ويمنع اتصال http للـ API

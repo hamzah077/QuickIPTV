@@ -56,10 +56,10 @@ enum ChannelLogos {
 
     /// رابط الشعار للاسم (أو nil)
     static func logo(_ name: String) -> String? {
-        let k = norm(name)
-        guard !k.isEmpty else { return nil }
         lock.lock(); defer { lock.unlock() }
-        return map[k]
+        // الشرطات والمسافات ما تهم: نجرب الاسم بدون إزالة بادئة، وبعدين بإزالتها
+        for k in [norm(name), norm(name, stripPrefix: false)] where !k.isEmpty { if let u = map[k] { return u } }
+        return nil
     }
 
     /// القنوات بشعارات iptv-org (اللي انطابقت) — الباقي شعار السيرفر
@@ -73,9 +73,10 @@ enum ChannelLogos {
     }
 
     /// «AR | MBC 1 HD» ← «mbc1»: نشيل بادئة الدولة والجودة والرموز، ونخلي الحروف والأرقام اللاتينية بس
-    static func norm(_ raw: String) -> String {
+    static func norm(_ raw: String, stripPrefix: Bool = true) -> String {
         var s = raw.lowercased()
-        s = s.replacingOccurrences(of: #"^\s*[\[\(|]?\s*[a-z]{2,3}\s*[\]\)|:\-]+\s*"#, with: "", options: .regularExpression)
+        // (بدون الشرطة المفردة الملصوقة: «MBC-1» لا تنقص لـ «1»)
+        if stripPrefix { s = s.replacingOccurrences(of: #"^\s*[\[\(|]?\s*[a-z]{2,3}\s*([\]\)|:]+|\s+-+|-+\s+)\s*"#, with: "", options: .regularExpression) }
         s = s.replacingOccurrences(of: #"[\[\(].*?[\]\)]"#, with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: #"(?<![a-z0-9])(hd|fhd|uhd|sd|hq|4k|8k|hevc|h265|h264|1080p?|720p?|480p?|backup|bk|vip|raw|50fps|60fps)(?![a-z0-9])"#, with: " ", options: .regularExpression)
         return String(s.unicodeScalars.filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) }.map(Character.init))

@@ -90,7 +90,7 @@ object ChannelLogos {
         }
     }
 
-    fun logo(name: String): String? { val k = norm(name); return if (k.isEmpty()) null else map[k] }
+    fun logo(name: String): String? = listOf(norm(name), norm(name, false)).firstNotNullOfOrNull { k -> if (k.isEmpty()) null else map[k] }
 
     /** القنوات بشعارات iptv-org (اللي انطابقت) — الباقي شعار السيرفر */
     fun apply(list: List<Channel>): List<Channel> {
@@ -99,9 +99,9 @@ object ChannelLogos {
     }
 
     /** «AR | MBC 1 HD» ← «mbc1»: نشيل بادئة الدولة والجودة والرموز، ونخلي الحروف والأرقام اللاتينية بس */
-    fun norm(raw: String): String {
+    fun norm(raw: String, stripPrefix: Boolean = true): String {
         var s = raw.lowercase()
-        s = s.replace(Regex("^\\s*[\\[(|]?\\s*[a-z]{2,3}\\s*[\\])|:\\-]+\\s*"), "")
+        if (stripPrefix) s = s.replace(Regex("^\\s*[\\[(|]?\\s*[a-z]{2,3}\\s*([\\])|:]+|\\s+-+|-+\\s+)\\s*"), "")
         s = s.replace(Regex("[\\[(].*?[\\])]"), " ")
         s = s.replace(Regex("(?<![a-z0-9])(hd|fhd|uhd|sd|hq|4k|8k|hevc|h265|h264|1080p?|720p?|480p?|backup|bk|vip|raw|50fps|60fps)(?![a-z0-9])"), " ")
         return s.filter { it in 'a'..'z' || it in '0'..'9' }
