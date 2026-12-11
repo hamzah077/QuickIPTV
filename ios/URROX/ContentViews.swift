@@ -3007,7 +3007,8 @@ struct ZoomIn: ViewModifier, Animatable {
         content
             .opacity(p >= 1 ? 1 : fade)
             .background(alignment: .topLeading) {
-                if p < 1 {
+                // من الإعلان الكبير: ما نرسم صورة ثانية (كانت تنقص بشكل غير الإعلان وتنط) — الإعلان نفسه يبقى تحتها والصفحة تظهر فوقه بالتدريج
+                if p < 1 && !heroSized {
                     ZStack {
                         Theme.bg
                         if !poster.isEmpty {
