@@ -939,6 +939,7 @@ struct PhoneHomeTV: View {
     @Environment(\.colorScheme) private var scheme
     /// لون الخلفية من بوستر الإعلان الحالي (الآيفون)
     @State private var tint: Color? = nil
+    @State private var heroBox = FrameBox()
     /// «الأكثر مشاهدة عندك» محسوبة مرة وحدة (مو مع كل تقليبة للإعلان)
     @State private var top: [Vod] = []
     /// مرّرت لتحت (يطلع الضباب فوق) — يتغير مرة وحدة عند الحد، مو مع كل حركة
@@ -1237,7 +1238,11 @@ struct PhoneHomeTV: View {
                                 .containerRelativeFrame(.horizontal)
                                 // الضغط على البوستر (أو الاسم فوقه) = صفحة الفيلم/المسلسل
                                 .contentShape(Rectangle())
-                                .onTapGesture { DetailsNav.open(f[i].vod, from: TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint() }) }
+                                .onTapGesture {
+                                    // الجوال: البوستر الكبير ينتقل لصفحة الفيلم بمكانه (نفس حركة بوستر الصفوف)
+                                    if !isPad, let r = heroBox.rect, r.width > 1 { DetailsNav.open(f[i].vod, from: r, heroImage: f[i].image) }
+                                    else { DetailsNav.open(f[i].vod, from: TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint() }) }
+                                }
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityAction { DetailsNav.open(f[i].vod) }
                         }
@@ -1261,6 +1266,7 @@ struct PhoneHomeTV: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: hh)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroBox.rect = $0 }
             // قص من الجوانب وتحت بس — فوق مفتوح عشان الصورة لما تكبر وقت السحب تعبي الفراغ
             .clipShape(OpenTop())
             .accessibilityElement(children: .contain)

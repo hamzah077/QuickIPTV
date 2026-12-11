@@ -2856,7 +2856,7 @@ struct HistoryDestination: View {
 
 @Observable final class DetailsNav {
     static let shared = DetailsNav()
-    struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil; var tab: AppSection? = nil }
+    struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil; var tab: AppSection? = nil; var heroImage: String? = nil }
     /// التبويب الظاهر الحين (الآيفون): الصفحة تنفتح داخله — يتحدث من PhoneShell
     @MainActor static var currentTab: AppSection?
     var item: Item?
@@ -2865,7 +2865,8 @@ struct HistoryDestination: View {
     /// سحبة الإغلاق شغالة (صورة الواجهة ما تكبر وقتها)
     var closing = false
 
-    @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil) {
+    /// [heroImage]: صورة الإعلان الكبير (الحركة تبدأ منها بنفس مقاسها ومكانها)
+    @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil, heroImage: String? = nil) {
         Keyboard.hide()                     // فتحت الفيلم من البحث: الكيبورد ينزل
         // البوستر الكبير يبدأ يتحمل من لحظة الضغط (وقت حركة الفتح) — يوصل والصفحة جاهزة
         if let sc = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen {
@@ -2876,7 +2877,7 @@ struct HistoryDestination: View {
         shared.atTop = true
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
         let a: Animation = source != nil ? .spring(duration: 0.42, bounce: 0.08) : .timingCurve(0.2, 0, 0, 1, duration: 0.32)
-        withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab) }
+        withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
     }
     @MainActor static func close(animated: Bool = true) {
         let toPoster = shared.item?.source != nil
@@ -2980,6 +2981,8 @@ struct ZoomIn: ViewModifier, Animatable {
     let rect: CGRect
     let screen: CGSize
     var poster: String = ""
+    /// الحركة من الإعلان الكبير: الصورة بمقاس الإعلان نفسه (نفس القص)
+    var heroSized = false
     var animatableData: Double {
         get { p }
         set { p = newValue }
@@ -3009,7 +3012,7 @@ struct ZoomIn: ViewModifier, Animatable {
                         Theme.bg
                         if !poster.isEmpty {
                             // الصورة بمقاسها الأصلي (من الكاش) وتتكبر بنفس نسبة المستطيل — قبل: تبقى صغيرة بنص مستطيل أسود
-                            CachedImage(url: poster, size: CGSize(width: rect.width, height: rect.width * 1.5))
+                            CachedImage(url: poster, size: heroSized ? rect.size : CGSize(width: rect.width, height: rect.width * 1.5))
                                 .scaleEffect(w / max(rect.width, 1), anchor: .topLeading)
                                 .frame(width: w, height: h, alignment: .topLeading)
                                 .clipped()
@@ -3136,7 +3139,7 @@ struct DetailsOverlay: View {
         .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
         .allowsHitTesting(!flying)
         // الفتح: الصفحة تكبر من البوستر — كل فريم محسوب من تقدم واحد (قبل: انتقال SwiftUI يوصل ٩٣٪ وينط للشاشة كاملة بفريم واحد)
-        .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen, poster: VodPoster.url(item.vod)))
+        .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen, poster: item.heroImage ?? VodPoster.url(item.vod), heroSized: item.heroImage != nil))
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
         // مكان الصفحة: بس لما تكون بمقاسها الكامل — وقت التكبير يتغير كل فريم، وكل تغيير يعيد بناء الصفحة كاملة (= تقطيع)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
