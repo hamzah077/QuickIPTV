@@ -26,7 +26,8 @@ final class PlayerController {
     /// شاشة مشغل آبل (وحدة، تنتقل بين الشاشة الصغيرة وملء الشاشة)
     let avView: PlayerLayerView = { let v = PlayerLayerView(); v.backgroundColor = .black; v.isUserInteractionEnabled = false; return v }()
     private(set) var engine: Engine = .av
-    private(set) var req: PlayRequest?
+    /// المشغل شغال (فيلم/بث/ميني) = الشاشة ما تنطفي، ولما يقفل ترجع للوضع العادي
+    private(set) var req: PlayRequest? { didSet { UIApplication.shared.isIdleTimerDisabled = req != nil } }
     var queue: SeriesQueue?                 // حلقات المسلسل (السابقة/التالية)
     var channels: [Channel] = []            // قنوات التصنيف (المباشر: التالية/السابقة)
 
