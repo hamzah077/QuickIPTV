@@ -2995,9 +2995,11 @@ struct ZoomIn: ViewModifier, Animatable {
         let f = max(0, min(1, (p - Self.split * 0.85) / (1 - Self.split * 0.85)))
         let fade = f * f * (3 - 2 * f)
         let x = rect.minX * (1 - e), y = rect.minY * (1 - e)
+        // مستطيل الرابط أحيانا يشمل اسم الفيلم تحت البوستر: نقص البوستر بنسبته (٢:٣) بس — وإلا الصورة تنقص وتتكبر زيادة
+        let ph = min(rect.height, rect.width * 1.5)
         // الوجهة: البوستر يصير بانر الصفحة (عرض الشاشة × طول الغلاف) وزواياه تتربع — مو شاشة كاملة
         let tH = min(W * 1.5, H)
-        let w = rect.width + (W - rect.width) * e, h = rect.height + (tH - rect.height) * e
+        let w = rect.width + (W - rect.width) * e, h = ph + (tH - ph) * e
         let r = 12 * (1 - e)
         content
             .opacity(p >= 1 ? 1 : fade)
@@ -3007,9 +3009,9 @@ struct ZoomIn: ViewModifier, Animatable {
                         Theme.bg
                         if !poster.isEmpty {
                             // الصورة بمقاسها الأصلي (من الكاش) وتتكبر بنفس نسبة المستطيل — قبل: تبقى صغيرة بنص مستطيل أسود
-                            CachedImage(url: poster, size: rect.size)
-                                .scaleEffect(max(w / max(rect.width, 1), h / max(rect.height, 1)), anchor: .center)
-                                .frame(width: w, height: h)
+                            CachedImage(url: poster, size: CGSize(width: rect.width, height: rect.width * 1.5))
+                                .scaleEffect(w / max(rect.width, 1), anchor: .topLeading)
+                                .frame(width: w, height: h, alignment: .topLeading)
                                 .clipped()
                                 .opacity(1 - fade)          // البوستر يبقى واضح، والصفحة تظهر فوقه بالتدريج
                         }
@@ -3100,6 +3102,7 @@ struct DetailsOverlay: View {
         let W = max(frame.width, 1), H = max(frame.height, 1)
         let src = item.source ?? .zero
         let fs = min(max(src.width / W, 0.05), 0.95)
+        let srcH = min(src.height, src.width * 1.5)       // البوستر بس (بدون اسم الفيلم تحته)
         let pullScale = reduceMotion ? 1 : 1 - min(pull / H, 1) * 0.5
         let scale = flying ? fs : pullScale
         // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
@@ -3124,7 +3127,7 @@ struct DetailsOverlay: View {
         // أسلوب Apple TV: وأنت تسحب الصفحة تصغر وتصير بطاقة تتبع إصبعك، وتفلتها = ترجع للبوستر بمقاسه وزواياه
         .mask(alignment: .top) {
             RoundedRectangle(cornerRadius: flying ? 12 / fs : (pull > 0 ? 44 : 0), style: .continuous)
-                .frame(height: flying ? min(src.height / fs, H) : (card ? H : H + 2000))
+                .frame(height: flying ? min(srcH / fs, H) : (card ? H : H + 2000))
                 .offset(y: card ? 0 : -1000)
         }
         .scaleEffect(scale, anchor: .center)
