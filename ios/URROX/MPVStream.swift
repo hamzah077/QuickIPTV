@@ -15,13 +15,13 @@ import Libmpv
 //  4) أول الملف وآخره ينحفظون بالجهاز: تكمل نفس الفيلم/الحلقة = يفتح بدون انتظار الشبكة
 //  5) الرابط النهائي (بعد التحويل) ينحفظ: الطلبات الجاية تروح له مباشرة
 final class ParallelStream: @unchecked Sendable {
-    nonisolated(unsafe) static var chunk = 256 * 1024          // ربع ميقا لكل قطعة (أصغر = كل اتصال يخلص أسرع)
-    static let ahead = 12                                       // كم قطعة نحمل مقدما من مكان القراءة (~٣ ميقا)
+    nonisolated(unsafe) static var chunk = 2 * 1024 * 1024        // ٢ ميقا لكل قطعة (طلبات أقل على السيرفر — بعض السيرفرات تحظر الحساب لو كثرت)
+    static let ahead = 3                                        // كم قطعة نحمل مقدما من مكان القراءة (~٦ ميقا)
     static let tailBytes: Int64 = 5 * 1024 * 1024               // آخر ٥ ميقا من أول لحظة (فهرس MP4 / MKV)
     /// اتصالات مع بعض: ٨ وقت الفتح (الفهرس)، و٤ بعد ما يبدأ التشغيل (ما نضغط السيرفر — يرد 401 لو زاد)
-    nonisolated(unsafe) static var maxParallel = 8
-    nonisolated(unsafe) static var steadyParallel = 4
-    static let keep = 96                                        // أقصى قطع بالذاكرة (~٢٤ ميقا — MPV نفسه يحفظ اللي قراه)
+    nonisolated(unsafe) static var maxParallel = 3
+    nonisolated(unsafe) static var steadyParallel = 2
+    static let keep = 14                                        // أقصى قطع بالذاكرة (~٢٨ ميقا — MPV نفسه يحفظ اللي قراه)
 
     /// تتبع (اختبار السرعة فقط): كل طلب قطعة متى بدأ ومتى خلص
     nonisolated(unsafe) static var trace: ((String) -> Void)?
@@ -78,6 +78,7 @@ final class ParallelStream: @unchecked Sendable {
     nonisolated(unsafe) private static var warm: ParallelStream?
 
     static func prewarm(_ u: URL) {
+        return          // موقوف: ما نرسل أي طلب للسيرفر قبل ما تضغط تشغيل (كان يصير ~٢٥ طلب لكل صفحة تنفتح)
         guard !u.isFileURL else { return }
         lock.lock()
         if let w = warm, w.url == u, Date().timeIntervalSince(w.created) < 300 { lock.unlock(); return }
