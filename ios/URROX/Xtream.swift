@@ -83,7 +83,24 @@ final class Xtream: @unchecked Sendable {
     typealias Progress = @Sendable (Double) -> Void
 
     private func api(_ action: String?, _ extra: [String: String] = [:], progress: Progress? = nil) async throws -> Any {
-        try await failover { h in try await apiOnce(h, action, extra, progress: progress) }
+        // تفاصيل فيلم/مسلسل: نخزنها بالجهاز ٢٤ ساعة (الإعلان والتريلر والصفحة كلهم يطلبون نفس الشي) + ما نكرر الطلب لو فشل قبل شوي
+        let cacheable = progress == nil && (action == "get_vod_info" || action == "get_series_info")
+        let key = "\(acc.id)|\(action ?? "")|\(extra.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&"))"
+        if cacheable {
+            if let c = InfoCache.read(key) { return c }
+            if InfoCache.recentlyFailed(key) { throw XError.badServer }
+        }
+        // كل الطلبات تمر من بوابة: أقصى طلبين بنفس الوقت وبينها فاصل صغير — بعض السيرفرات تحظر الحساب لو كثرت الطلبات
+        await RequestGate.shared.enter()
+        defer { Task { await RequestGate.shared.leave() } }
+        do {
+            let r = try await failover { h in try await apiOnce(h, action, extra, progress: progress) }
+            if cacheable { InfoCache.write(key, r) }
+            return r
+        } catch {
+            if cacheable, !(error is CancellationError) { InfoCache.markFailed(key) }
+            throw error
+        }
     }
 
     private func apiOnce(_ host: String, _ action: String?, _ extra: [String: String], progress: Progress?) async throws -> Any {
@@ -279,4 +296,54 @@ final class TaskGrab: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private var t: URLSessionTask?
     var task: URLSessionTask? { lock.lock(); defer { lock.unlock() }; return t }
     func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) { lock.lock(); t = task; lock.unlock() }
+}
+
+
+/// بوابة الطلبات للسيرفر: أقصى طلبين بنفس الوقت، وبين كل بداية طلب وثانية ٢٠٠ ملي ثانية
+actor RequestGate {
+    static let shared = RequestGate()
+    private var running = 0
+    private var last = Date.distantPast
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    func enter() async {
+        if running >= 2 { await withCheckedContinuation { waiters.append($0) } } else { running += 1 }
+        let wait = 0.2 - Date().timeIntervalSince(last)
+        last = Date().addingTimeInterval(max(wait, 0))
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+    }
+    func leave() {
+        if waiters.isEmpty { running -= 1 } else { waiters.removeFirst().resume() }
+    }
+}
+
+/// تخزين تفاصيل الأفلام/المسلسلات بالجهاز (٢٤ ساعة)
+enum InfoCache {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var failed: [String: Date] = [:]
+    private static var dir: URL {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("xinfo", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    private static func file(_ key: String) -> URL {
+        var h: UInt64 = 1469598103934665603
+        for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return dir.appendingPathComponent("\(h).json")
+    }
+    static func read(_ key: String) -> Any? {
+        let f = file(key)
+        guard let m = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+              Date().timeIntervalSince(m) < 86_400, let d = try? Data(contentsOf: f) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])
+    }
+    static func write(_ key: String, _ v: Any) {
+        guard JSONSerialization.isValidJSONObject(v), let d = try? JSONSerialization.data(withJSONObject: v) else { return }
+        try? d.write(to: file(key), options: .atomic)
+    }
+    static func markFailed(_ key: String) { lock.lock(); failed[key] = Date(); lock.unlock() }
+    static func recentlyFailed(_ key: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let t = failed[key] else { return false }
+        return Date().timeIntervalSince(t) < 600
+    }
 }
