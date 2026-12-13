@@ -952,6 +952,8 @@ struct DetailsView: View {
     /// التيزر ورا البوستر الكبير (أكواد يوتيوب: التيزر أول وبعده التريلر) — nil = ما يشتغل
     @State private var teaser: String?
     @State private var teaserShown = false
+    /// نزلت بالصفحة والمحتوى غطى البوستر/التيزر: التيزر يختفي وصوته يوقف، ويرجع لما ترجع فوق
+    @State private var heroCovered = false
     @AppStorage("heroTrailer") private var heroTrailerOn = true
     /// شعار اسم الفيلم من TMDB (نفس تصميم الاسم بالفيلم): nil = ينتظر، "" = ما فيه (الاسم كتابة)
     @State private var logoURL: String?
@@ -1103,6 +1105,7 @@ struct DetailsView: View {
         })
         .sharedScroll(key, restore: false)
         .modifier(OverPull(value: $overPull))
+        .modifier(HeroCoverReader(covered: $heroCovered))
         .modifier(SideEdgeClear())              // الآيباد: الشعار والأزرار جنب القائمة الجانبية واضحة
         .opacity(ready ? 1 : 0)
         .task { await prepareOpen() }
@@ -1344,10 +1347,10 @@ struct DetailsView: View {
                             onPlaying: { withAnimation(.easeOut(duration: 0.35)) { teaserShown = true } },
                             onEnd: { withAnimation(.easeInOut(duration: 0.5)) { teaserShown = false; teaser = nil } },
                             onHide: { withAnimation(.easeOut(duration: 0.2)) { teaserShown = false } },
-                            muted: HeroSound.shared.muted,
+                            muted: HeroSound.shared.muted || heroCovered,
                             cc: HeroCaptions.shared.on)
                     .id(t)
-                    .opacity(teaserShown ? 1 : 0)
+                    .opacity(teaserShown && !heroCovered ? 1 : 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -1479,10 +1482,10 @@ struct DetailsView: View {
                                         onPlaying: { withAnimation(.easeOut(duration: 0.35)) { teaserShown = true } },
                                         onEnd: { withAnimation(.easeInOut(duration: 0.5)) { teaserShown = false; teaser = nil } },
                                         onHide: { withAnimation(.easeOut(duration: 0.2)) { teaserShown = false } },
-                                        muted: HeroSound.shared.muted,
+                                        muted: HeroSound.shared.muted || heroCovered,
                             cc: HeroCaptions.shared.on)
                                 .id(t)
-                                .opacity(teaserShown ? 1 : 0)
+                                .opacity(teaserShown && !heroCovered ? 1 : 0)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -2420,6 +2423,18 @@ struct DetailsView: View {
                 else if let e = seasons.values.flatMap({ $0 }).first(where: { "ep:\($0.id)" == k }) { playEpisode(e) }
             } else { playMovie() }
         }
+    }
+}
+
+/// نزلت بالصفحة بما يكفي إن المحتوى يغطي الإعلان — iOS 18+ (قبله: ما يتغير شي)
+struct HeroCoverReader: ViewModifier {
+    @Binding var covered: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 260 }) { _, v in
+                if v != covered { withAnimation(.easeOut(duration: 0.25)) { covered = v } }
+            }
+        } else { content }
     }
 }
 
