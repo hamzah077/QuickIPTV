@@ -1111,8 +1111,6 @@ struct DetailsView: View {
         // أزرار فوق (رجوع، تحميل ومشاركة) نرسمها بأنفسنا بدل شريط التنقل حق النظام:
         // شريط النظام كان يغير المنطقة الآمنة بعد ما تخلص حركة الفتح = الصفحة تنط لفوق آخر الحركة
         .overlay(alignment: .top) { phoneTopBar }
-        // ترجمة التيزر: بالأعلى تحت صف الأزرار
-        .overlay(alignment: .top) { if teaserShown { HeroCaptionText(topPadding: Self.topInset + 46 + 12).ignoresSafeArea(edges: .top) } }
         .fullScreenCover(isPresented: $showTrailer, onDismiss: { pickedTrailer = nil }) { TrailerPlayer(videoID: pickedTrailer ?? trailerID) }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .init("demoScrollDetails"))) { n in
@@ -1353,6 +1351,7 @@ struct DetailsView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+            if teaserShown { HeroCaptionText(topPadding: Self.topInset + 46 + 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top) }
             // جهة العنوان: أسود — ووقت التيزر رمادي وتحته بلر (زي الآيفون)، ومن تحت يذوب بلون الصفحة (رمادي وقت التيزر)
             PadSideShade(playing: teaser != nil && teaserShown)
             HeroShade()            // من تحت: يذوب بلون الصفحة (الرمادي والبلر عند العنوان بس)
@@ -1487,6 +1486,8 @@ struct DetailsView: View {
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
+                        // ترجمة التيزر داخل التيزر نفسه (تنزل معه لما تسحب الصفحة)
+                        if teaserShown { HeroCaptionText(topPadding: Self.topInset + 46 + 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top) }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .animation(.easeOut(duration: 0.3), value: url)
