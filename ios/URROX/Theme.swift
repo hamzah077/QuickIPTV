@@ -242,22 +242,12 @@ enum PosterTint {
 struct VodPoster: View {
     let vod: Vod
     var radius: CGFloat = 12
-    @State private var resolvedFor = ""
-    @State private var resolved = ""
 
-    /// الرابط المعروض الحين (من الذاكرة بدون انتظار)
-    static func url(_ v: Vod) -> String {
-        if let p = TMDB.cachedPoster(v) { return small(p) }
-        return v.icon
-    }
-    static func small(_ p: String) -> String { p.replacingOccurrences(of: "/t/p/original/", with: "/t/p/w342/") }
+    /// بوستر الرف الصغير = بوستر السيرفر (بالاسم). البوستر الكبير (الصفحة والإعلان) = بوستر TMDB بدون اسم
+    static func url(_ v: Vod) -> String { v.icon }
 
     var body: some View {
-        Poster(url: resolvedFor == vod.id && !resolved.isEmpty ? resolved : Self.url(vod), radius: radius)
-            .task(id: vod.id) {
-                guard !vod.id.isEmpty, TMDB.cachedPoster(vod) == nil else { return }
-                if let p = await TMDB.poster(vod), !Task.isCancelled { resolved = Self.small(p); resolvedFor = vod.id }
-            }
+        Poster(url: Self.url(vod), radius: radius)
     }
 }
 
