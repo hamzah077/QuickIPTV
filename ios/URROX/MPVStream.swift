@@ -19,8 +19,8 @@ final class ParallelStream: @unchecked Sendable {
     static let ahead = 3                                        // كم قطعة نحمل مقدما من مكان القراءة (~٦ ميقا)
     static let tailBytes: Int64 = 5 * 1024 * 1024               // آخر ٥ ميقا من أول لحظة (فهرس MP4 / MKV)
     /// اتصالات مع بعض: ٨ وقت الفتح (الفهرس)، و٤ بعد ما يبدأ التشغيل (ما نضغط السيرفر — يرد 401 لو زاد)
-    nonisolated(unsafe) static var maxParallel = 3
-    nonisolated(unsafe) static var steadyParallel = 2
+    nonisolated(unsafe) static var maxParallel = 1       // سيرفرات IPTV تسمح باتصال واحد بس
+    nonisolated(unsafe) static var steadyParallel = 1
     static let keep = 14                                        // أقصى قطع بالذاكرة (~٢٨ ميقا — MPV نفسه يحفظ اللي قراه)
 
     /// تتبع (اختبار السرعة فقط): كل طلب قطعة متى بدأ ومتى خلص
@@ -137,7 +137,7 @@ final class ParallelStream: @unchecked Sendable {
     /// طلبين مع بعض: أول قطعة (بياناتها نحتاجها على طول) + آخر بايت (رده أسرع = نعرف الحجم بدري)
     private func probe() {
         let first = Box()        // (المنادي ماسك القفل أو حاط headPending قبل)
-        for (label, range) in [("head", "bytes=0-\(Self.chunk - 1)"), ("size", "bytes=-1")] {
+        for (label, range) in [("head", "bytes=0-\(Self.chunk - 1)")] {   // طلب واحد بس (الحجم يجي من Content-Range)
             var q = URLRequest(url: finalURL ?? url)
             q.setValue(ua, forHTTPHeaderField: "User-Agent")
             q.setValue(range, forHTTPHeaderField: "Range")
@@ -172,7 +172,7 @@ final class ParallelStream: @unchecked Sendable {
                     if label == "head" { self.headPending = false; self.pump() }
                     // الطلبين فشلوا: الرابط النهائي المحفوظ انتهى؟ نعيد على الرابط الأصلي، غير كذا السيرفر ما يدعم الأجزاء
                     first.fails += 1
-                    if first.fails >= 2 && self.size < 0 {
+                    if first.fails >= 1 && self.size < 0 {
                         if self.finalURL != nil {
                             self.finalURL = nil
                             Self.setFinal(self.url, nil)

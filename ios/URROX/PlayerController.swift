@@ -367,6 +367,7 @@ final class PlayerController {
         set { UserDefaults.standard.set(newValue, forKey: "lastServer") }
     }
     private static func probeServer(_ r: PlayRequest) {
+        return          // موقوف: طلب إضافي بنفس لحظة التشغيل = اتصال ثاني (السيرفرات تسمح بواحد)
         guard !r.url.isFileURL else { return }
         var q = URLRequest(url: r.url, timeoutInterval: 30)
         q.setValue("bytes=0-1", forHTTPHeaderField: "Range")
