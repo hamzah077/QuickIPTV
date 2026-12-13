@@ -1086,7 +1086,6 @@ struct DetailsView: View {
         })
         .sharedScroll(key, restore: false)
         .modifier(OverPull(value: $overPull))
-        .modifier(HeroCoverReader(covered: $heroCovered))
         .modifier(SideEdgeClear())              // الآيباد: الشعار والأزرار جنب القائمة الجانبية واضحة
         .opacity(ready ? 1 : 0)
         .task { await prepareOpen() }
@@ -1475,6 +1474,9 @@ struct DetailsView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .animation(.easeOut(duration: 0.3), value: url)
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < $0.size.height * 0.5 } action: { v in
+                        if v != heroCovered { withAnimation(.easeOut(duration: 0.25)) { heroCovered = v } }
+                    }
                     .parallaxScroll(height: g.size.height)
                 } }
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.97)],
@@ -2404,18 +2406,6 @@ struct DetailsView: View {
                 else if let e = seasons.values.flatMap({ $0 }).first(where: { "ep:\($0.id)" == k }) { playEpisode(e) }
             } else { playMovie() }
         }
-    }
-}
-
-/// نزلت بالصفحة بما يكفي إن المحتوى يغطي الإعلان — iOS 18+ (قبله: ما يتغير شي)
-struct HeroCoverReader: ViewModifier {
-    @Binding var covered: Bool
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 260 }) { _, v in
-                if v != covered { withAnimation(.easeOut(duration: 0.25)) { covered = v } }
-            }
-        } else { content }
     }
 }
 

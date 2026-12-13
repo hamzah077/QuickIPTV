@@ -1715,6 +1715,8 @@ struct ParallaxPoster: View {
     var onTrailerHide: () -> Void = {}
     var onTrailerEnd: () -> Void = {}
     @State private var zoom = false
+    /// نزلت بالصفحة وأكثر من نص الإعلان طلع فوق: التريلر يختفي وصوته يوقف
+    @State private var scrolledAway = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1735,14 +1737,17 @@ struct ParallaxPoster: View {
             .onDisappear { zoom = false }
             .overlay {
                 if let t = trailer {
-                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd, onHide: onTrailerHide, muted: HeroSound.shared.muted, cc: HeroCaptions.shared.on)
+                    HeroTrailer(videoID: t, onPlaying: onTrailerPlaying, onEnd: onTrailerEnd, onHide: onTrailerHide, muted: HeroSound.shared.muted || scrolledAway, cc: HeroCaptions.shared.on)
                         .id(t)          // فيديو ثاني = مشغل جديد (ما يكمل القديم بنفس المكان)
-                        .opacity(trailerShown ? 1 : 0)
+                        .opacity(trailerShown && !scrolledAway ? 1 : 0)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
             .clipped()
+            .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < $0.size.height * 0.5 } action: { v in
+                if v != scrolledAway { withAnimation(.easeOut(duration: 0.25)) { scrolledAway = v } }
+            }
             .parallaxScroll(height: h)
             // بلر ذايب ورا الاسم (زي Apple TV): الاسم المكتوب بالبوستر نفسه يغبش وما يتلخبط مع الشعار
             .overlay {
