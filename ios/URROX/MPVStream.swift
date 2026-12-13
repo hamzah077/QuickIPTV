@@ -15,13 +15,13 @@ import Libmpv
 //  4) أول الملف وآخره ينحفظون بالجهاز: تكمل نفس الفيلم/الحلقة = يفتح بدون انتظار الشبكة
 //  5) الرابط النهائي (بعد التحويل) ينحفظ: الطلبات الجاية تروح له مباشرة
 final class ParallelStream: @unchecked Sendable {
-    nonisolated(unsafe) static var chunk = 2 * 1024 * 1024        // ٢ ميقا لكل قطعة (طلبات أقل على السيرفر — بعض السيرفرات تحظر الحساب لو كثرت)
-    static let ahead = 3                                        // كم قطعة نحمل مقدما من مكان القراءة (~٦ ميقا)
+    nonisolated(unsafe) static var chunk = 1024 * 1024            // ١ ميقا لكل قطعة (أول قطعة أسرع، والطلبات قليلة على السيرفر)
+    static let ahead = 4                                        // كم قطعة نحمل مقدما من مكان القراءة (~٦ ميقا)
     static let tailBytes: Int64 = 5 * 1024 * 1024               // آخر ٥ ميقا من أول لحظة (فهرس MP4 / MKV)
     /// اتصالات مع بعض: ٨ وقت الفتح (الفهرس)، و٤ بعد ما يبدأ التشغيل (ما نضغط السيرفر — يرد 401 لو زاد)
     nonisolated(unsafe) static var maxParallel = 1       // سيرفرات IPTV تسمح باتصال واحد بس
     nonisolated(unsafe) static var steadyParallel = 1
-    static let keep = 14                                        // أقصى قطع بالذاكرة (~٢٨ ميقا — MPV نفسه يحفظ اللي قراه)
+    static let keep = 24                                        // أقصى قطع بالذاكرة (~٢٨ ميقا — MPV نفسه يحفظ اللي قراه)
 
     /// تتبع (اختبار السرعة فقط): كل طلب قطعة متى بدأ ومتى خلص
     nonisolated(unsafe) static var trace: ((String) -> Void)?
@@ -153,14 +153,16 @@ final class ParallelStream: @unchecked Sendable {
                         self.size = total
                         if let f = h?.url { self.finalURL = f; Self.setFinal(self.url, f) }
                         self.openState = 2
-                        // آخر الملف (الفهرس) أول شي، بعدها أول الملف
+                        // الفهرس: لو بأول الملف ما نحمل آخره أبداً. لو بآخره نحمل منه بس (مو ٥ ميقا ثابتة)
                         let last: Int64 = self.lastIdx
-                        let tailStart: Int64 = max(1, (total - Self.tailBytes) / Int64(Self.chunk))
+                        var ts: Int64? = max(0, total - Self.tailBytes)
+                        if let data { ts = Self.tailPlan(head: data, total: total) }
+                        self.tailFrom = ts.map { max(1, $0 / Int64(Self.chunk)) } ?? .max
                         var w: [Int64] = []
-                        if tailStart <= last { w.append(contentsOf: (tailStart...last).reversed()) }
-                        for i: Int64 in 0...2 where i <= last { w.append(i) }
+                        if self.tailFrom <= last { w.append(contentsOf: (self.tailFrom...last).reversed()) }
+                        for i: Int64 in 0...1 where i <= last { w.append(i) }
                         self.wanted = w
-                        Self.trace?("size known: tail chunks \(tailStart)...\(self.lastIdx)")
+                        Self.trace?("size known: tailFrom=\(self.tailFrom) last=\(self.lastIdx)")
                         self.pump()
                     }
                     if label == "head" {
@@ -336,8 +338,30 @@ final class ParallelStream: @unchecked Sendable {
 
     // MARK: الحفظ بالجهاز (أول الملف + آخره) — تكمل نفس الفيلم/الحلقة = يفتح على طول
 
-    private var tailStartIdx: Int64 { size > 0 ? max(1, (size - Self.tailBytes) / Int64(Self.chunk)) : 0 }
-    private func isEdge(_ i: Int64) -> Bool { i <= 2 || (size > 0 && i >= tailStartIdx) }
+    /// أول قطعة من آخر الملف نحتاجها (Int64.max = ما نحتاج آخر الملف — الفهرس بأوله)
+    private var tailFrom: Int64 = .max
+    private func isEdge(_ i: Int64) -> Bool { i <= 2 || (size > 0 && i >= tailFrom) }
+
+    /// يقرا صناديق MP4 من أول الملف: وين الفهرس (moov)؟ nil = بأول الملف أو الملف مو MP4 (ما نحتاج آخره)، وإلا وين يبدأ بالبايت.
+    /// ما قدر يعرف (الرأس أطول من اللي نزل) = آخر ٥ ميقا زي قبل
+    static func tailPlan(head: Data, total: Int64) -> Int64? {
+        let b = [UInt8](head)
+        func u32(_ o: Int) -> Int64 { var v: Int64 = 0; for k in 0..<4 { v = (v << 8) + Int64(b[o + k]) }; return v }
+        func type(_ o: Int) -> String { String(decoding: b[(o+4)..<(o+8)], as: UTF8.self) }
+        guard b.count >= 16, type(0) == "ftyp" else { return nil }        // مو MP4 (مثل MKV): يشتغل بدون آخره
+        var off = 0
+        while off + 8 <= b.count {
+            var sz = u32(off)
+            if sz == 1 { guard off + 16 <= b.count else { break }; sz = (u32(off + 8) << 32) + u32(off + 12) }
+            else if sz == 0 { sz = total - Int64(off) }
+            let t = type(off)
+            if t == "moov" { return nil }
+            if t == "mdat" { let end = Int64(off) + sz; return end < total ? end : nil }
+            guard sz >= 8 else { break }
+            off += Int(sz)
+        }
+        return max(0, total - tailBytes)
+    }
 
     private static let diskDir: URL = {
         let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("urrox-stream", isDirectory: true)
@@ -381,6 +405,7 @@ final class ParallelStream: @unchecked Sendable {
         }
         guard got[0] != nil else { return false }
         size = total
+        tailFrom = got.keys.filter { $0 > 2 }.min() ?? .max
         for (i, c) in got { chunks[i] = c; touch(i) }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: diskFile.path)
         return true
