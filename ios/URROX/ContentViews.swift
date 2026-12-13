@@ -510,25 +510,6 @@ struct LiveView: View {
         return cleaned.first.map { String($0).uppercased() } ?? "•"
     }
 
-    /// أيقونة نوع التصنيف من اسمه (رياضة، أخبار، أطفال…)
-    static func catSymbol(_ name: String, _ id: String) -> String {
-        if id == allCat { return "square.grid.2x2.fill" }
-        let n = name.lowercased()
-        func has(_ k: [String]) -> Bool { k.contains { n.contains($0) } }
-        if has(["sport", "رياض", "كور", "football", "soccer", "bein", "ssc", "الدوري", "league", "dazn", "espn"]) { return "soccerball" }
-        if has(["news", "أخبار", "اخبار", "خبر"]) { return "newspaper.fill" }
-        if has(["kid", "طفل", "أطفال", "اطفال", "cartoon", "كرتون", "انمي", "anime", "junior", "spacetoon"]) { return "teddybear.fill" }
-        if has(["movie", "cinema", "film", "أفلام", "افلام", "سينما", "box office"]) { return "film.fill" }
-        if has(["series", "مسلسل", "drama", "دراما"]) { return "tv.fill" }
-        if has(["music", "موسيق", "اغاني", "أغاني", "song", "radio", "راديو"]) { return "music.note" }
-        if has(["quran", "قرآن", "قران", "islam", "اسلام", "إسلام", "دين", "religio", "مكة", "makkah"]) { return "moon.stars.fill" }
-        if has(["doc", "وثائق", "natgeo", "geographic", "discovery", "nature", "طبيعة"]) { return "globe.europe.africa.fill" }
-        if has(["4k", "uhd", "8k"]) { return "4k.tv.fill" }
-        if has(["entertain", "منوع", "ترفيه", "variety", "mbc", "osn", "shahid", "شاهد"]) { return "sparkles.tv.fill" }
-        if has(["adult", "xxx", "+18", "18+"]) { return "eye.slash.fill" }
-        return "dot.radiowaves.left.and.right"
-    }
-
     /// كبسولة تصنيف (أسلوب Apple TV): المختارة بلون الكتابة والكتابة عكسها
     private func phoneChip(_ t: String, _ id: String, icon: String? = nil) -> some View {
         let on = cat == id
@@ -3445,18 +3426,6 @@ struct SettingsLabel: View {
         Label { Text(title).foregroundStyle(.primary) } icon: { SettingsIcon(sym: sym, color: color) }
     }
 }
-
-/// زر تشغيل زجاج (ليكويد جلاس) — نفس باقي الأزرار، ويناسب الفاتح والليلي
-struct PressGray: ButtonStyle {
-    func makeBody(configuration c: Configuration) -> some View {
-        c.label
-            .contentShape(Capsule())
-            .glass(25, interactive: true)
-            .opacity(c.isPressed ? 0.75 : 1)
-            .transaction { $0.animation = nil }
-    }
-}
-
 
 /// مكان التمرير بصفحة الفيلم/المسلسل: صفحة التشغيل تفتح على نفس المكان اللي كنت فيه (ما تقفز لفوق)
 enum DetailsScroll { @MainActor static var y: [String: CGFloat] = [:] }

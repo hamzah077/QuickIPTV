@@ -64,12 +64,6 @@ extension View {
         #endif
     }
 
-    /// زر التشغيل الأساسي: الآيباد = بلون الثيم (PrimaryPill)، الآيفون = الزر الرمادي زي ما كان
-    @ViewBuilder
-    func primaryPlayStyle() -> some View {
-        if isPad { self.buttonStyle(PrimaryPill()) } else { self.buttonStyle(PressGray()).foregroundStyle(.primary) }
-    }
-
     /// زجاج دائري (بدون التفاعلي — نفس السبب فوق) ومنطقة لمس بالدائرة كاملة
     @ViewBuilder
     func glassCircle() -> some View {
@@ -132,11 +126,6 @@ struct SectionHeader: View {
 }
 
 extension View {
-    /// ظل خفيف تحت البوستر: يرفعه شوي عن الخلفية الداكنة
-    /// الظل على شكل مستطيل مدور ثابت تحت البوستر (مو على الصورة نفسها) = أخف بكثير بالرسم
-    func posterDepth(_ r: CGFloat = 12) -> some View {
-        background(RoundedRectangle(cornerRadius: r, style: .continuous).fill(.black).shadow(color: .black.opacity(0.45), radius: 6, y: 3))
-    }
 }
 
 /// مقاسات الأزرار الموحدة (الآيباد) — كل الأزرار من هالأرقام بس
@@ -147,35 +136,6 @@ enum Btn {
     static let regular: CGFloat = 44
     /// الأزرار الصغيرة داخل بطاقة (المشغل بالقائمة الجانبية) — منطقة اللمس تبقى 44
     static let small: CGFloat = 36
-}
-
-/// الزر الأساسي بلون الثيم: أبيض والنص أسود بالليلي، أسود والنص أبيض بالفاتح.
-/// iOS 26 = زجاج بلون الثيم يتجاوب مع اللمس — الأقدم = نفس اللون بدون زجاج، ويصغر شوي لما تضغطه
-struct PrimaryPill: ButtonStyle {
-    @ViewBuilder
-    func makeBody(configuration c: Configuration) -> some View {
-        let label = c.label
-            .font(.headline)
-            .foregroundStyle(Theme.bg)
-            .frame(minHeight: Btn.large)
-            .padding(.horizontal, 20)
-            .contentShape(Capsule())
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            label.glassEffect(.regular.tint(.primary), in: .capsule)
-                .scaleEffect(c.isPressed ? 0.96 : 1)
-                .animation(.spring(duration: 0.25, bounce: 0.3), value: c.isPressed)
-        } else {
-            label.background(Color.primary, in: Capsule())
-                .scaleEffect(c.isPressed ? 0.96 : 1)
-                .animation(.spring(duration: 0.25, bounce: 0.3), value: c.isPressed)
-        }
-        #else
-        label.background(Color.primary, in: Capsule())
-            .scaleEffect(c.isPressed ? 0.96 : 1)
-            .animation(.spring(duration: 0.25, bounce: 0.3), value: c.isPressed)
-        #endif
-    }
 }
 
 /// خط التقدم الأحمر
@@ -192,12 +152,6 @@ struct ProgressLine: View {
         .frame(height: height)
         .environment(\.layoutDirection, .leftToRight)
     }
-}
-
-/// المقاس: آيباد (عريض) أو آيفون
-struct IsWide: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    var isWide: Bool { get { self[IsWide.self] } set { self[IsWide.self] = newValue } }
 }
 
 

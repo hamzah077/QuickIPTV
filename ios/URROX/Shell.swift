@@ -955,8 +955,6 @@ struct PhoneHomeTV: View {
     /// كود يوتيوب لكل فيلم/مسلسل (فاضي = ما له تريلر) — طلب واحد للسيرفر لكل عنصر
     @MainActor static var trailerIDs: [String: String] = [:]
 
-    /// الآيباد (زي Apple TV): الإعلان عريض ياخذ أغلب الشاشة
-    static var padHeroH: CGFloat { min(PhoneHomeTV.screenW * 0.62, screenH * 0.8) }
     /// الآيباد: عرض الصفحة الفعلي (يصغر لما تنفتح القائمة الجانبية) — الإعلان يتقاس عليه
     @State private var pageW: CGFloat = 0
     /// الآيباد: مكان القائمة الجانبية (لو مفتوحة) — الكتابة والأزرار تبدأ جنبها مو تحت توهجها

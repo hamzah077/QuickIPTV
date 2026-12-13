@@ -120,35 +120,6 @@ struct LiveNowWatchingCard: View {
     }
 }
 
-/// بطاقة قناة عريضة (المفضلة): الشعار بالنص، وتحتها الاسم والبرنامج الحالي وتقدمه
-struct LiveWideCard: View {
-    let ch: Channel
-    let on: Bool
-    let action: () -> Void
-    @State private var box = FrameBox()
-
-    var body: some View {
-        let g = LiveNowNext(ch)
-        Button { LiveOpen.source = box.rect; action() } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                ChannelLogoTile(ch: ch, w: 216, h: 122, radius: 14, on: on)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
-                    .overlay(alignment: .topLeading) { LiveBadge().padding(8) }
-                Text(ch.name).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.top, 3)
-                Text(g.now?.title ?? " ").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                if let now = g.now {
-                    ProgressLine(value: ChannelNowLine.progress(now), height: 3).clipShape(Capsule()).padding(.top, 2)
-                }
-            }
-            .frame(width: 216, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressCard())
-        .accessibilityLabel(ch.name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
 /// سطر قناة بالدليل: الشعار، الرقم والاسم، الآن وتقدمه، والتالي بوقته — وقلب المفضلة
 struct LiveGuideRow: View {
     @Environment(AppModel.self) private var model
