@@ -148,6 +148,13 @@ struct PlayerOverlay: View {
     @State private var toastTask: Task<Void, Never>?
     @State private var draggingDown = false
     @State private var draggingUp = false
+    /// ملء الشاشة: نوع السحب الحالي (يتحدد من أول حركة) — حافة يسار = إضاءة، حافة يمين = صوت، الوسط لتحت = إغلاق
+    private enum DragMode { case brightness, volume, dismiss }
+    @State private var dragMode: DragMode?
+    @State private var dragBase: CGFloat = 0
+    @State private var zone: CGSize = .zero
+    @State private var adjust: (volume: Bool, value: CGFloat)?
+    @State private var adjustTask: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -157,13 +164,14 @@ struct PlayerOverlay: View {
                 tapZone(1)
             }
             .environment(\.layoutDirection, .leftToRight)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { zone = $0 }
             // (المسافة بالنسبة للشاشة — المشغل نفسه يتحرك ويصغر وأنت تسحب، فلو قسناها بالنسبة له تتذبذب)
             // المشغل الصغير: السحب يبدأ يتبع إصبعك من أول حركة (نفس الأندرويد)
             // ملء الشاشة: المشغل ملفوف (rotationEffect) فنقيس السحب بإحداثياته هو، مو الشاشة
             // (قبل: السحب لفوق/تحت بالعرض ينحسب يمين/يسار = تتغير الحلقة)
             .gesture(DragGesture(minimumDistance: compact ? 10 : 30, coordinateSpace: compact ? .global : .local)
             .onChanged { d in
-                guard compact else { return }
+                if !compact { fsDragChanged(d); return }
                 let dx = d.translation.width, dy = d.translation.height
                 // سحب لفوق = الفيديو يكبر ويلف مع إصبعك لين يملى الشاشة (نفس زر التكبير)
                 if !draggingDown && !draggingUp && PlayerController.phone && dy < 0 && -dy > abs(dx) { draggingUp = true }
@@ -181,6 +189,18 @@ struct PlayerOverlay: View {
             }
             .onEnded { d in
                 let dx = d.translation.width, dy = d.translation.height
+                if !compact, let m = dragMode {
+                    dragMode = nil
+                    if m == .dismiss {
+                        if dy > 110 || d.predictedEndTranslation.height > 260 {
+                            (onDismissDrag ?? onFullscreen)()
+                            withAnimation(.calm(.smooth(duration: 0.55))) { pc.dismissDy = 0 }
+                        } else {
+                            withAnimation(.calm(.spring(duration: 0.5, bounce: 0.12))) { pc.dismissDy = 0 }
+                        }
+                    } else { hideAdjustSoon() }
+                    return
+                }
                 if draggingUp {
                     // زي يوتيوب: سحبة واضحة لفوق (أو سريعة) = ملء الشاشة، خفيفة = يرجع مكانه
                     draggingUp = false
@@ -205,7 +225,7 @@ struct PlayerOverlay: View {
             // قوس التقديم/التأخير
             if tapSide != 0 { seekArc }
 
-            if visible { (compact ? AnyView(controls) : AnyView(fsControls)).transition(.opacity) }
+            if visible { (compact ? AnyView(controls) : AnyView(fsControls)).transition(.opacity.combined(with: .scale(scale: 1.03))) }
 
             // تخطي المقدمة / الحلقة التالية (منفصلة عن الأزرار)
             VStack {
@@ -233,6 +253,21 @@ struct PlayerOverlay: View {
                 Text(f).font(.footnote).multilineTextAlignment(.center).padding(12).glass(14).padding(20)
             }
         }
+        .background { VolumeHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false) }
+        .overlay {
+            if let a = adjust {
+                HStack {
+                    if a.volume { Spacer(minLength: 0) }
+                    AdjustHUD(icon: a.volume ? (a.value <= 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill") : "sun.max.fill", value: a.value)
+                    if !a.volume { Spacer(minLength: 0) }
+                }
+                .padding(.horizontal, 34)
+                .environment(\.layoutDirection, .leftToRight)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+        .animation(.calm(.smooth(duration: 0.4)), value: adjust == nil)
         .overlay(alignment: .top) {
             if let toast {
                 Text(toast).font(.footnote.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9)
@@ -360,22 +395,17 @@ struct PlayerOverlay: View {
                     }
                     .buttonStyle(GlassPress(radius: 23, clear: true))
                     .accessibilityLabel(String(localized: "إغلاق"))
+                    if isVod { Spacer() }
                     HStack(spacing: 2) {
                         if PiP.shared.available, pc.engine == .av || pc.canPipHandoff { iconButton("pip.enter") { pc.pipButton() } }
                         AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
                             .accessibilityLabel("AirPlay")
-                        if isVod {
-                            iconButton("square.and.arrow.up") { shareCurrent() }
-                            // الآيفون: زر يقلب الشاشة أفقي، ونفسه يرجعها عمودي
-                            if PlayerController.phone { iconButton(vsize == .regular ? "rotate.right" : "rotate.left") { toggleRotation() } }
-                        }
+                        // الأفلام والحلقات: المشاركة والتدوير والإعدادات داخل «⋯» (أخف وأوضح)
+                        if isVod { iconButton("ellipsis") { menu = .main } }
                     }
                     .padding(.horizontal, 6).playerGlass(23)
+                    if !isVod {
                     Spacer()
-                    if isVod {
-                        // أسلوب Apple TV: شريط مستوى الصوت فوق اليمين
-                        VolumeCapsule()
-                    } else {
                         HStack(spacing: 2) {
                             if PlayerController.phone {
                                 iconButton(vsize == .regular ? "rotate.right" : "rotate.left") { toggleRotation() }
@@ -911,6 +941,35 @@ struct PlayerOverlay: View {
 
     // MARK: عناصر صغيرة
 
+    /// سحب بملء الشاشة: يتحدد من أول حركة عمودية — حافة يسار إضاءة، حافة يمين صوت، الوسط لتحت إغلاق (والفيديو يتبع إصبعك)
+    private func fsDragChanged(_ d: DragGesture.Value) {
+        let dx = d.translation.width, dy = d.translation.height
+        if dragMode == nil {
+            guard abs(dy) > abs(dx) else { return }
+            let x = d.startLocation.x, w = max(zone.width, 1)
+            if x < w * 0.25 { dragMode = .brightness; dragBase = UIScreen.main.brightness }
+            else if x > w * 0.75 { dragMode = .volume; dragBase = CGFloat(AVAudioSession.sharedInstance().outputVolume) }
+            else if dy > 0 && !showEpisodes && !showChannels && menu == nil { dragMode = .dismiss }
+            else { return }
+            adjustTask?.cancel()
+        }
+        switch dragMode {
+        case .brightness, .volume:
+            let v = min(1, max(0, dragBase - dy / max(zone.height * 0.6, 160)))
+            if dragMode == .volume { SystemVolume.shared.set(Float(v)) } else { ScreenLevel.setBrightness(v) }
+            adjust = (dragMode == .volume, v)
+        case .dismiss:
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { pc.dismissDy = max(0, dy) }
+        case nil: break
+        }
+    }
+
+    private func hideAdjustSoon() {
+        adjustTask?.cancel()
+        adjustTask = Task { try? await Task.sleep(for: .milliseconds(900)); if !Task.isCancelled { adjust = nil } }
+    }
+
     private func tapZone(_ side: Int) -> some View {
         // ضغطة وحدة بس: الأزرار تطلع على طول (قبل: النظام ينتظر ثلث ثانية يتأكد إنها مو ضغطتين)
         // ضغطة ثانية سريعة بنفس الجهة = تقديم/تأخير 10 ثواني، والأزرار ترجع مثل ما كانت
@@ -971,6 +1030,7 @@ struct PlayerOverlay: View {
     private func roundButton(_ sym: String, size: CGFloat, _ action: @escaping () -> Void) -> some View {
         Button { action(); scheduleHide() } label: {
             Image(systemName: sym).font(.system(size: size * 0.42, weight: .semibold)).frame(width: size, height: size)
+                .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(GlassPress(clear: true))
         .accessibilityIdentifier(sym)
@@ -996,6 +1056,7 @@ struct PlayerOverlay: View {
         case "rotate.right": String(localized: "عرض أفقي")
         case "rotate.left": String(localized: "عرض عمودي")
         case "gearshape": String(localized: "الإعدادات")
+        case "ellipsis": String(localized: "المزيد")
         case "pip.enter": String(localized: "صورة داخل صورة")
         case "arrow.up.left.and.arrow.down.right": String(localized: "ملء الشاشة")
         case "arrow.down.right.and.arrow.up.left": String(localized: "خروج من ملء الشاشة")
@@ -1183,9 +1244,16 @@ struct PlayerOverlay: View {
             rows += pc.tracks(audio: false).map { t in MenuRow(id: "s\(t.id)", title: t.name) { pc.selectTrack(t, audio: false); menu = nil } }
             return rows
         default:
-            return [MenuRow(id: "speed", title: String(localized: "سرعة التشغيل  (\(fmtSpeed(pc.rate)))")) { openMenu(.speed) },
-                    MenuRow(id: "audio", title: String(localized: "الصوت")) { openMenu(.audio) },
-                    MenuRow(id: "subs", title: String(localized: "الترجمة")) { openMenu(.subs) }]
+            var rows = [MenuRow(id: "speed", title: String(localized: "سرعة التشغيل  (\(fmtSpeed(pc.rate)))")) { openMenu(.speed) },
+                        MenuRow(id: "audio", title: String(localized: "الصوت")) { openMenu(.audio) },
+                        MenuRow(id: "subs", title: String(localized: "الترجمة")) { openMenu(.subs) }]
+            if isVod {
+                rows.append(MenuRow(id: "share", title: String(localized: "مشاركة")) { menu = nil; shareCurrent() })
+                if PlayerController.phone {
+                    rows.append(MenuRow(id: "rotate", title: vsize == .regular ? String(localized: "عرض أفقي") : String(localized: "عرض عمودي")) { menu = nil; toggleRotation() })
+                }
+            }
+            return rows
         }
     }
 
@@ -1479,12 +1547,13 @@ struct FullscreenPlayer: View {
                 }
                 .frame(width: cw, height: ch)
                 // أسلوب Apple TV: يطلع من زر التشغيل بزواياه (كبسولة) ويرجع له ويذوب فيه
-                .clipShape(RoundedRectangle(cornerRadius: slide ? 0 : (pc.appleFull ? (1 - p) * min(f.height / 2, 26) : 0), style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: max(slide ? 0 : (pc.appleFull ? (1 - p) * min(f.height / 2, 26) : 0), min(pc.dismissDy / 5, 36)), style: .continuous))
+                .scaleEffect(1 - min(pc.dismissDy / max(H, 1), 1) * 0.14)
                 .opacity(slide ? 1 : (pc.appleFull ? 0.2 + 0.8 * min(1, p * 2) : 1))
                 // اتجاه الصفحة (عربي يمين لليسار / إنجليزي يسار لليمين) يعكس اللفة — نثبتها يمين بالاثنين
                 .rotationEffect(.degrees(rot ? angle * p * (layoutDirection == .rightToLeft ? 1 : -1) : 0))
                 .position(x: slide ? W / 2 : f.midX + (W / 2 - f.midX) * p,
-                          y: slide ? H / 2 + (1 - p) * (H + 20) : f.midY + (H / 2 - f.midY) * p)
+                          y: (slide ? H / 2 + (1 - p) * (H + 20) : f.midY + (H / 2 - f.midY) * p) + pc.dismissDy)
             }
         }
         .ignoresSafeArea()
@@ -1503,7 +1572,9 @@ struct FullscreenPlayer: View {
             let a: Double = o == .landscapeRight ? -90 : 90
             if a != angle { withAnimation(.calm(.smooth(duration: 0.5))) { angle = a } }
         }
+        .onDisappear { ScreenLevel.restore(); pc.dismissDy = 0 }
         .onAppear {
+            pc.dismissDy = 0
             // اتجاه اللفة حسب مسكة الجوال
             angle = UIDevice.current.orientation == .landscapeLeft ? 90 : -90      // الافتراضي: يلف لليمين
             // الجوال: الواجهة كلها تلف أفقي (شريط الخروج تحت، وقوائم النظام بالعرض)
@@ -1797,5 +1868,41 @@ private struct AtTopReader: ViewModifier {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y <= $0.contentInsets.top + 1 } action: { _, v in atTop = v }
         } else { content }
+    }
+}
+
+
+// MARK: - سحب الحافة: إضاءة وصوت
+
+/// مؤشر عمودي زجاجي يطلع وأنت تسحب على الحافة
+struct AdjustHUD: View {
+    let icon: String
+    let value: CGFloat
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(height: 18)
+            ZStack(alignment: .bottom) {
+                Capsule().fill(.white.opacity(0.3))
+                Capsule().fill(.white).frame(height: max(6, 110 * value))
+            }
+            .frame(width: 6, height: 110)
+        }
+        .padding(.vertical, 14).padding(.horizontal, 13)
+        .foregroundStyle(.white)
+        .playerGlass(22)
+    }
+}
+
+/// إضاءة الشاشة: نرجعها لقيمتها الأصلية لما تطلع من المشغل
+@MainActor enum ScreenLevel {
+    private static var original: CGFloat?
+    static func setBrightness(_ v: CGFloat) {
+        if original == nil { original = UIScreen.main.brightness }
+        UIScreen.main.brightness = min(1, max(0, v))
+    }
+    static func restore() {
+        guard let o = original else { return }
+        UIScreen.main.brightness = o
+        original = nil
     }
 }

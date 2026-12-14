@@ -38,6 +38,8 @@ final class PlayerController {
     private(set) var buffering = false
     private(set) var failed: String?
     var fullscreen = false
+    /// ملء الشاشة: سحب الإغلاق لتحت — الفيديو يتبع إصبعك (نقاط)
+    var dismissDy: CGFloat = 0
     /// المشغل الصغير تحت (الجوال): سحبت الصفحة لتحت أو طلعت من المباشر وهو شغال
     var mini = false { didSet { if mini { openSource = nil } } }
     /// المباشر (الآيفون): مكان شعار القناة اللي ضغطتها على الشاشة — صفحة التشغيل تكبر منه وترجع له لما تسكر
