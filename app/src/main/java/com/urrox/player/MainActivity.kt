@@ -960,16 +960,16 @@ class MainActivity : Activity() {
     /** الكبسولة العائمة (أسلوب Apple TV): زجاج غامق شفاف بحافة خفيفة، فوق المحتوى */
     private fun placePill() {
         if (tv || landscape) return             // بالعرض: الشريط الجانبي له حشوته (ما نكتب فوقها)
-        nav.setPadding(dp(6), dp(5), dp(6), dp(5))
+        // Material 3 Expressive: شريط تنقل ثابت تحت (مؤشر كبسولة للقسم المحدد) — يمتد خلف أزرار الجوال
+        nav.setPadding(dp(8), dp(12), dp(8), dp(16) + navInsetB)
         val box = pillBox ?: return
         (box.layoutParams as? FrameLayout.LayoutParams)?.let { p ->
-            val b = navInsetB + dp(if (landscape) 8 else 10)
-            if (p.bottomMargin != b) { p.bottomMargin = b; box.layoutParams = p }
+            if (p.bottomMargin != 0) { p.bottomMargin = 0; box.layoutParams = p }
         }
     }
 
     /** مسافة الكبسولة: آخر شي بالقوائم ما يتغطى وراها (والمحتوى يكمل يتمرر من تحتها) */
-    private fun pillSpace(): Int = if (tv || landscape) 0 else nav.height + navInsetB + dp(18)
+    private fun pillSpace(): Int = if (tv || landscape) 0 else nav.height + dp(8)
     private val basePad = java.util.WeakHashMap<View, Int>()
 
     fun padForPill(v: View) {
@@ -1012,12 +1012,12 @@ class MainActivity : Activity() {
         // زجاج: ضبابية خفيفة حية للصفحة اللي ورا الكبسولة + لون غامق شفاف + حافة ولمعة رفيعة فوق
         val box = pillBox ?: FrameLayout(this).also { b ->
             pillBox = b
-            val r = dpf(30f)
+            val r = 0f
             b.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
             }
             b.clipToOutline = true
-            b.elevation = dpf(10f)
+            b.elevation = dpf(3f)
             val lb = Glass.liveBlur(this, { listOf(content) }, r, dpf(16f))
             pillBlur = lb
             // تحديث الضبابية: مع اللمس والتمرير (ولين يوقف التمرير)، وكل ثانية خفيف (صور تتحمل، إعلان يتقلب)
@@ -1034,28 +1034,12 @@ class MainActivity : Activity() {
             })
         }
         box.removeAllViews()
-        // الضبابية بمقاس الأزرار بالضبط (لو MATCH: الكبسولة تتمدد على الشاشة كلها وتطلع فوق — وكل الشاشة تتموه)
-        pillBlur?.let { lb ->
-            box.addView(lb, FrameLayout.LayoutParams(MATCH, maxOf(1, nav.height)))
-            if (lb.getTag(R.id.ios_row) != "sized") {
-                lb.setTag(R.id.ios_row, "sized")
-                nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                    val p = lb.layoutParams ?: return@addOnLayoutChangeListener
-                    if (p.height != v.height && v.height > 0) { p.height = v.height; lb.layoutParams = p }
-                }
-            }
-        }
-        nav.background = android.graphics.drawable.LayerDrawable(arrayOf(
-            rounded(0x8C1C1C21.toInt(), dpf(30f), 0x33FFFFFF, dp(1)),
-            // لمعة رفيعة فوق (زي حافة الزجاج)
-            android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x1FFFFFFF, 0x00FFFFFF, 0x00FFFFFF)).apply { cornerRadius = dpf(30f) },
-        ))
+        nav.setBackgroundColor(M3.SURFACE_CONTAINER)
         nav.elevation = 0f
         box.addView(nav, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         val w = if (landscape) minOf(resources.displayMetrics.widthPixels - dp(48), dp(520)) else MATCH
         stage.addView(box, FrameLayout.LayoutParams(w, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            setMargins(dp(12), 0, dp(12), navInsetB + dp(if (landscape) 8 else 10))
+            setMargins(0, 0, 0, 0)
         })
         root.addView(stage, lp(MATCH, 0, 1f))
         placePill()
@@ -1063,11 +1047,11 @@ class MainActivity : Activity() {
             b.layoutParams = tabLp()
             // بالعرض: الأيقونة وجنبها الاسم (زي iOS) — بالطول: الاسم تحت
             (b as? LinearLayout)?.orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            b.findViewWithTag<android.widget.ImageView>("ic")?.let { ic -> ic.layoutParams = lp(dp(22), dp(22)); ic.setPadding(0, 0, 0, 0); ic.background = null }
+            b.findViewWithTag<android.widget.ImageView>("ic")?.let { ic -> ic.layoutParams = lp(dp(56), dp(32)); ic.setPadding(dp(16), dp(4), dp(16), dp(4)); ic.background = null }
             b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
-                t.layoutParams = if (landscape) lp(WRAP, WRAP).apply { marginStart = dp(6) } else lp(MATCH, WRAP)
-                t.setPadding(0, if (landscape) 0 else dp(2), 0, 0)
-                t.textSize = if (landscape) 11f else 9.5f
+                t.layoutParams = lp(MATCH, WRAP)
+                t.setPadding(0, dp(4), 0, 0)
+                t.textSize = 12f
             }
         }
         tintTabs()
@@ -1134,7 +1118,16 @@ class MainActivity : Activity() {
                     t.setTextColor(if (on) railOn() else RAIL_MUTED); t.typeface = if (on) Fonts.bold else Fonts.regular
                 }
                 b.background = focusBg(radius = 16, selected = 0)
-            } else b.background = if (on) rounded(0x26FFFFFF, dpf(24f)) else focusBg(radius = 24, selected = 0)
+            } else {
+                // Material 3: مؤشر كبسولة 56×32 خلف أيقونة القسم المحدد
+                val icv = b.findViewWithTag<android.widget.ImageView>("ic")
+                icv?.imageTintList = android.content.res.ColorStateList.valueOf(if (on) M3.ON_SECONDARY_CONTAINER else M3.ON_TONAL)
+                icv?.background = if (on) rounded(M3.SECONDARY_CONTAINER, dpf(16f)) else null
+                b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
+                    t.setTextColor(if (on) M3.ON_SURFACE else M3.ON_TONAL); t.typeface = if (on) Fonts.bold else Fonts.regular
+                }
+                b.background = focusBg(radius = 24, selected = 0)
+            }
         }
     }
 

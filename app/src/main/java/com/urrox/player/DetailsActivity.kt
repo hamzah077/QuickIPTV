@@ -1002,13 +1002,13 @@ class DetailsActivity : Activity() {
         info.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp((W * 0.48f).toInt(), WRAP))
         hero.addView(info, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM or Gravity.LEFT))
         }
-        hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) },
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.RIGHT).apply { topMargin = inT + dp(8); rightMargin = dp(12) + maxOf(inL, inR) })
+        hero.addView(backButton().apply { background = focusBg(normal = 0x992D3448.toInt(), radius = 24) },
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.RIGHT).apply { topMargin = inT + dp(8); rightMargin = dp(12) + maxOf(inL, inR) })
         // زر الصوت: يطلع لما يشتغل التيزر
         hero.addView(HeroTeaser.ccButton(this),
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) + dp(54) })
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) + dp(54) })
         hero.addView(HeroTeaser.muteButton(this).also { muteBtn(it) },
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) })
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) })
         // ترجمة التيزر: بالأعلى تحت صف الأزرار
         hero.addView(HeroTeaser.captionView(this),
             FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { topMargin = inT + dp(64); marginStart = dp(28) + maxOf(inL, inR); marginEnd = dp(28) + maxOf(inL, inR) })
@@ -1115,7 +1115,7 @@ class DetailsActivity : Activity() {
     // ---------- الجوال: صفحة الفيلم/المسلسل بأسلوب Apple TV ----------
 
     private fun glassCircle(res: Int, desc: String, size: Int = 44, onClick: () -> Unit) = iconButton(res, desc, size, onClick).apply {
-        background = focusBg(normal = 0x59202024, radius = size / 2)
+        background = focusBg(normal = 0x992D3448.toInt(), radius = size / 2)
         (getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
     }
 
@@ -1225,34 +1225,34 @@ class DetailsActivity : Activity() {
         hero.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP).apply { topMargin = imgH - dp(250) })
 
         // فوق: رجوع (البداية) — وكبسولة زجاج فيها التحميل والمشاركة (النهاية)
-        hero.addView(backButton().apply { background = focusBg(normal = 0x59202024, radius = 23) }.also { heroTop += it },
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(16) + maxOf(inL, inR) })
+        hero.addView(backButton().apply { background = focusBg(normal = 0x992D3448.toInt(), radius = 24) }.also { heroTop += it },
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(16) + maxOf(inL, inR) })
         val tools = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(0x59202024, dpf(23f)); setPadding(dp(3), 0, dp(3), 0)
+            background = rounded(0x992D3448.toInt(), dpf(24f)); setPadding(dp(3), 0, dp(3), 0)
         }
         if (!series) {
             // التحميل: أيقونة وجنبها النسبة (نفس الزر اللي تحدثه حالة التحميل)
             val dl = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
-                setPadding(dp(11), 0, dp(11), 0); minimumHeight = dp(46)
-                background = focusBg(normal = 0, radius = 23); tag = "dl"
+                setPadding(dp(11), 0, dp(11), 0); minimumHeight = dp(48)
+                background = focusBg(normal = 0, radius = 24); tag = "dl"
                 addView(icon(R.drawable.ic_download, 0xFFFFFFFF.toInt(), 22))
                 addView(text("", 12f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(dp(4), 0, 0, 0) })
                 setOnClickListener { movieDlClick() }
                 contentDescription = "تحميل"
             }
             dlBtn = dl
-            tools.addView(dl, lp(WRAP, dp(46)))
+            tools.addView(dl, lp(WRAP, dp(48)))
         } else if (seasons.isNotEmpty()) {
-            tools.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", 46) { downloadSeason() }.apply { background = focusBg(normal = 0, radius = 23); tag = "dlseason" })
+            tools.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", 48) { downloadSeason() }.apply { background = focusBg(normal = 0, radius = 24); tag = "dlseason" })
         }
-        tools.addView(glassCircle(R.drawable.ic_share, "مشاركة", 46) { share() }.apply { background = focusBg(normal = 0, radius = 23); tag = "share" })
+        tools.addView(glassCircle(R.drawable.ic_share, "مشاركة", 48) { share() }.apply { background = focusBg(normal = 0, radius = 24); tag = "share" })
         // زر الصوت: يطلع لما يشتغل التيزر (مكتوم من البداية)
-        tools.addView(HeroTeaser.ccButton(this).apply { background = focusBg(normal = 0, radius = 23) }, lp(dp(46), dp(46)))
-        tools.addView(HeroTeaser.muteButton(this).apply { background = focusBg(normal = 0, radius = 23) }.also { muteBtn(it) }, lp(dp(46), dp(46)))
+        tools.addView(HeroTeaser.ccButton(this).apply { background = focusBg(normal = 0, radius = 24) }, lp(dp(48), dp(48)))
+        tools.addView(HeroTeaser.muteButton(this).apply { background = focusBg(normal = 0, radius = 24) }.also { muteBtn(it) }, lp(dp(48), dp(48)))
         heroTop += tools
-        hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(46), Gravity.TOP or Gravity.END).apply {
+        hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.TOP or Gravity.END).apply {
             topMargin = inT + dp(6); marginEnd = dp(16) + maxOf(inL, inR)
         })
         // ترجمة التيزر: بالأعلى تحت صف الأزرار

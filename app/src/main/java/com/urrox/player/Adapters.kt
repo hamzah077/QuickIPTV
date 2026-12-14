@@ -201,7 +201,7 @@ class PosterAdapter(
         }
         val badge = text("", 10f, C.PRIMARY_TEXT, bold = true).apply {
             layoutParams = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(5), dp(5), 0, 0) }
-            background = rounded(0xE6F1F3F7.toInt(), dpf(5f))
+            background = rounded(if (Device.tvNow()) 0xE6F1F3F7.toInt() else 0xE6B9C8FF.toInt(), dpf(5f))
             setPadding(dp(5), dp(2), dp(5), dp(2))
         }
         box.addView(img); box.addView(badge)

@@ -1394,7 +1394,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             load(h.image.ifEmpty { null }) { size(w, ih) }
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         box.addView(FrameLayout(a).apply {
-            background = rounded(0xE6F1F3F7.toInt(), a.dpf(17f))
+            background = rounded(if (Device.tvNow()) 0xE6F1F3F7.toInt() else 0xE6B9C8FF.toInt(), a.dpf(17f))
             addView(a.icon(R.drawable.ic_play, C.PRIMARY_TEXT, 16), FrameLayout.LayoutParams(a.dp(16), a.dp(16), Gravity.CENTER))
         }, FrameLayout.LayoutParams(a.dp(34), a.dp(34), Gravity.CENTER))
         if (h.dur > 0) box.addView(progressLine((h.pos.toFloat() / h.dur).coerceIn(0f, 1f), C.ACCENT),

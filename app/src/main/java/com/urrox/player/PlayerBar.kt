@@ -1858,7 +1858,7 @@ class SeekLine(ctx: android.content.Context) : View(ctx) {
     var active = false; set(v) { field = v; invalidate() }
     /** الجوال: شكل Material 3 Expressive — مسار سميك، جزء المشاهد متموج وقت التشغيل، ومقبض عمودي */
     var expressive = false
-    var waving = false; set(v) { if (field != v) { field = v; invalidate() } }
+    var waving = false; set(v) { if (field != v) { field = v && !context.reduceMotion(); invalidate() } }
     var onScrub: ((Int) -> Unit)? = null
     var onCommit: ((Int) -> Unit)? = null
     var onActive: ((Boolean) -> Unit)? = null

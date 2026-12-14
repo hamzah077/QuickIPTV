@@ -48,12 +48,13 @@ object C {
     val TEXT2 get() = 0xFFC3C8D1.toInt()
     val MUTED get() = 0xFF8B92A0.toInt()
     val FAINT get() = 0xFF5C6370.toInt()
-    val ACCENT get() = 0xFF7AA2FF.toInt()
-    val ACCENT_SOFT get() = 0x337AA2FF.toInt()
+    // الجوال: لوحة Material 3 الموحدة (primary/onPrimary). التلفزيون: ألوانه القديمة
+    val ACCENT get() = if (Device.tvNow()) 0xFF7AA2FF.toInt() else M3.PRIMARY
+    val ACCENT_SOFT get() = if (Device.tvNow()) 0x337AA2FF.toInt() else 0x33B9C8FF
     const val LIVE = 0xFFE5484D.toInt()
     const val HEART = 0xFFF0506E.toInt()
-    val PRIMARY get() = 0xFFF1F3F7.toInt()
-    val PRIMARY_TEXT get() = 0xFF0E1116.toInt()
+    val PRIMARY get() = if (Device.tvNow()) 0xFFF1F3F7.toInt() else M3.PRIMARY
+    val PRIMARY_TEXT get() = if (Device.tvNow()) 0xFF0E1116.toInt() else M3.ON_PRIMARY
     /** تحديد التلفزيون: رمادي فاتح (أهدأ من الأبيض الصافي) والكتابة داكنة فوقه */
     const val FOCUS = 0xFFCDD2DA.toInt()
 }
@@ -66,7 +67,28 @@ object M3 {
     const val ON_TONAL = 0xFFDFE5F7.toInt()
     /** حاوية tonal شبه شفافة فوق الفيديو */
     const val TONAL_GLASS = 0xCC2D3448.toInt()
+    const val SURFACE_CONTAINER = 0xFF1E222B.toInt()
+    const val SECONDARY_CONTAINER = 0xFF3A4766.toInt()
+    const val ON_SECONDARY_CONTAINER = 0xFFDCE5FF.toInt()
+    const val ON_SURFACE = 0xFFE3E6EE.toInt()
 }
+
+/** نابض Material 3 (مواصفة الأزرار: damping 0.9، stiffness 1400): استجابة الخطوة لنظام مخمّد، تتجاوز الهدف شوي وترجع */
+class SpringInterpolator(private val damping: Float = 0.9f, stiffness: Float = 1400f, private val seconds: Float = 0.35f) : android.animation.TimeInterpolator {
+    private val w0 = Math.sqrt(stiffness.toDouble())
+    private val wd = w0 * Math.sqrt(1.0 - damping * damping)
+    override fun getInterpolation(input: Float): Float {
+        if (input >= 1f) return 1f
+        val t = input * seconds
+        val e = Math.exp(-damping * w0 * t)
+        return (1.0 - e * (Math.cos(wd * t) + damping * w0 / wd * Math.sin(wd * t))).toFloat()
+    }
+}
+
+/** المستخدم مقفل الحركة من إعدادات النظام (إمكانية الوصول: إزالة الرسوم المتحركة)؟ */
+fun Context.reduceMotion(): Boolean = runCatching {
+    android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}.getOrDefault(false)
 
 /**
  * شكل Material 3 Expressive: حاوية كبسولة (أو دائرة) تتحول لمربع مدور لما تنضغط وترجع بنطّة نابضة.
@@ -78,6 +100,7 @@ class M3Shape(private val v: View, color: Int, private val pressedDp: Float, pri
     private var down = false
     private var anim: android.animation.ValueAnimator? = null
     private val d = v.resources.displayMetrics.density
+    private val still get() = v.context.reduceMotion()
 
     private fun restPx(): Float = if (restDp < 0) 1000f else restDp * d
     private fun half(): Float = maxOf(1, minOf(v.width, v.height)) / 2f
@@ -86,7 +109,7 @@ class M3Shape(private val v: View, color: Int, private val pressedDp: Float, pri
         anim?.cancel()
         val to = minOf(target, half())
         anim = android.animation.ValueAnimator.ofFloat(from, to).apply {
-            duration = ms; interpolator = ip
+            duration = if (still) 0 else ms; interpolator = ip
             addUpdateListener { g.cornerRadius = it.animatedValue as Float }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: android.animation.Animator) { if (!down) g.cornerRadius = restPx() }
@@ -97,7 +120,7 @@ class M3Shape(private val v: View, color: Int, private val pressedDp: Float, pri
     fun setRest(dp: Float) {
         if (dp == restDp) return
         restDp = dp
-        if (!down && v.width > 0) go(restPx(), 420, android.view.animation.OvershootInterpolator(1.8f)) else if (!down) g.cornerRadius = restPx()
+        if (!down && v.width > 0) go(restPx(), 380, SpringInterpolator()) else if (!down) g.cornerRadius = restPx()
     }
     init {
         v.background = g
@@ -106,13 +129,13 @@ class M3Shape(private val v: View, color: Int, private val pressedDp: Float, pri
             when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     down = true
-                    go(pressedDp * d, 110, android.view.animation.DecelerateInterpolator())
-                    v.animate().scaleX(pressScale).scaleY(pressScale).setDuration(110).start()
+                    go(pressedDp * d, 220, SpringInterpolator())
+                    v.animate().scaleX(pressScale).scaleY(pressScale).setDuration(if (still) 0 else 140).start()
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     down = false
-                    go(restPx(), 420, android.view.animation.OvershootInterpolator(2.2f))
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(android.view.animation.OvershootInterpolator(2.4f)).start()
+                    go(restPx(), 380, SpringInterpolator())
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(if (still) 0 else 380).setInterpolator(SpringInterpolator()).start()
                 }
             }
             false
@@ -142,6 +165,8 @@ fun Context.dpf(v: Float): Float = v * resources.displayMetrics.density
 object Device {
     @Volatile private var cache: Boolean? = null
     fun reset() { cache = null }
+    /** تلفزيون الحين؟ (من الكاش بدون سياق — قبل أول كشف يرجع false) */
+    fun tvNow(): Boolean = cache == true
     fun isTv(ctx: Context): Boolean = cache ?: when (Store.uiMode) {
         "tv" -> true
         "phone" -> false
