@@ -77,7 +77,9 @@ class Xtream(val acc: Account, private val cacheDir: File) {
             catch (e: XtreamError) { throw e }
             catch (e: Exception) { last = e }
         }
-        throw last ?: XtreamError("تعذر الاتصال")
+        // نبين أي عناوين انجربت (يسهل معرفة العنوان اللي ما يرد)
+        val tried = (listOf(base) + hosts.filter { it != base }).joinToString("\n") { it.removePrefix("http://") }
+        throw XtreamError((last?.let { friendly(it) } ?: "تعذر الاتصال") + "\n" + tried)
     }
 
     /** المشغل فشل (الخادم خرب): نبدل لعنوان ثاني. يرجع الرابط بالعنوان الجديد أو null لو ما فيه بديل */
@@ -147,6 +149,8 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                 c.readTimeout = timeout
                 c.instanceFollowRedirects = false
                 c.setRequestProperty("User-Agent", UA)
+                c.setRequestProperty("Accept", "*/*")                 // مثل الآيفون: بعض اللوحات تعلق مع Accept الافتراضي حق أندرويد
+                c.setRequestProperty("Connection", "close")           // اتصال جديد لكل طلب: بعض السيرفرات تعلق على keep-alive
                 c.setRequestProperty("Accept-Encoding", "gzip")
                 try {
                     val code = c.responseCode
@@ -177,6 +181,8 @@ class Xtream(val acc: Account, private val cacheDir: File) {
                 c.readTimeout = timeout
                 c.instanceFollowRedirects = false
                 c.setRequestProperty("User-Agent", UA)
+                c.setRequestProperty("Accept", "*/*")                 // مثل الآيفون: بعض اللوحات تعلق مع Accept الافتراضي حق أندرويد
+                c.setRequestProperty("Connection", "close")           // اتصال جديد لكل طلب: بعض السيرفرات تعلق على keep-alive
                 c.setRequestProperty("Accept-Encoding", "gzip")
                 try {
                     val code = c.responseCode
