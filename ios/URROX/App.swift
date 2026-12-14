@@ -217,8 +217,8 @@ struct RootView: View {
         .background(Theme.bg.ignoresSafeArea())
         // تحديث من الإعدادات: نافذة منبثقة فوق التطبيق
         .overlay { if model.updPopup { UpdatePopup().transition(.opacity) } }
-        .animation(.easeOut(duration: 0.2), value: model.updPopup)
-        .animation(.easeOut(duration: 0.25), value: model.updFull)
+        .animation(.calm(.easeOut(duration: 0.2)), value: model.updPopup)
+        .animation(.calm(.easeOut(duration: 0.25)), value: model.updFull)
         .task(id: model.currentId) { await model.loadAll() }
         .onAppear { KeyboardDismisser.shared.install() }
     }
@@ -386,7 +386,7 @@ struct DemoTrailerShell: View {
             ZStack(alignment: .top) {
                 Color.black
                 ZStack {
-                    HeroTrailer(videoID: id, onPlaying: { dbg("DEMO yt playing"); withAnimation(.easeOut(duration: 0.35)) { shown = true } },
+                    HeroTrailer(videoID: id, onPlaying: { dbg("DEMO yt playing"); withAnimation(.calm(.easeOut(duration: 0.35))) { shown = true } },
                                 onEnd: { dbg("DEMO yt ended/failed") }, onHide: { dbg("DEMO yt hide"); shown = false }, cc: HeroCaptions.shared.on)
                     HeroCaptionText(topPadding: 90)
                     Color.gray.opacity(shown ? 0 : 0.35)

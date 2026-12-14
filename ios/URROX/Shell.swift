@@ -82,6 +82,7 @@ struct PhoneShell: View {
         // الصفحة تنفتح بالتبويب اللي أنت فيه وقت الضغط (قبل: تبقى بالتبويب اللي انفتحت فيه أول مرة —
         // فتحت فيلم بالرئيسية ورحت للأفلام وضغطت فيلم = ينفتح بالرئيسية المخفية وكأنه ما فتح)
         .onChange(of: tab, initial: true) { _, t in DetailsNav.currentTab = t }
+        .sensoryFeedback(.selection, trigger: tab)
         .animation(PanelHost.spring, value: pc.watchVod?.id)
         .animation(PanelHost.spring, value: pc.watchLive == nil)
         // لفيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجعته عمودي = يطلع من ملء الشاشة
@@ -216,10 +217,10 @@ struct PanelHost: View {
             withAnimation(Self.ease(1)) { pc.mini = false }
         } else if r.type == "live" {
             tab = .live
-            withAnimation(.easeOut(duration: 0.22)) { pc.mini = false }
+            withAnimation(.calm(.easeOut(duration: 0.22))) { pc.mini = false }
         } else {
             pc.autoFullscreen = false
-            withAnimation { pc.fullscreen = true }
+            withAnimation(.calm(.default)) { pc.fullscreen = true }
         }
     }
 }
@@ -352,7 +353,7 @@ private struct SidebarNowPlaying: View {
                 .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
         }
-        .animation(.spring(duration: 0.4, bounce: 0.2), value: pc.req?.key)
+        .animation(.calm(.spring(duration: 0.4, bounce: 0.2)), value: pc.req?.key)
     }
 }
 
@@ -446,11 +447,11 @@ struct LoginView: View {
             guard let f else { return }
             // آخر خانة: نبين زر الدخول تحتها بعد
             Task { try? await Task.sleep(for: .milliseconds(250))
-                withAnimation(.easeOut(duration: 0.25)) {
+                withAnimation(.calm(.easeOut(duration: 0.25))) {
                     if f == .server { proxy.scrollTo("go", anchor: .bottom) } else { proxy.scrollTo(f, anchor: .bottom) }
                 } }
         }
-        .animation(.easeOut(duration: 0.2), value: focus == nil)
+        .animation(.calm(.easeOut(duration: 0.2)), value: focus == nil)
         }
         .onAppear { if let e = edit { name = e.name; user = e.username; pass = e.password; server = e.servers.joined(separator: ", ") } }
         .alert("استرجاع النسخة", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } })) {
@@ -844,7 +845,7 @@ private struct ContinueTile: View {
     }
 
     private func remove() {
-        withAnimation(.spring(duration: 0.35, bounce: 0)) { AppModel.shared.removeHistory(h) }
+        withAnimation(.calm(.spring(duration: 0.35, bounce: 0))) { AppModel.shared.removeHistory(h) }
     }
 }
 
@@ -1073,7 +1074,7 @@ struct PhoneHomeTV: View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < -30 } action: { v in
-                        withAnimation(.easeOut(duration: 0.2)) { scrolled = v }
+                        withAnimation(.calm(.easeOut(duration: 0.2))) { scrolled = v }
                     }
                     // عرض الصفحة: القائمة الجانبية تنفتح/تتسكر = الإعلان يصغر/يكبر معها بنعومة
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
@@ -1093,7 +1094,7 @@ struct PhoneHomeTV: View {
                     .overlay(alignment: .top) {
                         if trailerPlaying { HeroCaptionText(topPadding: Self.topInset + (isPad ? 120 : 56)).ignoresSafeArea(edges: .top) }
                     }
-                    .animation(.easeOut(duration: 0.25), value: trailerPlaying)
+                    .animation(.calm(.easeOut(duration: 0.25)), value: trailerPlaying)
                 if let e = model.error, model.movies.isEmpty {
                     Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 12)
                 }
@@ -1114,7 +1115,7 @@ struct PhoneHomeTV: View {
                     .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.6), value: tint)
+            .animation(.calm(.easeInOut(duration: 0.6)), value: tint)
         }
         .environment(\.heroTint, isPad ? nil : tint)
         .task(id: "\(features.isEmpty ? "" : features[min(page, features.count - 1)].image)|\(scheme == .dark)") {
@@ -1155,7 +1156,7 @@ struct PhoneHomeTV: View {
                 let p = (isPad ? await TMDB.backdrop(f.vod) : await TMDB.poster(f.vod)) ?? ""          // ما لقى (أو النت فشل) = صورة السيرفر
                 if !p.isEmpty, let u = URL(string: p) { _ = await ImageStore.shared.load(u, px: px) }      // الصورة جاهزة قبل ما تنعرض
                 Self.tmdbHero[k] = p
-                withAnimation(.easeOut(duration: 0.25)) { infoTick += 1 }
+                withAnimation(.calm(.easeOut(duration: 0.25))) { infoTick += 1 }
             }
         }
         // روابط التريلرات للإعلان كله بالخلفية (واحد ورا الثاني): لما يثبت الإعلان يكون رابطه جاهز — يبدأ على طول بدل ما ينتظر رد السيرفر
@@ -1200,7 +1201,7 @@ struct PhoneHomeTV: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, Self.topInset + 4)
-        .animation(.easeOut(duration: 0.25), value: trailerPlaying)
+        .animation(.calm(.easeOut(duration: 0.25)), value: trailerPlaying)
     }
 
     /// يتغير لما يتغير السجل أو تتحمل القوائم
@@ -1230,8 +1231,8 @@ struct PhoneHomeTV: View {
                             // التريلر داخل صورة الإعلان نفسها (ورا التظليل والكتابة والأزرار — ما يغطي شي) وبنفس مقاسها بالضبط
                             ParallaxPoster(url: f[i].image, kenBurns: true, h: hh, fallback: nil,      // الصورة تقرب بهدوء لين يطلع التريلر (كل الصفحات)
                                            trailer: i == trailerPage && i == cur ? trailerID : nil, trailerShown: trailerPlaying,
-                                           onTrailerPlaying: { withAnimation(.easeOut(duration: 0.35)) { trailerPlaying = true } },
-                                           onTrailerHide: { withAnimation(.easeOut(duration: 0.2)) { trailerPlaying = false } },
+                                           onTrailerPlaying: { withAnimation(.calm(.easeOut(duration: 0.35))) { trailerPlaying = true } },
+                                           onTrailerHide: { withAnimation(.calm(.easeOut(duration: 0.2))) { trailerPlaying = false } },
                                            onTrailerEnd: { trailerEnded(count: f.count) })
                                 .containerRelativeFrame(.horizontal)
                                 // الضغط على البوستر (أو الاسم فوقه) = صفحة الفيلم/المسلسل
@@ -1278,7 +1279,7 @@ struct PhoneHomeTV: View {
                                 .frame(width: i == page ? 16 : 5, height: 5)
                         }
                     }
-                    .animation(.snappy(duration: 0.25), value: page)
+                    .animation(.calm(.snappy(duration: 0.25)), value: page)
                     .padding(.bottom, 14)
                     .accessibilityHidden(true)
                 }
@@ -1286,7 +1287,7 @@ struct PhoneHomeTV: View {
             // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
             // وقبلها: أول ما يثبت = يتحمل تريلره ويطلع مكانه أول ما يبدأ يعرض (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
             .task(id: "\(page)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)") {
-                if trailerID != nil { withAnimation(.easeOut(duration: 0.3)) { trailerID = nil; trailerPlaying = false; trailerPage = -1 } }
+                if trailerID != nil { withAnimation(.calm(.easeOut(duration: 0.3))) { trailerID = nil; trailerPlaying = false; trailerPage = -1 } }
                 if heroTrailerOn, DetailsNav.shared.item == nil, phase == .active, pc.req == nil {
                     try? await Task.sleep(for: .milliseconds(300))        // (بس لين يستقر التقليب)
                     if Task.isCancelled { return }
@@ -1301,7 +1302,7 @@ struct PhoneHomeTV: View {
                     try? await Task.sleep(for: .seconds(7))
                     if Task.isCancelled { return }
                     if DetailsNav.shared.item == nil && phase == .active {
-                        withAnimation(.easeInOut(duration: 0.5)) { page = (min(page, f.count - 1) + 1) % f.count }
+                        withAnimation(.calm(.easeInOut(duration: 0.5))) { page = (min(page, f.count - 1) + 1) % f.count }
                         return
                     }
                 }
@@ -1404,7 +1405,7 @@ struct PhoneHomeTV: View {
         if !(series ? model.seriesList : model.movies).isEmpty {
             header(String(localized: "التصنيفات"))
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                LazyHStack(spacing: 8) {
                     NavigationLink { VodGridView(series: series) } label: {
                         catChip(series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام"), main: true)
                     }
@@ -1445,7 +1446,7 @@ struct PhoneHomeTV: View {
 
     /// التريلر خلص (أو يوتيوب رفضه): يرجع البوستر ويتقلب للي بعده
     private func trailerEnded(count: Int) {
-        withAnimation(.easeInOut(duration: 0.5)) {
+        withAnimation(.calm(.easeInOut(duration: 0.5))) {
             trailerPlaying = false
             trailerID = nil
             trailerPage = -1
@@ -1519,7 +1520,7 @@ struct PhoneHomeTV: View {
             _ = raw
             if Task.isCancelled { return }
             Self.heroInfo[k] = i
-            withAnimation(.easeInOut(duration: 0.3)) { infoTick += 1 }
+            withAnimation(.calm(.easeInOut(duration: 0.3))) { infoTick += 1 }
         }
     }
 
@@ -1727,12 +1728,12 @@ struct ParallaxPoster: View {
             Poster(url: url, radius: 0, placeholder: fallback == nil || fallback == url)
                 .id(url).transition(.opacity)
         }
-        .animation(.easeOut(duration: 0.25), value: url)
+        .animation(.calm(.easeOut(duration: 0.25)), value: url)
             .scaleEffect(kenBurns && zoom ? 1.1 : 1)
             .onAppear {
                 guard kenBurns, !reduceMotion else { return }
                 zoom = false
-                withAnimation(.easeOut(duration: 9)) { zoom = true }
+                withAnimation(.calm(.easeOut(duration: 9))) { zoom = true }
             }
             .onDisappear { zoom = false }
             .overlay {
@@ -1746,7 +1747,7 @@ struct ParallaxPoster: View {
             }
             .clipped()
             .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < $0.size.height * 0.5 } action: { v in
-                if v != scrolledAway { withAnimation(.easeOut(duration: 0.25)) { scrolledAway = v } }
+                if v != scrolledAway { withAnimation(.calm(.easeOut(duration: 0.25))) { scrolledAway = v } }
             }
             .parallaxScroll(height: h)
             // بلر ذايب ورا الاسم (زي Apple TV): الاسم المكتوب بالبوستر نفسه يغبش وما يتلخبط مع الشعار
@@ -1849,7 +1850,7 @@ struct HeroShade: View {
                                    .init(color: grayEnd, location: 0.9)], startPoint: .top, endPoint: .bottom)
                 .opacity(gray ? 1 : 0)
         }
-        .animation(.easeInOut(duration: 1.2), value: gray)
+        .animation(.calm(.easeInOut(duration: 1.2)), value: gray)
     }
     static let trailerGray = Color(red: 0.11, green: 0.11, blue: 0.118)       // #1C1C1E
 }
@@ -1876,7 +1877,7 @@ struct PadSideShade: View {
             .opacity(playing ? 1 : 0)
         }
         .flipsForRightToLeftLayoutDirection(true)
-        .animation(.easeInOut(duration: 1.2), value: playing)
+        .animation(.calm(.easeInOut(duration: 1.2)), value: playing)
         .accessibilityHidden(true)
     }
 }
@@ -1953,7 +1954,7 @@ struct TitleLogo<F: View>: View {
         .task(id: vod.id) {
             if let c = TMDB.cachedLogo(vod) { logo = c; return }
             let r = await TMDB.logo(vod) ?? ""
-            withAnimation(.easeOut(duration: 0.25)) { logo = r }
+            withAnimation(.calm(.easeOut(duration: 0.25))) { logo = r }
         }
     }
 }

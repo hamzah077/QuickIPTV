@@ -9,7 +9,7 @@ options:
       file: true
       buildPhase: resources
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "26.0"
   developmentLanguage: ar
 packages:
   # MPV (FFmpeg): يشغّل كل الصيغ (MKV، AVI، TS…) اللي مشغّل آبل ما يدعمها، ويفتح سيرفرات IPTV أسرع (نسخة LGPL)

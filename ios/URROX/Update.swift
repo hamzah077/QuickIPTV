@@ -30,7 +30,7 @@ struct UpdateRows: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .animation(.linear(duration: 0.2), value: s.frac)
+                .animation(.calm(.linear(duration: 0.2)), value: s.frac)
             }
         }
     }
@@ -66,7 +66,7 @@ struct UpdateFullView: View {
     var body: some View {
         VStack(spacing: 0) {
             Text("\(model.updating ? model.updTotal : 100)٪").font(.system(size: 48, weight: .bold).monospacedDigit())
-                .contentTransition(.numericText()).animation(.default, value: model.updTotal)
+                .contentTransition(.numericText()).animation(.calm(.default), value: model.updTotal)
                 .padding(.top, 70)
             Text(model.updating ? String(localized: "جار تجهيز قوائمك…") : String(localized: "جاهز")).foregroundStyle(Theme.muted).padding(.top, 4).padding(.bottom, 28)
             UpdateRows(big: true)

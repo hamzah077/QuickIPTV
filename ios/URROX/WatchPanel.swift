@@ -154,7 +154,7 @@ struct WatchPanel: View {
                     .allowsHitTesting(false)
             }
         }
-        .animation(.easeInOut(duration: 0.45), value: showBtns)
+        .animation(.calm(.easeInOut(duration: 0.45)), value: showBtns)
         .onAppear { flashButtons() }
     }
 

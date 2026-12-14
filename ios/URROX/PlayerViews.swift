@@ -252,11 +252,11 @@ struct PlayerOverlay: View {
                     .transition(.move(edge: AppLang.direction == .rightToLeft ? .leading : .trailing))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: visible)
-        .animation(.spring(duration: 0.32, bounce: 0.08), value: showChannels)
-        .animation(.spring(duration: 0.32, bounce: 0.08), value: showEpisodes)
+        .animation(.calm(.easeOut(duration: 0.2)), value: visible)
+        .animation(.calm(.spring(duration: 0.32, bounce: 0.08)), value: showChannels)
+        .animation(.calm(.spring(duration: 0.32, bounce: 0.08)), value: showEpisodes)
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
-        .animation(.easeOut(duration: 0.2), value: toast)
+        .animation(.calm(.easeOut(duration: 0.2)), value: toast)
         .onAppear { scheduleHide() }
         .onChange(of: visible) { _, v in if !v { vtab = nil } }
         // ملء الشاشة: القائمة داخل المشغل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
@@ -264,7 +264,7 @@ struct PlayerOverlay: View {
             if menu == .main && !compact { optionsPanel.transition(.opacity) }          // لوح زجاج: الصوت والترجمة والسرعة كبسولات
             else if menu != nil && !compact { menuPanel.transition(.opacity) }
         }
-        .animation(.easeOut(duration: 0.18), value: menu)
+        .animation(.calm(.easeOut(duration: 0.18)), value: menu)
         .confirmationDialog(menuTitle, isPresented: Binding(get: { menu != nil && compact }, set: { if !$0 { menu = nil } }), titleVisibility: .visible) {
             menuButtons
         }
@@ -423,7 +423,7 @@ struct PlayerOverlay: View {
                 if vsize == .regular && !isVod {
                     // عمودي (زي Apple TV): «⋯» دائرة تفتح الإعدادات
                     Button { menu = .main; scheduleHide() } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40)
+                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 44, height: 44)
                     }
                     .buttonStyle(GlassPress(clear: true))
                     .accessibilityLabel(String(localized: "الإعدادات"))
@@ -566,7 +566,7 @@ struct PlayerOverlay: View {
         let on = vtab == tab
         return Button {
             hideTask?.cancel()
-            withAnimation(.smooth(duration: 0.38)) { vtab = on ? nil : tab }
+            withAnimation(.calm(.smooth(duration: 0.38))) { vtab = on ? nil : tab }
             if on { scheduleHide() }
         } label: {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
@@ -640,10 +640,10 @@ struct PlayerOverlay: View {
             .onEnded { d in
                 let close = panelDrag > 80 || (panelDrag > 20 && d.predictedEndTranslation.height > 260)
                 if close {
-                    withAnimation(.smooth(duration: 0.3)) { vtab = nil; panelDrag = 0 }
+                    withAnimation(.calm(.smooth(duration: 0.3))) { vtab = nil; panelDrag = 0 }
                     scheduleHide()
                 } else {
-                    withAnimation(.smooth(duration: 0.3)) { panelDrag = 0 }
+                    withAnimation(.calm(.smooth(duration: 0.3))) { panelDrag = 0 }
                 }
             })
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -760,7 +760,7 @@ struct PlayerOverlay: View {
                         }
                         .buttonStyle(.plain)
                         .opacity(rowsIn ? 1 : 0).offset(y: rowsIn ? 0 : 22)
-                        .animation(.smooth(duration: 0.45).delay(min(Double(i), 9) * 0.04), value: rowsIn)
+                        .animation(.calm(.smooth(duration: 0.45).delay(min(Double(i), 9) * 0.04)), value: rowsIn)
                         Rectangle().fill(.white.opacity(0.16)).frame(height: 0.5).padding(.leading, 108)
                     }
                 }
@@ -772,7 +772,7 @@ struct PlayerOverlay: View {
         } else {
             // أفقي: صف بطاقات ١٦:٩ (الصورة والاسم تحتها وسطر الحالة)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
+                LazyHStack(spacing: 14) {
                     ForEach(rows) { r in
                         Button { r.play() } label: {
                             VStack(alignment: .leading, spacing: 6) {
@@ -1501,7 +1501,7 @@ struct FullscreenPlayer: View {
             let o = UIDevice.current.orientation
             guard shown, o == .landscapeLeft || o == .landscapeRight else { return }
             let a: Double = o == .landscapeRight ? -90 : 90
-            if a != angle { withAnimation(.easeInOut(duration: 0.35)) { angle = a } }
+            if a != angle { withAnimation(.calm(.easeInOut(duration: 0.35))) { angle = a } }
         }
         .onAppear {
             // اتجاه اللفة حسب مسكة الجوال
@@ -1523,7 +1523,7 @@ struct FullscreenPlayer: View {
                 withAnimation(.calm(.spring(duration: 0.48, bounce: 0))) { shown = true }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(380))
-                    withAnimation(.easeOut(duration: 0.2)) { settled = true }
+                    withAnimation(.calm(.easeOut(duration: 0.2))) { settled = true }
                 }
             }
         }
@@ -1537,7 +1537,7 @@ struct FullscreenPlayer: View {
         exiting = true
         // يرجع لصفحة القناة (يصغر لمكان الفيديو فيها ويكمل التشغيل) — مرحلة وحدة، بدل ما يقفل ويسكر الصفحة بعدها
         if toPage { pc.appleFull = false }
-        withAnimation(.easeOut(duration: 0.12)) { settled = false }          // الأزرار تختفي أول، بعدين يصغر
+        withAnimation(.calm(.easeOut(duration: 0.12))) { settled = false }          // الأزرار تختفي أول، بعدين يصغر
         // أسلوب Apple TV (من صفحة الفيلم/المسلسل أو المباشر): ✕ يقفل على طول — يوقف ويحفظ ويرجعك للصفحة
         if pc.appleFull {
             // يتصغر لصورة الفلم ويذوب فيها (نفس حركة الفتح بالعكس)، وبعد الحركة يوقف ويقفل — الإنهاء بوقت ثابت

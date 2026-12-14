@@ -78,8 +78,7 @@ struct LiveNowWatchingCard: View {
             ZStack(alignment: .bottom) {
                 // الخلفية: الشعار كبير ومغبش فوق لون غامق (البث نفسه ما ينعرض هنا = اتصال واحد بالسيرفر)
                 Color(red: 0.06, green: 0.08, blue: 0.1)
-                Poster(url: ch.icon, radius: 0, contentMode: .fill)
-                    .blur(radius: 40).opacity(0.55)
+                SoftBackdrop(url: ch.icon).opacity(0.55)
                 LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(playing ? String(localized: "تشاهد الآن · \(ch.name)") : String(localized: "آخر قناة شاهدتها · \(ch.name)"))
@@ -206,7 +205,7 @@ struct LiveChannelPage: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 40)
             }
-            .onChange(of: sel) { _, v in if v == 1 { withAnimation { proxy.scrollTo(ch.id, anchor: .center) } } }
+            .onChange(of: sel) { _, v in if v == 1 { withAnimation(.calm(.default)) { proxy.scrollTo(ch.id, anchor: .center) } } }
         }
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .alert("التنبيهات مقفلة", isPresented: $reminderDenied) {
@@ -293,7 +292,7 @@ struct LiveChannelPage: View {
 
     private func segButton(_ t: String, _ i: Int, _ sel: Int) -> some View {
         let on = sel == i
-        return Button { withAnimation(.snappy(duration: 0.25)) { tab = i } } label: {
+        return Button { withAnimation(.calm(.snappy(duration: 0.25))) { tab = i } } label: {
             Text(t).font(.subheadline.weight(on ? .semibold : .medium)).lineLimit(1)
                 .foregroundStyle(on ? Color.primary : Theme.muted)
                 .frame(maxWidth: .infinity).frame(height: 38)
@@ -335,7 +334,7 @@ struct LiveChannelPage: View {
                 Image(systemName: on ? "bell.fill" : "bell").font(.body)
                     .foregroundStyle(on ? Color.primary : Theme.muted)
                     .symbolEffect(.bounce, value: on)
-                    .frame(width: 40, height: 40).contentShape(Rectangle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .sensoryFeedback(.selection, trigger: on)

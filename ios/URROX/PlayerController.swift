@@ -453,7 +453,7 @@ final class PlayerController {
 
     /// إغلاق المشغل المصغر (X): يتلاشى مكانه. mini يبقى لين يختفي (لو رجع false تكبر النافذة وهي تختفي)
     func closeMini() {
-        withAnimation(.easeOut(duration: 0.22)) { stop(keepMini: true) }
+        withAnimation(.calm(.easeOut(duration: 0.22))) { stop(keepMini: true) }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             if req == nil { mini = false }

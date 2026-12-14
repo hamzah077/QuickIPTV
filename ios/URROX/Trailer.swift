@@ -260,7 +260,7 @@ struct HeroTrailer: UIViewRepresentable {
                 #if DEBUG
                 dbg("DEMO yt cc text=[\(t)]")
                 #endif
-                DispatchQueue.main.async { MainActor.assumeIsolated { if HeroCaptions.shared.on || t.isEmpty { withAnimation(.easeOut(duration: 0.15)) { HeroCaptions.shared.text = t } } } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { if HeroCaptions.shared.on || t.isEmpty { withAnimation(.calm(.easeOut(duration: 0.15))) { HeroCaptions.shared.text = t } } } }
                 return
             }
             if s.hasPrefix("diag:") {

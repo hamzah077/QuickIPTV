@@ -229,7 +229,7 @@ struct AccountDetailsView: View {
                             trial: ui.str("is_trial") == "1",
                             activeCons: ui.int("active_cons"), maxCons: ui.int("max_connections"),
                             fetched: .now)
-        withAnimation { info = i }
+        withAnimation(.calm(.default)) { info = i }
         loadFailed = false
         i.save(a.id)
     }

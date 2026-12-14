@@ -250,6 +250,28 @@ final class ImageStore: @unchecked Sendable {
     }
 }
 
+/// خلفية مغبشة خفيفة: الصورة والتغبيش على مقاس صغير (٨٠ نقطة) وبعدها تتكبر — نفس النتيجة بدون بلور ضخم على الشاشة كلها
+/// (البلور الكبير كان يثقل المعالج الرسومي وقت التمرير والانتقال)
+struct SoftBackdrop: View {
+    let url: String
+    /// نفس قيمة البلور القديم (بالنقاط على الشاشة الكاملة)
+    var strength: CGFloat = 40
+    var opaque = false
+    private let base: CGFloat = 80
+    var body: some View {
+        GeometryReader { g in
+            let k = max(g.size.width, 1) / base
+            Poster(url: url, radius: 0)
+                .frame(width: base, height: max(g.size.height / k, 1))
+                .blur(radius: strength / k, opaque: opaque)
+                .scaleEffect(k, anchor: .topLeading)
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+                .clipped()
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 struct CachedImage: View {
     /// روابط صور السيرفر أحيانا فيها مسافات أو حروف عربية أو فراغ بالآخر = URL(string:) يرجع nil والصورة ما تطلع
     /// صور الواجهة الكبيرة (فوق الصفحات): TMDB يرسل مقاس صغير (w185/w500…) — نطلب الأصلي بأعلى جودة.
@@ -301,7 +323,7 @@ struct CachedImage: View {
             guard size.width > 1, ImageStore.shared.cached(key) == nil, let u = Self.imageURL(url) else { return }
             let k = key
             let loaded = await ImageStore.shared.load(u, px: px)
-            if !Task.isCancelled, k == imgKey { withAnimation(.easeOut(duration: 0.15)) { img = loaded } }
+            if !Task.isCancelled, k == imgKey { withAnimation(.calm(.easeOut(duration: 0.15))) { img = loaded } }
         }
     }
 }
@@ -328,7 +350,7 @@ struct GlassPress: ButtonStyle {
                     .allowsHitTesting(false)
             }
             .scaleEffect(pressed ? 1.12 : 1)
-            .animation(.spring(duration: 0.34, bounce: 0.45), value: pressed)
+            .animation(.calm(.spring(duration: 0.34, bounce: 0.45)), value: pressed)
     }
 }
 
@@ -373,7 +395,7 @@ struct PressDim: ButtonStyle {
                     .scaleEffect(pressed ? 1.12 : 0.7)
             }
             .scaleEffect(pressed ? 1.1 : 1)
-            .animation(.spring(duration: 0.3, bounce: 0.45), value: pressed)
+            .animation(.calm(.spring(duration: 0.3, bounce: 0.45)), value: pressed)
     }
 }
 
@@ -384,7 +406,7 @@ struct PressCard: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
             .opacity(configuration.isPressed ? 0.8 : 1)
-            .animation(.spring(duration: 0.28, bounce: 0.3), value: configuration.isPressed)
+            .animation(.calm(.spring(duration: 0.28, bounce: 0.3)), value: configuration.isPressed)
     }
 }
 

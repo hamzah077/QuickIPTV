@@ -288,6 +288,6 @@ struct DownloadsView: View {
         pc.watchVod = nil; pc.watchLive = nil; pc.mini = false
         pc.play(PlayRequest(url: u, key: it.key, title: it.title, sub: it.sub, type: it.type, image: it.image,
                             seriesId: it.seriesId, season: it.season, epNum: it.epNum, start: AppModel.shared.resumePoint(it.key)))
-        withAnimation { pc.fullscreen = true }
+        withAnimation(.calm(.default)) { pc.fullscreen = true }
     }
 }

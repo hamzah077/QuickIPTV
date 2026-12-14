@@ -245,7 +245,7 @@ private struct CategoryItems: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .animation(.easeOut(duration: 0.2), value: sort)
+        .animation(.calm(.easeOut(duration: 0.2)), value: sort)
     }
 
     private func sortChip(_ t: String, _ k: Int) -> some View {
