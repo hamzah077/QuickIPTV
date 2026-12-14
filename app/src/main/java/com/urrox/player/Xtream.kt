@@ -305,19 +305,40 @@ class Xtream(val acc: Account, private val cacheDir: File) {
 
     private fun java.io.DataOutputStream.str(s: String) = writeUTF(if (s.length > 2000) s.take(2000) else s)
 
+    private val failedInfo = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val gateSem = java.util.concurrent.Semaphore(2)
+    private var lastGate = 0L
+    /** بوابة الطلبات: بحد أقصى طلبين بنفس الوقت وفاصل بسيط بينهم (السيرفرات تسمح باتصال قليل) */
+    private fun <T> gate(block: () -> T): T {
+        gateSem.acquire()
+        try {
+            synchronized(gateSem) {
+                val wait = 200 - (System.currentTimeMillis() - lastGate)
+                if (wait > 0) Thread.sleep(wait)
+                lastGate = System.currentTimeMillis()
+            }
+            return block()
+        } finally { gateSem.release() }
+    }
+
     /** نص JSON من السيرفر، مع كاش على الجهاز (ولو انقطع النت نرجع آخر نسخة محفوظة). */
     private fun api(action: String?, extra: Map<String, String> = emptyMap(), cache: Boolean = true, force: Boolean = false, ttl: Long = TTL): String {
         val url = apiUrl(action, extra)
         val f = File(cacheDir, "xt/${md5(url)}.json")
+        // تفاصيل فيلم/مسلسل: كاش 24 ساعة، والطلب اللي فشل ما نكرره 10 دقايق (نفس الآيفون: نخفف الطلبات على السيرفر)
+        val info = action == "get_vod_info" || action == "get_series_info"
+        val ttl = if (info) maxOf(ttl, 24 * 3600 * 1000L) else ttl
         if (cache && !force && f.exists() && System.currentTimeMillis() - f.lastModified() < ttl) return f.readText()
+        if (info && !f.exists()) failedInfo[url]?.let { if (System.currentTimeMillis() - it < 10 * 60 * 1000L) throw XtreamError("تعذر جلب التفاصيل، حاول بعد شوي") }
         return try {
-            val txt = String(failover { h -> http(apiUrl(action, extra, h), 60000) }, Charsets.UTF_8)
+            val txt = String(gate { failover { h -> http(apiUrl(action, extra, h), 60000) } }, Charsets.UTF_8)
             if (cache) {
                 f.parentFile?.mkdirs()
                 f.writeText(txt)
             }
             txt
         } catch (e: Exception) {
+            if (info) failedInfo[url] = System.currentTimeMillis()
             if (cache && f.exists()) f.readText() else throw XtreamError(friendly(e))
         }
     }

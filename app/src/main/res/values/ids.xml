@@ -2,6 +2,7 @@
 <resources>
     <item name="dl_state" type="id" />
     <item name="own_focus_anim" type="id" />
+    <item name="m3_shape" type="id" />
     <item name="glide_card" type="id" />
     <item name="video_blur" type="id" />
     <item name="stretch_state" type="id" />

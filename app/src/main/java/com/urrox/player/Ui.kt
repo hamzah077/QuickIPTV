@@ -58,6 +58,68 @@ object C {
     const val FOCUS = 0xFFCDD2DA.toInt()
 }
 
+/** ألوان Material 3 Expressive (أندرويد 17) — حاوية أساسية وحاوية tonal فوق الخلفية الداكنة */
+object M3 {
+    const val PRIMARY = 0xFFB9C8FF.toInt()
+    const val ON_PRIMARY = 0xFF0F2559.toInt()
+    const val TONAL = 0xFF2D3448.toInt()
+    const val ON_TONAL = 0xFFDFE5F7.toInt()
+    /** حاوية tonal شبه شفافة فوق الفيديو */
+    const val TONAL_GLASS = 0xCC2D3448.toInt()
+}
+
+/**
+ * شكل Material 3 Expressive: حاوية كبسولة (أو دائرة) تتحول لمربع مدور لما تنضغط وترجع بنطّة نابضة.
+ * [setRest] يغير الشكل المستقر (مثلا زر التشغيل: دائرة وقت الإيقاف، مربع مدور وقت التشغيل).
+ */
+class M3Shape(private val v: View, color: Int, private val pressedDp: Float, private val pressScale: Float = 0.96f) {
+    val g = GradientDrawable().apply { setColor(color); cornerRadius = 1000f }
+    private var restDp = -1f                      // -1 = كبسولة/دائرة كاملة
+    private var down = false
+    private var anim: android.animation.ValueAnimator? = null
+    private val d = v.resources.displayMetrics.density
+
+    private fun restPx(): Float = if (restDp < 0) 1000f else restDp * d
+    private fun half(): Float = maxOf(1, minOf(v.width, v.height)) / 2f
+    private fun go(target: Float, ms: Long, ip: android.animation.TimeInterpolator) {
+        val from = minOf(g.cornerRadius, half())
+        anim?.cancel()
+        val to = minOf(target, half())
+        anim = android.animation.ValueAnimator.ofFloat(from, to).apply {
+            duration = ms; interpolator = ip
+            addUpdateListener { g.cornerRadius = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { if (!down) g.cornerRadius = restPx() }
+            })
+            start()
+        }
+    }
+    fun setRest(dp: Float) {
+        if (dp == restDp) return
+        restDp = dp
+        if (!down && v.width > 0) go(restPx(), 420, android.view.animation.OvershootInterpolator(1.8f)) else if (!down) g.cornerRadius = restPx()
+    }
+    init {
+        v.background = g
+        v.setTag(R.id.m3_shape, this)
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    down = true
+                    go(pressedDp * d, 110, android.view.animation.DecelerateInterpolator())
+                    v.animate().scaleX(pressScale).scaleY(pressScale).setDuration(110).start()
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    down = false
+                    go(restPx(), 420, android.view.animation.OvershootInterpolator(2.2f))
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(android.view.animation.OvershootInterpolator(2.4f)).start()
+                }
+            }
+            false
+        }
+    }
+}
+
 /** خلفية النافذة وأيقونات شريط الحالة (ثيم ليلي واحد) */
 fun android.app.Activity.applyAppearance() {
     runCatching {
@@ -177,6 +239,7 @@ private fun ink(v: View, on: Boolean) {
 
 /** انضغاط خفيف لما تلمس العنصر (الجوال)، ويرجع لما ترفع إصبعك أو تسحب. */
 fun View.pressScale(s: Float = 0.96f) {
+    if (getTag(R.id.m3_shape) != null) return          // Material 3 Expressive: حركة الضغط عندها
     setOnTouchListener { v, e ->
         when (e.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> v.animate().scaleX(s).scaleY(s).setDuration(90).start()
@@ -323,36 +386,33 @@ fun Context.icon(res: Int, color: Int = C.TEXT2, size: Int = 22): ImageView = Im
     scaleType = ImageView.ScaleType.FIT_CENTER
 }
 
-/** زر نصي مع أيقونة اختيارية. primary = أبيض بنص داكن (الإجراء الأساسي). */
+/** زر نصي مع أيقونة اختيارية. الجوال: Material 3 Expressive (كبسولة تتحول لمربع مدور باللمس). TV: كبسولة القائمة الجانبية. */
 fun Context.button(label: String, iconRes: Int = 0, primary: Boolean = false, onClick: () -> Unit): LinearLayout =
     LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        val pad = dp(14)
-        setPadding(pad, dp(10), pad, dp(10))
+        val tv = isTv()
+        val pad = dp(if (tv) 14 else 22)
+        setPadding(pad, dp(if (tv) 10 else 14), pad, dp(if (tv) 10 else 14))
+        if (!tv) minimumHeight = dp(52)
         isFocusable = true
         isClickable = true
-        val tv = isTv()
         // التلفزيون: كبسولة بنفس نظام القائمة الجانبية — عادي رمادي شفاف خفيف (الأساسي أوضح شوي)،
         // والتحديد رمادي فاتح والكتابة والأيقونة داكنة
-        background = if (tv) focusBg(normal = if (primary) 0x29FFFFFF else 0x14FFFFFF, radius = 24)
-        else if (primary) {
-            StateListDrawable().apply {
-                val r = dpf(24f)          // كبسولة (أسلوب Apple TV)
-                addState(intArrayOf(android.R.attr.state_focused), rounded(C.PRIMARY, r, C.ACCENT, dp(3)))
-                addState(intArrayOf(android.R.attr.state_pressed), rounded(C.TEXT2, r))
-                addState(intArrayOf(), rounded(C.PRIMARY, r))
-            }
-        } else focusBg(normal = C.SURFACE2)
-        val fg = if (primary && !tv) C.PRIMARY_TEXT else C.TEXT
+        if (tv) background = focusBg(normal = if (primary) 0x29FFFFFF else 0x14FFFFFF, radius = 24)
+        else M3Shape(this, if (primary) M3.PRIMARY else M3.TONAL, 16f, 0.97f)
+        val fg = if (tv) C.TEXT else if (primary) M3.ON_PRIMARY else M3.ON_TONAL
         if (iconRes != 0) {
             addView(icon(iconRes, fg, 18))
             addView(View(context), LinearLayout.LayoutParams(dp(8), 1))
         }
         addView(text(label, 14f, fg, bold = true))
         setOnClickListener { onClick() }
-        pressScale()
-        focusScale(1.04f)
+        if (tv) { pressScale(); focusScale(1.04f) }
+        else {
+            setTag(R.id.own_focus_anim, true)
+            setOnFocusChangeListener { v, has -> v.animate().scaleX(if (has) 1.03f else 1f).scaleY(if (has) 1.03f else 1f).setDuration(110).start() }
+        }
     }
 
 /** تقديم/تأخير 10 ثواني بالبث المباشر (لو البث يسمح بالرجوع). يرجع false لو ما يسمح. */

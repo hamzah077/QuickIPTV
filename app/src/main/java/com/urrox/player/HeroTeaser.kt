@@ -20,6 +20,12 @@ object HeroTeaser {
     fun applyMute(w: android.webkit.WebView) {
         w.evaluateJavascript(if (muted) "try{player.mute()}catch(e){}" else "try{player.unMute();player.setVolume(100)}catch(e){}", null)
     }
+    /** الإعلان انغطى بالتمرير: يكتم هذا التيزر بس (بدون ما نغير اختيار المستخدم)، ويرجع صوته لما يظهر */
+    fun cover(w: android.webkit.WebView?, covered: Boolean) {
+        w ?: return
+        if (w.tag == DEAD) return
+        if (covered) w.evaluateJavascript("try{player.mute()}catch(e){}", null) else applyMute(w)
+    }
     fun toggle() {
         muted = !muted
         webs.keys.toList().forEach { if (it.tag != DEAD) applyMute(it) }

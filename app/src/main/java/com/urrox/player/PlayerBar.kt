@@ -208,6 +208,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         onScrub = { v -> val d = duration(); if (d > 0) { tPos.text = fmtTime(d * v / 1000 / 1000); showBubble(d * v / 1000) }; poke() }
         onCommit = { v -> val d = duration(); if (d > 0) player?.seekTo(d * v / 1000); hideBubble(); poke() }
         onActive = { a -> if (a) poke() else hideBubble() }
+        expressive = !act.isTv()                     // الجوال: شريط Material 3 Expressive (متموج)
         isFocusable = act.isTv()                     // الريموت: سهم فوق = الشريط، يمين/يسار = ±10 ثواني
         setTag(R.id.own_focus_anim, true)
     }
@@ -293,7 +294,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         setPadding(act.dp(12), 0, act.dp(12), 0)
         background = android.graphics.drawable.StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), rounded(0xFFFFFFFF.toInt(), act.dpf(12f), C.ACCENT, act.dp(3)))
-            addState(intArrayOf(), rounded(0xFFF2F3F5.toInt(), act.dpf(12f)))
+            addState(intArrayOf(), rounded(if (act.isTv()) 0xFFF2F3F5.toInt() else M3.PRIMARY, act.dpf(if (act.isTv()) 12f else 22f)))
         }
         addView(nextCount, LinearLayout.LayoutParams(act.dp(26), act.dp(26)))
         addView(act.text("الحلقة التالية", 14f, C.PRIMARY_TEXT, bold = true).apply { maxLines = 1; includeFontPadding = false; setPadding(act.dp(8), 0, act.dp(8), 0) })
@@ -312,7 +313,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         setPadding(act.dp(14), 0, act.dp(14), 0)
         background = android.graphics.drawable.StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), rounded(0xFFFFFFFF.toInt(), act.dpf(12f), C.ACCENT, act.dp(3)))
-            addState(intArrayOf(), rounded(0xFFF2F3F5.toInt(), act.dpf(12f)))
+            addState(intArrayOf(), rounded(if (act.isTv()) 0xFFF2F3F5.toInt() else M3.PRIMARY, act.dpf(if (act.isTv()) 12f else 22f)))
         }
         addView(act.text("تخطي المقدمة", 14f, C.PRIMARY_TEXT, bold = true).apply { maxLines = 1; includeFontPadding = false; setPadding(0, 0, act.dp(8), 0) })
         addView(act.icon(R.drawable.ic_skip_next, C.PRIMARY_TEXT, 20), LinearLayout.LayoutParams(act.dp(20), act.dp(20)))
@@ -665,6 +666,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         val playing = p != null && p.playWhenReady && p.playbackState != Player.STATE_ENDED
         playIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         btnPlay.contentDescription = if (playing) "إيقاف مؤقت" else "تشغيل"
+        updatePlayShape(); seekLine.waving = playing
         if (live) {
             val canSeek = p?.isCurrentMediaItemSeekable == true
             if (yt && !act.isTv()) {
@@ -1103,19 +1105,19 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     // ---------- ملء الشاشة بالجوال (أسلوب Apple TV): لوح زجاج تحت — الاسم و«الحلقات/التالية» فوق، والتقدم تحته ----------
     private val ytGlass = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(0xA6161619.toInt(), act.dpf(22f), 0x2EFFFFFF, act.dp(1))
-        setPadding(act.dp(14), act.dp(8), act.dp(8), act.dp(2))
+        background = rounded(0xB3181C28.toInt(), act.dpf(28f))
+        setPadding(act.dp(16), act.dp(10), act.dp(10), act.dp(4))
     }
     private val ytHead = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val ytTail = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val ytTailSpacer = View(act)
     private fun ytPill(res: Int, label: String, onClick: () -> Unit) = LinearLayout(act).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-        background = rounded(0x2EFFFFFF, act.dpf(17f), 0x38FFFFFF, act.dp(1))
-        setPadding(act.dp(12), 0, act.dp(12), 0)
+        background = rounded(M3.TONAL_GLASS, act.dpf(17f))
+        setPadding(act.dp(14), 0, act.dp(14), 0)
         contentDescription = label
-        addView(act.icon(res, 0xFFFFFFFF.toInt(), 16))
-        addView(act.text(label, 12.5f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(act.dp(6), 0, 0, 0); maxLines = 1 })
+        addView(act.icon(res, M3.ON_TONAL, 16))
+        addView(act.text(label, 12.5f, M3.ON_TONAL, bold = true).apply { setPadding(act.dp(6), 0, 0, 0); maxLines = 1 })
         setOnClickListener { onClick(); poke() }
         this@PlayerBar.focusable(this)
     }
@@ -1134,14 +1136,14 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private val appleTitleBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
     private val appleTime = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
     private val applePills = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private fun capsuleBg() = rounded(0x8C202024.toInt(), act.dpf(23f), 0x29FFFFFF, act.dp(1))
+    private fun capsuleBg() = rounded(M3.TONAL_GLASS, act.dpf(23f))
     private val pillAV = ytPill(R.drawable.ic_settings, "الصوت والترجمة") { btnSettings.performClick() }
 
     private val pillEps = ytPill(R.drawable.ic_episodes, "الحلقات") { openEpisodes() }
     private val pillNext = ytPill(R.drawable.ic_skip_next, "التالية") { nav?.next() }
 
     // الخط الأحمر الرفيع على حافة الفيديو لما الأزرار مخفية
-    private val edgeFill = View(act).apply { setBackgroundColor(0xFFE5484D.toInt()); pivotX = 0f; scaleX = 0f }
+    private val edgeFill = View(act).apply { setBackgroundColor(M3.PRIMARY); pivotX = 0f; scaleX = 0f }
     private val edge = FrameLayout(act).apply {
         setBackgroundColor(0x4DFFFFFF)
         addView(edgeFill, LayoutParams(MATCH, MATCH))
@@ -1182,6 +1184,21 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         a.visibility = View.VISIBLE; a.animate().cancel(); a.alpha = 1f
         removeCallbacks(arcHide); postDelayed(arcHide, 700)
         refresh()
+    }
+
+    /** Material 3 Expressive: حاوية tonal (دائرة تتحول لمربع مدور باللمس) للأزرار الجانبية والعلوية */
+    private fun m3Tonal(v: View) { M3Shape(v, M3.TONAL_GLASS, 16f); (v as? FrameLayout)?.let { f -> f.getChildAt(0)?.let { c -> (c as? android.widget.ImageView)?.imageTintList = android.content.res.ColorStateList.valueOf(M3.ON_TONAL) } } }
+    private var playShape: M3Shape? = null
+    /** زر التشغيل الكبير: حاوية أساسية، دائرة وقت الإيقاف ومربع مدور وقت التشغيل (يتحول بنطّة) */
+    private fun m3Play() {
+        playShape = M3Shape(btnPlay, M3.PRIMARY, 20f, 0.94f)
+        playIcon.imageTintList = android.content.res.ColorStateList.valueOf(M3.ON_PRIMARY)
+        updatePlayShape()
+    }
+    private fun updatePlayShape() {
+        val p = player
+        val playing = p != null && p.playWhenReady && p.playbackState != Player.STATE_ENDED
+        playShape?.setRest(if (playing) 26f else -1f)
     }
 
     private fun ytCircle(): android.graphics.drawable.StateListDrawable {
@@ -1226,7 +1243,9 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         // الوسط: السابقة · تشغيل كبير · التالية (فيلم/مباشر: تأخير · تشغيل · تقديم)
         val (l, r) = if (!live && nav != null) btnPrev to btnNext else btnBack to btnFwd
         val side = act.dp(if (c) 44 else 52); val big = act.dp(if (c) 60 else 72); val gp = act.dp(if (c) 30 else 52)
-        for (b in listOf(l, btnPlay, r)) { b.background = ytCircle(); b.visibility = View.VISIBLE; b.alpha = 1f }
+        for (b in listOf(l, btnPlay, r)) { b.visibility = View.VISIBLE; b.alpha = 1f }
+        m3Tonal(l); m3Tonal(r); m3Play()
+        for (b in listOf(ytChevron, btnCC, btnSettings, btnFull)) m3Tonal(b)
         ytCenter.addView(l, LinearLayout.LayoutParams(side, side).apply { marginEnd = gp })
         ytCenter.addView(btnPlay, LinearLayout.LayoutParams(big, big).apply { marginEnd = gp })
         ytCenter.addView(r, LinearLayout.LayoutParams(side, side))
@@ -1292,17 +1311,18 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         (panel.layoutParams as? LayoutParams)?.let { it.height = MATCH; it.gravity = Gravity.FILL; panel.layoutParams = it }
         val s = act.dp(44)
         // فوق
-        xBtn.background = ytCircle()
+        m3Tonal(xBtn)
         if (onFullscreen != null) ytTop.addView(xBtn, LinearLayout.LayoutParams(act.dp(46), act.dp(46)))
         ytTop.addView(ytSpacer, LinearLayout.LayoutParams(0, 1, 1f))
         topCaps.background = capsuleBg(); topCaps.setPadding(act.dp(4), 0, act.dp(4), 0)
-        btnCC.background = grayFocus(22f); btnSettings.background = grayFocus(22f)
+        m3Tonal(btnCC); m3Tonal(btnSettings)
         topCaps.addView(btnCC, LinearLayout.LayoutParams(s, s))
         topCaps.addView(btnSettings, LinearLayout.LayoutParams(s, s))
         ytTop.addView(topCaps, LinearLayout.LayoutParams(WRAP, act.dp(46)))
         // الوسط: ±10 دايما (الحلقة التالية من الكبسولة تحت)
         val side = act.dp(58); val big = act.dp(80); val gp = act.dp(56)
-        for (b in listOf(btnBack, btnPlay, btnFwd)) { b.background = ytCircle(); b.visibility = View.VISIBLE; b.alpha = 1f }
+        for (b in listOf(btnBack, btnPlay, btnFwd)) { b.visibility = View.VISIBLE; b.alpha = 1f }
+        m3Tonal(btnBack); m3Tonal(btnFwd); m3Play()
         ytCenter.layoutDirection = View.LAYOUT_DIRECTION_LTR
         ytCenter.addView(btnBack, LinearLayout.LayoutParams(side, side).apply { marginEnd = gp })
         ytCenter.addView(btnPlay, LinearLayout.LayoutParams(big, big).apply { marginEnd = gp })
@@ -1316,7 +1336,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         appleTime.addView(seekLine, LinearLayout.LayoutParams(0, act.dp(22), 1f).apply { marginStart = act.dp(10); marginEnd = act.dp(10) })
         appleTime.addView(tDur, LinearLayout.LayoutParams(WRAP, WRAP))
         appleBottom.addView(appleTime, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(6) })
-        for (pl in listOf(pillEps, pillNext, pillAV)) pl.background = capsuleBg()
+        for (pl in listOf(pillEps, pillNext, pillAV)) M3Shape(pl, M3.TONAL_GLASS, 14f)
         if (nav != null && episodesProvider != null) applePills.addView(pillEps, LinearLayout.LayoutParams(WRAP, act.dp(40)).apply { marginEnd = act.dp(8) })
         if (nav?.hasNext == true) applePills.addView(pillNext, LinearLayout.LayoutParams(WRAP, act.dp(40)).apply { marginEnd = act.dp(8) })
         applePills.addView(pillAV, LinearLayout.LayoutParams(WRAP, act.dp(40)))
@@ -1836,6 +1856,9 @@ class SeekLine(ctx: android.content.Context) : View(ctx) {
     var secondary = 0; set(v) { field = v.coerceIn(0, 1000); invalidate() }
     var scrubbing = false; set(v) { field = v; invalidate() }
     var active = false; set(v) { field = v; invalidate() }
+    /** الجوال: شكل Material 3 Expressive — مسار سميك، جزء المشاهد متموج وقت التشغيل، ومقبض عمودي */
+    var expressive = false
+    var waving = false; set(v) { if (field != v) { field = v; invalidate() } }
     var onScrub: ((Int) -> Unit)? = null
     var onCommit: ((Int) -> Unit)? = null
     var onActive: ((Boolean) -> Unit)? = null
@@ -1843,12 +1866,15 @@ class SeekLine(ctx: android.content.Context) : View(ctx) {
     private val d = ctx.resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val r = android.graphics.RectF()
-    private val pad get() = 10 * d               // مكان للمؤشر على الأطراف
+    private val wave = android.graphics.Path()
+    private var phase = 0f
+    private val pad get() = (if (expressive) 14f else 10f) * d               // مكان للمؤشر على الأطراف
 
     fun thumbX(): Float = pad + (width - 2 * pad) * progress / 1000f
 
     override fun onDraw(c: android.graphics.Canvas) {
         super.onDraw(c)
+        if (expressive) { drawExpressive(c); return }
         val big = active || scrubbing
         val th = (if (big) 6f else 3f) * d
         val cy = height / 2f
@@ -1865,6 +1891,57 @@ class SeekLine(ctx: android.content.Context) : View(ctx) {
         if (isFocused) { paint.color = 0x73C8CCD4; c.drawCircle(x, cy, 13 * d, paint) }      // هالة رمادية (الريموت)
         paint.color = 0xFFE5484D.toInt()
         c.drawCircle(x, cy, (if (big) 9f else 6.5f) * d, paint)
+    }
+
+    private fun drawExpressive(c: android.graphics.Canvas) {
+        val big = active || scrubbing
+        val cy = height / 2f
+        val l = pad; val w = width - 2 * pad
+        val x = l + w * progress / 1000f
+        val th = (if (big) 8f else 6f) * d
+        val gap = (if (big) 5f else 7f) * d                 // فراغ حول المقبض
+        val primary = M3.PRIMARY
+        paint.style = android.graphics.Paint.Style.FILL
+        // المتبقي (مع المحمّل مسبقا أوضح)
+        fun seg(from: Float, to: Float, color: Int) {
+            if (to - from <= 0f) return
+            paint.color = color
+            r.set(from, cy - th / 2, to, cy + th / 2)
+            c.drawRoundRect(r, th / 2, th / 2, paint)
+        }
+        val restFrom = x + gap
+        seg(restFrom, l + w, 0x40FFFFFF)
+        seg(restFrom, maxOf(restFrom, l + w * secondary / 1000f), 0x66FFFFFF)
+        // المشاهد: متموج وقت التشغيل
+        val end = x - gap
+        if (end > l) {
+            if (waving && !big) {
+                val amp = 2.6f * d; val wl = 24f * d
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                paint.strokeWidth = th * 0.8f
+                paint.color = primary
+                wave.reset()
+                var px = l
+                wave.moveTo(px, cy + amp * kotlin.math.sin(phase + (px - l) / wl * 6.2831855f).toFloat())
+                while (px < end) {
+                    px = minOf(end, px + 3f * d)
+                    val fade = minOf(1f, (px - l) / (12f * d))          // يبدأ مستقيم من أول الشريط
+                    wave.lineTo(px, cy + amp * fade * kotlin.math.sin(phase + (px - l) / wl * 6.2831855f).toFloat())
+                }
+                c.drawPath(wave, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                phase = (phase + 0.12f) % 6.2831855f
+                postInvalidateOnAnimation()
+            } else seg(l, end, primary)
+        }
+        // المقبض: عمودي، ينحف وقت اللمس
+        val hw = (if (big) 3f else 5f) * d
+        val hh = minOf(height.toFloat(), 28f * d) * (if (big) 1f else 0.85f)
+        if (isFocused) { paint.color = 0x73C8CCD4; c.drawCircle(x, cy, 16 * d, paint) }
+        paint.color = primary
+        r.set(x - hw / 2, cy - hh / 2, x + hw / 2, cy + hh / 2)
+        c.drawRoundRect(r, hw / 2, hw / 2, paint)
     }
 
     private fun valueAt(x: Float) = (((x - pad) / (width - 2 * pad).coerceAtLeast(1f)) * 1000).toInt().coerceIn(0, 1000)

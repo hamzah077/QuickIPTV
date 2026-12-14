@@ -527,6 +527,12 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     }
 
     private fun heroParallax(@Suppress("UNUSED_PARAMETER") t: Int) {
+        // الإعلان طلع من الشاشة (أكثر من نصه): يكتم التيزر، ويرجع صوته لما يظهر
+        trailerWeb?.let { w ->
+            val pg = heroPager
+            val cov = pg != null && pg.height > 0 && IntArray(2).also { pg.getLocationOnScreen(it) }.let { it[1] + pg.height < pg.height / 2 }
+            if (w.getTag(R.id.hero_item) != cov) { w.setTag(R.id.hero_item, cov); HeroTeaser.cover(w, cov) }
+        }
         if (!phonePull) return
         heroPager?.let { pg -> for (i in 0 until pg.childCount) (pg.getChildAt(i) as? FrameLayout)?.let { heroFx(it) } }
     }
