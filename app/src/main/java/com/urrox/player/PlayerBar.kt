@@ -1898,8 +1898,8 @@ class SeekLine(ctx: android.content.Context) : View(ctx) {
         val cy = height / 2f
         val l = pad; val w = width - 2 * pad
         val x = l + w * progress / 1000f
-        val th = (if (big) 8f else 6f) * d
-        val gap = (if (big) 5f else 7f) * d                 // فراغ حول المقبض
+        val th = 8f * d                                     // مواصفة: المؤشر السميك 8dp
+        val gap = 4f * d                                    // مواصفة: فراغ 4dp بين المؤشر والمسار
         val primary = M3.PRIMARY
         paint.style = android.graphics.Paint.Style.FILL
         // المتبقي (مع المحمّل مسبقا أوضح)
@@ -1916,7 +1916,7 @@ class SeekLine(ctx: android.content.Context) : View(ctx) {
         val end = x - gap
         if (end > l) {
             if (waving && !big) {
-                val amp = 2.6f * d; val wl = 24f * d
+                val amp = 3f * d; val wl = 40f * d                // مواصفة: موجة 3dp وطول 40dp
                 paint.style = android.graphics.Paint.Style.STROKE
                 paint.strokeCap = android.graphics.Paint.Cap.ROUND
                 paint.strokeWidth = th * 0.8f
@@ -1935,6 +1935,9 @@ class SeekLine(ctx: android.content.Context) : View(ctx) {
                 postInvalidateOnAnimation()
             } else seg(l, end, primary)
         }
+        // نقطة نهاية المسار (stop indicator 4dp)
+        paint.color = primary
+        c.drawCircle(l + w - 4f * d, cy, 2f * d, paint)
         // المقبض: عمودي، ينحف وقت اللمس
         val hw = (if (big) 3f else 5f) * d
         val hh = minOf(height.toFloat(), 28f * d) * (if (big) 1f else 0.85f)

@@ -392,9 +392,9 @@ fun Context.button(label: String, iconRes: Int = 0, primary: Boolean = false, on
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         val tv = isTv()
-        val pad = dp(if (tv) 14 else 22)
+        val pad = dp(if (tv) 14 else 24)
         setPadding(pad, dp(if (tv) 10 else 14), pad, dp(if (tv) 10 else 14))
-        if (!tv) minimumHeight = dp(52)
+        if (!tv) minimumHeight = dp(56)            // مواصفة M3 Expressive: زر متوسط 56dp، هوامش 24dp
         isFocusable = true
         isClickable = true
         // التلفزيون: كبسولة بنفس نظام القائمة الجانبية — عادي رمادي شفاف خفيف (الأساسي أوضح شوي)،
@@ -403,10 +403,10 @@ fun Context.button(label: String, iconRes: Int = 0, primary: Boolean = false, on
         else M3Shape(this, if (primary) M3.PRIMARY else M3.TONAL, 16f, 0.97f)
         val fg = if (tv) C.TEXT else if (primary) M3.ON_PRIMARY else M3.ON_TONAL
         if (iconRes != 0) {
-            addView(icon(iconRes, fg, 18))
+            addView(icon(iconRes, fg, if (tv) 18 else 24))
             addView(View(context), LinearLayout.LayoutParams(dp(8), 1))
         }
-        addView(text(label, 14f, fg, bold = true))
+        addView(text(label, if (tv) 14f else 16f, fg, bold = true))
         setOnClickListener { onClick() }
         if (tv) { pressScale(); focusScale(1.04f) }
         else {
