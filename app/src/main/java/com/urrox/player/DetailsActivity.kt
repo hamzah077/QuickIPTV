@@ -2259,13 +2259,13 @@ class DetailsActivity : Activity() {
         episodes.refreshDl()
     }
 
-    /** الجوال عمودي: يشتغل فوق مكان الصورة. أفقي/تلفزيون: ملء الشاشة مباشرة. */
+    /** مثل الآيفون: زر التشغيل يفتح المشغل ملء الشاشة مباشرة (بدون مشغل صغير داخل الصفحة) والرجوع يرجع لصفحة العمل. */
     private fun play(url: String, key: String, title: String, sub: String, start: Long, type: String) {
         stopTeaser()
         val r = VodReq(url, key, title, sub, type)
         clearBackJob?.cancel()
         if (MiniDock.active) MiniDock.stop()        // شي ثاني شغال بالمشغل الصغير؟ نقفله (السيرفر يسمح باتصال واحد غالبا)
-        if (wide) { stopMini(); backToMini = r; openFull(r, start) } else startMini(r, start)
+        stopMini(); backToMini = null; openFull(r, start)
     }
 
     private fun openFull(r: VodReq, start: Long, handoff: Boolean = false) {

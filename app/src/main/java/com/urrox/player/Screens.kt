@@ -673,6 +673,8 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     /** تشغيل مباشر: الفيلم = المشغل على طول، المسلسل = صفحته تشغل تلقائي (تكمل من وين وصلت أو أول حلقة) */
     private fun playNow(v: Vod) {
         val api = Session.api
+        // مسلسل بدأته قبل: يكمل من حلقته على طول (بدون المرور بصفحة المسلسل)
+        if (v.isSeries) Store.seriesFrontier(v.id)?.takeIf { it.url.isNotEmpty() && !it.finished }?.let { a.playHistory(it); return }
         if (v.isSeries || api == null) {
             a.startActivity(Intent(a, DetailsActivity::class.java).putExtra("id", v.id).putExtra("series", v.isSeries)
                 .putExtra("name", v.name).putExtra("icon", v.icon).putExtra("ext", v.ext).putExtra("autoResume", true))
