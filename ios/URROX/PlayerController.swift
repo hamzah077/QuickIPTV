@@ -119,6 +119,7 @@ final class PlayerController {
 
     func play(_ r0: PlayRequest) {
         hostSwitches = 0
+        pipHandoff = false
         Keyboard.hide()                     // جاي من البحث؟ الكيبورد ينزل
         var r = r0
         // محمل بالجهاز؟ نشغله منه (بدون إنترنت)
@@ -149,6 +150,11 @@ final class PlayerController {
         if Self.engineFor(r.url) == .mpv || (r.type != "live" && !r.url.isFileURL) || (!r.url.isFileURL && Self.pick(r) == .mpv) {
             playMPV(r); return
         }
+        startAV(r)
+    }
+
+    /// يبدأ التشغيل بمشغل آبل. fallbackAfter: كم ثانية ننتظر قبل ما نحول لـ MPV لو ما بدأ
+    private func startAV(_ r: PlayRequest, fallbackAfter: Double = 2.5) {
         engine = .av
         // نفس هوية التطبيقات المعروفة: بعض السيرفرات تبطئ أو تحول الطلبات اللي بدونها
         let asset = AVURLAsset(url: r.url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": "IPTVSmartersPro"]])
@@ -162,6 +168,7 @@ final class PlayerController {
             Task { @MainActor in
                 guard let self, self.engine == .av, self.player.currentItem === it else { return }
                 // مشغل آبل ما قدر عليه؟ نحول لـ MPV تلقائيا
+                if st == .failed, self.pipHandoff { self.pipFailed(); return }
                 if st == .failed, var r = self.req {
                     // مشغل آبل ما قدر على البث؟ نجرب نفس القناة بصيغة TS على MPV (بعض السيرفرات HLS عندها خربان)
                     if r.type == "live", r.url.pathExtension.lowercased() == "m3u8" {
@@ -197,9 +204,10 @@ final class PlayerController {
         avStartTask?.cancel()
         let started = item
         avStartTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(2.5))        // آبل ما بدأ خلال ثانيتين ونص = MPV
+            try? await Task.sleep(for: .seconds(fallbackAfter))        // آبل ما بدأ خلال ثانيتين ونص = MPV
             guard !Task.isCancelled, let self, self.engine == .av, self.player.currentItem === started,
                   self.player.timeControlStatus != .playing, !self.userPaused, var rr = self.req else { return }
+            if self.pipHandoff { self.pipFailed(); return }       // تحويل الصورة داخل صورة ما بدأ: نرجع لـ MPV من نفس المكان
             Self.learn(rr, .av, secs: 8)          // آبل ما بدأ = بطيء مع هالسيرفر (المرات الجاية MPV أول)
             if rr.type == "live", rr.url.pathExtension.lowercased() == "m3u8" {
                 rr.url = rr.url.deletingPathExtension().appendingPathExtension("ts")
@@ -216,6 +224,7 @@ final class PlayerController {
         // أفلام وحلقات من السيرفر: تحميل متوازي (لو السيرفر ما يدعمه نرجع للعادي تلقائيا)
         let par = parallel ?? (r.type != "live" && !r.url.isFileURL)
         avStartTask?.cancel()
+        if pipHandoff { pipHandoff = false; PiP.shared.stop() }
         player.pause(); player.replaceCurrentItem(with: nil)
         clearTracks()
         engine = .mpv
@@ -251,6 +260,46 @@ final class PlayerController {
             MainActor.assumeIsolated { self?.mpvTick() }
         }
     }
+
+    // MARK: صورة داخل صورة للأفلام والحلقات
+    // MPV يرسم بـ Metal مباشرة وما يطلع صور يقدر مشغل آبل يعرضها بنافذة النظام، فلما تضغط الزر نكمل نفس الفيديو
+    // بمشغل آبل من نفس المكان (mp4/m4v/mov/m3u8 بس)، ولما تقفل النافذة أو ترجع للتطبيق نرجع لـ MPV من وين وصلنا
+
+    @ObservationIgnored private var pipHandoff = false
+    @ObservationIgnored private var pipBase: Double = 0       // مكان البداية لو النافذة انقفلت قبل ما يتجهز الفيديو
+
+    private static func avPlayable(_ u: URL) -> Bool { ["mp4", "m4v", "mov", "m3u8"].contains(u.pathExtension.lowercased()) }
+
+    /// الزر يظهر مع MPV لو الصيغة يشغلها مشغل آبل
+    var canPipHandoff: Bool {
+        guard engine == .mpv, PiP.shared.available, let r = req, r.type != "live" else { return false }
+        return Self.avPlayable(r.url)
+    }
+
+    /// زر صورة داخل صورة (يشتغل مع المحركين)
+    func pipButton() {
+        if engine == .av { PiP.shared.start(); return }
+        guard canPipHandoff, var r = req else { return }
+        r.start = max(position, 0)
+        pipBase = r.start
+        stopMPV()
+        pipHandoff = true
+        startAV(r, fallbackAfter: 10)
+        PiP.shared.start(within: 10)
+    }
+
+    /// النافذة انقفلت (أو رجعت للتطبيق): نكمل بـ MPV من نفس المكان
+    func pipEnded() {
+        guard pipHandoff, engine == .av, var r = req else { return }
+        pipHandoff = false
+        let paused = player.timeControlStatus == .paused
+        r.start = player.currentItem?.status == .readyToPlay && position > 1 ? position : pipBase
+        playMPV(r)
+        if paused { userPaused = true; mpv.pause(true) }
+    }
+
+    /// النافذة ما فتحت: نرجع لـ MPV بدون ما تحس
+    func pipFailed() { pipEnded() }
 
     private func stopMPV() {
         mpvTimer?.invalidate(); mpvTimer = nil
@@ -413,6 +462,7 @@ final class PlayerController {
 
     func stop(keepMini: Bool = false) {
         saveNow()
+        if pipHandoff { pipHandoff = false; PiP.shared.stop() }
         if !keepMini { mini = false }
         watchVod = nil
         watchLive = nil
