@@ -859,7 +859,7 @@ private struct RankedPoster: View {
         DetailsLink(vod: v) {
             VStack(alignment: .leading, spacing: 5) {
                 VodPoster(vod: v, radius: 12)
-                    .frame(width: 104, height: 156)
+                    .frame(width: ShelfSize.w, height: ShelfSize.h)
                     .overlay(alignment: .topLeading) {
                         Text(verbatim: "\(rank)")
                             .font(.system(size: 26, weight: .heavy, design: .rounded))
@@ -869,13 +869,20 @@ private struct RankedPoster: View {
                     }
                 Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
             }
-            .frame(width: 104, alignment: .leading)
+            .frame(width: ShelfSize.w, alignment: .leading)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text("\(rank). \(v.name)"))
         }
         .buttonStyle(.plain)
     }
+}
+
+/// مقاس بوسترات الرفوف بأسلوب Apple TV: بوستر عمودي ٢:٣ كبير، يبين منه رفين ونص تقريبا بالآيفون
+enum ShelfSize {
+    static var w: CGFloat { isPad ? 176 : 148 }
+    static var h: CGFloat { w * 1.5 }
+    static var gap: CGFloat { isPad ? 16 : 12 }
 }
 
 private struct RecentPoster: View {
@@ -888,7 +895,7 @@ private struct RecentPoster: View {
         DetailsLink(vod: v) {
             VStack(alignment: .leading, spacing: 5) {
             VodPoster(vod: v, radius: 12)
-                .frame(width: 104, height: 156)
+                .frame(width: ShelfSize.w, height: ShelfSize.h)
                 .overlay(alignment: .bottomTrailing) {
                     if v.added > 0 {
                         Text(Date(timeIntervalSince1970: TimeInterval(v.added)).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
@@ -901,7 +908,7 @@ private struct RecentPoster: View {
                 }
             Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
             }
-            .frame(width: 104, alignment: .leading)
+            .frame(width: ShelfSize.w, alignment: .leading)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
@@ -1394,7 +1401,7 @@ struct PhoneHomeTV: View {
         if topK.count >= 3 {
             header(String(localized: "الأكثر مشاهدة عندك"))
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
+                LazyHStack(alignment: .top, spacing: ShelfSize.gap) {
                     ForEach(Array(topK.enumerated()), id: \.element.id) { i, v in RankedPoster(v: v, rank: i + 1) }
                 }
                 .scrollTargetLayout().padding(.horizontal, 16)
@@ -1554,7 +1561,7 @@ struct PhoneHomeTV: View {
         if top.count >= 3 {
             header(String(localized: "الأكثر مشاهدة عندك"))
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
+                LazyHStack(alignment: .top, spacing: ShelfSize.gap) {
                     ForEach(Array(top.enumerated()), id: \.element.id) { i, v in RankedPoster(v: v, rank: i + 1) }
                 }
                 .scrollTargetLayout().padding(.horizontal, 16)
@@ -1619,7 +1626,7 @@ struct PhoneHomeTV: View {
         if !items.isEmpty {
             if D.self == EmptyView.self { header(title) } else { linkHeader(title, more) }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) { ForEach(items) { v in RecentPoster(v: v) } }
+                LazyHStack(alignment: .top, spacing: ShelfSize.gap) { ForEach(items) { v in RecentPoster(v: v) } }
                     .scrollTargetLayout().padding(.horizontal, 16)
             }
             .scrollTargetBehavior(.viewAligned)
