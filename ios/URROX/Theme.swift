@@ -350,7 +350,7 @@ struct GlassPress: ButtonStyle {
                     .allowsHitTesting(false)
             }
             .scaleEffect(pressed ? 1.12 : 1)
-            .animation(.calm(.spring(duration: 0.34, bounce: 0.45)), value: pressed)
+            .animation(.calm(.spring(duration: 0.45, bounce: 0.45)), value: pressed)
     }
 }
 
@@ -395,7 +395,7 @@ struct PressDim: ButtonStyle {
                     .scaleEffect(pressed ? 1.12 : 0.7)
             }
             .scaleEffect(pressed ? 1.1 : 1)
-            .animation(.calm(.spring(duration: 0.3, bounce: 0.45)), value: pressed)
+            .animation(.calm(.spring(duration: 0.45, bounce: 0.45)), value: pressed)
     }
 }
 
@@ -406,7 +406,7 @@ struct PressCard: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
             .opacity(configuration.isPressed ? 0.8 : 1)
-            .animation(.calm(.spring(duration: 0.28, bounce: 0.3)), value: configuration.isPressed)
+            .animation(.calm(.spring(duration: 0.45, bounce: 0.3)), value: configuration.isPressed)
     }
 }
 

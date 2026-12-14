@@ -448,14 +448,14 @@ final class PlayerController {
     /// طلعت من صفحة التشغيل وهو شغال: الجوال = يكمل في المشغل الصغير، الآيباد = يوقف
     func leftHost() {
         guard req != nil, !fullscreen, !PiP.shared.active, !mini else { return }
-        if Self.phone { withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { mini = true } } else { stop() }
+        if Self.phone { withAnimation(.calm(.spring(duration: 0.45, bounce: 0.05))) { mini = true } } else { stop() }
     }
 
     /// إغلاق المشغل المصغر (X): يتلاشى مكانه. mini يبقى لين يختفي (لو رجع false تكبر النافذة وهي تختفي)
     func closeMini() {
-        withAnimation(.calm(.easeOut(duration: 0.22))) { stop(keepMini: true) }
+        withAnimation(.calm(.smooth(duration: 0.4))) { stop(keepMini: true) }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .milliseconds(450))
             if req == nil { mini = false }
         }
     }

@@ -191,7 +191,7 @@ struct PlayerOverlay: View {
                         pc.autoFullscreen = false
                         pc.fullscreen = true                         // نفس حركة زر التكبير (يكبر ويلف)
                     } else {
-                        withAnimation(.calm(.spring(duration: 0.35, bounce: 0.3))) { pc.fsPull = 0 }
+                        withAnimation(.calm(.spring(duration: 0.45, bounce: 0.3))) { pc.fsPull = 0 }
                     }
                     return
                 }
@@ -252,11 +252,11 @@ struct PlayerOverlay: View {
                     .transition(.move(edge: AppLang.direction == .rightToLeft ? .leading : .trailing))
             }
         }
-        .animation(.calm(.easeOut(duration: 0.2)), value: visible)
-        .animation(.calm(.spring(duration: 0.32, bounce: 0.08)), value: showChannels)
-        .animation(.calm(.spring(duration: 0.32, bounce: 0.08)), value: showEpisodes)
+        .animation(.calm(.smooth(duration: 0.4)), value: visible)
+        .animation(.calm(.spring(duration: 0.45, bounce: 0.08)), value: showChannels)
+        .animation(.calm(.spring(duration: 0.45, bounce: 0.08)), value: showEpisodes)
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
-        .animation(.calm(.easeOut(duration: 0.2)), value: toast)
+        .animation(.calm(.smooth(duration: 0.4)), value: toast)
         .onAppear { scheduleHide() }
         .onChange(of: visible) { _, v in if !v { vtab = nil } }
         // ملء الشاشة: القائمة داخل المشغل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
@@ -566,7 +566,7 @@ struct PlayerOverlay: View {
         let on = vtab == tab
         return Button {
             hideTask?.cancel()
-            withAnimation(.calm(.smooth(duration: 0.38))) { vtab = on ? nil : tab }
+            withAnimation(.calm(.smooth(duration: 0.45))) { vtab = on ? nil : tab }
             if on { scheduleHide() }
         } label: {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
@@ -640,10 +640,10 @@ struct PlayerOverlay: View {
             .onEnded { d in
                 let close = panelDrag > 80 || (panelDrag > 20 && d.predictedEndTranslation.height > 260)
                 if close {
-                    withAnimation(.calm(.smooth(duration: 0.3))) { vtab = nil; panelDrag = 0 }
+                    withAnimation(.calm(.smooth(duration: 0.45))) { vtab = nil; panelDrag = 0 }
                     scheduleHide()
                 } else {
-                    withAnimation(.calm(.smooth(duration: 0.3))) { panelDrag = 0 }
+                    withAnimation(.calm(.smooth(duration: 0.45))) { panelDrag = 0 }
                 }
             })
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1501,7 +1501,7 @@ struct FullscreenPlayer: View {
             let o = UIDevice.current.orientation
             guard shown, o == .landscapeLeft || o == .landscapeRight else { return }
             let a: Double = o == .landscapeRight ? -90 : 90
-            if a != angle { withAnimation(.calm(.easeInOut(duration: 0.35))) { angle = a } }
+            if a != angle { withAnimation(.calm(.smooth(duration: 0.5))) { angle = a } }
         }
         .onAppear {
             // اتجاه اللفة حسب مسكة الجوال
@@ -1523,7 +1523,7 @@ struct FullscreenPlayer: View {
                 withAnimation(.calm(.spring(duration: 0.48, bounce: 0))) { shown = true }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(380))
-                    withAnimation(.calm(.easeOut(duration: 0.2))) { settled = true }
+                    withAnimation(.calm(.smooth(duration: 0.4))) { settled = true }
                 }
             }
         }
@@ -1547,7 +1547,7 @@ struct FullscreenPlayer: View {
             if wasLandscape { Orientation.set(.portrait) }
             Task { @MainActor in
                 if wasLandscape { try? await Task.sleep(for: .milliseconds(420)) }
-                withAnimation(.calm(.spring(duration: 0.42, bounce: 0))) { shown = false }
+                withAnimation(.calm(.spring(duration: 0.55, bounce: 0))) { shown = false }
                 try? await Task.sleep(for: .milliseconds(400))
                 pc.stop()
                 var t = Transaction(); t.disablesAnimations = true
@@ -1574,7 +1574,7 @@ struct FullscreenPlayer: View {
     private func shrink() {
         // أسلوب Apple TV: ✕ يقفل التشغيل ويرجعك للصفحة (الفيلم من صفحته، والمباشر كذلك) — بدون مشغل صغير
         let apple = pc.appleFull
-        withAnimation(.calm(.spring(duration: 0.4, bounce: 0.04))) { shown = false }
+        withAnimation(.calm(.spring(duration: 0.52, bounce: 0.04))) { shown = false }
         // الإنهاء بعد مدة الحركة (مو على «انتهت الحركة»: لو انقطعت الحركة ما كان ينقفل = ✕ ما يسوي شي)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(380))

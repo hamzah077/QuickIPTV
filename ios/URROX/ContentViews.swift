@@ -162,7 +162,7 @@ struct LiveView: View {
             if pc.isLive {
                 if current == nil { current = model.channels.first { "live:\($0.id)" == pc.req?.key } }
                 // الآيباد: رجعت للمباشر = يكبر هنا (الجوال: القناة بصفحتها الخاصة)
-                if pc.mini && !PlayerController.phone { withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { pc.mini = false } }
+                if pc.mini && !PlayerController.phone { withAnimation(.calm(.spring(duration: 0.45, bounce: 0.05))) { pc.mini = false } }
             }
         }
         // طلعت من صفحة المباشر: الجوال = يكمل في المشغل الصغير تحت، الآيباد = يوقف
@@ -404,7 +404,7 @@ struct LiveView: View {
                 .transition(.opacity)
             }
         }
-        .animation(.calm(.smooth(duration: 0.3)), value: home)
+        .animation(.calm(.smooth(duration: 0.45)), value: home)
         .scrollDismissesKeyboard(.interactively)
         .sensoryFeedback(.impact(weight: .light), trigger: current?.id)        // اهتزاز خفيف لما تفتح قناة
         .overlay {
@@ -428,7 +428,7 @@ struct LiveView: View {
                 Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let all {
-                    Button { withAnimation(.calm(.smooth(duration: 0.3))) { cat = all } } label: { Text("الكل").font(.callout.weight(.medium)).foregroundStyle(Theme.muted) }
+                    Button { withAnimation(.calm(.smooth(duration: 0.45))) { cat = all } } label: { Text("الكل").font(.callout.weight(.medium)).foregroundStyle(Theme.muted) }
                         .buttonStyle(.plain)
                 }
             }
@@ -476,7 +476,7 @@ struct LiveView: View {
 
     private func categoryRow(_ name: String, _ id: String, _ n: Int, last: Bool) -> some View {
         let logo = id == Self.allCat ? nil : catLogos[id]?.first
-        return Button { withAnimation(.calm(.smooth(duration: 0.3))) { cat = id } } label: {
+        return Button { withAnimation(.calm(.smooth(duration: 0.45))) { cat = id } } label: {
             HStack(spacing: 12) {
                 // شعار أول قناة (وإذا ما فيه: أول حرف من اسم التصنيف، و«كل القنوات» أيقونة الشبكة)
                 RoundedRectangle(cornerRadius: 10, style: .continuous).fill(logo == nil ? Color.white.opacity(0.1) : Color.white)
@@ -514,7 +514,7 @@ struct LiveView: View {
     private func phoneChip(_ t: String, _ id: String, icon: String? = nil) -> some View {
         let on = cat == id
         // المختارة: الكبسولة البيضاء تنزلق لها من اللي قبلها (نابض ناعم) — والقنوات تتبدل بتلاشي
-        return Button { withAnimation(.calm(.spring(duration: 0.35, bounce: 0.18))) { cat = id } } label: {
+        return Button { withAnimation(.calm(.spring(duration: 0.45, bounce: 0.18))) { cat = id } } label: {
             Label { Text(t) } icon: { if let icon { Image(systemName: icon) } }
                 .labelStyle(.titleAndIcon)
                 .font(.subheadline).fontWeight(on ? .semibold : .regular)
@@ -537,7 +537,7 @@ struct LiveView: View {
             pc.openSource = (TouchPoint.recent.map { CGRect(origin: $0, size: .zero) } ?? LiveOpen.source)?.pressPoint(width: 90)
             LiveOpen.source = nil
             current = ch
-            withAnimation(.calm(.spring(duration: 0.35, bounce: 0.05))) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
+            withAnimation(.calm(.spring(duration: 0.45, bounce: 0.05))) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
         } else { play(ch, list: model.channels.filter { $0.categoryId == ch.categoryId }) }
     }
 
@@ -1045,7 +1045,7 @@ struct DetailsView: View {
             guard vod.isSeries, tmSeasons[season] == nil else { return }
             let n = season
             let m = await TMDB.season(vod, n)
-            if !m.isEmpty { withAnimation(.calm(.easeOut(duration: 0.25))) { tmSeasons[n] = m } }
+            if !m.isEmpty { withAnimation(.calm(.smooth(duration: 0.45))) { tmSeasons[n] = m } }
         }
     }
 
@@ -1129,7 +1129,7 @@ struct DetailsView: View {
         while !finished.v, Date().timeIntervalSince(start) < 1.5, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(40))
         }
-        withAnimation(.calm(.easeOut(duration: 0.35))) { ready = true }
+        withAnimation(.calm(.smooth(duration: 0.6))) { ready = true }
     }
 
     /// المسافة من فوق الشاشة (تحت الساعة) — ثابتة من النافذة، ما تتغير وقت الحركات
@@ -1181,7 +1181,7 @@ struct DetailsView: View {
         .padding(.horizontal, 16)
         .padding(.top, Self.topInset)
         .ignoresSafeArea(edges: .top)
-        .animation(.calm(.easeOut(duration: 0.25)), value: teaserShown)
+        .animation(.calm(.smooth(duration: 0.45)), value: teaserShown)
     }
 
     /// زر التشغيل: لو فيه «وين وصلت» = ▶ وخط التقدم والوقت الباقي (زي Apple TV)، غير كذا «تشغيل»
@@ -1285,7 +1285,7 @@ struct DetailsView: View {
         // أفقي: العنوان والبوستر يسار (حتى بالعربي)، وزر الرجوع يبقى يمين
         .environment(\.layoutDirection, land ? .leftToRight : AppLang.direction)
         .task(id: "teaser|\(heroTrailerOn)|\(pc.req == nil)") {
-            if teaser != nil { withAnimation(.calm(.easeOut(duration: 0.3))) { teaser = nil; teaserShown = false } }
+            if teaser != nil { withAnimation(.calm(.smooth(duration: 0.54))) { teaser = nil; teaserShown = false } }
             guard heroTrailerOn, pc.req == nil else { return }
             // القائمة تتجهز من لحظة الضغط (DetailsNav.open) — هنا ننتظر بس لين تخلص حركة الفتح تقريباً (قبل: ٠٫٨ث + بعدها يبدأ الطلب)
             let t0 = Date()
@@ -1324,9 +1324,9 @@ struct DetailsView: View {
             if !url.isEmpty { Poster(url: url, radius: 0, placeholder: false).id(url).transition(.opacity) }
             if let t = teaser {
                 HeroTrailer(videoID: t,
-                            onPlaying: { withAnimation(.calm(.easeOut(duration: 0.35))) { teaserShown = true } },
-                            onEnd: { withAnimation(.calm(.easeInOut(duration: 0.5))) { teaserShown = false; teaser = nil } },
-                            onHide: { withAnimation(.calm(.easeOut(duration: 0.2))) { teaserShown = false } },
+                            onPlaying: { withAnimation(.calm(.smooth(duration: 0.6))) { teaserShown = true } },
+                            onEnd: { withAnimation(.calm(.smooth(duration: 0.5))) { teaserShown = false; teaser = nil } },
+                            onHide: { withAnimation(.calm(.smooth(duration: 0.4))) { teaserShown = false } },
                             muted: HeroSound.shared.muted || heroCovered,
                             cc: HeroCaptions.shared.on)
                     .id(t)
@@ -1340,7 +1340,7 @@ struct DetailsView: View {
             HeroShade()            // من تحت: يذوب بلون الصفحة (الرمادي والبلر عند العنوان بس)
         }
         .modifier(ExtendUnderSidebar())          // الخلفية تمتد ورا القائمة الجانبية مغبشة (بدون فراغ أسود)
-        .animation(.calm(.easeOut(duration: 0.3)), value: url)
+        .animation(.calm(.smooth(duration: 0.54)), value: url)
         .allowsHitTesting(false)
     }
 
@@ -1395,7 +1395,7 @@ struct DetailsView: View {
         .background(alignment: .top) { heroArt(W) }
         // التيزر ورا البوستر الكبير (زي الرئيسية): يبدأ بعد ما تستقر الصفحة، ويوقف لو شغلت شي
         .task(id: "teaser|\(heroTrailerOn)|\(pc.req == nil)") {
-            if teaser != nil { withAnimation(.calm(.easeOut(duration: 0.3))) { teaser = nil; teaserShown = false } }
+            if teaser != nil { withAnimation(.calm(.smooth(duration: 0.54))) { teaser = nil; teaserShown = false } }
             guard heroTrailerOn, pc.req == nil else { return }
             // القائمة تتجهز من لحظة الضغط (DetailsNav.open) — هنا ننتظر بس لين تخلص حركة الفتح تقريباً (قبل: ٠٫٨ث + بعدها يبدأ الطلب)
             let t0 = Date()
@@ -1458,9 +1458,9 @@ struct DetailsView: View {
                         // التيزر ورا البوستر (التيزر أول، وإذا ما فيه = التريلر): يطلع بتلاشي هادي أول ما يبدأ يعرض
                         if let t = teaser {
                             HeroTrailer(videoID: t,
-                                        onPlaying: { withAnimation(.calm(.easeOut(duration: 0.35))) { teaserShown = true } },
-                                        onEnd: { withAnimation(.calm(.easeInOut(duration: 0.5))) { teaserShown = false; teaser = nil } },
-                                        onHide: { withAnimation(.calm(.easeOut(duration: 0.2))) { teaserShown = false } },
+                                        onPlaying: { withAnimation(.calm(.smooth(duration: 0.6))) { teaserShown = true } },
+                                        onEnd: { withAnimation(.calm(.smooth(duration: 0.5))) { teaserShown = false; teaser = nil } },
+                                        onHide: { withAnimation(.calm(.smooth(duration: 0.4))) { teaserShown = false } },
                                         muted: HeroSound.shared.muted || heroCovered,
                             cc: HeroCaptions.shared.on)
                                 .id(t)
@@ -1472,9 +1472,9 @@ struct DetailsView: View {
                         if teaserShown { HeroCaptionText(topPadding: Self.topInset + 46 + 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top) }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .animation(.calm(.easeOut(duration: 0.3)), value: url)
+                    .animation(.calm(.smooth(duration: 0.54)), value: url)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < $0.size.height * 0.5 } action: { v in
-                        if v != heroCovered { withAnimation(.calm(.easeOut(duration: 0.25))) { heroCovered = v } }
+                        if v != heroCovered { withAnimation(.calm(.smooth(duration: 0.45))) { heroCovered = v } }
                     }
                     .parallaxScroll(height: g.size.height)
                 } }
@@ -2328,14 +2328,14 @@ struct DetailsView: View {
             async let col = TMDB.collection(vod)
             async let ov = TMDB.overview(vod)
             let (cc, vv, co, o) = await (c, v, col, ov)
-            withAnimation(.calm(.easeOut(duration: 0.25))) {
+            withAnimation(.calm(.smooth(duration: 0.45))) {
                 tmCast = cc; tmVideos = vv; tmCollection = co
                 if let o { tmPlot = o; plot = o }
             }
         }
-        if isPad, padBackdrop == nil { Task { let b = await TMDB.backdrop(vod) ?? ""; withAnimation(.calm(.easeOut(duration: 0.3))) { padBackdrop = b } } }
+        if isPad, padBackdrop == nil { Task { let b = await TMDB.backdrop(vod) ?? ""; withAnimation(.calm(.smooth(duration: 0.54))) { padBackdrop = b } } }
         // شعار اسم الفيلم من TMDB
-        if logoURL == nil { Task { let l = await TMDB.logo(vod) ?? ""; withAnimation(.calm(.easeOut(duration: 0.25))) { logoURL = l } } }
+        if logoURL == nil { Task { let l = await TMDB.logo(vod) ?? ""; withAnimation(.calm(.smooth(duration: 0.45))) { logoURL = l } } }
         // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
         if tmdbPoster.isEmpty && !tmdbDone {
             Task { if let p = await TMDB.poster(vod) { tmdbPoster = p }; tmdbDone = true }
@@ -2814,7 +2814,7 @@ struct TopBar: ViewModifier {
     /// الكبسولة تتمدد/ترجع بحركة ناعمة (بس الشريط اللي فوق يتحرك، مو الصفحة)
     private func toggle() {
         if open { focused = false; text = ""; query = "" }
-        withAnimation(.calm(.spring(duration: 0.38, bounce: 0.12))) { open.toggle() }
+        withAnimation(.calm(.spring(duration: 0.49, bounce: 0.12))) { open.toggle() }
     }
 
     /// ينتظر 200ms من آخر حرف وبعدها يعطي الصفحة النص — المسح فوري
@@ -2919,7 +2919,7 @@ struct HistoryDestination: View {
         if UserDefaults.standard.object(forKey: "heroTrailer") as? Bool ?? true { Task { _ = await TMDB.trailers(vod, teaserFirst: true) } }
         shared.atTop = true
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
-        let a: Animation = source != nil ? .spring(duration: 0.42, bounce: 0.08) : .timingCurve(0.2, 0, 0, 1, duration: 0.32)
+        let a: Animation = source != nil ? .spring(duration: 0.55, bounce: 0.05) : .smooth(duration: 0.5)
         withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
     }
     @MainActor static func close(animated: Bool = true) {
@@ -3166,7 +3166,7 @@ struct DetailsOverlay: View {
                 if let t = tint { LinearGradient(colors: [t, Theme.bg], startPoint: .top, endPoint: .bottom).frame(height: 720).transition(.opacity) }
             }
             .ignoresSafeArea()
-            .animation(.calm(.easeInOut(duration: 0.5)), value: tint)
+            .animation(.calm(.smooth(duration: 0.5)), value: tint)
         }
         .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
         .environment(\.layoutDirection, dir)                  // الصفحة نفسها بلغتها (عربي/إنجليزي)
@@ -3224,7 +3224,7 @@ struct DetailsOverlay: View {
                         if pull > 170 || (pull > 70 && d.predictedEndTranslation.height > 520) {
                             close()
                         } else {
-                            withAnimation(.calm(.spring(duration: 0.3, bounce: 0.2))) { pull = 0 }
+                            withAnimation(.calm(.spring(duration: 0.45, bounce: 0.2))) { pull = 0 }
                         }
                         return
                     }
@@ -3243,10 +3243,10 @@ struct DetailsOverlay: View {
         guard !flying, !faded else { return }
         // من الإعلان الكبير: الصفحة ما تصغر ولا تتحرك — تذوب بمكانها وتكشف الإعلان تحتها (نفس مبدأ الفتح)
         if item.heroImage != nil {
-            withAnimation(.calm(.easeInOut(duration: 0.34))) { faded = true } completion: { DetailsNav.close(animated: false) }
+            withAnimation(.calm(.smooth(duration: 0.5))) { faded = true } completion: { DetailsNav.close(animated: false) }
             return
         }
-        withAnimation(.calm(.timingCurve(0.3, 0.1, 0.15, 1, duration: 0.36))) { flying = true }
+        withAnimation(.calm(.smooth(duration: 0.55))) { flying = true }
         // تذوب بآخر الطريق (فوق البوستر نفسه) — وأول ما تختفي تنشال
         withAnimation(.calm(.easeIn(duration: 0.16).delay(0.2))) { faded = true } completion: {
             DetailsNav.close(animated: false)
@@ -3388,7 +3388,7 @@ struct SettingsView: View {
         .sheet(item: $viewing) { a in NavigationStack { AccountDetailsView(accountId: a.id) } }
         // نافذة تحديث القوائم فوق الإعدادات
         .overlay { if inSheet && model.updPopup { UpdatePopup().transition(.opacity) } }
-        .animation(.calm(.easeOut(duration: 0.2)), value: model.updPopup)
+        .animation(.calm(.smooth(duration: 0.4)), value: model.updPopup)
     }
 }
 
@@ -3454,7 +3454,7 @@ private struct TrackScrolled: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 6 }) { _, v in
-                withAnimation(.calm(.easeOut(duration: 0.2))) { scrolled = v }
+                withAnimation(.calm(.smooth(duration: 0.4))) { scrolled = v }
             }
         } else {
             content

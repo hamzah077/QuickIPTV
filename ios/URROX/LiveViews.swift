@@ -292,7 +292,7 @@ struct LiveChannelPage: View {
 
     private func segButton(_ t: String, _ i: Int, _ sel: Int) -> some View {
         let on = sel == i
-        return Button { withAnimation(.calm(.snappy(duration: 0.25))) { tab = i } } label: {
+        return Button { withAnimation(.calm(.snappy(duration: 0.35))) { tab = i } } label: {
             Text(t).font(.subheadline.weight(on ? .semibold : .medium)).lineLimit(1)
                 .foregroundStyle(on ? Color.primary : Theme.muted)
                 .frame(maxWidth: .infinity).frame(height: 38)
