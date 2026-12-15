@@ -244,7 +244,7 @@ struct DetailScreen: View {
                 .lineLimit(plotExpanded ? nil : 3)
                 .foregroundStyle(.primary.opacity(0.85))
             if detail.plot.count > 160 {
-                Button(plotExpanded ? "Less" : "More") { withAnimation(Motion.standard) { plotExpanded.toggle() } }
+                Button(plotExpanded ? LocalizedStringKey("Less") : LocalizedStringKey("More")) { withAnimation(Motion.standard) { plotExpanded.toggle() } }
                     .font(.footnote.weight(.bold))
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)

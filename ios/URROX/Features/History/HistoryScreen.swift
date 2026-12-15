@@ -19,7 +19,7 @@ struct HistoryScreen: View {
                                 Button("Remove", systemImage: "trash", role: .destructive) { model.removeHistory(h) }
                             }
                             .contextMenu {
-                                Button(h.type == "live" ? "Watch" : "Resume", systemImage: "play.fill") { open(h) }
+                                Button(h.type == "live" ? LocalizedStringKey("Watch") : LocalizedStringKey("Resume"), systemImage: "play.fill") { open(h) }
                                 if h.type != "live" {
                                     Button("Go to Details", systemImage: "info.circle") { AppRouter.shared.push(.vod(PlaybackLauncher.vod(for: h))) }
                                 }

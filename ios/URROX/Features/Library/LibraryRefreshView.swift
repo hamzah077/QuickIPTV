@@ -10,7 +10,7 @@ struct LibraryRefreshView: View {
         VStack(spacing: 0) {
             if fullScreen { Spacer() }
             VStack(spacing: 8) {
-                Text(model.updating ? "Preparing your library" : "Ready")
+                Text(model.updating ? LocalizedStringKey("Preparing your library") : LocalizedStringKey("Ready"))
                     .font(fullScreen ? .title.weight(.bold) : .title3.weight(.bold))
                     .contentTransition(.opacity)
                 Text("\(model.updTotal)%")

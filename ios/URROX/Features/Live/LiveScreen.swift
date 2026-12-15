@@ -43,7 +43,7 @@ struct LiveScreen: View {
                             }
                             .contextMenu {
                                 Button("Watch", systemImage: "play.fill") { PlaybackLauncher.playChannel(ch, in: list) }
-                                Button(favIds.contains(ch.id) ? "Remove from Favorites" : "Add to Favorites",
+                                Button(favIds.contains(ch.id) ? LocalizedStringKey("Remove from Favorites") : LocalizedStringKey("Add to Favorites"),
                                        systemImage: favIds.contains(ch.id) ? "heart.slash" : "heart") { model.toggleFav("live:\(ch.id)") }
                                 NavigationLink(value: Route.channel(ch)) { Label("Channel Details", systemImage: "info.circle") }
                                 Button("Link Program Guide", systemImage: "list.bullet.rectangle") { linking = ch }

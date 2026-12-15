@@ -10,7 +10,7 @@ options:
       buildPhase: resources
   deploymentTarget:
     iOS: "26.0"
-  developmentLanguage: ar
+  developmentLanguage: en
 packages:
   # MPV (FFmpeg): يشغّل كل الصيغ (MKV، AVI، TS…) اللي مشغّل آبل ما يدعمها، ويفتح سيرفرات IPTV أسرع (نسخة LGPL)
   MPVKit:
@@ -21,7 +21,7 @@ settings:
     SWIFT_VERSION: "5.10"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_LANGUAGE: ar
+    DEVELOPMENT_LANGUAGE: en
 targets:
   URROX:
     type: application
@@ -51,8 +51,8 @@ targets:
       properties:
         CFBundleDisplayName: "URROX Player"
         # اللغات: العربي (الأساسي) والإنجليزي — يطلع خيار اللغة في إعدادات الجوال ← URROX
-        CFBundleDevelopmentRegion: ar
-        CFBundleLocalizations: [ar, en]
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, ar]
         UILaunchScreen: {}
         CADisableMinimumFrameDurationOnPhone: true      # ١٢٠ فريم على آيفون ProMotion
         UIBackgroundModes: [audio]              # صورة داخل صورة + الصوت بالخلفية

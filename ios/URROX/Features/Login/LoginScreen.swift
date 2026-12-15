@@ -62,7 +62,7 @@ struct LoginScreen: View {
                 .kerning(6)
                 .foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
-            Text(form.editing == nil ? "Sign in with your Xtream Codes account." : "Edit your account details.")
+            Text(form.editing == nil ? LocalizedStringKey("Sign in with your Xtream Codes account.") : LocalizedStringKey("Edit your account details."))
                 .font(.callout)
                 .foregroundStyle(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
@@ -152,7 +152,7 @@ struct LoginScreen: View {
             Button(action: submit) {
                 HStack(spacing: 10) {
                     if form.busy { ProgressView().tint(.black) }
-                    Text(form.editing == nil ? "Sign In" : "Save")
+                    Text(form.editing == nil ? LocalizedStringKey("Sign In") : LocalizedStringKey("Save"))
                 }
                 .font(.headline)
                 .foregroundStyle(.black)

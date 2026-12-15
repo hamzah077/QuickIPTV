@@ -48,7 +48,7 @@ struct ChannelDetailScreen: View {
             }
             Section("Schedule") {
                 if today.isEmpty {
-                    Text(nn.all.isEmpty ? "No program guide for this channel." : "Nothing else scheduled today.")
+                    Text(nn.all.isEmpty ? LocalizedStringKey("No program guide for this channel.") : LocalizedStringKey("Nothing else scheduled today."))
                         .foregroundStyle(.secondary)
                     Button("Link Program Guide", systemImage: "list.bullet.rectangle") { linking = true }
                 } else {

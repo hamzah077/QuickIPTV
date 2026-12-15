@@ -19,7 +19,7 @@ struct PosterLink: View {
         .buttonStyle(.lift)
         .contextMenu {
             Button("Play", systemImage: "play.fill") { PlaybackLauncher.play(vod) }
-            Button(model.isFav(key) ? "Remove from Favorites" : "Add to Favorites",
+            Button(model.isFav(key) ? LocalizedStringKey("Remove from Favorites") : LocalizedStringKey("Add to Favorites"),
                    systemImage: model.isFav(key) ? "heart.slash" : "heart") { model.toggleFav(key) }
         } preview: {
             PosterLockup(vod: vod, width: 220, showsTitle: false)
