@@ -1129,7 +1129,7 @@ struct DetailsView: View {
         while !finished.v, Date().timeIntervalSince(start) < 1.5, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(40))
         }
-        withAnimation(.calm(.smooth(duration: 0.6))) { ready = true }
+        withAnimation(.calm(.smooth(duration: 0.4))) { ready = true }
     }
 
     /// المسافة من فوق الشاشة (تحت الساعة) — ثابتة من النافذة، ما تتغير وقت الحركات
@@ -2907,6 +2907,8 @@ struct HistoryDestination: View {
     @ObservationIgnored var atTop = true
     /// سحبة الإغلاق شغالة (صورة الواجهة ما تكبر وقتها)
     var closing = false
+    /// سحبة الرجوع من الطرف (صفحة الإعلان): كم نزحت الصفحة بعرض الشاشة — الصفحة اللي تحتها تتحرك معها
+    var edgeX: CGFloat = 0
 
     /// [heroImage]: صورة الإعلان الكبير (الحركة تبدأ منها بنفس مقاسها ومكانها)
     @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil, heroImage: String? = nil) {
@@ -2919,12 +2921,14 @@ struct HistoryDestination: View {
         if UserDefaults.standard.object(forKey: "heroTrailer") as? Bool ?? true { Task { _ = await TMDB.trailers(vod, teaserFirst: true) } }
         shared.atTop = true
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
-        let a: Animation = source != nil ? .spring(duration: 0.55, bounce: 0.05) : .smooth(duration: 0.5)
+        // من الإعلان الكبير: انزلاق من الجنب (دفع صفحة عادي زي Apple TV)
+        let a: Animation = heroImage != nil ? .smooth(duration: 0.42) : (source != nil ? .spring(duration: 0.55, bounce: 0.05) : .smooth(duration: 0.5))
         withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
     }
     @MainActor static func close(animated: Bool = true) {
         let toPoster = shared.item?.source != nil
-        if animated { withAnimation(.calm(toPoster ? .spring(duration: 0.38, bounce: 0) : .easeIn(duration: 0.2))) { shared.item = nil } }
+        let slide = shared.item?.heroImage != nil
+        if animated { withAnimation(.calm(slide ? .smooth(duration: 0.4) : (toPoster ? .spring(duration: 0.38, bounce: 0) : .easeIn(duration: 0.2)))) { shared.item = nil } }
         else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { shared.item = nil } }
     }
 }
@@ -2939,7 +2943,7 @@ struct DetailsLink<L: View>: View {
     var body: some View {
         // الآيفون والآيباد: نفس الحركة (الصفحة تكبر من البوستر، أسلوب Apple TV)
         Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect) } label: { label() }
-            .buttonStyle(.plain)
+            .buttonStyle(LiftPress())          // البوستر يرتفع بظل لحظة الضغط (زي Apple TV)
             // مكان البوستر ينحفظ بدون ما يعيد رسم الرابط (التمرير ما يصير فيه لاق)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
     }
@@ -3031,8 +3035,8 @@ struct ZoomIn: ViewModifier, Animatable {
         set { p = newValue }
     }
     /// المدة كاملة، ونصيب التكبير منها
-    static let duration = 0.72
-    static let split = 0.42
+    static let duration = 0.6
+    static let split = 0.33
 
     func body(content: Content) -> some View {
         let W = max(screen.width, 1), H = max(screen.height, 1)
@@ -3129,6 +3133,8 @@ struct DetailsOverlay: View {
     /// السحب لتحت: الصفحة تنزل مع إصبعك
     @State private var pull: CGFloat = 0
     @State private var pulling = false
+    /// سحبة الرجوع من الطرف شغالة (صفحة الإعلان تتبع الإصبع)
+    @State private var edging = false
     /// الرجوع للبوستر: الصفحة تطير من مكانها (حتى لو مسحوبة) لين البوستر بالضبط، وتذوب فيه — بعدها تنشال بدون حركة
     /// (قبل: الحركة تبدأ من مكان غلط بعد السحب، وتوقف شبه شفافة فوق البوستر لين يخلص النابض = شبح يبقى شوي ويختفي)
     @State private var flying = false
@@ -3155,6 +3161,7 @@ struct DetailsOverlay: View {
         // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
         let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
         let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.9)
+        let edge = DetailsNav.shared.edgeX * (dir == .rightToLeft ? -1 : 1)
         let card = flying || pull > 0
 
         // بدون NavigationStack (الأزرار فوق نرسمها بأنفسنا) — والمنطقة الآمنة تنشال من الحاوية برا (PhoneShell)
@@ -3178,12 +3185,12 @@ struct DetailsOverlay: View {
                 .offset(y: card ? 0 : -1000)
         }
         .scaleEffect(scale, anchor: .center)
-        .offset(x: dx, y: dy)
+        .offset(x: dx + edge, y: dy)
         .opacity(faded ? 0 : 1)
         .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
         .allowsHitTesting(!flying && !faded)
         // الفتح: الصفحة تكبر من البوستر — كل فريم محسوب من تقدم واحد (قبل: انتقال SwiftUI يوصل ٩٣٪ وينط للشاشة كاملة بفريم واحد)
-        .modifier(ZoomIn(p: item.source == nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen, poster: item.heroImage ?? VodPoster.url(item.vod), heroSized: item.heroImage != nil))
+        .modifier(ZoomIn(p: item.source == nil || item.heroImage != nil || reduceMotion ? 1 : zoomP, rect: item.source ?? .zero, screen: Self.screen, poster: item.heroImage ?? VodPoster.url(item.vod), heroSized: item.heroImage != nil))
         .environment(\.layoutDirection, .leftToRight)       // الإزاحة بالإحداثيات الفعلية للشاشة
         // مكان الصفحة: بس لما تكون بمقاسها الكامل — وقت التكبير يتغير كل فريم، وكل تغيير يعيد بناء الصفحة كاملة (= تقطيع)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
@@ -3191,7 +3198,7 @@ struct DetailsOverlay: View {
             if !flying, abs(r.width - Self.screen.width) < 2 || (isPad && zoomP >= 1), r != frame { frame = r }
         }
         .onAppear {
-            guard item.source != nil, !reduceMotion, zoomP < 1 else { return }
+            guard item.source != nil, item.heroImage == nil, !reduceMotion, zoomP < 1 else { return }
             // تقدم خطي، والمنحنيات محسوبة داخل ZoomIn لكل مرحلة (تكبير البطاقة ثم ظهور المحتوى)
             withAnimation(.calm(.linear(duration: ZoomIn.duration))) { zoomP = 1 }
         }
@@ -3202,6 +3209,18 @@ struct DetailsOverlay: View {
             DragGesture(minimumDistance: 14)
                 .onChanged { d in
                     guard !flying else { return }
+                    // صفحة الإعلان: سحبة الرجوع من الطرف تتبع الإصبع، والصفحة اللي تحتها تظهر معها (زي الرجوع العادي)
+                    if item.heroImage != nil, !reduceMotion {
+                        let w = max(size.width, 1)
+                        let fromEdge = dir == .rightToLeft ? d.startLocation.x > w - 28 : d.startLocation.x < 28
+                        if edging || (fromEdge && abs(d.translation.width) > abs(d.translation.height)) {
+                            edging = true
+                            let dx = dir == .rightToLeft ? -d.translation.width : d.translation.width
+                            var t = Transaction(); t.disablesAnimations = true
+                            withTransaction(t) { DetailsNav.shared.edgeX = min(max(dx, 0), w) }
+                            return
+                        }
+                    }
                     let dy = d.translation.height
                     if !pulling {
                         // تبدأ السحبة لتحت من البوستر فوق بس، والصفحة بأولها (مو متمررة).
@@ -3218,6 +3237,21 @@ struct DetailsOverlay: View {
                 .onEnded { d in
                     DetailsNav.shared.closing = false
                     guard !flying else { return }
+                    if edging {
+                        edging = false
+                        let w = max(size.width, 1)
+                        let dx = dir == .rightToLeft ? -d.translation.width : d.translation.width
+                        let pdx = dir == .rightToLeft ? -d.predictedEndTranslation.width : d.predictedEndTranslation.width
+                        if dx > w * 0.38 || pdx > w * 0.75 {
+                            withAnimation(.calm(.smooth(duration: 0.3))) { DetailsNav.shared.edgeX = w } completion: {
+                                DetailsNav.close(animated: false)
+                                DetailsNav.shared.edgeX = 0
+                            }
+                        } else {
+                            withAnimation(.calm(.smooth(duration: 0.35))) { DetailsNav.shared.edgeX = 0 }
+                        }
+                        return
+                    }
                     if pulling {
                         pulling = false
                         // تقفل بس لو سحبت مسافة واضحة، أو سحبة سريعة بعد مسافة معقولة (قبل: ٩٠ نقطة أو أي رمية خفيفة)
@@ -3242,10 +3276,7 @@ struct DetailsOverlay: View {
         guard item.source != nil, !reduceMotion, frame.width > 1 else { DetailsNav.close(); return }
         guard !flying, !faded else { return }
         // من الإعلان الكبير: الصفحة ما تصغر ولا تتحرك — تذوب بمكانها وتكشف الإعلان تحتها (نفس مبدأ الفتح)
-        if item.heroImage != nil {
-            withAnimation(.calm(.smooth(duration: 0.5))) { faded = true } completion: { DetailsNav.close(animated: false) }
-            return
-        }
+        if item.heroImage != nil { DetailsNav.close(); return }
         withAnimation(.calm(.smooth(duration: 0.55))) { flying = true }
         // تذوب بآخر الطريق (فوق البوستر نفسه) — وأول ما تختفي تنشال
         withAnimation(.calm(.easeIn(duration: 0.16).delay(0.2))) { faded = true } completion: {

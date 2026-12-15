@@ -117,7 +117,7 @@ struct PhoneShell: View {
                     .id(it.id)
                     // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
                     // الفتح من البوستر داخل الصفحة نفسها (ZoomIn)، هنا الإغلاق بس
-                    .transition(reduceMotion ? .opacity : (it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
+                    .transition(reduceMotion ? .opacity : (it.heroImage != nil ? SlideX.transition(rtl: AppLang.direction == .rightToLeft) : it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
                         insertion: .opacity.combined(with: .scale(scale: 0.94)),
                         removal: .opacity.combined(with: .scale(scale: 0.97)))))
             }
@@ -125,16 +125,24 @@ struct PhoneShell: View {
         .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
     }
 
+    /// صفحة الإعلان تنزلق من الجنب (دفع صفحة): اللي تحتها تتزحزح ٣٠٪ باتجاه الرجوع، وتتبع سحبة الرجوع من الطرف
+    private func parallaxX(_ owner: AppSection) -> CGFloat {
+        guard !reduceMotion, let it = nav.item, it.heroImage != nil, (it.tab ?? tab) == owner else { return 0 }
+        let w = PhoneHomeTV.screenW
+        let k = 0.3 * w * (1 - min(nav.edgeX / max(w, 1), 1))
+        return AppLang.direction == .rightToLeft ? k : -k
+    }
+
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: $tab) {
-                Tab(AppSection.home.title, systemImage: AppSection.home.icon, value: AppSection.home) { NavigationStack { HomeView() }.overlay { details(.home) } }
-                Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() }.overlay { details(.live) } }
+                Tab(AppSection.home.title, systemImage: AppSection.home.icon, value: AppSection.home) { NavigationStack { HomeView() }.offset(x: parallaxX(.home)).overlay { details(.home) } }
+                Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() }.offset(x: parallaxX(.live)).overlay { details(.live) } }
                 // الأفلام والمسلسلات بنفس تصميم الرئيسية (إعلان كبير + صفوف)
-                Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { KindHome(kind: .movies) }.overlay { details(.movies) } }
-                Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { KindHome(kind: .series) }.overlay { details(.series) } }
+                Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { KindHome(kind: .movies) }.offset(x: parallaxX(.movies)).overlay { details(.movies) } }
+                Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { KindHome(kind: .series) }.offset(x: parallaxX(.series)).overlay { details(.series) } }
                 // البحث داخل نفس الكبسولة (مو دائرة مفصولة)
-                Tab(AppSection.search.title, systemImage: AppSection.search.icon, value: AppSection.search) { NavigationStack { SearchView() }.overlay { details(.search) } }
+                Tab(AppSection.search.title, systemImage: AppSection.search.icon, value: AppSection.search) { NavigationStack { SearchView() }.offset(x: parallaxX(.search)).overlay { details(.search) } }
             }
         } else {
             TabView(selection: $tab) {
@@ -142,11 +150,22 @@ struct PhoneShell: View {
                     NavigationStack {
                         if s == .movies { KindHome(kind: .movies) } else if s == .series { KindHome(kind: .series) } else { s.screen }
                     }
+                    .offset(x: parallaxX(s))
                     .overlay { details(s) }
                     .tabItem { Label(s.title, systemImage: s.icon) }.tag(s)
                 }
             }
         }
+    }
+}
+
+/// انزلاق من جنب الشاشة (إحداثيات فعلية، مو معكوسة بالعربي — الاتجاه نحدده من اللغة)
+struct SlideX: ViewModifier {
+    var x: CGFloat
+    func body(content: Content) -> some View { content.offset(x: x) }
+    static func transition(rtl: Bool) -> AnyTransition {
+        let w = PhoneHomeTV.screenW
+        return .modifier(active: SlideX(x: rtl ? -w : w), identity: SlideX(x: 0))
     }
 }
 

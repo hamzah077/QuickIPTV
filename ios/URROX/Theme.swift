@@ -385,6 +385,17 @@ extension View {
 }
 
 /// زر أيقونة داخل كبسولة زجاج: يخفت وهو مضغوط (يبين إن اللمسة وصلت)
+/// بوستر يرتفع لحظة الضغط بظل (أسلوب Apple TV قبل فتح الصفحة)
+struct LiftPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 1.06 : 1)
+            .shadow(color: .black.opacity(configuration.isPressed ? 0.55 : 0), radius: 14, y: 8)
+            .zIndex(configuration.isPressed ? 1 : 0)
+            .animation(.calm(.smooth(duration: 0.18)), value: configuration.isPressed)
+    }
+}
+
 struct PressDim: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
