@@ -127,8 +127,11 @@ jobs:
             # 2) Everything else — recorded
             ONLY="${{ inputs.only || '' }}"
             [ -z "$ONLY" ] && ONLY=$(printf '%s' "$HEAD_MSG" | sed -n 's/.*\[qa:only=\([^]]*\)\].*/\1/p')
-            if [ -n "$ONLY" ]; then FILTER=$(printf '%s' "$ONLY" | tr ',' '\n' | sed 's/^/-only-testing:/' | tr '\n' ' '); else FILTER="-skip-testing:URROXUITests/QATests/test01_Login -skip-testing:URROXUITests/TourTests"; fi
-            perl -e 'alarm shift; exec @ARGV' 3000 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" $FILTER \
+            FILTER=()
+            if [ -n "$ONLY" ]; then IFS=',' read -ra TESTS <<< "$ONLY"; for t in "${TESTS[@]}"; do FILTER+=("-only-testing:$(echo "$t" | xargs)"); done
+            else FILTER=(-skip-testing:URROXUITests/QATests/test01_Login -skip-testing:URROXUITests/TourTests); fi
+            echo "Test filter: ${FILTER[*]}"
+            perl -e 'alarm shift; exec @ARGV' 3000 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" "${FILTER[@]}" \
               -resultBundlePath "qa-$TAG.xcresult" 2>&1 | grep -E "RESULT\||METRIC\||error:|Test Case.*(passed|failed)|PLAYER FAILED" | tee "qa/log-$TAG.txt" | tail -200 || true
             xcrun simctl shutdown "$D" || true
           done
@@ -144,6 +147,7 @@ jobs:
           grep "|FAIL|" qa/results.txt | tee -a qa/summary.txt || true
           { echo "### URROX real simulator QA"; echo; echo "PASS $P · FAIL $F · SKIP $S"; echo; echo '```'; grep -E "\|FAIL\||METRIC" qa/results.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           [ "$P" -gt 0 ] || { echo "No results — tests did not run"; exit 1; }
+          if grep -qh "xcodebuild: error" qa/log-*.txt 2>/dev/null; then grep -h "xcodebuild: error" qa/log-*.txt; echo "Test run did not start"; exit 1; fi
           [ "$F" -eq 0 ] || { echo "$F failing checks"; exit 1; }
       - name: Publish text results only (no images, no video)
         if: always()
