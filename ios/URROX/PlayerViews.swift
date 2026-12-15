@@ -154,6 +154,9 @@ struct PlayerOverlay: View {
     @State private var dragBase: CGFloat = 0
     @State private var zone: CGSize = .zero
     @State private var adjust: (volume: Bool, value: CGFloat)?
+    /// زر الصوت (أسلوب Apple TV): يكتم صوت الجهاز ويرجعه لمستواه
+    @State private var muted = false
+    @State private var savedVol: Float = 0.5
     @State private var adjustTask: Task<Void, Never>?
 
     var body: some View {
@@ -395,15 +398,18 @@ struct PlayerOverlay: View {
                     }
                     .buttonStyle(GlassPress(radius: 23, clear: true))
                     .accessibilityLabel(String(localized: "إغلاق"))
-                    if isVod { Spacer() }
                     HStack(spacing: 2) {
                         if PiP.shared.available, pc.engine == .av || pc.canPipHandoff { iconButton("pip.enter") { pc.pipButton() } }
                         AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
                             .accessibilityLabel("AirPlay")
-                        // الأفلام والحلقات: المشاركة والتدوير والإعدادات داخل «⋯» (أخف وأوضح)
-                        if isVod { iconButton("ellipsis") { menu = .main } }
+                        // الأفلام والحلقات (زي Apple TV): صورة داخل صورة · AirPlay · مشاركة، والإعدادات «⋯» تحت جنب الاسم
+                        if isVod { iconButton("square.and.arrow.up") { shareCurrent() } }
                     }
                     .padding(.horizontal, 6).playerGlass(23)
+                    if isVod {
+                        Spacer()
+                        muteButton
+                    }
                     if !isVod {
                     Spacer()
                         HStack(spacing: 2) {
@@ -425,7 +431,7 @@ struct PlayerOverlay: View {
                 HStack(spacing: vsize == .regular ? 36 : 70) {
                     roundButton("gobackward.10", size: 60) { seekTen(-1) }
                         .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
-                    roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 84) { pc.togglePlay(); scheduleHide() }
+                    roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 90) { pc.togglePlay(); scheduleHide() }
                     roundButton("goforward.10", size: 60) { seekTen(1) }
                         .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
                 }
@@ -450,7 +456,7 @@ struct PlayerOverlay: View {
                     Text(pc.req?.title ?? "").font(.title2.weight(.bold)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                if vsize == .regular && !isVod {
+                if vsize == .regular {
                     // عمودي (زي Apple TV): «⋯» دائرة تفتح الإعدادات
                     Button { menu = .main; scheduleHide() } label: {
                         Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 44, height: 44)
@@ -823,6 +829,29 @@ struct PlayerOverlay: View {
         }
     }
 
+    /// زر الصوت فوق يمين (زي Apple TV): دائرة زجاج — مكتوم/شغال
+    private var muteButton: some View {
+        Button { toggleMute(); scheduleHide() } label: {
+            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 46, height: 46)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(GlassPress(radius: 23, clear: true))
+        .onAppear { muted = AVAudioSession.sharedInstance().outputVolume <= 0.001 }
+        .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { muted = $0 <= 0.001 }
+        .accessibilityLabel(muted ? String(localized: "إلغاء الكتم") : String(localized: "كتم الصوت"))
+    }
+
+    private func toggleMute() {
+        if muted {
+            SystemVolume.shared.set(max(savedVol, 0.1))
+        } else {
+            savedVol = max(AVAudioSession.sharedInstance().outputVolume, 0.1)
+            SystemVolume.shared.set(0)
+        }
+    }
+
     private func applePill(_ t: String, _ action: @escaping () -> Void) -> some View {
         Button { action(); scheduleHide() } label: {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
@@ -1057,6 +1086,7 @@ struct PlayerOverlay: View {
         case "rotate.left": String(localized: "عرض عمودي")
         case "gearshape": String(localized: "الإعدادات")
         case "ellipsis": String(localized: "المزيد")
+        case "square.and.arrow.up": String(localized: "مشاركة")
         case "pip.enter": String(localized: "صورة داخل صورة")
         case "arrow.up.left.and.arrow.down.right": String(localized: "ملء الشاشة")
         case "arrow.down.right.and.arrow.up.left": String(localized: "خروج من ملء الشاشة")

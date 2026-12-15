@@ -790,19 +790,20 @@ private struct ContinueTile: View {
     let h: HistoryItem
 
     /// أسلوب Apple TV: بطاقة عريضة كبيرة، الاسم فوق الصورة، وتحت داخلها: ▶ وخط التقدم والوقت الباقي و«⋯»
-    private var w: CGFloat { isPad ? 330 : 268 }
+    private var w: CGFloat { ShelfSize.cardW }
 
     var body: some View {
         ContinueLink(h: h) {
-            Poster(url: h.image, radius: 14)
-                .frame(width: w, height: w * 9 / 16)
+            Poster(url: h.image, radius: 18)
+                .frame(width: w, height: w * 0.69)
                 // أساس غامق تحت الصورة: الاسم الأبيض يبان حتى قبل ما تتحمل (بالفاتح كان رمادي فاتح والاسم ما يبان)
-                .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     LinearGradient(colors: [.clear, .clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .allowsHitTesting(false)
                 }
+                .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false) }
                 .overlay(alignment: .center) {
                     Text(h.title).font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
                         .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
@@ -821,7 +822,7 @@ private struct ContinueTile: View {
                         Image(systemName: "ellipsis").font(.caption.weight(.bold))
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 10).padding(.bottom, 8)
+                    .padding(.horizontal, 14).padding(.bottom, 12)
                 }
                 .contentShape(Rectangle())
         }
@@ -857,22 +858,32 @@ private struct RankedPoster: View {
 
     var body: some View {
         DetailsLink(vod: v) {
-            VStack(alignment: .leading, spacing: 5) {
-                VodPoster(vod: v, radius: 12)
-                    .frame(width: ShelfSize.w, height: ShelfSize.h)
-                    .overlay(alignment: .topLeading) {
-                        Text(verbatim: "\(rank)")
-                            .font(.system(size: 26, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.7), radius: 4, y: 1)
-                            .padding(.horizontal, 7).padding(.top, 3)
+            VodPoster(vod: v, radius: 16)
+                .frame(width: ShelfSize.w, height: ShelfSize.h)
+                // الاسم والتصنيف داخل البوستر تحت (زي Apple TV)
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 2) {
+                        Text(v.name).font(.system(size: 12, weight: .heavy)).lineLimit(1)
+                        if let g = v.genre, !g.isEmpty { Text(g).font(.system(size: 11)).foregroundStyle(.white.opacity(0.8)).lineLimit(1) }
                     }
-                Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
-            }
-            .frame(width: ShelfSize.w, alignment: .leading)
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text("\(rank). \(v.name)"))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.bottom, 9).padding(.top, 30)
+                    .frame(maxWidth: .infinity)
+                    .background(LinearGradient(colors: [.clear, .black.opacity(0.78)], startPoint: .top, endPoint: .bottom))
+                }
+                .overlay(alignment: .topLeading) {
+                    Text(verbatim: "\(rank)")
+                        .font(.system(size: 26, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+                        .padding(.horizontal, 9).padding(.top, 4)
+                }
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false) }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(width: ShelfSize.w, alignment: .leading)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(Text("\(rank). \(v.name)"))
         }
         .buttonStyle(.plain)
     }
@@ -880,9 +891,14 @@ private struct RankedPoster: View {
 
 /// مقاس بوسترات الرفوف بأسلوب Apple TV: بوستر عمودي ٢:٣ كبير، يبين منه رفين ونص تقريبا بالآيفون
 enum ShelfSize {
-    static var w: CGFloat { isPad ? 176 : 148 }
+    /// الآيفون: عرض البوستر ٢٦٪ من عرض الشاشة (مقاس تطبيق Apple TV من التسجيل: ١١٥ من ٤٤٠)
+    static var w: CGFloat { isPad ? 176 : (PhoneHomeTV.screenW * 0.262).rounded() }
     static var h: CGFloat { w * 1.5 }
-    static var gap: CGFloat { isPad ? 16 : 12 }
+    static var gap: CGFloat { isPad ? 16 : 13 }
+    /// هامش الصفوف من الجنب (٢٠ بالآيفون زي Apple TV)
+    static var margin: CGFloat { isPad ? 16 : 20 }
+    /// بطاقة «متابعة المشاهدة»: ٦٢٫٥٪ من عرض الشاشة، نسبتها ١٫٤٥ (من التسجيل)
+    static var cardW: CGFloat { isPad ? 330 : (PhoneHomeTV.screenW * 0.625).rounded() }
 }
 
 private struct RecentPoster: View {
@@ -893,9 +909,10 @@ private struct RecentPoster: View {
     var body: some View {
         let fav = model.isFav(key)
         DetailsLink(vod: v) {
-            VStack(alignment: .leading, spacing: 5) {
-            VodPoster(vod: v, radius: 12)
+            VStack(alignment: .leading, spacing: 0) {
+            VodPoster(vod: v, radius: 16)
                 .frame(width: ShelfSize.w, height: ShelfSize.h)
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false) }
                 .overlay(alignment: .bottomTrailing) {
                     if v.added > 0 {
                         Text(Date(timeIntervalSince1970: TimeInterval(v.added)).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
@@ -906,11 +923,11 @@ private struct RecentPoster: View {
                             .padding(5)
                     }
                 }
-            Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
             }
             .frame(width: ShelfSize.w, alignment: .leading)
             .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(v.name))
         }
         .buttonStyle(.plain)
         .overlay(alignment: .topTrailing) {
@@ -1325,7 +1342,10 @@ struct PhoneHomeTV: View {
             VStack(alignment: isPad ? .leading : .center, spacing: 7) {
                 // الكتابة ما تاخذ اللمس: السحب عليها يقلب الإعلان (الأزرار بس تنضغط)
                 VStack(alignment: isPad ? .leading : .center, spacing: 7) {
-                    Text(x.kicker).font(.caption.weight(.semibold)).foregroundStyle(.primary.opacity(0.75))
+                    Text(x.kicker).font(.system(size: 12, weight: .medium)).foregroundStyle(.primary.opacity(0.9))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.5) }
                     // اسم الفيلم بتصميمه (شعار TMDB) — وإذا ما فيه = كتابة
                     TitleLogo(vod: x.vod, title: x.title, alignLeading: isPad) {
                         Text(x.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(.primary)
@@ -1393,7 +1413,7 @@ struct PhoneHomeTV: View {
             linkHeader(String(localized: "متابعة المشاهدة")) { HistoryView() }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) { ForEach(Array(cont)) { h in ContinueTile(h: h) } }
-                    .scrollTargetLayout().padding(.horizontal, 16)
+                    .scrollTargetLayout().padding(.horizontal, ShelfSize.margin)
             }
             .scrollTargetBehavior(.viewAligned)
         }
@@ -1404,7 +1424,7 @@ struct PhoneHomeTV: View {
                 LazyHStack(alignment: .top, spacing: ShelfSize.gap) {
                     ForEach(Array(topK.enumerated()), id: \.element.id) { i, v in RankedPoster(v: v, rank: i + 1) }
                 }
-                .scrollTargetLayout().padding(.horizontal, 16)
+                .scrollTargetLayout().padding(.horizontal, ShelfSize.margin)
             }
             .scrollTargetBehavior(.viewAligned)
         }
@@ -1545,7 +1565,7 @@ struct PhoneHomeTV: View {
             linkHeader(String(localized: "متابعة المشاهدة")) { HistoryView() }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) { ForEach(cont) { h in ContinueTile(h: h) } }
-                    .scrollTargetLayout().padding(.horizontal, 16)
+                    .scrollTargetLayout().padding(.horizontal, ShelfSize.margin)
             }
             .scrollTargetBehavior(.viewAligned)
         }
@@ -1554,7 +1574,7 @@ struct PhoneHomeTV: View {
             header(String(localized: "مباشر الآن"))
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) { ForEach(live) { ch in liveCard(ch, all: live) } }
-                    .scrollTargetLayout().padding(.horizontal, 16)
+                    .scrollTargetLayout().padding(.horizontal, ShelfSize.margin)
             }
             .scrollTargetBehavior(.viewAligned)
         }
@@ -1564,7 +1584,7 @@ struct PhoneHomeTV: View {
                 LazyHStack(alignment: .top, spacing: ShelfSize.gap) {
                     ForEach(Array(top.enumerated()), id: \.element.id) { i, v in RankedPoster(v: v, rank: i + 1) }
                 }
-                .scrollTargetLayout().padding(.horizontal, 16)
+                .scrollTargetLayout().padding(.horizontal, ShelfSize.margin)
             }
             .scrollTargetBehavior(.viewAligned)
         }
@@ -1600,22 +1620,22 @@ struct PhoneHomeTV: View {
     }
 
     private func header(_ t: String) -> some View {
-        Text(t).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-            .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
+        Text(t).font(.system(size: 22, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, ShelfSize.margin).padding(.top, 22).padding(.bottom, 10)
     }
 
     /// عنوان صف بسهم صغير (زي Apple TV: «متابعة المشاهدة ›») — يفتح الصفحة الكاملة
     private func linkHeader<D: View>(_ t: String, @ViewBuilder _ dest: @escaping () -> D) -> some View {
         NavigationLink(destination: dest) {
             HStack(spacing: 4) {
-                Text(t).font(.title3.weight(.bold))
-                Image(systemName: "chevron.forward").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+                Text(t).font(.system(size: 22, weight: .semibold))
+                Image(systemName: "chevron.forward").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
-        .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
+        .padding(.horizontal, ShelfSize.margin).padding(.top, 22).padding(.bottom, 10)
     }
 
     @ViewBuilder private func posterShelf(_ title: String, _ items: [Vod]) -> some View {
@@ -1627,7 +1647,7 @@ struct PhoneHomeTV: View {
             if D.self == EmptyView.self { header(title) } else { linkHeader(title, more) }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: ShelfSize.gap) { ForEach(items) { v in RecentPoster(v: v) } }
-                    .scrollTargetLayout().padding(.horizontal, 16)
+                    .scrollTargetLayout().padding(.horizontal, ShelfSize.margin)
             }
             .scrollTargetBehavior(.viewAligned)
         }
