@@ -1,7 +1,11 @@
 # Real iOS/iPadOS 26+ simulator QA for the rebuilt app (manual only). Uses the owner's IPTV test account from
 # repository secrets (IPTV_CODE, IPTV_USER, IPTV_PASS) — values are masked in logs and never written to artifacts.
 name: URROX — iOS 26+ Real Simulator QA
+# Runs from the ios-rebuild branch: push a commit whose message contains [qa] (the file isn't on main,
+# so GitHub can't dispatch it manually yet). Normal [skip ci] commits never start it.
 on:
+  push:
+    branches: [ios-rebuild]
   workflow_dispatch:
     inputs:
       runner:
@@ -14,7 +18,8 @@ permissions:
   contents: write
 jobs:
   qa:
-    runs-on: ${{ inputs.runner }}
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[qa]')
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 150
     env:
       IPTV_CODE: ${{ secrets.IPTV_CODE }}
@@ -42,6 +47,7 @@ jobs:
           sys.exit(0 if ok else 1)" || { echo "BLOCKER: no iOS 26+ simulator runtime installed"; exit 1; }
       - name: Server reachability (all five addresses, sanitized)
         run: |
+          [ -z "$IPTV_USER" ] && echo "WARNING: IPTV secrets are not set — login and playback tests will be skipped"
           mkdir -p qa
           i=0
           for H in http://u643-a.store:2095 http://u729-v.space:2095 http://u7436-u.world:2095 http://ui-mi.com:2095 http://live-sa.com:2095; do
@@ -113,7 +119,7 @@ jobs:
             # 2) Everything else — recorded
             xcrun simctl io "$D" recordVideo --codec=h264 --force "qa/video/$TAG.mp4" & REC=$!
             sleep 2
-            ONLY="${{ inputs.only }}"
+            ONLY="${{ inputs.only || '' }}"
             if [ -n "$ONLY" ]; then FILTER="-only-testing:$ONLY"; else FILTER="-skip-testing:URROXUITests/QATests/test01_Login -skip-testing:URROXUITests/TourTests"; fi
             timeout 3000 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" $FILTER \
               -resultBundlePath "qa-$TAG.xcresult" 2>&1 | grep -E "RESULT\||METRIC\||SHOT |error:|Test Case.*(passed|failed)|PLAYER FAILED" | tail -200 || true
