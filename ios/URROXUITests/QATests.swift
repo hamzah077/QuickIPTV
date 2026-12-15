@@ -60,6 +60,11 @@ final class QATests: XCTestCase {
         return true
     }
 
+    /// Visible texts (for text-only failure diagnostics; credentials are masked by the workflow).
+    func screenText() -> String {
+        app.staticTexts.allElementsBoundByIndex.prefix(25).map(\.label).filter { !$0.isEmpty }.joined(separator: " | ")
+    }
+
     func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
 
     func tab(_ name: String) -> Bool {
@@ -157,7 +162,7 @@ final class QATests: XCTestCase {
         let refresh = any("refresh.skip")
         let signedIn = refresh.waitForExistence(timeout: 60) || app.tabBars.firstMatch.waitForExistence(timeout: 5)
         metric("login_seconds=\(String(format: "%.1f", Date().timeIntervalSince(t0)))")
-        result("login.code111.failover", signedIn, signedIn ? "signed in via server code" : "no library screen after 60s")
+        result("login.code111.failover", signedIn, signedIn ? "signed in via server code" : "no library screen after 60s; screen: \(screenText())")
         guard signedIn else { shot("login/failed"); return }
         pause(4); shot("refresh/progress")
         // Let the sequential refresh run (Live → Movies → Series); skip after 4 min.
