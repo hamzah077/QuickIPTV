@@ -223,7 +223,7 @@ struct DetailScreen: View {
             let label = String(localized: "S\(e.season) E\(e.num)")
             if pick.isNext { return PlayAction(title: String(localized: "Next Episode"), subtitle: label, progress: nil) { play(e) } }
             if let h, h.pos > 30, !h.finished {
-                return PlayAction(title: String(localized: "Resume"), subtitle: "\(label) · \(h.progressLine)", progress: h.progressFraction) { play(e) }
+                return PlayAction(title: String(localized: "Resume"), subtitle: h.progressLine.contains(label) ? h.progressLine : "\(label) · \(h.progressLine)", progress: h.progressFraction) { play(e) }
             }
             return PlayAction(title: String(localized: "Play"), subtitle: label, progress: nil) { play(e) }
         }
@@ -300,17 +300,19 @@ private struct MetaRow: View {
     var body: some View {
         let parts = [detail.vod.isSeries ? String(localized: "TV Show") : nil, detail.year, detail.genres, detail.runtime]
             .compactMap { $0 }.filter { !$0.isEmpty }
-        HStack(spacing: 8) {
-            Text(parts.joined(separator: " · "))
-                .font(TypeScale.meta)
-                .foregroundStyle(.white.opacity(0.82))
-                .lineLimit(1)
+        HStack(spacing: 6) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
+                if i > 0 { Text(verbatim: "·") }
+                Text(verbatim: p).lineLimit(1)
+            }
+            .font(TypeScale.meta)
+            .foregroundStyle(.white.opacity(0.82))
             if !detail.rating.isEmpty {
                 Label(detail.rating, systemImage: "star.fill")
                     .font(TypeScale.meta).foregroundStyle(.white.opacity(0.82))
                     .labelStyle(.titleAndIcon)
             }
-            if !detail.extra.age.isEmpty { Badge(text: detail.extra.age) }
+            if detail.extra.age.contains(where: \.isNumber) { Badge(text: detail.extra.age) }
             if !detail.extra.quality.isEmpty { Badge(text: detail.extra.quality) }
             if !detail.extra.channels.isEmpty { Badge(text: detail.extra.channels) }
         }
@@ -328,7 +330,7 @@ private struct InformationSection: View {
         let rows: [(LocalizedStringKey, String)] = [
             ("Released", e.released), ("Genre", e.allGenres), ("Country", e.country),
             ("Director", e.directors.joined(separator: ", ")), ("Cast", e.cast.prefix(6).joined(separator: ", ")),
-            ("Audio", e.audio), ("Video", e.video), ("Rated", e.age)
+            ("Audio", e.audio), ("Video", e.video), ("Rated", e.age.contains(where: \.isNumber) ? e.age : "")
         ].filter { !$0.1.isEmpty }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 14) {

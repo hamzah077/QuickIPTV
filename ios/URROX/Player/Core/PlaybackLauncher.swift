@@ -80,7 +80,7 @@ enum PlaybackLauncher {
         let pc = PlayerController.shared
         pc.queue = nil
         pc.channels = list
-        pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
+        pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.displayName, sub: "", type: "live", image: ch.icon))
         present()
     }
 

@@ -9,13 +9,13 @@ struct HeroArt: Equatable {
     var poster: String?
 
     @MainActor static func cached(_ v: Vod) -> HeroArt {
-        HeroArt(backdrop: TMDB.cachedBackdrop(v), logo: TMDB.cachedLogo(v), poster: TMDB.cachedPoster(v))
+        HeroArt(backdrop: TMDB.cachedBackdrop(v).nonEmpty, logo: TMDB.cachedLogo(v).nonEmpty, poster: TMDB.cachedPoster(v).nonEmpty)
     }
     static func load(_ v: Vod) async -> HeroArt {
         async let b = TMDB.backdrop(v)
         async let l = TMDB.logo(v)
         async let p = TMDB.poster(v)
-        return await HeroArt(backdrop: b, logo: l, poster: p)
+        return await HeroArt(backdrop: b.nonEmpty, logo: l.nonEmpty, poster: p.nonEmpty)
     }
 }
 
@@ -263,6 +263,10 @@ private struct PageDots: View {
         .animation(Motion.snappy, value: index)
         .accessibilityHidden(true)
     }
+}
+
+extension Optional where Wrapped == String {
+    var nonEmpty: String? { (self?.isEmpty ?? true) ? nil : self }
 }
 
 extension Array {

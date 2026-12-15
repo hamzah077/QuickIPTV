@@ -34,6 +34,7 @@ struct HomeScreen: View {
         }
         .refreshable { await model.loadAll(force: true) }
         .navigationTitle("Home")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .task(id: "\(model.currentId)|\(model.movies.count)|\(model.seriesList.count)") { await feed.refresh(model) }
     }

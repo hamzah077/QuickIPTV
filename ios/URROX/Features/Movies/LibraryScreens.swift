@@ -46,6 +46,7 @@ struct LibraryBrowseScreen: View {
                 NavigationLink(value: Route.library(kind)) { Label("All", systemImage: "square.grid.2x2") }
             }
         }
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .refreshable { await model.loadAll(force: true) }
         .task(id: "\(model.currentId)|\(items.count)|\(items.first?.id ?? "")") { await build() }

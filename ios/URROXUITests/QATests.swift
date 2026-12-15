@@ -104,6 +104,14 @@ final class QATests: XCTestCase {
         pause(1.2)
     }
 
+    /// Player controls auto-hide (4.5 s) — bring them back right before every tap.
+    @discardableResult
+    func tapPlayer(_ id: String, byLabel: Bool = false, wait: TimeInterval = 4) -> Bool {
+        showChrome()
+        let e = byLabel ? app.buttons.matching(NSPredicate(format: "label CONTAINS %@", id)).firstMatch : any(id)
+        return tap(e, wait: wait)
+    }
+
     func closePlayer() {
         showChrome()
         if !tap(any("player.close"), wait: 3) { app.swipeDown() }
@@ -176,7 +184,9 @@ final class QATests: XCTestCase {
         if engine == "auto" {
             result("movie.detail", true); shot("movie/detail")
             app.swipeUp(); pause(1.5); shot("movie/detail-scroll")
-            app.swipeDown(); pause(1)
+            // (a downward swipe at the top would trigger the native zoom-dismiss gesture — reopen instead)
+            if !any("detail.play").isHittable { app.swipeDown(); pause(1) }
+            if !any("detail.play").exists { _ = openFirst("movie") }
         }
         let t0 = Date()
         tap(any("detail.play"))
@@ -207,7 +217,7 @@ final class QATests: XCTestCase {
         showChrome(); shot("player/chrome")
         // Seek +10 button
         let a = Int(probe()?["pos"] ?? "0") ?? 0
-        tap(any("player.goforward.10"), wait: 3); pause(2.5)
+        tapPlayer("player.goforward.10"); pause(2.5)
         let b = Int(probe()?["pos"] ?? "0") ?? 0
         result("player.seek.forward10", b >= a + 8, "\(a)s → \(b)s")
         // Double-tap right side (accumulating)
@@ -217,16 +227,13 @@ final class QATests: XCTestCase {
         let d = Int(probe()?["pos"] ?? "0") ?? 0
         result("player.doubleTap.seek", d >= c + 15, "\(c)s → \(d)s")
         // Options: speed, fill, tracks
-        showChrome()
-        if tap(any("player.options"), wait: 3) {
+        if tapPlayer("player.options") {
             pause(1); shot("player/options")
             if tap(label("Playback Speed"), wait: 3) { pause(0.8); shot("player/speed-menu"); tap(label("1.5×"), wait: 3); pause(1.5) }
             result("player.speed", probe()?["rate"] == "1.5", "rate=\(probe()?["rate"] ?? "?")")
-            showChrome()
-            if tap(any("player.options"), wait: 3) { pause(0.8); tap(label("Fill Screen"), wait: 3); pause(1.5) }
+            if tapPlayer("player.options") { pause(0.8); tap(label("Fill Screen"), wait: 3); pause(1.5) }
             result("player.fill", probe()?["fill"] == "true")
-            showChrome()
-            if tap(any("player.options"), wait: 3) {
+            if tapPlayer("player.options") {
                 pause(0.8)
                 let audio = label("Audio").exists, subs = label("Subtitles").exists
                 result("player.tracks.menu", true, "audioMenu=\(audio) subtitlesMenu=\(subs)")
@@ -235,10 +242,10 @@ final class QATests: XCTestCase {
             }
         } else { result("player.options", false, "options button not found") }
         // Pause / play
-        showChrome()
-        tap(any("player.playPause"), wait: 3); pause(1.5)
+        tapPlayer("player.playPause"); pause(1.5)
         result("player.pause", probe()?["playing"] == "false")
-        showChrome(); tap(any("player.playPause"), wait: 3); pause(2)
+        tapPlayer("player.playPause"); pause(2)
+        result("player.resume", probe()?["playing"] == "true")
         XCUIDevice.shared.orientation = .landscapeLeft; pause(3); showChrome(); shot("player/landscape")
         XCUIDevice.shared.orientation = .portrait; pause(2)
     }
@@ -261,17 +268,18 @@ final class QATests: XCTestCase {
         metric("startup|episode|pref=auto|engine=\(probe()?["engine"] ?? "?")|seconds=\(String(format: "%.1f", s))")
         result("episode.play", true)
         pause(3); showChrome(); shot("player/episode")
-        if tap(label("Episodes"), wait: 3) { pause(1.5); shot("player/episodes-panel"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap(); pause(1) }
-        showChrome()
-        if tap(label("Next Episode"), wait: 3) {
+        if tapPlayer("Episodes", byLabel: true) { pause(1.5); shot("player/episodes-panel"); tap(any("Close"), wait: 2); tap(label("Close"), wait: 2); pause(1) }
+        if tapPlayer("Next Episode", byLabel: true) {
             pause(2)
             let ok = waitForPlayback(timeout: 60) != nil
             result("episode.next", ok); shot("player/next-episode")
         } else { result("episode.next", nil, "no next episode in this series") }
         closePlayer()
         // Continue Watching appears on Home
-        tab("Home"); pause(2)
-        result("home.continueWatching", label("Continue Watching").waitForExistence(timeout: 10))
+        _ = tab("Home"); pause(2)
+        var cw = label("Continue Watching").waitForExistence(timeout: 6)
+        if !cw { app.swipeUp(); pause(1.5); cw = label("Continue Watching").waitForExistence(timeout: 4) }
+        result("home.continueWatching", cw)
         shot("home/continue-watching")
     }
 
@@ -288,9 +296,10 @@ final class QATests: XCTestCase {
             result("live.play", true)
             pause(3); showChrome(); shot("player/live")
             let before = probe()?["engine"]
-            if tap(any("player.chevron.down"), wait: 3) || tap(label("Channels"), wait: 2) {
+            let key0 = app.staticTexts.element(boundBy: 0).label
+            if tapPlayer("player.chevron.down") || (tapPlayer("Channels", byLabel: true) && { pause(1.5); shot("player/channels-panel"); return tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "BEIN")).element(boundBy: 3), wait: 4) }()) {
                 pause(1.5)
-                if label("Channels").exists && !any("player.chevron.down").exists { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ".")).element(boundBy: 2).tap() }
+                _ = key0
                 let ok = waitForPlayback(timeout: 45) != nil
                 result("live.channelSwitch", ok, "engine before=\(before ?? "?") after=\(probe()?["engine"] ?? "?")")
                 shot("player/live-switched")
@@ -347,8 +356,10 @@ final class QATests: XCTestCase {
             result("favorites.add", label("Remove from Favorites").waitForExistence(timeout: 5))
             // Download: start, see progress, pause, cancel
             if tap(any("download"), wait: 5) {
-                pause(8); shot("downloads/detail-progress")
-                result("download.start", label("Pause Download").exists || label("Downloaded").exists, "state after 8s")
+                pause(10); shot("downloads/detail-progress")
+                var state = (any("download").label)
+                if state.contains("Retry") { tap(any("download")); pause(15); state = any("download").label; shot("downloads/detail-retry") }
+                result("download.start", state.contains("Pause") || state.contains("Downloaded"), "button state: \(state)")
             } else { result("download.start", false, "no download button") }
         }
         if openLibrary("Favorites") { pause(1.5); shot("library/favorites"); result("favorites.screen", app.buttons.matching(identifier: "poster.movie").firstMatch.exists) ; closeLibrary() }

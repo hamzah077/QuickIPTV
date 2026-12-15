@@ -15,6 +15,7 @@ struct MainShell: View {
             Tab("Live TV", systemImage: "dot.radiowaves.left.and.right", value: AppTab.live) { stack(.live) }
             Tab("Movies", systemImage: "film", value: AppTab.movies) { stack(.movies) }
             Tab("Series", systemImage: "tv", value: AppTab.series) { stack(.series) }
+            if isPad {
             TabSection("Library") {
                 Tab("Favorites", systemImage: "heart", value: AppTab.favorites) { stack(.favorites) }
                     .tabPlacement(.sidebarOnly)
@@ -25,6 +26,7 @@ struct MainShell: View {
             }
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { stack(.settings) }
                 .tabPlacement(.sidebarOnly)
+            }
             Tab(value: AppTab.search, role: .search) { stack(.search) }
         }
         .tabViewStyle(.sidebarAdaptable)

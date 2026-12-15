@@ -487,7 +487,7 @@ final class PlayerController {
     /// قائمة القنوات بملء الشاشة: تشغل القناة اللي اخترتها
     func playChannel(_ ch: Channel) {
         guard let api = AppModel.shared.api, let u = api.liveURL(ch.id) else { return }
-        play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
+        play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.displayName, sub: "", type: "live", image: ch.icon))
     }
 
     /// وين رايح التقديم (الضغطات ورا بعض تنجمع على الهدف، مو على مكان الفيديو اللي لسه ما وصل)
@@ -552,7 +552,7 @@ final class PlayerController {
         guard let r = req, let i = channels.firstIndex(where: { "live:\($0.id)" == r.key }), !channels.isEmpty,
               let api = AppModel.shared.api else { return }
         let ch = channels[(i + d + channels.count) % channels.count]
-        if let u = api.liveURL(ch.id) { play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon)) }
+        if let u = api.liveURL(ch.id) { play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.displayName, sub: "", type: "live", image: ch.icon)) }
     }
 
     private func ended() {

@@ -124,7 +124,6 @@ struct PlayerChrome: View {
         .buttonBorderShape(.circle)
         .accessibilityLabel(Text("Playback Options"))
         .accessibilityIdentifier("player.options")
-        .simultaneousGesture(TapGesture().onEnded { onInteraction() })
     }
 
     private func setMuted(_ on: Bool) {
