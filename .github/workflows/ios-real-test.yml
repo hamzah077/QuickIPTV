@@ -18,7 +18,7 @@ permissions:
   contents: write
 jobs:
   qa:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[qa]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[qa')
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 150
     env:
