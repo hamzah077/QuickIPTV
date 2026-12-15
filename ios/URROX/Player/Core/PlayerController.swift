@@ -41,27 +41,6 @@ final class PlayerController {
     var fullscreen = false
     /// iPad: the video is shown inline on a detail page (no full-screen player).
     var inlineHost = false
-    /// ملء الشاشة: سحب الإغلاق لتحت — الفيديو يتبع إصبعك (نقاط)
-    var dismissDy: CGFloat = 0
-    /// المشغل الصغير تحت (الجوال): سحبت الصفحة لتحت أو طلعت من المباشر وهو شغال
-    var mini = false { didSet { if mini { openSource = nil } } }
-    /// المباشر (الآيفون): مكان شعار القناة اللي ضغطتها على الشاشة — صفحة التشغيل تكبر منه وترجع له لما تسكر
-    @ObservationIgnored var openSource: CGRect?
-    /// صفحة التشغيل (الجوال): الفيلم/المسلسل اللي صفحته فوق كل شي وتنسحب لتحت وتصير المشغل الصغير
-    var watchVod: Vod?
-    /// صفحة القناة (الجوال): نفس صفحة التشغيل بس للمباشر
-    var watchLive: Channel?
-    /// زاوية النافذة العائمة: 0 فوق يسار، 1 فوق يمين، 2 تحت يسار، 3 تحت يمين
-    var miniCorner = 3
-    /// الصفحات اللي تعرض المشغل الحين (عشان التكبير من الصغير يرجع لها لو هي ظاهرة)
-    @ObservationIgnored private var hosts: [String: Int] = [:]
-    /// دخل ملء الشاشة لأنك لفيت الجوال (يطلع لما ترجعه عمودي)
-    var autoFullscreen = false
-    /// الآيفون (أسلوب Apple TV): التشغيل من صفحة الفيلم/المسلسل يفتح المشغل بملء الشاشة على طول،
-    /// يمشي مع اتجاه الجوال (عمودي/أفقي)، و✕ يقفله ويرجعك للصفحة (بدون صفحة التشغيل ولا المشغل الصغير)
-    var appleFull = false
-    /// مكان المشغل الصغير بالشاشة (تبدأ منه حركة التكبير وترجع له)
-    @ObservationIgnored var inlineFrame: CGRect = .zero
 
     var isLive: Bool { req?.type == "live" }
     var hasPrev: Bool { guard let q = queue, let r = req, let i = q.index(of: r.key) else { return false }; return i > 0 }
@@ -449,32 +428,12 @@ final class PlayerController {
 
     static var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
-    func hostKey(_ r: PlayRequest) -> String { r.type == "episode" ? "series:\(r.seriesId)" : (r.type == "live" ? "live" : r.key) }
-    func hostAppear(_ k: String) { hosts[k, default: 0] += 1 }
-    func hostDisappear(_ k: String) { hosts[k] = max(0, (hosts[k] ?? 0) - 1) }
-    func hostVisible(_ r: PlayRequest) -> Bool { (hosts[hostKey(r)] ?? 0) > 0 }
 
-    /// طلعت من صفحة التشغيل وهو شغال: الجوال = يكمل في المشغل الصغير، الآيباد = يوقف
-    func leftHost() {
-        guard req != nil, !fullscreen, !PiP.shared.active, !mini else { return }
-        if Self.phone { withAnimation(.calm(.spring(duration: 0.45, bounce: 0.05))) { mini = true } } else { stop() }
-    }
 
-    /// إغلاق المشغل المصغر (X): يتلاشى مكانه. mini يبقى لين يختفي (لو رجع false تكبر النافذة وهي تختفي)
-    func closeMini() {
-        withAnimation(.calm(.smooth(duration: 0.4))) { stop(keepMini: true) }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
-            if req == nil { mini = false }
-        }
-    }
 
-    func stop(keepMini: Bool = false) {
+    func stop() {
         saveNow()
         if pipHandoff { pipHandoff = false; PiP.shared.stop() }
-        if !keepMini { mini = false }
-        watchVod = nil
-        watchLive = nil
         stopMPV()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -509,10 +468,6 @@ final class PlayerController {
 
     /// سرعة التشغيل (نفس الأندرويد: 0.5 … 2) — تبقى للحلقة اللي بعدها، والمباشر دايما عادي
     var rate: Float = 1
-    /// السحب لفوق للتكبير: 0…1 وأنت تسحب (nil = ما فيه سحب)
-    var fsDrag: CGFloat?
-    /// سحب لفوق (زي يوتيوب): الفيديو يكبر شوي مع إصبعك، وتتركه = ملء الشاشة
-    var fsPull: CGFloat = 0
     var playRate: Float { isLive ? 1 : rate }
     func setRate(_ r: Float) {
         rate = r
