@@ -68,6 +68,13 @@ final class QATests: XCTestCase {
             let e = q.firstMatch
             if e.waitForExistence(timeout: 2) { tap(e, wait: 1); pause(1.2); return true }
         }
+        // iOS 26 minimizes the tab bar while scrolling: expand it, then try again.
+        let bar = app.tabBars.firstMatch
+        if bar.exists { bar.tap(); pause(1) }
+        for q in [app.tabBars.buttons.matching(pred), app.buttons.matching(pred)] {
+            let e = q.firstMatch
+            if e.waitForExistence(timeout: 2) { tap(e, wait: 1); pause(1.2); return true }
+        }
         return tap(label(name), wait: 3)
     }
 
@@ -229,17 +236,15 @@ final class QATests: XCTestCase {
         // Options: speed, fill, tracks
         if tapPlayer("player.options") {
             pause(1); shot("player/options")
-            if tap(label("Playback Speed"), wait: 3) { pause(0.8); shot("player/speed-menu"); tap(label("1.5×"), wait: 3); pause(1.5) }
+            tap(label("1.5×"), wait: 3); pause(1.5)
             result("player.speed", probe()?["rate"] == "1.5", "rate=\(probe()?["rate"] ?? "?")")
-            if tapPlayer("player.options") { pause(0.8); tap(label("Fill Screen"), wait: 3); pause(1.5) }
+            let fill = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Fill Screen")).firstMatch
+            tap(fill, wait: 3); pause(1.5)
             result("player.fill", probe()?["fill"] == "true")
-            if tapPlayer("player.options") {
-                pause(0.8)
-                let audio = label("Audio").exists, subs = label("Subtitles").exists
-                result("player.tracks.menu", true, "audioMenu=\(audio) subtitlesMenu=\(subs)")
-                if subs { tap(label("Subtitles")); pause(0.8); shot("player/subtitles") }
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); pause(1)
-            }
+            let audio = label("Audio").exists, subs = label("Subtitles").exists
+            result("player.tracks.panel", true, "audioTracks=\(audio) subtitleTracks=\(subs)")
+            if subs, tap(app.buttons.matching(NSPredicate(format: "label == %@", "Off")).firstMatch, wait: 2) { pause(1); shot("player/subtitles-off") }
+            tap(label("Close"), wait: 3); pause(1)
         } else { result("player.options", false, "options button not found") }
         // Pause / play
         tapPlayer("player.playPause"); pause(1.5)
@@ -324,6 +329,11 @@ final class QATests: XCTestCase {
             _ = tab("Search")          // second tap focuses the search field on iOS 26 tab bars
             field = app.searchFields.firstMatch
         }
+        if !field.waitForExistence(timeout: 4) {
+            // iPad: the field sits behind the toolbar search button
+            tap(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "Search")).firstMatch, wait: 3)
+            field = app.searchFields.firstMatch
+        }
         guard field.waitForExistence(timeout: 8) else { shot("search/no-field"); result("search", false, "no search field"); return }
         shot("search/empty")
         field.tap(); field.typeText("the"); pause(3)
@@ -359,7 +369,7 @@ final class QATests: XCTestCase {
                 pause(10); shot("downloads/detail-progress")
                 var state = (any("download").label)
                 if state.contains("Retry") { tap(any("download")); pause(15); state = any("download").label; shot("downloads/detail-retry") }
-                result("download.start", state.contains("Pause") || state.contains("Downloaded"), "button state: \(state)")
+                result("download.start", state.contains("Pause") || state.contains("Downloaded"), "button state: \(state) reason: \((any("download").value as? String) ?? "")")
             } else { result("download.start", false, "no download button") }
         }
         if openLibrary("Favorites") { pause(1.5); shot("library/favorites"); result("favorites.screen", app.buttons.matching(identifier: "poster.movie").firstMatch.exists) ; closeLibrary() }

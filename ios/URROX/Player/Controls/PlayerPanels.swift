@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 /// Trailing glass panels inside the player: episodes of the current series, channels of the current list.
 struct PlayerPanelHost: View {
@@ -16,6 +17,7 @@ struct PlayerPanelHost: View {
                     switch panel {
                     case .episodes: EpisodesPanel(close: { panel = nil })
                     case .channels: ChannelsPanel(close: { panel = nil })
+                    case .options: OptionsPanel(close: { panel = nil })
                     case nil: EmptyView()
                     }
                 }
@@ -143,5 +145,101 @@ private struct ChannelsPanel: View {
             }
         }
         .foregroundStyle(.white)
+    }
+}
+
+/// Audio, subtitles, speed, fill, mute, rotate, share — chips like the AVKit/Apple TV options card.
+private struct OptionsPanel: View {
+    var close: () -> Void
+    @Environment(PlayerController.self) private var pc
+    @Environment(\.verticalSizeClass) private var vsize
+    @State private var audioPick = ""
+    @State private var subPick = "off"
+    @State private var muted = false
+    @State private var savedVolume: Float = 0.5
+
+    var body: some View {
+        let audio = pc.tracks(audio: true), subs = pc.tracks(audio: false)
+        VStack(spacing: 0) {
+            PanelHeader(title: String(localized: "Playback Options"), close: close)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if audio.count > 1 {
+                        group("Audio", audio.map { t in Chip(id: "a" + t.id, title: t.name, on: (audioPick.isEmpty ? audio.first?.id : audioPick) == t.id) {
+                            audioPick = t.id; pc.selectTrack(t, audio: true) } })
+                    }
+                    if !subs.isEmpty {
+                        group("Subtitles", [Chip(id: "off", title: String(localized: "Off"), on: subPick == "off") { subPick = "off"; pc.selectTrack(nil, audio: false) }]
+                              + subs.map { t in Chip(id: "s" + t.id, title: t.name, on: subPick == t.id) { subPick = t.id; pc.selectTrack(t, audio: false) } })
+                    }
+                    if audio.count < 2 && subs.isEmpty {
+                        Text("No other audio or subtitle tracks").font(.footnote).foregroundStyle(.white.opacity(0.6))
+                    }
+                    if !pc.isLive {
+                        group("Playback Speed", [Float(0.5), 0.75, 1, 1.25, 1.5, 2].map { r in
+                            Chip(id: "r\(r)", title: r == 1 ? String(localized: "Normal") : "\(r.formatted())×", on: pc.rate == r) { pc.setRate(r) } })
+                    }
+                    VStack(spacing: 2) {
+                        Toggle(isOn: Binding(get: { pc.fillsScreen }, set: { pc.fillsScreen = $0 })) { Label("Fill Screen", systemImage: "arrow.up.left.and.arrow.down.right") }
+                        Toggle(isOn: Binding(get: { muted }, set: { setMuted($0) })) { Label("Mute", systemImage: "speaker.slash") }
+                    }
+                    .tint(Palette.brand)
+                    HStack(spacing: 10) {
+                        if UIDevice.current.userInterfaceIdiom == .phone {
+                            Button { rotate(); close() } label: { Label("Rotate", systemImage: "rectangle.landscape.rotate") }
+                                .buttonStyle(.glass)
+                        }
+                        if let r = pc.req, !pc.isLive {
+                            ShareLink(item: VodMeta.cleanTitle(r.title)) { Label("Share", systemImage: "square.and.arrow.up") }
+                                .buttonStyle(.glass)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 16)
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private struct Chip: Identifiable { let id: String; let title: String; let on: Bool; let action: () -> Void }
+
+    private func group(_ title: LocalizedStringKey, _ chips: [Chip]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.65))
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(chips) { c in
+                        Button(action: c.action) {
+                            Text(verbatim: c.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                .foregroundStyle(c.on ? Color.black : Color.white)
+                                .padding(.horizontal, 14).frame(height: 36)
+                                .background(c.on ? Color.white : Color.white.opacity(0.16), in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: c.title))
+                        .accessibilityAddTraits(c.on ? .isSelected : [])
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func setMuted(_ on: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        if on { savedVolume = max(session.outputVolume, 0.1); SystemVolume.shared.set(0) }
+        else { SystemVolume.shared.set(max(savedVolume, 0.1)) }
+        muted = on
+    }
+
+    /// Portrait ↔ landscape on iPhone; stays until the device is turned to that orientation (legacy rule).
+    private func rotate() {
+        let toLandscape = vsize == .regular
+        Orientation.set(toLandscape ? .landscapeRight : .portrait)
+        Orientation.forced = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            Orientation.unlockOnTurn(toLandscape: toLandscape)
+        }
     }
 }

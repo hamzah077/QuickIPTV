@@ -94,6 +94,7 @@ private struct DownloadRow: View {
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 case "failed":
                     Label("Failed — tap retry", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Palette.warning)
+                    if let e = item.error { Text(e).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
                 default:
                     if item.total > 0 { Text(ByteCountFormatter.string(fromByteCount: item.total, countStyle: .file)).font(.caption).foregroundStyle(.secondary) }
                 }

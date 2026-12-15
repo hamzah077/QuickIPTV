@@ -1,7 +1,7 @@
 import SwiftUI
 import AVKit
 
-enum PlayerPanel: Equatable { case episodes, channels }
+enum PlayerPanel: Equatable { case episodes, channels, options }
 
 /// Glass playback controls: close + route/PiP/options on top, transport in the middle, title, scrubber and
 /// context actions (episodes, next episode, channels, back to live, skip intro) at the bottom.
@@ -11,10 +11,6 @@ struct PlayerChrome: View {
     var onInteraction: () -> Void
     @Environment(PlayerController.self) private var pc
     @Environment(\.verticalSizeClass) private var vsize
-    @State private var audioPick: String?
-    @State private var subPick = "off"
-    @State private var muted = false
-    @State private var savedVolume: Float = 0.5
 
     var body: some View {
         ZStack {
@@ -68,80 +64,10 @@ struct PlayerChrome: View {
         }
     }
 
+    /// Options open in a glass side panel (a Menu was dismissed by the controls' auto-hide).
     private var optionsMenu: some View {
-        let audio = pc.tracks(audio: true)
-        let subs = pc.tracks(audio: false)
-        return Menu {
-            if audio.count > 1 {
-                Picker(selection: Binding(get: { audioPick ?? audio.first?.id ?? "" }, set: { id in
-                    audioPick = id
-                    if let t = audio.first(where: { $0.id == id }) { pc.selectTrack(t, audio: true) }
-                })) {
-                    ForEach(audio) { Text($0.name).tag($0.id) }
-                } label: { Label("Audio", systemImage: "waveform") }
-                .pickerStyle(.menu)
-            }
-            if !subs.isEmpty {
-                Picker(selection: Binding(get: { subPick }, set: { id in
-                    subPick = id
-                    pc.selectTrack(subs.first(where: { $0.id == id }), audio: false)
-                })) {
-                    Text("Off").tag("off")
-                    ForEach(subs) { Text($0.name).tag($0.id) }
-                } label: { Label("Subtitles", systemImage: "captions.bubble") }
-                .pickerStyle(.menu)
-            }
-            if !pc.isLive {
-                Picker(selection: Binding(get: { pc.rate }, set: { pc.setRate($0) })) {
-                    ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { r in
-                        Text(r == 1 ? String(localized: "Normal") : "\(r.formatted())×").tag(r)
-                    }
-                } label: { Label("Playback Speed", systemImage: "gauge.with.dots.needle.33percent") }
-                .pickerStyle(.menu)
-            }
-            Toggle(isOn: Binding(get: { pc.fillsScreen }, set: { pc.fillsScreen = $0 })) {
-                Label("Fill Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-            }
-            Toggle(isOn: Binding(get: { muted }, set: { setMuted($0) })) {
-                Label("Mute", systemImage: "speaker.slash")
-            }
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                Button { rotate() } label: { Label("Rotate", systemImage: "rectangle.landscape.rotate") }
-            }
-            if let r = pc.req, !pc.isLive {
-                ShareLink(item: VodMeta.cleanTitle(r.title)) { Label("Share", systemImage: "square.and.arrow.up") }
-            }
-            if audio.count < 2 && subs.isEmpty {
-                Text("No other audio or subtitle tracks")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
-                .frame(width: 44, height: 44)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .accessibilityLabel(Text("Playback Options"))
-        .accessibilityIdentifier("player.options")
-    }
-
-    private func setMuted(_ on: Bool) {
-        let session = AVAudioSession.sharedInstance()
-        if on { savedVolume = max(session.outputVolume, 0.1); SystemVolume.shared.set(0) }
-        else { SystemVolume.shared.set(max(savedVolume, 0.1)) }
-        muted = on
-    }
-
-    /// Portrait ↔ landscape on iPhone; stays until the device is turned to that orientation (legacy rule).
-    private func rotate() {
-        let toLandscape = vsize == .regular
-        Orientation.set(toLandscape ? .landscapeRight : .portrait)
-        Orientation.forced = true
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1))
-            Orientation.unlockOnTurn(toLandscape: toLandscape)
-        }
+        GlassIconButton(systemImage: "ellipsis", label: "Playback Options") { panel = .options }
+            .accessibilityIdentifier("player.options")
     }
 
     // MARK: Transport

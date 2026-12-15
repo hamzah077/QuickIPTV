@@ -20,6 +20,8 @@ final class Downloads: NSObject {
         var season: Int = 0
         var epNum: Int = 0
         var status: String = "running"      // running | paused | done | failed
+        /// Why the last attempt failed (shown in Downloads; optional = older saved items still decode)
+        var error: String? = nil
         var received: Int64 = 0
         var total: Int64 = 0
         var id: String { key }
@@ -78,7 +80,10 @@ final class Downloads: NSObject {
         items.insert(Item(key: r.key, title: r.title, sub: r.sub, image: r.image, url: r.url.absoluteString, type: r.type,
                           seriesId: r.seriesId, season: r.season, epNum: r.epNum), at: 0)
         save()
-        let t = session.downloadTask(with: r.url)
+        // Same client identity as the player: some IPTV servers drop requests from unknown user agents.
+        var req = URLRequest(url: r.url)
+        req.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
+        let t = session.downloadTask(with: req)
         t.taskDescription = r.key
         tasks[r.key] = t
         t.resume()
@@ -100,7 +105,10 @@ final class Downloads: NSObject {
         let rf = Self.resumeFile(key)
         let t: URLSessionDownloadTask
         if let data = try? Data(contentsOf: rf) { t = session.downloadTask(withResumeData: data); try? FileManager.default.removeItem(at: rf) }
-        else if let u = URL(string: it.url) { t = session.downloadTask(with: u) }
+        else if let u = URL(string: it.url) {
+            var req = URLRequest(url: u); req.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
+            t = session.downloadTask(with: req)
+        }
         else { return }
         t.taskDescription = key
         tasks[key] = t
@@ -138,9 +146,9 @@ final class Downloads: NSObject {
         tasks[key] = nil
     }
 
-    fileprivate func failed(_ key: String, resume: Data?) {
-        if let resume { try? resume.write(to: Self.resumeFile(key)); update(key) { $0.status = "paused" } }
-        else if item(key)?.status == "running" { update(key) { $0.status = "failed" } }
+    fileprivate func failed(_ key: String, resume: Data?, reason: String? = nil) {
+        if let resume { try? resume.write(to: Self.resumeFile(key)); update(key) { $0.status = "paused"; $0.error = reason } }
+        else if item(key)?.status == "running" { update(key) { $0.status = "failed"; $0.error = reason } }
         tasks[key] = nil
     }
 
@@ -180,6 +188,12 @@ extension Downloads: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo loc: URL) {
         guard let k = t.taskDescription else { return }
         let url = t.originalRequest?.url?.absoluteString ?? ""
+        // The server answered with an error page (limit reached, expired…): never keep it as a video file.
+        if let code = (t.response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(code) {
+            try? FileManager.default.removeItem(at: loc)
+            MainActor.assumeIsolated { self.failed(k, resume: nil, reason: "HTTP \(code)") }
+            return
+        }
         // لازم ننقل الملف هنا قبل ما النظام يحذفه
         let moved = Downloads.moveFile(loc, key: k, url: url)
         MainActor.assumeIsolated {
@@ -189,8 +203,10 @@ extension Downloads: URLSessionDownloadDelegate {
 
     nonisolated func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError error: Error?) {
         guard let k = t.taskDescription, let error else { return }
-        let resume = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-        MainActor.assumeIsolated { self.failed(k, resume: resume) }
+        let ns = error as NSError
+        let resume = ns.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+        let reason = "\(ns.localizedDescription) (\(ns.domain) \(ns.code))"
+        MainActor.assumeIsolated { self.failed(k, resume: resume, reason: reason) }
     }
 
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession s: URLSession) {

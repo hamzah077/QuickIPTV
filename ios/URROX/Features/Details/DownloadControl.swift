@@ -41,7 +41,7 @@ struct DownloadControl: View {
         .buttonBorderShape(.circle)
         .accessibilityLabel(Text(label(item?.status)))
         .accessibilityIdentifier("download")
-        .accessibilityValue(item?.status == "running" ? Text(item?.progressText ?? "") : Text(""))
+        .accessibilityValue(item?.status == "running" ? Text(item?.progressText ?? "") : Text(item?.error ?? ""))
         .confirmationDialog("Delete Download", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Download", role: .destructive) { downloads.remove(key) }
         } message: {
