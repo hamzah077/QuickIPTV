@@ -16,6 +16,8 @@ enum Route: Hashable {
     case vod(Vod, origin: String = "")
     /// Full grid for a library (movies / series), optionally one category.
     case library(LibraryKind, categoryId: String? = nil, title: String = "")
+    case channel(Channel)
+    case guide(categoryId: String?)
     case accounts
     case accountDetails(String)
     case favorites

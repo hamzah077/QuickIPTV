@@ -71,10 +71,10 @@ struct TabRootView: View {
     var body: some View {
         switch tab {
         case .home: HomeScreen()
-        case .live: InterimScreen(title: "Live TV")
-        case .movies: InterimScreen(title: "Movies")
-        case .series: InterimScreen(title: "Series")
-        case .search: InterimScreen(title: "Search")
+        case .live: LiveScreen()
+        case .movies: LibraryBrowseScreen(kind: .movies)
+        case .series: LibraryBrowseScreen(kind: .series)
+        case .search: SearchScreen()
         case .favorites: InterimScreen(title: "Favorites")
         case .history: InterimScreen(title: "History")
         case .downloads: InterimScreen(title: "Downloads")
@@ -91,7 +91,9 @@ struct RouteView: View {
         case .vod(let v, let origin):
             DetailScreen(vod: v)
                 .zoomDestination(origin + v.id)
-        case .library(let kind, _, let title): InterimScreen(title: LocalizedStringKey(title.isEmpty ? kind.rawValue : title))
+        case .library(let kind, let categoryId, let title): LibraryGridScreen(kind: kind, categoryId: categoryId, title: title)
+        case .channel(let ch): ChannelDetailScreen(channel: ch)
+        case .guide(let categoryId): GuideScreen(categoryId: categoryId)
         case .accounts: AccountsScreen()
         case .accountDetails(let id): AccountDetailsScreen(accountId: id)
         case .favorites: InterimScreen(title: "Favorites")
