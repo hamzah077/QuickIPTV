@@ -10,6 +10,8 @@ struct Artwork: View {
     var contentMode: ContentMode = .fill
     /// Shows the title in the placeholder while/if the image is missing.
     var fallbackTitle: String? = nil
+    /// false for logos / transparent art drawn over other content.
+    var showsPlaceholder = true
 
     @Environment(\.displayScale) private var scale
     @State private var image: UIImage?
@@ -20,7 +22,7 @@ struct Artwork: View {
 
     var body: some View {
         Rectangle()
-            .fill(Palette.placeholder)
+            .fill(showsPlaceholder ? Palette.placeholder : Color.clear)
             .overlay {
                 if let img = image ?? ImageStore.shared.cached(key) {
                     Image(uiImage: img)

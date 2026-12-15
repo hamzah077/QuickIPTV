@@ -40,15 +40,28 @@ struct MainShell: View {
     }
 
     private func stack(_ tab: AppTab) -> some View {
+        TabStack(tab: tab, compact: sizeClass == .compact)
+    }
+}
+
+/// One tab: its own NavigationStack, path and zoom namespace.
+private struct TabStack: View {
+    let tab: AppTab
+    let compact: Bool
+    @Namespace private var zoom
+    private let router = AppRouter.shared
+
+    var body: some View {
         NavigationStack(path: router.path(tab)) {
             TabRootView(tab: tab)
                 .navigationDestination(for: Route.self) { RouteView(route: $0) }
                 .toolbar {
-                    if sizeClass == .compact && [.home, .live, .movies, .series].contains(tab) {
+                    if compact && [.home, .live, .movies, .series].contains(tab) {
                         ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
                     }
                 }
         }
+        .environment(\.zoomNamespace, zoom)
     }
 }
 
@@ -57,7 +70,7 @@ struct TabRootView: View {
     let tab: AppTab
     var body: some View {
         switch tab {
-        case .home: InterimScreen(title: "Home")
+        case .home: HomeScreen()
         case .live: InterimScreen(title: "Live TV")
         case .movies: InterimScreen(title: "Movies")
         case .series: InterimScreen(title: "Series")
@@ -75,7 +88,10 @@ struct RouteView: View {
     let route: Route
     var body: some View {
         switch route {
-        case .vod(let v): InterimScreen(title: LocalizedStringKey(v.name))
+        case .vod(let v, let origin):
+            DetailScreen(vod: v)
+                .zoomDestination(origin + v.id)
+        case .library(let kind, _, let title): InterimScreen(title: LocalizedStringKey(title.isEmpty ? kind.rawValue : title))
         case .accounts: AccountsScreen()
         case .accountDetails(let id): AccountDetailsScreen(accountId: id)
         case .favorites: InterimScreen(title: "Favorites")
