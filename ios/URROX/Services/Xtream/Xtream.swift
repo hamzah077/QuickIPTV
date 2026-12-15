@@ -152,14 +152,14 @@ final class Xtream: @unchecked Sendable {
                     do { return .success((h, try await self.loginData(h))) } catch { return .failure(error) }
                 }
             }
-            var refused = false          // سيرفر رد بس رفض البيانات (401/403/404) = الاسم أو كلمة المرور غلط، مو انقطاع
+            var refused: Int?           // سيرفر رد بس رفض البيانات (401/403/404) = الاسم أو كلمة المرور غلط، مو انقطاع
             for try await r in g {
                 switch r {
                 case .success(let v): g.cancelAll(); return v
-                case .failure(let e): if case XError.http(let c) = e, (400..<500).contains(c) { refused = true }
+                case .failure(let e): if case XError.http(let c) = e, (400..<500).contains(c) { refused = c }
                 }
             }
-            throw refused ? XError.badLogin : XError.unreachable
+            throw refused.map { XError.refused($0) } ?? XError.unreachable
         }
         lock.lock(); _base = host; lock.unlock()
         guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],
@@ -279,11 +279,14 @@ final class Xtream: @unchecked Sendable {
 
 enum XError: LocalizedError {
     case badServer, badLogin, http(Int), unreachable
+    /// Every address answered but refused the account (HTTP code kept for diagnosis: 401/403/404/429…)
+    case refused(Int)
     var errorDescription: String? {
         switch self {
         case .badServer: return String(localized: "عنوان الخادم غير صحيح")
         case .badLogin: return String(localized: "اسم المستخدم أو كلمة المرور غير صحيحة")
         case .http(let c): return String(localized: "رد الخادم بخطأ (\(c))")
+        case .refused(let c): return String(localized: "اسم المستخدم أو كلمة المرور غير صحيحة") + " (HTTP \(c))"
         case .unreachable: return String(localized: "ما رد أي سيرفر — تأكد من الاتصال أو جرّب بعد شوي")
         }
     }

@@ -121,7 +121,11 @@ jobs:
             xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" \
               -only-testing:URROXUITests/QATests/test01_Login -resultBundlePath "qa-login-$TAG.xcresult" 2>&1 \
               | tee "qa/login-$TAG-$TRY.log" | grep -E "RESULT\||METRIC\||SHOT |error:|Test Case.*(passed|failed)" | tail -40 || true
-            grep -q "Test Case.*test01_Login.*passed" "qa/login-$TAG-$TRY.log" && break
+            grep -q "Test Case.*test01_Login.*passed" "qa/login-$TAG-$TRY.log" && grep -q "login.code111.failover|PASS" qa/shots/results-*.txt 2>/dev/null && break
+            # Login refused: what do the five addresses answer right now (app user agent, in parallel like the app)?
+            for H in http://u643-a.store:2095 http://u729-v.space:2095 http://u7436-u.world:2095 http://ui-mi.com:2095 http://live-sa.com:2095; do
+              ( R=$(curl -s -A IPTVSmartersPro -o /dev/null -w "%{http_code} %{time_total}" --max-time 10 "$H/player_api.php?username=$IPTV_USER&password=$IPTV_PASS"); echo "AFTER-LOGIN-FAIL|$H|$R" >> qa/servers.txt ) &
+            done; wait
             done
             rm -f qa/login-*.log
             # 2) Everything else — recorded
