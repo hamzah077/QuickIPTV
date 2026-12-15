@@ -51,7 +51,7 @@ struct PlayerScreen: View {
 
             if let f = pc.failed { PlaybackErrorView(message: f, onRetry: { pc.retry() }, onClose: close) }
 
-            if let hud { AdjustHUD(volume: hud.volume, value: hud.value).transition(.opacity) }
+            if let hud { LevelHUD(volume: hud.volume, value: hud.value).transition(.opacity) }
 
             PlayerPanelHost(panel: $panel)
 
@@ -218,7 +218,7 @@ private struct SeekRipple: View {
 }
 
 /// Volume / brightness level while dragging on the screen edges.
-private struct AdjustHUD: View {
+private struct LevelHUD: View {
     let volume: Bool
     let value: CGFloat
     var body: some View {
