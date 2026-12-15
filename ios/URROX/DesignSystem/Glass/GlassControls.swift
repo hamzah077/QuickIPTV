@@ -33,17 +33,18 @@ struct PrimaryPlayButton: View {
                 Image(systemName: systemImage).font(.body.weight(.bold))
                 Text(title).font(.headline)
                 if let progress, progress > 0 {
-                    Capsule().fill(.black.opacity(0.18))
+                    Capsule().fill(Color(uiColor: .systemBackground).opacity(0.25))
                         .frame(width: 44, height: 4)
-                        .overlay(alignment: .leading) { Capsule().fill(.black).frame(width: 44 * min(progress, 1), height: 4) }
+                        .overlay(alignment: .leading) { Capsule().fill(Color(uiColor: .systemBackground)).frame(width: 44 * min(progress, 1), height: 4) }
                         .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(.black)
+            // White on dark (heroes, dark mode), black on light pages — always the strongest contrast.
+            .foregroundStyle(Color(uiColor: .systemBackground))
             .padding(.horizontal, 26)
             .frame(minHeight: 50)
             .frame(maxWidth: .infinity)
-            .background(.white, in: .capsule)
+            .background(Color.primary, in: .capsule)
         }
         .buttonStyle(.lift)
         .sensoryFeedback(.impact(weight: .light), trigger: title)
