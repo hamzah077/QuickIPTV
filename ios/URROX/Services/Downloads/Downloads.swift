@@ -157,6 +157,20 @@ final class Downloads: NSObject {
     }
 }
 
+extension Downloads {
+    /// Bytes used by downloaded files (for the storage summary).
+    nonisolated static func usedBytes() -> Int64 {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        return files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+    /// Free space available for new downloads.
+    nonisolated static func freeBytes() -> Int64 {
+        let v = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return v?.volumeAvailableCapacityForImportantUsage ?? 0
+    }
+}
+
 extension Downloads: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten w: Int64, totalBytesExpectedToWrite e: Int64) {
         guard let k = t.taskDescription else { return }

@@ -75,9 +75,9 @@ struct TabRootView: View {
         case .movies: LibraryBrowseScreen(kind: .movies)
         case .series: LibraryBrowseScreen(kind: .series)
         case .search: SearchScreen()
-        case .favorites: InterimScreen(title: "Favorites")
-        case .history: InterimScreen(title: "History")
-        case .downloads: InterimScreen(title: "Downloads")
+        case .favorites: FavoritesScreen()
+        case .history: HistoryScreen()
+        case .downloads: DownloadsScreen()
         case .settings: InterimScreen(title: "Settings")
         }
     }
@@ -96,9 +96,9 @@ struct RouteView: View {
         case .guide(let categoryId): GuideScreen(categoryId: categoryId)
         case .accounts: AccountsScreen()
         case .accountDetails(let id): AccountDetailsScreen(accountId: id)
-        case .favorites: InterimScreen(title: "Favorites")
-        case .history: InterimScreen(title: "History")
-        case .downloads: InterimScreen(title: "Downloads")
+        case .favorites: FavoritesScreen()
+        case .history: HistoryScreen()
+        case .downloads: DownloadsScreen()
         case .settings: InterimScreen(title: "Settings")
         }
     }
