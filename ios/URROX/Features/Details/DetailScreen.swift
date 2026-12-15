@@ -202,7 +202,7 @@ struct DetailScreen: View {
             }
             if detail.failed && !detail.loading {
                 InlineErrorBanner(message: String(localized: "Couldn't load all details from the server.")) {
-                    Task { await detail.load(model) }
+                    Task { await detail.load(model, force: true) }
                 }
             }
         }

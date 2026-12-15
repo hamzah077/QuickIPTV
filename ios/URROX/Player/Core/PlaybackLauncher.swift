@@ -99,6 +99,7 @@ enum PlaybackLauncher {
     /// Trailers stop immediately either way.
     static func present() {
         MediaCoordinator.shared.stopTrailers()
+        AppRouter.shared.showsProfile = false          // the player must not open underneath the profile sheet
         let pc = PlayerController.shared
         if let ctx = inlineContext, let r = pc.req, matches(r, ctx) {
             pc.inlineHost = true

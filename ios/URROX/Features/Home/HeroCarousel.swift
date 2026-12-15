@@ -36,7 +36,7 @@ struct HeroCarousel: View {
     @State private var trailerID: String?
     @State private var trailerPlaying = false
     private let media = MediaCoordinator.shared
-    private static let owner = "home.hero"
+    @State private var owner = "hero." + UUID().uuidString
 
     private var index: Int { items.firstIndex { $0.id == current } ?? 0 }
     private var portrait: Bool { m.width < m.height && !m.isWide }
@@ -50,7 +50,7 @@ struct HeroCarousel: View {
                                  art: art[v.id] ?? HeroArt.cached(v),
                                  height: height + stretch,
                                  portrait: portrait,
-                                 trailerID: v.id == current && media.mayPlay(Self.owner) ? trailerID : nil,
+                                 trailerID: v.id == current && media.mayPlay(owner) ? trailerID : nil,
                                  trailerPlaying: v.id == current && trailerPlaying,
                                  onTrailerPlaying: { withAnimation(.easeInOut(duration: 0.8)) { trailerPlaying = true } },
                                  onTrailerEnd: { endTrailer(advance: true) })
@@ -104,7 +104,7 @@ struct HeroCarousel: View {
     }
 
     private func endTrailer(advance: Bool) {
-        media.release(Self.owner)
+        media.release(owner)
         withAnimation(.easeInOut(duration: 0.5)) { trailerPlaying = false }
         trailerID = nil
         if advance, !interacting, !reduceMotion { go(index + 1) }
@@ -127,7 +127,7 @@ struct HeroCarousel: View {
         guard !Task.isCancelled else { return }
         if media.heroTrailersEnabled, !media.playerOpen, let v = items[safe: i],
            let id = await TMDB.trailers(v, teaserFirst: true).first, !Task.isCancelled {
-            media.claim(Self.owner)
+            media.claim(owner)
             trailerID = id
             return                                   // rotation resumes when the trailer ends
         }

@@ -37,7 +37,12 @@ final class DetailModel {
     var seasonNumbers: [Int] { seasons.keys.sorted() }
     var episodesInSeason: [Episode] { seasons[season] ?? [] }
 
-    func load(_ model: AppModel) async {
+    @ObservationIgnored private var loadedOnce = false
+
+    /// Loads once per page (coming back from a pushed screen doesn't refetch); `force` retries after a failure.
+    func load(_ model: AppModel, force: Bool = false) async {
+        if loadedOnce && !force && !failed { return }
+        loadedOnce = true
         guard let api = model.api else { loading = false; failed = true; return }
         async let artTask = HeroArt.load(vod)
         async let overview = TMDB.overview(vod)

@@ -62,6 +62,8 @@ private struct TabStack: View {
                 }
         }
         .environment(\.zoomNamespace, zoom)
+        // Sizes follow this column's width (iPad sidebar, Split View, Stage Manager), not the whole window.
+        .providesLayoutMetrics()
     }
 }
 
@@ -155,6 +157,7 @@ struct ProfileSheet: View {
             .navigationDestination(for: Route.self) { RouteView(route: $0) }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .providesLayoutMetrics()
         .presentationDragIndicator(.visible)
     }
 }

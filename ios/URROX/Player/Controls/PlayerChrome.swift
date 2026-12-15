@@ -43,8 +43,15 @@ struct PlayerChrome: View {
                 HStack(spacing: 8) {
                     if PiP.shared.available && (pc.engine == .av || pc.canPipHandoff) {
                         GlassIconButton(systemImage: "pip.enter", label: "Picture in Picture") {
+                            let handoff = pc.engine == .mpv
                             pc.pipButton()
-                            pc.fullscreen = false
+                            // Hide the full-screen player only once the PiP window is really up (the layer must be on screen to start).
+                            Task { @MainActor in
+                                for _ in 0..<(handoff ? 100 : 30) {
+                                    try? await Task.sleep(for: .milliseconds(100))
+                                    if PiP.shared.active { pc.fullscreen = false; return }
+                                }
+                            }
                         }
                     }
                     AirPlayButton()
