@@ -121,7 +121,7 @@ jobs:
             sleep 2
             ONLY="${{ inputs.only || '' }}"
             if [ -n "$ONLY" ]; then FILTER="-only-testing:$ONLY"; else FILTER="-skip-testing:URROXUITests/QATests/test01_Login -skip-testing:URROXUITests/TourTests"; fi
-            timeout 3000 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" $FILTER \
+            perl -e 'alarm shift; exec @ARGV' 3000 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" $FILTER \
               -resultBundlePath "qa-$TAG.xcresult" 2>&1 | grep -E "RESULT\||METRIC\||SHOT |error:|Test Case.*(passed|failed)|PLAYER FAILED" | tail -200 || true
             kill -INT $REC || true; sleep 5
             xcrun simctl shutdown "$D" || true
