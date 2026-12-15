@@ -24,7 +24,7 @@ struct ChannelDetailScreen: View {
                                 .padding(18)
                         }
                     VStack(spacing: 4) {
-                        Text(channel.name).font(.title2.weight(.bold)).multilineTextAlignment(.center)
+                        Text(channel.displayName).font(.title2.weight(.bold)).multilineTextAlignment(.center)
                         if let now = nn.now {
                             Text(now.title).font(.subheadline).foregroundStyle(.secondary)
                             ProgressCapsule(value: now.progress, height: 4, track: .primary.opacity(0.12), fill: Palette.live)
@@ -72,7 +72,7 @@ struct ChannelDetailScreen: View {
                 Text("If the guide shows the wrong programs, link this channel to the right guide entry.")
             }
         }
-        .navigationTitle(channel.name)
+        .navigationTitle(channel.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $linking) { EPGLinkSheet(channel: channel) }
     }
@@ -129,7 +129,7 @@ struct EPGLinkSheet: View {
                 let found = await SearchNorm.filter(all.map { GuideEntry(id: $0.id, name: $0.name) }, t, limit: 200) { $0.name }
                 results = (found.isEmpty && query.isEmpty ? Array(all.prefix(200).map { GuideEntry(id: $0.id, name: $0.name) }) : found)
             }
-            .navigationTitle(channel.name)
+            .navigationTitle(channel.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }

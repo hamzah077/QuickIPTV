@@ -112,10 +112,17 @@ jobs:
             xcrun simctl bootstatus "$D" -b
             xcrun simctl status_bar "$D" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
             export TEST_RUNNER_SHOTS_DIR="$PWD/qa/shots" TEST_RUNNER_IPTV_CODE="$IPTV_CODE" TEST_RUNNER_IPTV_USER="$IPTV_USER" TEST_RUNNER_IPTV_PASS="$IPTV_PASS"
-            # 1) Sign in — not recorded (credentials are typed)
+            # Warm up: install + first launch outside XCTest (a fresh simulator's first launch can time out)
+            xcrun simctl install "$D" dd/Build/Products/Debug-iphonesimulator/URROX.app || true
+            xcrun simctl launch "$D" com.urrox.player || true; sleep 20; xcrun simctl terminate "$D" com.urrox.player || true
+            # 1) Sign in — not recorded (credentials are typed); one retry if the launch itself failed
+            for TRY in 1 2; do
             xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" \
               -only-testing:URROXUITests/QATests/test01_Login -resultBundlePath "qa-login-$TAG.xcresult" 2>&1 \
-              | grep -E "RESULT\||METRIC\||SHOT |error:|Test Case.*(passed|failed)" | tail -40 || true
+              | tee "qa/login-$TAG-$TRY.log" | grep -E "RESULT\||METRIC\||SHOT |error:|Test Case.*(passed|failed)" | tail -40 || true
+            grep -q "Test Case.*test01_Login.*passed" "qa/login-$TAG-$TRY.log" && break
+            done
+            rm -f qa/login-*.log
             # 2) Everything else — recorded
             xcrun simctl io "$D" recordVideo --codec=h264 --force "qa/video/$TAG.mp4" & REC=$!
             sleep 2

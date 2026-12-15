@@ -154,7 +154,7 @@ struct ChannelRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         if channel.num > 0 { Text("\(channel.num)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(.secondary) }
-                        Text(channel.name).font(.body.weight(.semibold)).lineLimit(1)
+                        Text(channel.displayName).font(.body.weight(.semibold)).lineLimit(1)
                         if isFavorite { Image(systemName: "heart.fill").font(.caption2).foregroundStyle(Palette.brand) }
                     }
                     if let now = nn.now {

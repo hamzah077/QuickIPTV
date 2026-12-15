@@ -42,11 +42,11 @@ struct LibraryBrowseScreen: View {
         .background(Palette.canvas)
         .navigationTitle(kind == .movies ? "Movies" : "Series")
         .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.library(kind)) { Label("All", systemImage: "square.grid.2x2") }
             }
         }
+        .toolbar(removing: .title)
         .refreshable { await model.loadAll(force: true) }
         .task(id: "\(model.currentId)|\(items.count)|\(items.first?.id ?? "")") { await build() }
     }

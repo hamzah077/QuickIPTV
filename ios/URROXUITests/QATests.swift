@@ -63,8 +63,10 @@ final class QATests: XCTestCase {
     func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
 
     func tab(_ name: String) -> Bool {
-        for q in [app.tabBars.buttons[name], app.buttons[name], app.cells[name]] where q.waitForExistence(timeout: 2) {
-            q.tap(); pause(1.2); return true
+        let pred = NSPredicate(format: "label == %@", name)
+        for q in [app.tabBars.buttons.matching(pred), app.buttons.matching(pred), app.cells.matching(pred)] {
+            let e = q.firstMatch
+            if e.waitForExistence(timeout: 2) { tap(e, wait: 1); pause(1.2); return true }
         }
         return tap(label(name), wait: 3)
     }
@@ -163,7 +165,7 @@ final class QATests: XCTestCase {
         for i in 1...3 { app.swipeUp(); pause(1.5); shot("home/scroll\(i)") }
         XCUIDevice.shared.orientation = .landscapeLeft; pause(2.5); shot("home/landscape")
         XCUIDevice.shared.orientation = .portrait; pause(2)
-        if device == "ipad" { result("ipad.sidebar", app.buttons["Favorites"].exists || app.cells["Favorites"].exists || label("Favorites").exists); shot("ipad/sidebar") }
+        if device == "ipad" { result("ipad.tabbar.library", label("Library").exists || label("Favorites").exists, "iPad: floating tab bar with Library section + sidebar toggle"); shot("ipad/sidebar") }
     }
 
     // MARK: - 3. Movie detail + playback on all three engines
@@ -308,8 +310,12 @@ final class QATests: XCTestCase {
     func test08_Search() {
         launch()
         _ = tab("Search")
-        let field = app.searchFields.firstMatch
-        guard field.waitForExistence(timeout: 10) else { result("search", false, "no search field"); return }
+        var field = app.searchFields.firstMatch
+        if !field.waitForExistence(timeout: 6) {
+            _ = tab("Search")          // second tap focuses the search field on iOS 26 tab bars
+            field = app.searchFields.firstMatch
+        }
+        guard field.waitForExistence(timeout: 8) else { shot("search/no-field"); result("search", false, "no search field"); return }
         shot("search/empty")
         field.tap(); field.typeText("the"); pause(3)
         result("search.english", app.buttons.matching(identifier: "poster.movie").count + app.buttons.matching(identifier: "poster.series").count > 0)

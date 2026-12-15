@@ -152,7 +152,7 @@ private struct GuideRow: View {
                 HStack(spacing: 8) {
                     Artwork(url: channel.icon, displayWidth: 48, contentMode: .fit, fallbackTitle: String(channel.name.prefix(3)), showsPlaceholder: false)
                         .frame(width: 44, height: 32)
-                    if channelWidth > 120 { Text(channel.name).font(.caption.weight(.semibold)).lineLimit(2) }
+                    if channelWidth > 120 { Text(channel.displayName).font(.caption.weight(.semibold)).lineLimit(2) }
                 }
                 .padding(.horizontal, 8)
                 .frame(width: channelWidth, height: height, alignment: .leading)

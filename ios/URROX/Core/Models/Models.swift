@@ -61,6 +61,14 @@ struct Channel: Identifiable, Hashable, Codable {
     let epgId: String
 }
 
+extension Channel {
+    /// Server names often use underscores ("BEIN_SPORT_1_HD"): shown with spaces.
+    var displayName: String {
+        let s = name.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
+        return s.isEmpty ? name : s
+    }
+}
+
 /// فيلم أو مسلسل
 struct Vod: Identifiable, Hashable, Codable {
     let id: String

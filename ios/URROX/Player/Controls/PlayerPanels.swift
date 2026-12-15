@@ -121,7 +121,7 @@ private struct ChannelsPanel: View {
                                         .background(.white.opacity(0.9), in: .rect(cornerRadius: 7))
                                         .clipShape(.rect(cornerRadius: 7))
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(ch.num > 0 ? "\(ch.num). \(ch.name)" : ch.name).font(.subheadline.weight(on ? .bold : .regular)).lineLimit(1)
+                                        Text(ch.num > 0 ? "\(ch.num). \(ch.displayName)" : ch.displayName).font(.subheadline.weight(on ? .bold : .regular)).lineLimit(1)
                                         if let now = LiveNowNext(ch).now {
                                             Text(now.title).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                                         }

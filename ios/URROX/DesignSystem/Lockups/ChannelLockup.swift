@@ -26,7 +26,7 @@ struct ChannelLockup: View {
                 }
                 .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(channel.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(channel.displayName).font(.subheadline.weight(.semibold)).lineLimit(1)
                 if let now = nn?.now {
                     Text(now.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
