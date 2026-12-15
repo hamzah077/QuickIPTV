@@ -55,7 +55,7 @@ AR = {
 "Restore Backup": "استعادة النسخة", "Restore and Sign In": "استعادة وتسجيل الدخول", "Restore from Backup": "استعادة نسخة احتياطية",
 "Resume": "متابعة", "Resume Download": "استئناف التنزيل", "Retry": "إعادة المحاولة", "Retry Download": "إعادة التنزيل",
 "S%lld E%lld": "م%lld ح%lld", "Save": "حفظ", "Schedule": "الجدول", "Search": "بحث", "Season": "الموسم", "Season %lld": "الموسم %lld",
-"See All": "عرض الكل", "Series": "مسلسل", "Server": "الخادم", "Server address, code or subscription link": "عنوان الخادم أو الرمز أو رابط الاشتراك",
+"See All": "عرض الكل", "Series": "المسلسلات", "TV Show": "مسلسل", "Server": "الخادم", "Server address, code or subscription link": "عنوان الخادم أو الرمز أو رابط الاشتراك",
 "Server: %@": "الخادم: %@", "Settings": "الإعدادات", "Share": "مشاركة", "Show Password": "إظهار كلمة المرور", "Sign In": "تسجيل الدخول",
 "Sign in with your Xtream Codes account.": "سجّل الدخول بحساب Xtream Codes.", "Skip Intro": "تخطي المقدمة",
 "Skip — continue in background": "تخطي — يكمل في الخلفية", "Sort By": "الترتيب حسب", "Sort and Filter": "الترتيب والتصفية", "Stop": "إيقاف",

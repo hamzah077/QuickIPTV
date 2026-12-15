@@ -36,3 +36,14 @@ struct AccountInfo: Codable {
         return i
     }
 }
+
+extension Account {
+    /// Username as shown on screen. Debug UI-test runs launched with `-qaRedact YES` mask it so screenshots
+    /// and recordings never contain the real account.
+    var shownUsername: String {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "qaRedact") { return "••••••••" }
+        #endif
+        return username
+    }
+}

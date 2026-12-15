@@ -225,6 +225,7 @@ private struct HeroPage: View {
 
             HStack(spacing: 12) {
                 PrimaryPlayButton(title: playTitle) { PlaybackLauncher.play(vod) }
+                    .accessibilityIdentifier("hero.play")
                     .frame(maxWidth: m.isWide ? 220 : 240)
                 GlassIconButton(systemImage: model.isFav(favKey) ? "checkmark" : "plus",
                                 label: model.isFav(favKey) ? "Remove from Favorites" : "Add to Favorites",
@@ -240,7 +241,7 @@ private struct HeroPage: View {
         return model.resumePoint("movie:\(vod.id)") > 0 ? String(localized: "Resume") : String(localized: "Play")
     }
     private var metaLine: String {
-        [vod.isSeries ? String(localized: "Series") : String(localized: "Movie"),
+        [vod.isSeries ? String(localized: "TV Show") : String(localized: "Movie"),
          vod.genre?.components(separatedBy: CharacterSet(charactersIn: ",/")).first?.trimmed,
          VodMeta.year(vod.name),
          VodMeta.rating(vod).map { "★ \($0)" }]

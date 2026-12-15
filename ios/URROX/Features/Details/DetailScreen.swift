@@ -179,6 +179,7 @@ struct DetailScreen: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 PrimaryPlayButton(title: play.title, progress: play.progress) { play.action() }
+                    .accessibilityIdentifier("detail.play")
                     .frame(maxWidth: m.isWide ? 300 : .infinity)
                     .disabled(detail.loading && vod.isSeries)
                 if !detail.trailers.isEmpty {
@@ -297,7 +298,7 @@ private struct CastItem: Identifiable {
 private struct MetaRow: View {
     let detail: DetailModel
     var body: some View {
-        let parts = [detail.vod.isSeries ? String(localized: "Series") : nil, detail.year, detail.genres, detail.runtime]
+        let parts = [detail.vod.isSeries ? String(localized: "TV Show") : nil, detail.year, detail.genres, detail.runtime]
             .compactMap { $0 }.filter { !$0.isEmpty }
         HStack(spacing: 8) {
             Text(parts.joined(separator: " · "))

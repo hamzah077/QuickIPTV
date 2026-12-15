@@ -1,0 +1,147 @@
+# Real iOS/iPadOS 26+ simulator QA for the rebuilt app (manual only). Uses the owner's IPTV test account from
+# repository secrets (IPTV_CODE, IPTV_USER, IPTV_PASS) — values are masked in logs and never written to artifacts.
+name: URROX — iOS 26+ Real Simulator QA
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner image"
+        default: macos-26
+      only:
+        description: "Optional -only-testing filter after login (e.g. URROXUITests/QATests/test07_Live)"
+        default: ""
+permissions:
+  contents: write
+jobs:
+  qa:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 150
+    env:
+      IPTV_CODE: ${{ secrets.IPTV_CODE }}
+      IPTV_USER: ${{ secrets.IPTV_USER }}
+      IPTV_PASS: ${{ secrets.IPTV_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26+
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode_3*.app 2>/dev/null | grep -v beta | sort -V | tail -1)
+          [ -z "$X" ] && X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
+          [ -z "$X" ] && { echo "BLOCKER: no Xcode 26+ on this runner"; exit 1; }
+          sudo xcode-select -s "$X"
+          xcodebuild -version | tee qa-env.txt
+          sw_vers | tee -a qa-env.txt
+      - name: Discover simulator runtimes (iOS 26+ only)
+        run: |
+          xcrun simctl list runtimes | tee -a qa-env.txt
+          xcrun simctl list runtimes -j | python3 -c "
+          import json,sys
+          rts=[r for r in json.load(sys.stdin)['runtimes'] if r.get('platform')=='iOS' and r.get('isAvailable')]
+          ok=[r for r in rts if int(r['version'].split('.')[0])>=26]
+          print('iOS runtimes >= 26:', [r['version'] for r in ok])
+          sys.exit(0 if ok else 1)" || { echo "BLOCKER: no iOS 26+ simulator runtime installed"; exit 1; }
+      - name: Server reachability (all five addresses, sanitized)
+        run: |
+          mkdir -p qa
+          i=0
+          for H in http://u643-a.store:2095 http://u729-v.space:2095 http://u7436-u.world:2095 http://ui-mi.com:2095 http://live-sa.com:2095; do
+            i=$((i+1))
+            R=$(curl -s -o /tmp/r.json -w "%{http_code} %{time_total}" --max-time 20 "$H/player_api.php?username=$IPTV_USER&password=$IPTV_PASS" || echo "000 timeout")
+            AUTH=$(python3 -c "import json;d=json.load(open('/tmp/r.json'));print('auth='+str(d.get('user_info',{}).get('auth')),'status='+str(d.get('user_info',{}).get('status')),'max_cons='+str(d.get('user_info',{}).get('max_connections')))" 2>/dev/null || echo "auth=?")
+            echo "SERVER|$i|$H|http,time=$R|$AUTH" | tee -a qa/servers.txt
+          done
+      - name: Cloudflare sync round-trip (isolated random id, not the account's)
+        run: |
+          ID=$(python3 -c "import hashlib,os;print(hashlib.sha256(os.urandom(32)).hexdigest())")
+          URL="https://urrox-sync.lf2nx3.workers.dev/v1/sync/$ID"
+          NOW=$(python3 -c "import time;print(int(time.time()*1000))")
+          A='{"history":[{"key":"movie:qa1","type":"movie","title":"QA A","sub":"","image":"","url":"","seriesId":"","pos":100,"dur":1000,"ts":'$((NOW-5000))',"season":0,"ep":0}],"favs":{"movie:qa1":{"on":true,"ts":'$NOW'}},"removed":{},"epg":{"urls":[],"ts":0}}'
+          B='{"history":[{"key":"movie:qa1","type":"movie","title":"QA A","sub":"","image":"","url":"","seriesId":"","pos":500,"dur":1000,"ts":'$NOW',"season":0,"ep":0}],"favs":{},"removed":{},"epg":{"urls":[],"ts":0}}'
+          C1=$(curl -s -o /tmp/s1.json -w "%{http_code}" -X PUT -H "Content-Type: application/json" -H "X-URROX-Key: urrox-sync-v1" --data "$A" "$URL")
+          C2=$(curl -s -o /tmp/s2.json -w "%{http_code}" -X PUT -H "Content-Type: application/json" -H "X-URROX-Key: urrox-sync-v1" --data "$B" "$URL")
+          python3 - "$C1" "$C2" <<'PY' | tee qa/sync.txt
+          import json,sys
+          c1,c2=sys.argv[1],sys.argv[2]
+          try:
+              d=json.load(open('/tmp/s2.json')); h={x['key']:x for x in d.get('history',[])}
+              pos=h.get('movie:qa1',{}).get('pos'); fav=d.get('favs',{}).get('movie:qa1',{})
+              ok = c1.startswith('2') and c2.startswith('2') and pos==500 and fav.get('on') is True
+              print(f"SYNC|put1={c1}|put2={c2}|merged_pos={pos} (newest=500)|fav_kept={fav.get('on')}|{'PASS' if ok else 'FAIL'}")
+          except Exception as e:
+              print(f"SYNC|put1={c1}|put2={c2}|error={e}|FAIL")
+          PY
+      - name: Generate project and build for testing
+        run: |
+          brew install xcodegen >/dev/null
+          cd ios && xcodegen
+          xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphonesimulator -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath ../dd CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | grep -E "error:|warning: .*deprecated|BUILD|\*\*" | tail -40
+          exit ${PIPESTATUS[0]}
+      - name: Run on iPhone, then iPad (sequential — connection limits)
+        run: |
+          mkdir -p qa/shots qa/video
+          pick() { xcrun simctl list devices available -j | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)['devices']; want=sys.argv[1:]
+          def ver(rt):
+            m=re.search(r'iOS-(\d+)-(\d+)',rt); return (int(m.group(1)),int(m.group(2))) if m else (0,0)
+          allv=[(rt,x) for rt,l in d.items() if 'iOS' in rt and ver(rt)[0]>=26 for x in l]
+          allv.sort(key=lambda t:ver(t[0]), reverse=True)
+          for w in want:
+            for rt,x in allv:
+              if x['name']==w: print(x['udid'], rt.split('.')[-1]); sys.exit()
+          for rt,x in allv:
+            if want[0].split()[0] in x['name']: print(x['udid'], rt.split('.')[-1]); sys.exit()
+          " "$@"; }
+          read IPHONE IRT <<< "$(pick 'iPhone 17 Pro Max' 'iPhone 16 Pro Max' 'iPhone 17 Pro' 'iPhone 16 Pro')"
+          read IPAD PRT <<< "$(pick 'iPad Pro 13-inch (M5)' 'iPad Pro 13-inch (M4)' 'iPad Air 13-inch (M3)' 'iPad Pro 11-inch (M4)')"
+          [ -z "$IPHONE" ] && { echo "BLOCKER: no iPhone on iOS 26+"; exit 1; }
+          XCTESTRUN=$(ls dd/Build/Products/*.xctestrun | head -1)
+          for D in $IPHONE $IPAD; do
+            NAME=$(xcrun simctl list devices | grep "$D" | sed 's/ (.*//' | xargs)
+            RT=$([ "$D" = "$IPHONE" ] && echo $IRT || echo $PRT)
+            echo "DEVICE|$NAME|$RT|$D" | tee -a qa-env.txt
+            TAG=$(echo "$NAME" | tr ' ()' '___')
+            xcrun simctl boot "$D" || true
+            xcrun simctl bootstatus "$D" -b
+            xcrun simctl status_bar "$D" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+            export TEST_RUNNER_SHOTS_DIR="$PWD/qa/shots" TEST_RUNNER_IPTV_CODE="$IPTV_CODE" TEST_RUNNER_IPTV_USER="$IPTV_USER" TEST_RUNNER_IPTV_PASS="$IPTV_PASS"
+            # 1) Sign in — not recorded (credentials are typed)
+            xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" \
+              -only-testing:URROXUITests/QATests/test01_Login -resultBundlePath "qa-login-$TAG.xcresult" 2>&1 \
+              | grep -E "RESULT\||METRIC\||SHOT |error:|Test Case.*(passed|failed)" | tail -40 || true
+            # 2) Everything else — recorded
+            xcrun simctl io "$D" recordVideo --codec=h264 --force "qa/video/$TAG.mp4" & REC=$!
+            sleep 2
+            ONLY="${{ inputs.only }}"
+            if [ -n "$ONLY" ]; then FILTER="-only-testing:$ONLY"; else FILTER="-skip-testing:URROXUITests/QATests/test01_Login -skip-testing:URROXUITests/TourTests"; fi
+            timeout 3000 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" $FILTER \
+              -resultBundlePath "qa-$TAG.xcresult" 2>&1 | grep -E "RESULT\||METRIC\||SHOT |error:|Test Case.*(passed|failed)|PLAYER FAILED" | tail -200 || true
+            kill -INT $REC || true; sleep 5
+            xcrun simctl shutdown "$D" || true
+          done
+          ls -la qa/shots | head -100
+      - name: Summarize
+        if: always()
+        run: |
+          cp qa-env.txt qa/ 2>/dev/null || true
+          cat qa/shots/results-*.txt > qa/results.txt 2>/dev/null || true
+          echo "== results"; cat qa/results.txt 2>/dev/null | grep -c PASS || true
+          grep -h "FAIL" qa/results.txt || true
+          # sanitize: no credential strings anywhere in text output
+          for f in qa/*.txt; do sed -i '' -e "s/$IPTV_USER/<user>/g" -e "s/$IPTV_PASS/<pass>/g" "$f" 2>/dev/null || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: urrox-ios-qa
+          path: |
+            qa
+          retention-days: 14
+      - name: Publish screenshots + results to qa branch (no video)
+        if: always()
+        run: |
+          mkdir -p pub && cp -R qa/shots pub/ 2>/dev/null; cp qa/*.txt pub/ 2>/dev/null || true
+          rm -f pub/shots/*.mp4
+          cd pub && git init -q -b ci-ios-qa && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "QA ${{ github.sha }}" || exit 0
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-ios-qa

@@ -38,6 +38,7 @@ struct PlayerChrome: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             GlassIconButton(systemImage: "xmark", label: "Close", action: onClose)
+                .accessibilityIdentifier("player.close")
             Spacer()
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
@@ -122,6 +123,7 @@ struct PlayerChrome: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .accessibilityLabel(Text("Playback Options"))
+        .accessibilityIdentifier("player.options")
         .simultaneousGesture(TapGesture().onEnded { onInteraction() })
     }
 
@@ -161,6 +163,7 @@ struct PlayerChrome: View {
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
             .accessibilityLabel(pc.isPlaying ? Text("Pause") : Text("Play"))
+            .accessibilityIdentifier("player.playPause")
             if pc.isLive && !pc.liveSeekable {
                 transportButton("chevron.down", label: "Next Channel", size: 52, enabled: pc.channels.count > 1) { stepChannel(1) }
             } else {
@@ -179,6 +182,7 @@ struct PlayerChrome: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityLabel(Text(label))
+        .accessibilityIdentifier("player." + sym)
     }
 
     private func seek(_ s: Double) {
@@ -313,6 +317,7 @@ struct PlayerScrubber: View {
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement()
         .accessibilityLabel(Text("Playback position"))
+        .accessibilityIdentifier("player.scrubber")
         .accessibilityValue(Text("\(fmtTime(t)) of \(fmtTime(d))"))
         .accessibilityAdjustableAction { dir in
             switch dir {

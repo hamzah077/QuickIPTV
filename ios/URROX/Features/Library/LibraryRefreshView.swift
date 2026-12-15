@@ -32,6 +32,7 @@ struct LibraryRefreshView: View {
             if fullScreen {
                 Spacer()
                 Button("Skip — continue in background") { model.updFull = false }
+                    .accessibilityIdentifier("refresh.skip")
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.glass)
                     .padding(.bottom, 24)

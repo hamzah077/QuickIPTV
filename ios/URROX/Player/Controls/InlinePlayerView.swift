@@ -11,6 +11,9 @@ struct InlinePlayerView: View {
         ZStack {
             Color.black
             VideoSurface(active: !pc.fullscreen)
+            #if DEBUG
+            PlayerStateProbe().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            #endif
             if pc.buffering && !pc.isPlaying { ProgressView().tint(.white).controlSize(.large) }
             if chrome {
                 VStack {

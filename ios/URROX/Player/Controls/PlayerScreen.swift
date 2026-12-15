@@ -56,6 +56,9 @@ struct PlayerScreen: View {
             PlayerPanelHost(panel: $panel)
 
             VolumeHost().frame(width: 1, height: 1).opacity(0.01).accessibilityHidden(true)
+            #if DEBUG
+            PlayerStateProbe().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            #endif
         }
         .environment(\.colorScheme, .dark)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }

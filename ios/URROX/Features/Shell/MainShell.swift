@@ -135,7 +135,7 @@ struct ProfileSheet: View {
                                 AccountAvatar(name: a.name, size: 52)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(a.name).font(.title3.weight(.bold))
-                                    Text(a.username).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(a.shownUsername).font(.subheadline).foregroundStyle(.secondary)
                                 }
                             }
                             .padding(.vertical, 4)

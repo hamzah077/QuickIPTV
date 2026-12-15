@@ -21,7 +21,7 @@ struct AccountsScreen: View {
                                 AccountAvatar(name: a.name, size: 44)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(a.name).font(.body.weight(.semibold))
-                                    Text(verbatim: "\(a.username) · \(Self.host(a.server))")
+                                    Text(verbatim: "\(a.shownUsername) · \(Self.host(a.server))")
                                         .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 8)
@@ -132,7 +132,7 @@ struct AccountDetailsScreen: View {
                     }
                 }
                 Section("Server") {
-                    LabeledContent("Username", value: a.username)
+                    LabeledContent("Username", value: a.shownUsername)
                     ForEach(a.servers, id: \.self) { s in
                         let idx = a.servers.firstIndex(of: s) ?? 0
                         LabeledContent(idx == 0 ? String(localized: "Primary") : String(localized: "Backup \(idx)"), value: AccountsScreen.host(s))

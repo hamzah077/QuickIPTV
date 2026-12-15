@@ -23,7 +23,7 @@ struct SettingsScreen: View {
                             AccountAvatar(name: a.name, size: 40)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(a.name).font(.body.weight(.semibold))
-                                Text(a.username).font(.footnote).foregroundStyle(.secondary)
+                                Text(a.shownUsername).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }

@@ -2683,7 +2683,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "مسلسل"
+            "value": "المسلسلات"
           }
         }
       },
@@ -2915,6 +2915,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "تعذّرت المزامنة"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "TV Show": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسلسل"
           }
         }
       },

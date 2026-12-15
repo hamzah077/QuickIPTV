@@ -78,6 +78,7 @@ struct LoginScreen: View {
                     .textContentType(.name)
                     .submitLabel(.next)
                     .onSubmit { focus = .user }
+                    .accessibilityIdentifier("login.name")
             }
             Divider().padding(.leading, 52)
             row("Username", icon: "person", field: .user) {
@@ -85,6 +86,7 @@ struct LoginScreen: View {
                     .textContentType(.username)
                     .submitLabel(.next)
                     .onSubmit { focus = .pass }
+                    .accessibilityIdentifier("login.user")
                     .environment(\.layoutDirection, .leftToRight)
             }
             Divider().padding(.leading, 52)
@@ -97,6 +99,7 @@ struct LoginScreen: View {
                     .textContentType(.password)
                     .submitLabel(.next)
                     .onSubmit { focus = .server }
+                    .accessibilityIdentifier("login.pass")
                     .environment(\.layoutDirection, .leftToRight)
                     Button {
                         showPassword.toggle(); focus = .pass
@@ -115,6 +118,7 @@ struct LoginScreen: View {
                     .keyboardType(.URL)
                     .submitLabel(.go)
                     .onSubmit { submit() }
+                    .accessibilityIdentifier("login.server")
                     .environment(\.layoutDirection, .leftToRight)
             }
         }
@@ -160,6 +164,7 @@ struct LoginScreen: View {
                 .background(.white, in: .capsule)
             }
             .buttonStyle(.lift)
+            .accessibilityIdentifier("login.submit")
             .disabled(form.busy)
             .opacity(form.canSubmit || form.busy ? 1 : 0.6)
             .sensoryFeedback(.error, trigger: form.error)

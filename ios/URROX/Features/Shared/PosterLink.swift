@@ -17,6 +17,7 @@ struct PosterLink: View {
                 .zoomSource(origin + vod.id, ns)
         }
         .buttonStyle(.lift)
+        .accessibilityIdentifier(vod.isSeries ? "poster.series" : "poster.movie")
         .contextMenu {
             Button("Play", systemImage: "play.fill") { PlaybackLauncher.play(vod) }
             Button(model.isFav(key) ? LocalizedStringKey("Remove from Favorites") : LocalizedStringKey("Add to Favorites"),

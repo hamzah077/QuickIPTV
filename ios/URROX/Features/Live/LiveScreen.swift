@@ -68,6 +68,7 @@ struct LiveScreen: View {
                 NavigationLink(value: Route.guide(categoryId: category == Self.all || category == Self.favorites ? nil : category)) {
                     Label("Guide", systemImage: "calendar.day.timeline.left")
                 }
+                .accessibilityIdentifier("live.guide")
             }
         }
         .refreshable { await model.loadAll(force: true); await guide.load(force: true) }
@@ -175,6 +176,7 @@ struct ChannelRow: View {
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
+        .accessibilityIdentifier("channel.row")
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text("Plays the channel"))
     }

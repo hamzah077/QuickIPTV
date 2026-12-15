@@ -95,6 +95,7 @@ private struct EpisodeCard: View {
             }
             .buttonStyle(.lift)
             .accessibilityLabel(Text("Play episode \(episode.num)"))
+            .accessibilityIdentifier("episode.play")
 
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
