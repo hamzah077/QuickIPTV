@@ -22,7 +22,7 @@ enum TMDB {
         let px = W * 1.5 * scale * 1.6
         Task {
             guard let p = await poster(vod) else { return }
-            for s in [preview(p), p] { if let u = CachedImage.imageURL(s) { Task { _ = await ImageStore.shared.load(u, px: px) } } }
+            for s in [preview(p), p] { if let u = ImageStore.url(s) { Task { _ = await ImageStore.shared.load(u, px: px) } } }
         }
     }
     private static func cached(_ k: String) -> String? { lock.lock(); defer { lock.unlock() }; return mem[k] }

@@ -119,39 +119,3 @@ final class SyncService {
 }
 
 // MARK: - الإعدادات ← المزامنة
-
-struct SyncSettingsSection: View {
-    @Bindable private var sync = SyncService.shared
-    @State private var editing = false
-    @State private var text = ""
-
-    var body: some View {
-        SwiftUI.Section {
-            Toggle(isOn: $sync.on) { SettingsLabel("مزامنة السجل والمفضلة", "arrow.triangle.2.circlepath", .cyan) }
-                .tint(.green)
-                .onChange(of: sync.on) { _, v in if v { Task { await sync.run() } } }
-            // رابط المزامنة مخفي (يبقى المحفوظ يشتغل)
-            Button { Task { await sync.run() } } label: {
-                HStack {
-                    SettingsLabel("المزامنة الآن", "arrow.clockwise", .cyan)
-                    Spacer()
-                    if sync.busy { ProgressView() }
-                    else if sync.failed { Text("تعذرت المزامنة").font(.footnote).foregroundStyle(.red) }
-                    else if let d = sync.lastSync { Text(d, style: .relative).font(.footnote).foregroundStyle(.secondary) }
-                }
-            }
-            .disabled(sync.busy || sync.url.isEmpty || !sync.on)
-        } header: {
-            Text("المزامنة")
-        }
-        .alert("رابط المزامنة", isPresented: $editing) {
-            TextField(String(localized: "https://urrox-sync.xxx.workers.dev"), text: $text)
-                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("حفظ") {
-                sync.url = text.trimmingCharacters(in: .whitespaces)
-                if sync.on { Task { await sync.run() } }
-            }
-            Button("إلغاء", role: .cancel) {}
-        }
-    }
-}

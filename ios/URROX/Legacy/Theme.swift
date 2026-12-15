@@ -207,49 +207,6 @@ struct VodPoster: View {
 
 // MARK: - صور مع ذاكرة (بدال AsyncImage اللي يعيد التنزيل مع كل تمرير)
 
-/// يحمل الصورة مرة وحدة، يصغرها لمقاس الخانة (أخف على الذاكرة والتمرير)، ويحفظها بالذاكرة وبالجهاز
-final class ImageStore: @unchecked Sendable {
-    static let shared = ImageStore()
-    private let mem = NSCache<NSString, UIImage>()
-    private let session: URLSession
-    private var inflight: [String: Task<UIImage?, Never>] = [:]
-    private let lock = NSLock()
-
-    private init() {
-        mem.totalCostLimit = 120 * 1024 * 1024
-        let cfg = URLSessionConfiguration.default
-        cfg.urlCache = URLCache(memoryCapacity: 20 * 1024 * 1024, diskCapacity: 400 * 1024 * 1024)
-        cfg.requestCachePolicy = .returnCacheDataElseLoad          // مرة وحدة من النت، بعدها من الجهاز
-        cfg.timeoutIntervalForRequest = 15
-        cfg.httpMaximumConnectionsPerHost = 6
-        session = URLSession(configuration: cfg)
-    }
-
-    func cached(_ key: String) -> UIImage? { mem.object(forKey: key as NSString) }
-
-    func load(_ url: URL, px: CGFloat) async -> UIImage? {
-        let key = "\(url.absoluteString)#\(Int(px))"
-        if let i = cached(key) { return i }
-        let t: Task<UIImage?, Never> = lock.withLock {
-            if let t = inflight[key] { return t }
-            let t = Task<UIImage?, Never>.detached(priority: .utility) { [session] in
-            guard let (data, _) = try? await session.data(from: url), let img = UIImage(data: data) else { return nil }
-            // نصغرها لمقاس الخانة بس (صور البوسترات أحيانا ٢٠٠٠ بكسل)
-            let scale = px / max(img.size.width, img.size.height)
-            let out = scale < 1 ? (await img.byPreparingThumbnail(ofSize: CGSize(width: img.size.width * scale, height: img.size.height * scale)) ?? img)
-                                : (await img.byPreparingForDisplay() ?? img)
-            return out
-        }
-            inflight[key] = t
-            return t
-        }
-        let img = await t.value
-        lock.withLock { inflight[key] = nil }
-        if let img { mem.setObject(img, forKey: key as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4)) }
-        return img
-    }
-}
-
 /// خلفية مغبشة خفيفة: الصورة والتغبيش على مقاس صغير (٨٠ نقطة) وبعدها تتكبر — نفس النتيجة بدون بلور ضخم على الشاشة كلها
 /// (البلور الكبير كان يثقل المعالج الرسومي وقت التمرير والانتقال)
 struct SoftBackdrop: View {
