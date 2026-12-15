@@ -23,16 +23,20 @@ struct LoginScreen: View {
     var body: some View {
         ZStack {
             LoginBackdrop()
-            ScrollView {
-                VStack(spacing: 28) {
-                    header
-                    card
-                    actions
+            GeometryReader { g in
+                ScrollView {
+                    VStack(spacing: 28) {
+                        header
+                        card
+                        actions
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, isSheet ? 24 : 56)
+                    .frame(maxWidth: 480)
+                    .frame(maxWidth: .infinity)
+                    // Centered in the window (iPad / landscape), still scrolls when the keyboard needs room.
+                    .frame(minHeight: g.size.height)
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, isSheet ? 24 : 56)
-                .frame(maxWidth: 480)
-                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
