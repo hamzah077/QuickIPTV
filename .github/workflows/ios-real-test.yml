@@ -22,6 +22,7 @@ jobs:
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 150
     env:
+      HEAD_MSG: ${{ github.event.head_commit.message }}
       IPTV_CODE: ${{ secrets.IPTV_CODE }}
       IPTV_USER: ${{ secrets.IPTV_USER }}
       IPTV_PASS: ${{ secrets.IPTV_PASS }}
@@ -85,7 +86,7 @@ jobs:
           exit ${PIPESTATUS[0]}
       - name: Run on iPhone, then iPad (sequential — connection limits)
         run: |
-          mkdir -p qa/shots qa/video
+          mkdir -p qa/shots
           pick() { xcrun simctl list devices available -j | python3 -c "
           import json,sys,re
           d=json.load(sys.stdin)['devices']; want=sys.argv[1:]
@@ -124,37 +125,30 @@ jobs:
             done
             rm -f qa/login-*.log
             # 2) Everything else — recorded
-            xcrun simctl io "$D" recordVideo --codec=h264 --force "qa/video/$TAG.mp4" & REC=$!
-            sleep 2
             ONLY="${{ inputs.only || '' }}"
-            if [ -n "$ONLY" ]; then FILTER="-only-testing:$ONLY"; else FILTER="-skip-testing:URROXUITests/QATests/test01_Login -skip-testing:URROXUITests/TourTests"; fi
+            [ -z "$ONLY" ] && ONLY=$(printf '%s' "$HEAD_MSG" | sed -n 's/.*\[qa:only=\([^]]*\)\].*/\1/p')
+            if [ -n "$ONLY" ]; then FILTER=$(printf '%s' "$ONLY" | tr ',' '\n' | sed 's/^/-only-testing:/' | tr '\n' ' '); else FILTER="-skip-testing:URROXUITests/QATests/test01_Login -skip-testing:URROXUITests/TourTests"; fi
             perl -e 'alarm shift; exec @ARGV' 3000 xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$D" $FILTER \
-              -resultBundlePath "qa-$TAG.xcresult" 2>&1 | grep -E "RESULT\||METRIC\||SHOT |error:|Test Case.*(passed|failed)|PLAYER FAILED" | tail -200 || true
-            kill -INT $REC || true; sleep 5
+              -resultBundlePath "qa-$TAG.xcresult" 2>&1 | grep -E "RESULT\||METRIC\||error:|Test Case.*(passed|failed)|PLAYER FAILED" | tee "qa/log-$TAG.txt" | tail -200 || true
             xcrun simctl shutdown "$D" || true
           done
           ls -la qa/shots | head -100
-      - name: Summarize
+      - name: Summarize (fails the run if any check failed)
         if: always()
         run: |
           cp qa-env.txt qa/ 2>/dev/null || true
           cat qa/shots/results-*.txt > qa/results.txt 2>/dev/null || true
-          echo "== results"; cat qa/results.txt 2>/dev/null | grep -c PASS || true
-          grep -h "FAIL" qa/results.txt || true
-          # sanitize: no credential strings anywhere in text output
           for f in qa/*.txt; do sed -i '' -e "s/$IPTV_USER/<user>/g" -e "s/$IPTV_PASS/<pass>/g" "$f" 2>/dev/null || true; done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: urrox-ios-qa
-          path: |
-            qa
-          retention-days: 14
-      - name: Publish screenshots + results to qa branch (no video)
+          P=$(grep -c "|PASS|" qa/results.txt || true); F=$(grep -c "|FAIL|" qa/results.txt || true); S=$(grep -c "|SKIP|" qa/results.txt || true)
+          echo "PASS=$P FAIL=$F SKIP=$S" | tee qa/summary.txt
+          grep "|FAIL|" qa/results.txt | tee -a qa/summary.txt || true
+          { echo "### URROX real simulator QA"; echo; echo "PASS $P · FAIL $F · SKIP $S"; echo; echo '```'; grep -E "\|FAIL\||METRIC" qa/results.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$P" -gt 0 ] || { echo "No results — tests did not run"; exit 1; }
+          [ "$F" -eq 0 ] || { echo "$F failing checks"; exit 1; }
+      - name: Publish text results only (no images, no video)
         if: always()
         run: |
-          mkdir -p pub && cp -R qa/shots pub/ 2>/dev/null; cp qa/*.txt pub/ 2>/dev/null || true
-          rm -f pub/shots/*.mp4
+          mkdir -p pub && cp qa/*.txt pub/ 2>/dev/null || true
           cd pub && git init -q -b ci-ios-qa && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm "QA ${{ github.sha }}" || exit 0
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-ios-qa
