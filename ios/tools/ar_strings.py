@@ -75,5 +75,5 @@ AR = {
 "Year": "السنة", "Yesterday": "أمس", "Your history already has everything in this backup.": "سجلك يحتوي كل ما في هذه النسخة.",
 "%@ used · %@ free": "مستخدم %@ · متاح %@", "%lld in history · %lld favorites": "%lld في السجل · %lld مفضلة",
 "%lld in history · %lld favorites\nCreated %@": "%lld في السجل · %lld مفضلة\nأُنشئت %@", "%lld episodes": "%lld حلقة", "%@ of %@": "%@ من %@",
-"%@ left": "متبقي %@", "%@, %@": "%@، %@", "%@ · %@–%@": "%@ · %@–%@", "%lld seconds": "%lld ثانية", "Episode": "الحلقة",
+"%@ left": "متبقي %@", "%@, %@": "%@، %@", "%@ · %@–%@": "%@ · %@–%@", "%lld seconds": "%lld ثانية", "Starts in 2 minutes on %@": "يبدأ بعد دقيقتين على %@", "Remind Me": "ذكّرني", "Reminder Set": "تم ضبط التذكير", "Notifications Are Off": "التنبيهات مقفلة", "Turn on notifications for URROX in Settings to get reminders.": "فعّل تنبيهات URROX من الإعدادات لتصلك التذكيرات.", "Open Settings": "فتح الإعدادات", "Rotate": "تدوير الشاشة", "Now Watching": "تشاهد الآن", "Return to Player": "العودة للمشغل", "Info": "معلومات", "Remind me": "ذكّرني", "Episode": "الحلقة",
 }

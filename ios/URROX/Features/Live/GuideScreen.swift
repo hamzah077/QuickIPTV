@@ -220,6 +220,10 @@ private struct ProgramSheet: View {
                 .font(.subheadline).foregroundStyle(.secondary)
             Text(program.item.start.formatted(date: .complete, time: .omitted)).font(.footnote).foregroundStyle(.secondary)
             Spacer()
+            if program.item.start > Date() {
+                ReminderButton(channel: program.channel, program: program.item, compact: false)
+                    .buttonStyle(.glass).controlSize(.large)
+            }
             Button {
                 dismiss()
                 PlaybackLauncher.playChannel(program.channel, in: [program.channel])

@@ -13,6 +13,8 @@ struct PlayerChrome: View {
     @Environment(\.verticalSizeClass) private var vsize
     @State private var audioPick: String?
     @State private var subPick = "off"
+    @State private var muted = false
+    @State private var savedVolume: Float = 0.5
 
     var body: some View {
         ZStack {
@@ -92,6 +94,15 @@ struct PlayerChrome: View {
             Toggle(isOn: Binding(get: { pc.fillsScreen }, set: { pc.fillsScreen = $0 })) {
                 Label("Fill Screen", systemImage: "arrow.up.left.and.arrow.down.right")
             }
+            Toggle(isOn: Binding(get: { muted }, set: { setMuted($0) })) {
+                Label("Mute", systemImage: "speaker.slash")
+            }
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Button { rotate() } label: { Label("Rotate", systemImage: "rectangle.landscape.rotate") }
+            }
+            if let r = pc.req, !pc.isLive {
+                ShareLink(item: VodMeta.cleanTitle(r.title)) { Label("Share", systemImage: "square.and.arrow.up") }
+            }
             if audio.count < 2 && subs.isEmpty {
                 Text("No other audio or subtitle tracks")
             }
@@ -105,6 +116,24 @@ struct PlayerChrome: View {
         .buttonBorderShape(.circle)
         .accessibilityLabel(Text("Playback Options"))
         .simultaneousGesture(TapGesture().onEnded { onInteraction() })
+    }
+
+    private func setMuted(_ on: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        if on { savedVolume = max(session.outputVolume, 0.1); SystemVolume.shared.set(0) }
+        else { SystemVolume.shared.set(max(savedVolume, 0.1)) }
+        muted = on
+    }
+
+    /// Portrait ↔ landscape on iPhone; stays until the device is turned to that orientation (legacy rule).
+    private func rotate() {
+        let toLandscape = vsize == .regular
+        Orientation.set(toLandscape ? .landscapeRight : .portrait)
+        Orientation.forced = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            Orientation.unlockOnTurn(toLandscape: toLandscape)
+        }
     }
 
     // MARK: Transport

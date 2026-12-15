@@ -1386,6 +1386,17 @@
       },
       "extractionState": "manual"
     },
+    "Info": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معلومات"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Information": {
       "localizations": {
         "ar": {
@@ -1952,6 +1963,17 @@
       },
       "extractionState": "manual"
     },
+    "Notifications Are Off": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التنبيهات مقفلة"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Now": {
       "localizations": {
         "ar": {
@@ -1974,6 +1996,17 @@
       },
       "extractionState": "manual"
     },
+    "Now Watching": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشاهد الآن"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "OK": {
       "localizations": {
         "ar": {
@@ -1991,6 +2024,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "إيقاف"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Open Settings": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح الإعدادات"
           }
         }
       },
@@ -2337,6 +2381,39 @@
       },
       "extractionState": "manual"
     },
+    "Remind Me": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ذكّرني"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Remind me": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ذكّرني"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Reminder Set": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم ضبط التذكير"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Remove": {
       "localizations": {
         "ar": {
@@ -2497,6 +2574,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "إعادة التنزيل"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Return to Player": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العودة للمشغل"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Rotate": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تدوير الشاشة"
           }
         }
       },
@@ -2722,6 +2821,17 @@
       },
       "extractionState": "manual"
     },
+    "Starts in 2 minutes on %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يبدأ بعد دقيقتين على %@"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Stop": {
       "localizations": {
         "ar": {
@@ -2926,6 +3036,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "نجرّب كل عناوين الخادم معاً…"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Turn on notifications for URROX in Settings to get reminders.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فعّل تنبيهات URROX من الإعدادات لتصلك التذكيرات."
           }
         }
       },

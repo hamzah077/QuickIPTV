@@ -29,6 +29,7 @@ struct LiveScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                 Section {
+                    NowWatchingCard()
                     if model.channels.isEmpty && model.loading {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     } else if list.isEmpty {
@@ -176,5 +177,33 @@ struct ChannelRow: View {
         .hoverEffect(.highlight)
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text("Plays the channel"))
+    }
+}
+
+/// While a live channel keeps playing in Picture in Picture, a card on top of Live TV brings it back full screen.
+private struct NowWatchingCard: View {
+    @Environment(PlayerController.self) private var pc
+    @Environment(\.metrics) private var m
+    var body: some View {
+        if let r = pc.req, r.type == "live", !pc.fullscreen {
+            Button { pc.fullscreen = true } label: {
+                HStack(spacing: 14) {
+                    Artwork(url: r.image, displayWidth: 64, contentMode: .fit, fallbackTitle: String(r.title.prefix(3)), showsPlaceholder: false)
+                        .frame(width: 64, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Now Watching").font(.caption.weight(.semibold)).foregroundStyle(Palette.live)
+                        Text(r.title).font(.body.weight(.semibold)).lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold))
+                }
+                .padding(14)
+                .background(Palette.surface, in: .rect(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(.lift)
+            .padding(.horizontal, m.margin)
+            .padding(.vertical, 8)
+            .accessibilityHint(Text("Return to Player"))
+        }
     }
 }

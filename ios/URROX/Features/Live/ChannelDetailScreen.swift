@@ -59,6 +59,8 @@ struct ChannelDetailScreen: View {
                                 Text(p.title).font(.body.weight(p.isNow ? .semibold : .regular))
                                 if p.isNow { LiveBadgeView() }
                             }
+                            Spacer(minLength: 0)
+                            if p.start > Date() { ReminderButton(channel: channel, program: p) }
                         }
                         .accessibilityElement(children: .combine)
                     }
