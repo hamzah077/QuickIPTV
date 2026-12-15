@@ -19,8 +19,9 @@ final class PlayerController {
     @ObservationIgnored private var lastMpvT: Double = -1
     @ObservationIgnored private var mpvTracksLoaded = false
     /// المحرك اللي تختاره من الإعدادات: auto (تلقائي: آبل ثم MPV) | mpv
+    /// auto (Apple first, MPV fallback) | av (Apple player; MPV only for formats Apple can't open) | mpv
     static var enginePref: String {
-        get { UserDefaults.standard.string(forKey: "enginePref") == "mpv" ? "mpv" : "auto" }
+        get { let v = UserDefaults.standard.string(forKey: "enginePref"); return v == "mpv" || v == "av" ? v! : "auto" }
         set { UserDefaults.standard.set(newValue, forKey: "enginePref") }
     }
     /// شاشة مشغل آبل (وحدة، تنتقل بين الشاشة الصغيرة وملء الشاشة)
@@ -148,7 +149,11 @@ final class PlayerController {
         Self.probeServer(r)
         stopMPV()
         // اخترت المحرك بنفسك من الإعدادات؟ (الملفات المحملة بالجهاز كذلك)
-        if Self.enginePref != "auto" { playMPV(r); return }
+        if Self.enginePref == "mpv" { playMPV(r); return }
+        if Self.enginePref == "av" {
+            if Self.engineFor(r.url) == .mpv { playMPV(r) } else { startAV(r, fallbackAfter: 20) }
+            return
+        }
         // الصيغة ما يشغلها مشغل آبل، أو جربناه قبل مع هالسيرفر وما مشى = MPV على طول
         // الأفلام والحلقات من السيرفر: MPV مع التحميل المتوازي (أسرع من مشغل آبل بكثير مع سيرفرات IPTV)
         if Self.engineFor(r.url) == .mpv || (r.type != "live" && !r.url.isFileURL) || (!r.url.isFileURL && Self.pick(r) == .mpv) {

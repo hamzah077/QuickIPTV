@@ -24,6 +24,8 @@ enum Route: Hashable {
     case history
     case downloads
     case settings
+    case backup
+    case epgSources
 }
 
 /// One navigation path per tab, so switching tabs keeps each tab's place.

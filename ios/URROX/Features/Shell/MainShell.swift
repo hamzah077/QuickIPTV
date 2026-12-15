@@ -78,7 +78,7 @@ struct TabRootView: View {
         case .favorites: FavoritesScreen()
         case .history: HistoryScreen()
         case .downloads: DownloadsScreen()
-        case .settings: InterimScreen(title: "Settings")
+        case .settings: SettingsScreen()
         }
     }
 }
@@ -99,15 +99,11 @@ struct RouteView: View {
         case .favorites: FavoritesScreen()
         case .history: HistoryScreen()
         case .downloads: DownloadsScreen()
-        case .settings: InterimScreen(title: "Settings")
+        case .settings: SettingsScreen()
+        case .backup: BackupScreen()
+        case .epgSources: EPGSourcesScreen()
         }
     }
-}
-
-/// Build-stage scaffold, replaced screen by screen (tracked in REBUILD.md; none may remain at merge).
-struct InterimScreen: View {
-    let title: LocalizedStringKey
-    var body: some View { Text(title).font(.largeTitle.bold()).navigationTitle(title) }
 }
 
 /// Avatar button (iPhone): opens the profile / library sheet.

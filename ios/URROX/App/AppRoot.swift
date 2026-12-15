@@ -36,6 +36,7 @@ struct AppRoot: View {
         .onChange(of: phase) { _, p in
             MediaCoordinator.shared.appActive = p == .active
             if p != .active { MediaCoordinator.shared.stopTrailers() }
+            else { Task { await model.refreshIfDue() } }
         }
         .task(id: model.currentId) { await model.loadAll() }
         .onAppear { KeyboardDismisser.shared.install() }

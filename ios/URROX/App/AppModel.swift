@@ -56,6 +56,12 @@ final class AppModel {
     }
 
     /// أول دخول بعد تسجيل الحساب
+    /// Back in the foreground: refresh the lists when the auto-refresh interval has passed.
+    func refreshIfDue() async {
+        guard let acc = current, !channels.isEmpty, autoDue(acc.id) else { return }
+        await loadAll(force: true)
+    }
+
     func firstUpdate() { updFull = true; Task { await runUpdate() } }
     /// زر "تحديث المحتوى" بالإعدادات
     func popupUpdate() { updPopup = true; if !updating { Task { await runUpdate() } } }
