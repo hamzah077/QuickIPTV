@@ -35,13 +35,23 @@ final class PiP: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) {
-        Task { @MainActor in PlayerController.shared.pipEnded() }
+        Task { @MainActor in
+            let pc = PlayerController.shared
+            pc.pipEnded()
+            // Closed from the PiP window (not restored into the app): playback ends.
+            if !pc.fullscreen && !pc.inlineHost { pc.stop() }
+        }
     }
     nonisolated func pictureInPictureController(_ c: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
         Task { @MainActor in PlayerController.shared.pipFailed() }
     }
     nonisolated func pictureInPictureController(_ c: AVPictureInPictureController,
                                                 restoreUserInterfaceForPictureInPictureStopWithCompletionHandler done: @escaping (Bool) -> Void) {
-        done(true)
+        Task { @MainActor in
+            // Back from PiP: the full-screen player reappears with the same video.
+            let pc = PlayerController.shared
+            if !pc.inlineHost { pc.fullscreen = true }
+            done(true)
+        }
     }
 }

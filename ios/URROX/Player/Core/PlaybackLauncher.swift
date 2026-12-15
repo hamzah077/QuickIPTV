@@ -92,9 +92,24 @@ enum PlaybackLauncher {
                   ext: (h.url as NSString).pathExtension, rating: "", isSeries: false, added: 0)
     }
 
-    /// Full-screen player above everything; trailers stop immediately.
+    /// iPad detail page that plays inline (its key: "movie:<id>" / "series:<id>"), set while that page is visible.
+    static var inlineContext: String?
+
+    /// Shows the player: inline on an iPad detail page when that page started it, otherwise full screen.
+    /// Trailers stop immediately either way.
     static func present() {
         MediaCoordinator.shared.stopTrailers()
-        PlayerController.shared.fullscreen = true
+        let pc = PlayerController.shared
+        if let ctx = inlineContext, let r = pc.req, matches(r, ctx) {
+            pc.inlineHost = true
+            pc.fullscreen = false
+        } else {
+            pc.inlineHost = false
+            pc.fullscreen = true
+        }
+    }
+
+    static func matches(_ r: PlayRequest, _ ctx: String) -> Bool {
+        r.key == ctx || (r.type == "episode" && "series:\(r.seriesId)" == ctx)
     }
 }

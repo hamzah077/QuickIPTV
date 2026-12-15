@@ -38,6 +38,8 @@ final class PlayerController {
     private(set) var buffering = false
     private(set) var failed: String?
     var fullscreen = false
+    /// iPad: the video is shown inline on a detail page (no full-screen player).
+    var inlineHost = false
     /// ملء الشاشة: سحب الإغلاق لتحت — الفيديو يتبع إصبعك (نقاط)
     var dismissDy: CGFloat = 0
     /// المشغل الصغير تحت (الجوال): سحبت الصفحة لتحت أو طلعت من المباشر وهو شغال
@@ -475,6 +477,23 @@ final class PlayerController {
         fullscreen = false
         waitTask?.cancel(); avStartTask?.cancel()
         isPlaying = false; buffering = false
+        if fillsScreen { fillsScreen = false }
+        inlineHost = false
+    }
+
+    /// Aspect fill (video cropped to the screen) vs aspect fit — applies to both engines.
+    var fillsScreen = false {
+        didSet {
+            avView.playerLayer.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
+            if engine == .mpv { mpv.setFill(fillsScreen) }
+        }
+    }
+
+    /// Playback failed: start the same item again from where it stopped.
+    func retry() {
+        guard var r = req else { return }
+        if position > 5 { r.start = position }
+        play(r)
     }
 
     func togglePlay() {

@@ -27,10 +27,24 @@ struct DetailScreen: View {
         return portrait ? min(m.width * 1.3, m.height * 0.68) : m.height * 0.85
     }
 
+    @Environment(PlayerController.self) private var pc
+    private var playsInline: Bool {
+        guard m.isWide, pc.inlineHost, let r = pc.req else { return false }
+        return PlaybackLauncher.matches(r, detail.key)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
+                if playsInline {
+                    InlinePlayerView()
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .safeAreaPadding(.top, 60)
+                        .transition(.opacity)
+                } else {
+                    header
+                }
                 VStack(alignment: .leading, spacing: 30) {
                     actions
                     if !detail.plot.isEmpty { plot }
@@ -68,8 +82,18 @@ struct DetailScreen: View {
         }
         .task { await detail.load(model) }
         .task(id: "\(visible)|\(phase == .active)|\(detail.trailers.first ?? "")|\(media.heroTrailersEnabled)") { await backgroundTrailer() }
-        .onAppear { visible = true }
-        .onDisappear { visible = false; stopBackgroundTrailer() }
+        .onAppear {
+            visible = true
+            if m.isWide { PlaybackLauncher.inlineContext = detail.key }
+        }
+        .onDisappear {
+            visible = false
+            stopBackgroundTrailer()
+            if PlaybackLauncher.inlineContext == detail.key { PlaybackLauncher.inlineContext = nil }
+            // Inline playback ends with the page (PiP keeps going).
+            if pc.inlineHost, let r = pc.req, PlaybackLauncher.matches(r, detail.key), !PiP.shared.active { pc.stop() }
+        }
+        .animation(Motion.standard, value: playsInline)
         .onChange(of: media.playerOpen) { _, open in if open { stopBackgroundTrailer() } }
         .fullScreenCover(item: $trailerToShow) { TrailerScreen(videoID: $0.id) }
     }

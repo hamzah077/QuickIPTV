@@ -233,6 +233,8 @@ final class MPVEngine {
     func pause(_ on: Bool) { set("pause", on ? "yes" : "no") }
     func seek(_ t: Double) { command("seek", [String(format: "%.2f", t), "absolute"]) }
     func setSpeed(_ r: Float) { set("speed", String(format: "%.2f", r)) }
+    /// Aspect fill (crop to screen) vs fit.
+    func setFill(_ on: Bool) { set("panscan", on ? "1.0" : "0.0") }
 
     /// الحالة (آخر قيم وصلت من MPV — بدون انتظار)
     nonisolated let state = MPVState()

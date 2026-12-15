@@ -11,7 +11,7 @@ struct URROXApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            AppRoot()
                 .modifier(AppearanceMode())
                 .environment(model)
                 .environment(PlayerController.shared)

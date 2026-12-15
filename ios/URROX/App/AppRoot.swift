@@ -3,6 +3,8 @@ import SwiftUI
 /// New application root: sign-in → first library build → main shell, with the full-screen player above everything.
 struct AppRoot: View {
     @Environment(AppModel.self) private var model
+    @Environment(PlayerController.self) private var pc
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         Group {
@@ -23,6 +25,17 @@ struct AppRoot: View {
             LibraryRefreshView(fullScreen: false)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .overlay {
+            if pc.req != nil && pc.fullscreen {
+                PlayerScreen()
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
+        }
+        .animation(.smooth(duration: 0.35), value: pc.req != nil && pc.fullscreen)
+        .onChange(of: phase) { _, p in
+            MediaCoordinator.shared.appActive = p == .active
+            if p != .active { MediaCoordinator.shared.stopTrailers() }
         }
         .task(id: model.currentId) { await model.loadAll() }
         .onAppear { KeyboardDismisser.shared.install() }
