@@ -61,75 +61,13 @@ struct SearchScreen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if !active { Text("Search").font(.largeTitle.bold()).padding(.horizontal, 18) }
-            HStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
-                    TextField("Shows, Movies, and More", text: $query)
-                        .focused($focused).submitLabel(.search)
-                        .onSubmit { focused = false }
-                    if !query.isEmpty {
-                        Button { query = ""; focused = true } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
-                    }
-                }.padding(13).background(.thinMaterial, in: .capsule)
-                if active {
-                    GlassAction(symbol: "xmark", label: "Close Search") {
-                        focused = false
-                        withAnimation(Brand.motion) { active = false; query = "" }
-                    }
-                }
-            }.padding(.horizontal, 18)
-            if active {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        if !query.isEmpty && results.isEmpty { ContentUnavailableView.search(text: query) }
-                        ForEach(Array(results.prefix(3)), id: \.self) { v in
-                            Button { query = v.name; focused = false } label: {
-                                HStack { Image(systemName: "magnifyingglass").foregroundStyle(.tint); Text(v.name); Spacer() }.padding(.vertical, 14)
-                            }.buttonStyle(.plain)
-                            Divider()
-                        }
-                        ForEach(results, id: \.self) { v in
-                            HStack(spacing: 12) {
-                                ContentLink(vod: v, origin: "search") {
-                                    HStack(spacing: 12) {
-                                        CinemaArt(source: v.icon).frame(width: 46, height: 69).clipShape(.rect(cornerRadius: 7))
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(v.name).lineLimit(2)
-                                            Text(v.isSeries ? "TV Show" : "Movie").font(.subheadline).foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                    }
-                                }.simultaneousGesture(TapGesture().onEnded { focused = false })
-                                Menu { Button("Favorite") { store.toggle(v) } } label: { Image(systemName: "ellipsis").frame(width: 36, height: 44) }
-                            }.padding(.vertical, 9)
-                            Divider()
-                        }
-                    }.padding(.horizontal, 18)
-                }.scrollDismissesKeyboard(.interactively)
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: sizeClass == .compact ? Array(repeating: GridItem(.flexible(), spacing: 10), count: 3) : [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                        ForEach(categories) { card in
-                            NavigationLink(value: Destination.category(card.category.id, card.series, card.category.name)) {
-                                CinemaArt(source: card.poster)
-                                    .aspectRatio(2.0 / 3.0, contentMode: .fit)
-                                    .overlay(alignment: .bottomLeading) {
-                                        LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                                            .overlay(alignment: .bottomLeading) {
-                                                Text(card.category.name).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(2).padding(10)
-                                            }
-                                    }
-                                    .clipShape(.rect(cornerRadius: Brand.corner))
-                            }.buttonStyle(.plain)
-                        }
-                    }.padding(.horizontal, 18)
-                }
-            }
+            header
+            if active { resultsList } else { discoveryGrid }
         }
         .padding(.top, 8)
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: focused) { _, value in if value { withAnimation(Brand.motion) { active = true } } }
-        .task(id: store.catalog.movies.count.description + ":" + store.catalog.series.count.description + ":" + (store.catalog.movies.first?.id ?? "") + ":" + (store.catalog.series.first?.id ?? "")) {
+        .task(id: store.catalogRevision) {
             categories = await SearchIndex.shared.rebuild(store.catalog)
             indexVersion = UUID()
         }
@@ -138,5 +76,85 @@ struct SearchScreen: View {
             let found = await SearchIndex.shared.match(query)
             if !Task.isCancelled { results = found }
         }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                TextField("Shows, Movies, and More", text: $query)
+                    .focused($focused).submitLabel(.search).onSubmit { focused = false }
+                if !query.isEmpty {
+                    Button { query = ""; focused = true } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+                }
+            }.padding(13).background(.thinMaterial, in: .capsule)
+            if active {
+                GlassAction(symbol: "xmark", label: "Close Search") {
+                    focused = false
+                    withAnimation(Brand.motion) { active = false; query = "" }
+                }
+            }
+        }.padding(.horizontal, 18)
+    }
+    private var resultsList: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if !query.isEmpty && results.isEmpty { ContentUnavailableView.search(text: query) }
+                ForEach(Array(results.prefix(3)), id: \.self) { v in
+                    Button { query = v.name; focused = false } label: {
+                        HStack { Image(systemName: "magnifyingglass").foregroundStyle(Color.accentColor); Text(v.name); Spacer() }.padding(.vertical, 14)
+                    }.buttonStyle(.plain)
+                    Divider()
+                }
+                ForEach(results, id: \.self) { v in resultRow(v); Divider() }
+            }.padding(.horizontal, 18)
+        }.scrollDismissesKeyboard(.interactively)
+    }
+    private func resultRow(_ v: Vod) -> some View {
+        HStack(spacing: 12) {
+            ContentLink(vod: v, origin: "search") {
+                HStack(spacing: 12) {
+                    CinemaArt(source: v.icon).frame(width: 46, height: 69).clipShape(.rect(cornerRadius: 7))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(v.name).lineLimit(2)
+                        Text(v.isSeries ? "TV Show" : "Movie").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+            }
+            Menu { Button("Favorite") { store.toggle(v) } } label: {
+                Image(systemName: "ellipsis").frame(width: 36, height: 44)
+            }
+        }.padding(.vertical, 9)
+    }
+    private var columns: [GridItem] {
+        if sizeClass == .compact { return Array(repeating: GridItem(.flexible(), spacing: 10), count: 3) }
+        return [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    }
+    private var discoveryGrid: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(categories) { card in
+                    NavigationLink(value: Destination.category(card.category.id, card.series, card.category.name)) {
+                        CategoryArtwork(card: card)
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.horizontal, 18)
+        }
+    }
+}
+
+private struct CategoryArtwork: View {
+    let card: DiscoveryCategory
+    var body: some View {
+        CinemaArt(source: card.poster)
+            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay {
+                LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text(card.category.name).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(2).padding(10)
+            }
+            .clipShape(.rect(cornerRadius: Brand.corner))
     }
 }

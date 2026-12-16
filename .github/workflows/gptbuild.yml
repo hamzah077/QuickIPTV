@@ -30,4 +30,9 @@ jobs:
         run: |
           set -o pipefail
           cd gptbuild
-          xcodebuild -project URROXGPT.xcodeproj -scheme URROXGPT -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -120
+          set +e
+          xcodebuild -project URROXGPT.xcodeproj -scheme URROXGPT -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/gptbuild.log" 2>&1
+          rc=$?
+          grep -E 'error:|warning:|BUILD (SUCCEEDED|FAILED)' "$RUNNER_TEMP/gptbuild.log" || true
+          tail -45 "$RUNNER_TEMP/gptbuild.log"
+          exit "$rc"

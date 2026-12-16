@@ -40,3 +40,8 @@ This first implementation is a foundation and initial browsing experience, not a
 Compile workflow: .github/workflows/gptbuild.yml, branch gptbuild only, unsigned generic simulator build.
 No device launch, no live account access, no UI QA or visual artifacts authorized.
 Compile result must be read from Actions before claiming success.
+
+## Second pass
+- First compile run 49829086835 failed in SearchScreen.swift; the tail-only log omitted the actual diagnostic. Split the large view into smaller typed subviews and changed CI to surface all compiler errors.
+- Reused main's MPV engine, options and persistent streaming transport, removed time-based bypass of the connection gate and premature gate release on close. Added independent playback controller, AVPlayer/MPV selection, basic controls, anchored native volume slider, local history, resume shelf, portrait/landscape Continue Watching and swipe-down dismissal. Automatic initially selects by format; no speculative engine fallback. AVPlayer internal HTTP connection counts are not exposed; runtime validation pending. Live and VOD playback, engine transitions, orientation and exact visual behavior are unverified. PiP, complete tracks, EPG, downloads, sync/backup, teaser and full localization remain pending.
+- No live IPTV calls or UI tests were executed. Second compile pending.

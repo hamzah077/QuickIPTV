@@ -68,16 +68,19 @@ struct FavoritesScreen: View {
 
 struct LiveScreen: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(PlaybackSession.self) private var playback
     @State private var filter = ""
     var body: some View {
         List {
             ForEach(store.catalog.channels.lazy.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }.prefix(500).map { $0 }) { channel in
+                Button { if let r = store.liveRequest(channel) { playback.start(r, store: store) } } label: {
                 HStack(spacing: 12) {
                     CinemaArt(source: channel.icon).frame(width: 56, height: 36).clipShape(.rect(cornerRadius: 6))
                     Text(channel.name.replacingOccurrences(of: "_", with: " "))
                     Spacer()
                     Text(String(channel.num)).font(.caption).foregroundStyle(.secondary)
                 }
+                }.buttonStyle(.plain)
             }
         }
         .navigationTitle("Live TV")
@@ -89,6 +92,7 @@ struct SettingsScreen: View {
     @Environment(LibraryStore.self) private var store
     @AppStorage("language") private var language = "en"
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("enginePref") private var engine = "automatic"
     var body: some View {
         Form {
             Section("Account") {
@@ -103,6 +107,11 @@ struct SettingsScreen: View {
                 }
                 Picker("Theme", selection: $appearance) {
                     Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                }
+            }
+            Section("Playback") {
+                Picker("Engine", selection: $engine) {
+                    ForEach(PlaybackEngine.allCases) { value in Text(value.title).tag(value.rawValue) }
                 }
             }
             Section("About") { Text("URROX GPT — development build") }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeScreen: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(PlaybackSession.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection = 0
     private var featured: [Vod] {
@@ -34,6 +35,20 @@ struct HomeScreen: View {
                     if featured.isEmpty && !store.loading {
                         ContentUnavailableView("Your library", systemImage: "film.stack", description: Text("Refresh to load your content."))
                     }
+                    if !store.history.filter({ !$0.finished }).isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Continue Watching").font(.title2.bold()).padding(.horizontal, 18)
+                            ScrollView(.horizontal) {
+                                LazyHStack(alignment: .top, spacing: 12) {
+                                    ForEach(store.history.filter { !$0.finished }) { item in
+                                        Button {
+                                            if let api = store.api, let r = item.request(using: api) { playback.start(r, store: store) }
+                                        } label: { ResumeTile(entry: item, width: 208) }.buttonStyle(.plain)
+                                    }
+                                }.padding(.horizontal, 18)
+                            }.scrollIndicators(.hidden)
+                        }
+                    }
                     PosterShelf(title: "Latest Movies", items: Array(store.catalog.movies.prefix(24)), origin: "home.movies")
                     PosterShelf(title: "Latest Series", items: Array(store.catalog.series.prefix(24)), origin: "home.series")
                     PosterShelf(title: "Favorites", items: Array((store.catalog.movies + store.catalog.series).filter { store.isFavorite($0) }.prefix(24)), origin: "home.favorites")
@@ -65,6 +80,9 @@ struct HeroCard: View {
                         Label("Details", systemImage: "info.circle").font(.headline)
                             .padding(.horizontal, 30).padding(.vertical, 13)
                             .foregroundStyle(.black).background(.white, in: .capsule)
+                    }
+                    if !vod.isSeries {
+                        GlassAction(symbol: "play.fill", label: "Play") { if let r = store.movieRequest(vod) { playback.start(r, store: store) } }
                     }
                     GlassAction(symbol: store.isFavorite(vod) ? "heart.fill" : "heart", label: "Favorite") { store.toggle(vod) }
                 }

@@ -3,6 +3,7 @@ import SwiftUI
 struct DetailScreen: View {
     let vod: Vod
     @Environment(LibraryStore.self) private var store
+    @Environment(PlaybackSession.self) private var playback
     @State private var plot = ""
     @State private var backdrop = ""
     @State private var seasons: [Int: [Episode]] = [:]
@@ -25,18 +26,32 @@ struct DetailScreen: View {
                     if loading { ProgressView() }
                     if failed { Text("Details unavailable").foregroundStyle(.secondary) }
                     if !plot.isEmpty { Text(plot).font(.body) }
-                    // Playback controls intentionally land only after the isolated engine is integrated.
+                    if !vod.isSeries {
+                        Button {
+                            if let r = store.movieRequest(vod) { playback.start(r, store: store) }
+                        } label: {
+                            Label(store.resumePoint("movie:" + vod.id) > 0 ? "Resume" : "Play", systemImage: "play.fill")
+                                .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        }.buttonStyle(.glassProminent)
+                    } else if let episode = seasons.keys.sorted().compactMap({ seasons[$0]?.first }).first {
+                        Button {
+                            if let r = store.episodeRequest(episode, series: vod) { playback.start(r, store: store) }
+                        } label: { Label("Play First Episode", systemImage: "play.fill").frame(maxWidth: .infinity).padding(.vertical, 6) }
+                            .buttonStyle(.glassProminent)
+                    }
                     ForEach(seasons.keys.sorted(), id: \.self) { season in
                         Text("Season \(season)").font(.title2.bold())
                         ScrollView(.horizontal) {
                             LazyHStack(alignment: .top, spacing: 12) {
                                 ForEach(seasons[season] ?? []) { episode in
+                                    Button { if let r = store.episodeRequest(episode, series: vod) { playback.start(r, store: store) } } label: {
                                     VStack(alignment: .leading, spacing: 8) {
                                         CinemaArt(source: episode.image.isEmpty ? vod.icon : episode.image)
                                             .frame(width: 200, height: 112).clipShape(.rect(cornerRadius: Brand.corner))
                                         Text(episode.title).font(.headline).lineLimit(2)
                                         Text(episode.duration).font(.caption).foregroundStyle(.secondary)
                                     }.frame(width: 200, alignment: .leading)
+                                    }.buttonStyle(.plain)
                                 }
                             }
                         }.scrollIndicators(.hidden)

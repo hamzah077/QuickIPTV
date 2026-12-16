@@ -36,6 +36,8 @@ final class LibraryStore {
     private(set) var error: String?
     private(set) var phase = ""
     private(set) var favorites: Set<String> = []
+    private(set) var history: [ResumeEntry] = []
+    private(set) var catalogRevision = UUID()
     @ObservationIgnored private(set) var api: Xtream?
     @ObservationIgnored private var generation = UUID()
 
@@ -75,7 +77,7 @@ final class LibraryStore {
         guard let account else { return }
         let token = generation
         if let cached = await CatalogDisk.shared.read(account.id), token == generation {
-            catalog = cached
+            catalog = cached; catalogRevision = UUID()
         } else if token == generation {
             await refresh()
         }
@@ -104,7 +106,7 @@ final class LibraryStore {
             next.series = try await api.series().sorted { $0.added > $1.added }
             try Task.checkCancellation()
             guard generation == token else { return }
-            catalog = next
+            catalog = next; catalogRevision = UUID()
             try await CatalogDisk.shared.write(next, id: account.id)
         } catch {
             if token == generation && !Task.isCancelled {
@@ -116,7 +118,7 @@ final class LibraryStore {
     func signOut() {
         guard !loading, !connecting else { return }
         generation = UUID(); CredentialVault.clear()
-        account = nil; api = nil; catalog = CatalogSnapshot(); favorites = []; error = nil
+        account = nil; api = nil; catalog = CatalogSnapshot(); catalogRevision = UUID(); favorites = []; history = []; error = nil
     }
 
     static func key(_ vod: Vod) -> String { (vod.isSeries ? "series:" : "movie:") + vod.id }
@@ -128,5 +130,26 @@ final class LibraryStore {
     func isFavorite(_ vod: Vod) -> Bool { favorites.contains(Self.key(vod)) }
     private func loadFavorites(_ id: String) {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "favs:\(id)") ?? [])
+        history = (try? JSONDecoder().decode([ResumeEntry].self, from: UserDefaults.standard.data(forKey: "gpt-history:\(id)") ?? Data())) ?? []
+    }
+    func record(_ request: PlayRequest, position: Double, duration: Double) {
+        guard let account, request.type != "live", position.isFinite, position >= 1 else { return }
+        let entry = ResumeEntry(request: request, position: position, duration: duration)
+        history.removeAll { $0.key == entry.key }
+        history.insert(entry, at: 0)
+        if history.count > 500 { history = Array(history.prefix(500)) }
+        persistHistory(account.id)
+    }
+    func removeHistory(_ entry: ResumeEntry) {
+        history.removeAll { $0.key == entry.key }
+        if let account { persistHistory(account.id) }
+    }
+    private func persistHistory(_ id: String) {
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: "gpt-history:\(id)")
+        }
+    }
+    func resumePoint(_ key: String) -> Double {
+        history.first { $0.key == key && !$0.finished }?.position ?? 0
     }
 }

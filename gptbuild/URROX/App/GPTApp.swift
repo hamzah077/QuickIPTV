@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct GPTApp: App {
     @State private var library = LibraryStore()
+    @State private var playback = PlaybackSession()
     @AppStorage("language") private var language = "en"
     @AppStorage("appearance") private var appearance = "system"
 
@@ -10,6 +11,7 @@ struct GPTApp: App {
         WindowGroup {
             RootView()
                 .environment(library)
+                .environment(playback)
                 .environment(\.locale, Locale(identifier: language))
                 .environment(\.layoutDirection, language == "ar" ? .rightToLeft : .leftToRight)
                 .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
@@ -20,11 +22,21 @@ struct GPTApp: App {
 
 struct RootView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(PlaybackSession.self) private var playback
     var body: some View {
         Group {
             if store.account == nil { LoginScreen() }
             else { MainNavigation().id(store.account?.id) }
         }
+        .overlay {
+            if playback.request != nil {
+                PlayerScreen().transition(.move(edge: .bottom))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea(edges: .bottom)
+                    .zIndex(10)
+            }
+        }
+        .animation(.spring(duration: 0.32, bounce: 0), value: playback.request != nil)
         .task(id: store.account?.id) { await store.restoreCatalog() }
     }
 }
