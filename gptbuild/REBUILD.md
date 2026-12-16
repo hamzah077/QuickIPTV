@@ -51,3 +51,6 @@ Compile result must be read from Actions before claiming success.
 - Added audio/subtitle selection controls, playback session identity and debug-only QA instrumentation. Release build does not contain the launch harness. No secret values are committed.
 - Added XCTest target and one opt-in [gptqa] workflow, compiles first, then uses existing repository secrets for actual simulator login/catalog/details and three sequential engine checks on iPhone and iPad, with same-session Continue Watching and volume UI. Failures abort further device/account requests. Only fixed text markers are emitted; local xcresult and raw logs are removed, nothing uploaded. Test does not yet cover all original features.
 - Owner authorized real test account use in this turn. Runtime results pending; cannot claim completion until actual workflow passes. Additional feature parity gaps remain as above.
+
+## Owner update — static review only
+The owner revoked simulator/account testing authorization. The workflow now runs syntax parsing only, with no simulator boot, no XCTest, no secret injection and no IPTV requests. Superseding workflow uses the same concurrency group with cancellation enabled. Previous QA workflow run 49831408339 was queued when the change was requested; cancellation must be verified from Actions. Debug QA harness is not executed.

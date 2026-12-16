@@ -1,4 +1,4 @@
-name: GPTBuild iOS compile and QA
+name: GPTBuild static source review
 on:
   push:
     branches: [gptbuild]
@@ -7,112 +7,18 @@ on:
       - '.github/workflows/gptbuild.yml'
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: gptbuild-compile
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
-  compile:
+  source-review:
     runs-on: macos-26
-    timeout-minutes: 70
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 26+
-        run: |
-          X=$(find /Applications -maxdepth 1 -name 'Xcode_2[6-9]*.app' | sort -V | tail -1)
-          test -n "$X"
-          sudo xcode-select -s "$X"
-          xcodebuild -version
-      - name: Generate
-        run: |
-          command -v xcodegen || brew install xcodegen
-          cd gptbuild && xcodegen
-      - name: Build app and UI test bundle
-        run: |
-          set +e
-          cd gptbuild
-          xcodebuild -project URROXGPT.xcodeproj -scheme URROXGPT -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath "$RUNNER_TEMP/gptdd" CODE_SIGNING_ALLOWED=NO build-for-testing > "$RUNNER_TEMP/gptbuild.log" 2>&1
-          rc=$?
-          grep -E 'error:|warning:|BUILD (SUCCEEDED|FAILED)|TEST BUILD' "$RUNNER_TEMP/gptbuild.log" || true
-          exit "$rc"
-      - name: Run sequential iPhone and iPad real-account QA
-        if: contains(github.event.head_commit.message, '[gptqa]')
-        env:
-          IPTV_CODE: ${{ secrets.IPTV_CODE }}
-          IPTV_USER: ${{ secrets.IPTV_USER }}
-          IPTV_PASS: ${{ secrets.IPTV_PASS }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Parse Swift source only (no app build, no simulator, no IPTV)
         run: |
           set -euo pipefail
-          test -n "$IPTV_CODE" && test -n "$IPTV_USER" && test -n "$IPTV_PASS" || { echo "BLOCKER: IPTV secrets missing"; exit 1; }
-          # Do not share the test subscription with an active Claude real-account QA run.
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=ios-rebuild&per_page=100" > "$RUNNER_TEMP/other-runs.json"
-          python3 - "$RUNNER_TEMP/other-runs.json" <<'PY'
-          import json,sys
-          runs=json.load(open(sys.argv[1]))["workflow_runs"]
-          busy=[r for r in runs if r["status"] in ("queued","in_progress","waiting","pending","requested") and ("QA" in r["name"] or "real" in r["name"].lower())]
-          if busy:
-              print("BLOCKER: another real-account workflow is active; do not overlap subscriptions")
-              sys.exit(1)
-          PY
-          xcrun simctl list devices available -j > "$RUNNER_TEMP/sims.json"
-          python3 - "$RUNNER_TEMP/sims.json" <<'PY' > "$RUNNER_TEMP/devices.txt"
-          import json,sys,re
-          data=json.load(open(sys.argv[1]))["devices"]
-          pairs=[]
-          for runtime, devices in data.items():
-              m=re.search(r'iOS-(\d+)(?:-(\d+))?(?:-(\d+))?$',runtime)
-              if not m: continue
-              v=tuple(int(x or 0) for x in m.groups())
-              if v[0]<26: continue
-              for d in devices:
-                  if d.get("isAvailable"): pairs.append((v,d))
-          for label,pattern in [("iPhone",r"^iPhone.*Pro Max"),("iPad",r"^iPad Pro 13-inch")]:
-              matches=[(v,d) for v,d in pairs if re.search(pattern,d["name"])]
-              if not matches: sys.exit("BLOCKER: missing "+label+" iOS 26+ simulator")
-              v,d=max(matches,key=lambda p:(p[0],p[1]["name"]))
-              print(d["udid"]+"|"+d["name"]+"|"+".".join(map(str,v)))
-          PY
-          TEST_RUN=$(find "$RUNNER_TEMP/gptdd/Build/Products" -maxdepth 1 -name '*.xctestrun' | head -1)
-          test -n "$TEST_RUN"
-          # Inject secrets into the local test configuration, not git or public logs.
-          python3 - "$TEST_RUN" <<'PY'
-          import os,sys,plistlib
-          path=sys.argv[1]
-          with open(path,"rb") as f: data=plistlib.load(f)
-          count=0
-          def visit(value):
-              global count
-              if isinstance(value,dict):
-                  if "TestBundlePath" in value:
-                      env=value.setdefault("EnvironmentVariables",{})
-                      for k in ("IPTV_CODE","IPTV_USER","IPTV_PASS"): env[k]=os.environ[k]
-                      count+=1
-                  for v in list(value.values()): visit(v)
-              elif isinstance(value,list):
-                  for v in value: visit(v)
-          visit(data)
-          if not count: sys.exit("BLOCKER: test bundle configuration missing")
-          with open(path,"wb") as f: plistlib.dump(data,f)
-          os.chmod(path,0o600)
-          PY
-          trap 'rm -f "$TEST_RUN" "$RUNNER_TEMP"/gptqa-*.log; rm -rf "$RUNNER_TEMP"/gptqa-*.xcresult' EXIT
-          while IFS='|' read -r DEVICE NAME VERSION; do
-            echo "DEVICE: $NAME / iOS $VERSION"
-            xcrun simctl boot "$DEVICE" || true
-            xcrun simctl bootstatus "$DEVICE" -b
-            export TEST_RUNNER_IPTV_CODE="$IPTV_CODE" TEST_RUNNER_IPTV_USER="$IPTV_USER" TEST_RUNNER_IPTV_PASS="$IPTV_PASS"
-            set +e
-            xcodebuild test-without-building -xctestrun "$TEST_RUN" -destination "id=$DEVICE" -parallel-testing-enabled NO -only-testing:URROXGPTUITests/RealSubscriptionTests/testRealAccountAndPlayback -resultBundlePath "$RUNNER_TEMP/gptqa-$DEVICE.xcresult" > "$RUNNER_TEMP/gptqa-$DEVICE.log" 2>&1
-            rc=$?
-            set -e
-            # Print only fixed, credential-free assertion markers. No screenshots/video/xcresult uploads.
-            grep -oE 'GPTQA\|[a-z_]+\|(PASS|FAIL)' "$RUNNER_TEMP/gptqa-$DEVICE.log" | sort -u || true
-            xcrun simctl terminate "$DEVICE" com.urrox.gptbuild || true
-            xcrun simctl shutdown "$DEVICE" || true
-            rm -f "$RUNNER_TEMP/gptqa-$DEVICE.log"
-            rm -rf "$RUNNER_TEMP/gptqa-$DEVICE.xcresult"
-            if [ "$rc" -ne 0 ]; then echo "QA FAILED on $NAME; stopping further account requests"; exit "$rc"; fi
-            echo "QA PASSED on $NAME"
-            sleep 10
-          done < "$RUNNER_TEMP/devices.txt"
+          find gptbuild/URROX gptbuild/URROXUITests -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
+          git diff --check HEAD^ HEAD
+          echo "Static Swift syntax review passed. No SDK type-check or runtime verification performed."
