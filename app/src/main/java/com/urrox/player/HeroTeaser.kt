@@ -257,14 +257,22 @@ function ccTry(n){
     var l=player.getOption('captions','tracklist')||[];
     if(l.length){
       // عربي لو موجود، وإلا نترجمه عربي من يوتيوب، وإلا نشغل ترجمته الأصلية (إنجليزي أول، وإلا أول مسار)
-      var base=null; for(var i=0;i<l.length&&!base;i++){if(l[i].languageCode==='ar')base=l[i];}
-      for(var j=0;j<l.length&&!base;j++){if((l[j].languageCode||'').indexOf('en')===0)base=l[j];}
-      if(!base)base=l[0];
-      ccApply(base);
+      ccApply(ccPick(l));
       return;
     }
   }catch(e){}
+  if(n===7){try{player.unloadModule('captions');player.loadModule('captions');}catch(e){}}
   setTimeout(function(){ccTry(n+1);},700);
+}
+function isAsr(t){return t.kind==='asr'||/auto|تلقائ/i.test((t.displayName||'')+' '+(t.name&&t.name.simpleText||''));}
+// الأولوية: عربي ← إنجليزي ← أي ترجمة مكتوبة ← التوليد التلقائي من الكلام (asr). الترجمة اليدوية تتقدّم على التلقائية بنفس اللغة
+function ccPick(l){
+  function find(f){var a=null;for(var i=0;i<l.length;i++){if(!f(l[i]))continue;if(!isAsr(l[i]))return l[i];if(!a)a=l[i];}return a;}
+  return find(function(t){return t.languageCode==='ar';})
+      || find(function(t){return (t.languageCode||'').indexOf('en')===0;})
+      || find(function(t){return !isAsr(t);})
+      || find(function(){return true;})
+      || l[0];
 }
 function ccApply(base){
   try{player.setOption('captions','track',{languageCode:base.languageCode});}catch(e){}
