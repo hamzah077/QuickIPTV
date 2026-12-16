@@ -54,3 +54,10 @@ Compile result must be read from Actions before claiming success.
 
 ## Owner update — static review only
 The owner revoked simulator/account testing authorization. The workflow now runs syntax parsing only, with no simulator boot, no XCTest, no secret injection and no IPTV requests. Superseding workflow uses the same concurrency group with cancellation enabled. Previous QA workflow run 49831408339 was queued when the change was requested; cancellation must be verified from Actions. Debug QA harness is not executed.
+
+## Fourth pass — source changes only
+- Unified local search now indexes live channels, includes account-scoped recent queries, hides tab chrome while focused, and uses cached newest-content artwork when available.
+- Added XMLTV guide core adapted from main, live category selection, current-program display, guide-source editing and manual channel mapping. Original XMLTV parser and matching rules retained; guide account scoping remains a review item.
+- Added history page and credential-free local JSON backup/merge of history and favorites; cross-platform restore of playback URLs and full settings/sync compatibility still need verification.
+- Hardened API credential path encoding, cache policy, cancellation checks and malformed catalog handling. Disabled loading/saving persistent media edge-cache records until redirect credential persistence can be redesigned.
+- No account/simulator testing. Static syntax review only; no claim of SDK compilation, visual equivalence, or complete parity. Downloads, multiple accounts, full Cloudflare sync, integrated teaser, PiP and complete localization remain pending.

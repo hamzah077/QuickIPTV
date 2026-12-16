@@ -132,6 +132,28 @@ final class LibraryStore {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "favs:\(id)") ?? [])
         history = (try? JSONDecoder().decode([ResumeEntry].self, from: UserDefaults.standard.data(forKey: "gpt-history:\(id)") ?? Data())) ?? []
     }
+    func exportBackup() throws -> Data {
+        let backup = HistoryBackup(version: 2, created: Date(), account: account?.name ?? "",
+                                   history: history.map(\.legacy), favs: Array(favorites))
+        return try JSONEncoder().encode(backup)
+    }
+
+    func restoreBackup(_ data: Data) throws -> Int {
+        guard let account else { return 0 }
+        let backup = try JSONDecoder().decode(HistoryBackup.self, from: data)
+        var merged: [String: ResumeEntry] = [:]
+        for item in history { merged[item.key] = item }
+        for item in backup.history where item.type == "movie" || item.type == "episode" {
+            let incoming = ResumeEntry(legacy: item)
+            if merged[item.key].map({ $0.updated >= incoming.updated }) != true { merged[item.key] = incoming }
+        }
+        history = Array(merged.values.sorted { $0.updated > $1.updated }.prefix(500))
+        favorites.formUnion(backup.favs ?? [])
+        persistHistory(account.id)
+        UserDefaults.standard.set(Array(favorites), forKey: "favs:\(account.id)")
+        return backup.history.count
+    }
+
     func record(_ request: PlayRequest, position: Double, duration: Double) {
         guard let account, request.type != "live", position.isFinite, position >= 1 else { return }
         let entry = ResumeEntry(request: request, position: position, duration: duration)

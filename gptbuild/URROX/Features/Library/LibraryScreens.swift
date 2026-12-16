@@ -69,22 +69,59 @@ struct FavoritesScreen: View {
 struct LiveScreen: View {
     @Environment(LibraryStore.self) private var store
     @Environment(PlaybackSession.self) private var playback
+    @State private var guide = Guide.shared
     @State private var filter = ""
+    @State private var category = ""
+    @State private var guideChannel: Channel?
+    private var filtered: [Channel] {
+        store.catalog.channels.filter {
+            (category.isEmpty || $0.categoryId == category) &&
+            (filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) || String($0.num).contains(filter))
+        }
+    }
     var body: some View {
         List {
-            ForEach(store.catalog.channels.lazy.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }.prefix(500).map { $0 }) { channel in
-                Button { if let r = store.liveRequest(channel) { playback.start(r, store: store) } } label: {
-                HStack(spacing: 12) {
-                    CinemaArt(source: channel.icon).frame(width: 56, height: 36).clipShape(.rect(cornerRadius: 6))
-                    Text(channel.name.replacingOccurrences(of: "_", with: " "))
-                    Spacer()
-                    Text(String(channel.num)).font(.caption).foregroundStyle(.secondary)
+            Section {
+                Picker("Category", selection: $category) {
+                    Text("All Channels").tag("")
+                    ForEach(store.catalog.liveCategories) { cat in Text(cat.name).tag(cat.id) }
                 }
-                }.buttonStyle(.plain)
+            }
+            Section {
+                ForEach(filtered) { channel in
+                    Button { if let r = store.liveRequest(channel) { playback.start(r, store: store) } } label: {
+                        HStack(spacing: 12) {
+                            CinemaArt(source: channel.icon, mode: .fit).frame(width: 56, height: 40).clipShape(.rect(cornerRadius: 6))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(channel.name.replacingOccurrences(of: "_", with: " ")).lineLimit(2)
+                                if let program = guide.programs(for: channel)?.first(where: { $0.isNow }) {
+                                    Text(program.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    let seconds = program.end.timeIntervalSince(program.start)
+                                    if seconds > 0 {
+                                        ProgressView(value: min(1, max(0, Date().timeIntervalSince(program.start) / seconds))).tint(Brand.accent)
+                                    }
+                                }
+                            }
+                            Spacer()
+                            Text(String(channel.num)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Program Guide") { guideChannel = channel }
+                    }
+                }
             }
         }
         .navigationTitle("Live TV")
         .searchable(text: $filter)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { GuideSettingsScreen() } label: { Image(systemName: "calendar") }
+            }
+        }
+        .sheet(item: $guideChannel) { ch in NavigationStack { ChannelGuideScreen(channel: ch) } }
+        .task { if !guide.urls.isEmpty { await guide.load() } }
     }
 }
 
@@ -113,6 +150,12 @@ struct SettingsScreen: View {
                 Picker("Engine", selection: $engine) {
                     ForEach(PlaybackEngine.allCases) { value in Text(value.title).tag(value.rawValue) }
                 }
+            }
+            Section("Library") {
+                NavigationLink("History") { HistoryScreen() }
+                NavigationLink("Favorites") { FavoritesScreen() }
+                NavigationLink("Program Guide") { GuideSettingsScreen() }
+                NavigationLink("Backup & Restore") { BackupScreen() }
             }
             Section("About") { Text("URROX GPT — development build") }
         }.navigationTitle("Settings")

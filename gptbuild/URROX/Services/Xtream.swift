@@ -27,17 +27,19 @@ final class Xtream: @unchecked Sendable {
         let hs = acc.servers.isEmpty ? [Xtream.normalize(acc.server)] : acc.servers
         hosts = hs
         _base = hs[0]
-        let cfg = URLSessionConfiguration.default
+        let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 45                  // قوائم الأفلام كبيرة على بعض السيرفرات
         cfg.httpMaximumConnectionsPerHost = 1
+        cfg.urlCache = nil
         cfg.httpAdditionalHeaders = ["User-Agent": "IPTVSmartersPro"]
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         session = URLSession(configuration: cfg)
     }
 
     private var up: String {
-        let u = acc.username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? acc.username
-        let p = acc.password.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? acc.password
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        let u = acc.username.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        let p = acc.password.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
         return "\(u)/\(p)"
     }
 
@@ -57,11 +59,13 @@ final class Xtream: @unchecked Sendable {
         var last: Error?
         let cur = base
         for h in [cur] + hosts.filter({ $0 != cur }) {
+            try Task.checkCancellation()
             do {
                 let r = try await run(h)
                 lock.lock(); _base = h; lock.unlock()
                 return r
             } catch {
+                try Task.checkCancellation()
                 if error is CancellationError { throw error }
                 if let xe = error as? XError {
                     if case .http(let c) = xe, c >= 500 { last = error; continue }
@@ -93,6 +97,7 @@ final class Xtream: @unchecked Sendable {
         // كل الطلبات تمر من بوابة: أقصى طلبين بنفس الوقت وبينها فاصل صغير — بعض السيرفرات تحظر الحساب لو كثرت الطلبات
         await RequestGate.shared.enter()
         defer { Task { await RequestGate.shared.leave() } }
+        try Task.checkCancellation()
         do {
             let r = try await failover { h in try await apiOnce(h, action, extra, progress: progress) }
             if cacheable { InfoCache.write(key, r) }
@@ -138,7 +143,8 @@ final class Xtream: @unchecked Sendable {
     }
 
     private func list(_ action: String, _ extra: [String: String] = [:], progress: Progress? = nil) async throws -> [[String: Any]] {
-        (try await api(action, extra, progress: progress) as? [[String: Any]]) ?? []
+        guard let rows = try await api(action, extra, progress: progress) as? [[String: Any]] else { throw XError.badServer }
+        return rows
     }
 
     /// تسجيل الدخول: يرجع معلومات الاشتراك

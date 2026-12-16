@@ -28,6 +28,23 @@ struct ResumeEntry: Codable, Identifiable, Hashable {
         updated = Date()
     }
 
+    init(legacy: HistoryItem) {
+        key = legacy.key; title = legacy.title; subtitle = legacy.sub; type = legacy.type
+        artwork = legacy.image; seriesID = legacy.seriesId; season = legacy.season; episode = legacy.epNum
+        format = URL(string: legacy.url)?.pathExtension.isEmpty == false ? (URL(string: legacy.url)?.pathExtension ?? "mp4") : "mp4"
+        position = legacy.pos.isFinite ? max(0, legacy.pos) : 0
+        duration = legacy.dur.isFinite ? max(0, legacy.dur) : 0
+        updated = legacy.ts
+    }
+
+    var legacy: HistoryItem {
+        // Keep the cross-platform schema without embedding account credentials.
+        // The original URL is reconstructed from content ID on this build.
+        HistoryItem(key: key, type: type, title: title, sub: subtitle, image: artwork,
+                    url: "", seriesId: seriesID, pos: position, dur: duration, ts: updated,
+                    season: season, epNum: episode)
+    }
+
     func request(using api: Xtream) -> PlayRequest? {
         guard let id = key.split(separator: ":", maxSplits: 1).last.map(String.init) else { return nil }
         let url: URL?

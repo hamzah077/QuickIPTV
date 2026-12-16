@@ -75,7 +75,7 @@ struct Vod: Identifiable, Hashable, Codable, Sendable {
     var genre: String? = nil
 }
 
-struct Episode: Identifiable, Hashable {
+struct Episode: Identifiable, Hashable, Sendable {
     let id: String
     let season: Int
     let num: Int
@@ -86,7 +86,7 @@ struct Episode: Identifiable, Hashable {
     let duration: String
 }
 
-struct EpgItem: Identifiable, Hashable {
+struct EpgItem: Identifiable, Hashable, Sendable {
     var id: String { "\(start.timeIntervalSince1970)" }
     let title: String
     let start: Date

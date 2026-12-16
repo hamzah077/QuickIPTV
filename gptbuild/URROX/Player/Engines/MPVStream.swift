@@ -191,7 +191,7 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
             openState = 1
             openedAt = Date()
             Self.register(self)
-            if loadDisk() {
+            if false && loadDisk() {
                 openState = 2          // محفوظ بالجهاز: يبدأ بدون شبكة، والطلب ينفتح لما نحتاجه
                 Self.trace?("open from disk size=\(size) chunks=\(chunks.count)")
             }
@@ -255,7 +255,7 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     func close() {
         cancel()
-        saveDisk()
+        // Edge chunks and redirects remain in memory; avoid persisting credential-bearing redirect URLs.
         session.invalidateAndCancel()
         // Release only from URLSession completion/invalidation, never at cancel request time.
         Self.unregister(self)
