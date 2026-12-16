@@ -184,33 +184,57 @@ enum TMDB {
     /// قائمة التريلرات للعرض: TMDB أول، وبعدها تريلر السيرفر (لو مو مكرر) — أكواد مفصولة بفاصلة
     /// vertical: يدور تيزر طولي (يوتيوب شورتس) ويحطه أول — يطلع بعلامة «v:» قبل الكود (الباقي بعده احتياط)
     static func trailerList(_ vod: Vod, info: [String: Any]?, server: String, teaserFirst: Bool = false, vertical: Bool = false) async -> String {
-        var ids = await trailers(vod, info: info, teaserFirst: teaserFirst)
+        let ids = await trailers(vod, info: info, teaserFirst: teaserFirst)
         let s = ytID(server)
-        if !s.isEmpty && !ids.contains(s) { ids.append(s) }
-        if vertical, let v = await verticalTeaser(vod) { ids.insert("v:" + v, at: 0) }
-        return ids.joined(separator: ",")
+        // ترتيب البحث: ١) طولي رسمي ٢) رسمي عادي (TMDB) ٣) طولي من يوتيوب ٤) أفقي من يوتيوب (غير الرسمي + تريلر السيرفر)
+        let off = officialKeys(vod)
+        var out: [String] = [], seen = Set<String>()
+        func add(_ x: String, vert: Bool = false) { if !x.isEmpty, seen.insert(x).inserted { out.append(vert ? "v:" + x : x) } }
+        let vt = vertical ? await verticalTeasers(vod) : (nil, nil)
+        if let o = vt.0 { add(o, vert: true) }
+        for i in ids where off.contains(i) { add(i) }
+        if let a = vt.1 { add(a, vert: true) }
+        for i in ids { add(i) }
+        add(s)
+        return out.joined(separator: ",")
     }
 
-    /// تيزر/تريلر طولي رسمي من يوتيوب شورتس: بحث بالاسم والسنة، وكل نتيجة نتأكد من عنوانها (oEmbed: فيها اسم الفيلم
-    /// وكلمة تريلر/تيزر، ويوتيوب يسمح بتضمينها). nil = ما لقينا (يتحفظ «-»)؛ فشل النت ما يتحفظ
-    static func verticalTeaser(_ vod: Vod) async -> String? {
-        let k = "yv:" + (vod.isSeries ? "series:" : "movie:") + vod.id
-        if let c = cached(k) { return c == "-" ? nil : c }
+    /// أكواد التريلرات «الرسمية» من TMDB (ترتيب ٠ أو ٢ بالمحفوظ)
+    private static func officialKeys(_ vod: Vod) -> Set<String> {
+        guard let c = cached("yt2:" + (vod.isSeries ? "series:" : "movie:") + vod.id) else { return [] }
+        var r = Set<String>()
+        for e in c.components(separatedBy: ",") {
+            let p = e.split(separator: ":", maxSplits: 1).map(String.init)
+            if p.count == 2, p[0] == "0" || p[0] == "2" { r.insert(p[1]) }
+        }
+        return r
+    }
+
+    static func verticalTeaser(_ vod: Vod) async -> String? { let v = await verticalTeasers(vod); return v.0 ?? v.1 }
+
+    /// تيزر/تريلر طولي من يوتيوب شورتس: (الرسمي — العنوان فيه official/رسمي، أي طولي مطابق). كل نتيجة نتأكد من عنوانها
+    /// (oEmbed: فيها اسم الفيلم وكلمة تريلر/تيزر). فشل النت ما يتحفظ
+    static func verticalTeasers(_ vod: Vod) async -> (String?, String?) {
+        let k = "yv2:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        if let c = cached(k) {
+            let p = c.components(separatedBy: "|")
+            return (p.first == "-" || p.first?.isEmpty == true ? nil : p.first, p.count > 1 && p[1] != "-" ? p[1] : nil)
+        }
         let (name, year) = clean(vod.name)
         func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
         let nq = norm(name)
-        guard nq.count >= 2 else { return nil }
+        guard nq.count >= 2 else { return (nil, nil) }
         let q = [name, year ?? "", "official trailer #shorts"].filter { !$0.isEmpty }.joined(separator: " ")
         var c = URLComponents(string: "https://www.youtube.com/results")
         c?.queryItems = [URLQueryItem(name: "search_query", value: q)]
-        guard let u = c?.url else { return nil }
+        guard let u = c?.url else { return (nil, nil) }
         var req = URLRequest(url: u)
         req.timeoutInterval = 8
         req.setValue(HeroTrailer.desktopUA, forHTTPHeaderField: "User-Agent")
         req.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
         req.setValue("CONSENT=YES+1; SOCS=CAI", forHTTPHeaderField: "Cookie")
         guard let (data, res) = try? await URLSession.shared.data(for: req), (res as? HTTPURLResponse)?.statusCode == 200,
-              let html = String(data: data, encoding: .utf8) else { return nil }
+              let html = String(data: data, encoding: .utf8) else { return (nil, nil) }
         var seen = Set<String>(), cands: [String] = []
         let ns = html as NSString
         if let re = try? NSRegularExpression(pattern: #"/shorts/([A-Za-z0-9_-]{11})"#) {
@@ -222,19 +246,19 @@ enum TMDB {
         }
         let good = ["trailer", "teaser", "تريلر", "تيزر", "إعلان", "اعلان", "official"]
         let bad = ["reaction", "review", "explained", "ending", "ردة فعل", "تحليل", "مراجعة"]
+        var official: String?, any: String?
         for id in cands {
             guard let ou = URL(string: "https://www.youtube.com/oembed?format=json&url=" + "https://www.youtube.com/shorts/" + id),
                   let (d, r) = try? await URLSession.shared.data(from: ou), (r as? HTTPURLResponse)?.statusCode == 200,
                   let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                   let title = o["title"] as? String else { continue }
             let t = title.lowercased()
-            if norm(title).contains(nq), good.contains(where: { t.contains($0) }), !bad.contains(where: { t.contains($0) }) {
-                save(k, id)
-                return id
-            }
+            guard norm(title).contains(nq), good.contains(where: { t.contains($0) }), !bad.contains(where: { t.contains($0) }) else { continue }
+            if any == nil { any = id }
+            if official == nil, t.contains("official") || t.contains("رسمي") { official = id; break }
         }
-        save(k, "-")
-        return nil
+        save(k, (official ?? "-") + "|" + (any ?? "-"))
+        return (official, any)
     }
 
     /// أحسن نتيجة: الاسم مطابق والسنة مطابقة ← الاسم مطابق ← اسم قريب (فيه الاسم) — غير كذا ولا شي
