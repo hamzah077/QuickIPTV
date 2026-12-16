@@ -156,6 +156,9 @@ struct PlayerOverlay: View {
     @State private var adjust: (volume: Bool, value: CGFloat)?
     /// زر الصوت (أسلوب Apple TV): يكتم صوت الجهاز ويرجعه لمستواه
     @State private var muted = false
+    @State private var volOpen = false
+    @State private var vol: Float = AVAudioSession.sharedInstance().outputVolume
+    @State private var volTask: Task<Void, Never>?
     @State private var savedVol: Float = 0.5
     @State private var adjustTask: Task<Void, Never>?
 
@@ -923,16 +926,34 @@ struct PlayerOverlay: View {
 
     /// زر الصوت فوق يمين (زي Apple TV): دائرة زجاج — مكتوم/شغال
     private var muteButton: some View {
-        Button { toggleMute(); scheduleHide() } label: {
-            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .frame(width: 46, height: 46)
-                .contentTransition(.symbolEffect(.replace))
+        HStack(spacing: 0) {
+            if volOpen {
+                Slider(value: Binding(get: { Double(vol) }, set: { vol = Float($0); SystemVolume.shared.set(vol); scheduleHide(); armVolClose() }), in: 0...1)
+                    .tint(.white).frame(width: vsize == .regular ? 84 : 110).padding(.leading, 14)
+                    .transition(.opacity)
+            }
+            Button {
+                if volOpen { toggleMute() } else { withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = true } }
+                scheduleHide(); armVolClose()
+            } label: {
+                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 46, height: 46)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(GlassPress(radius: 23, clear: true))
-        .onAppear { muted = AVAudioSession.sharedInstance().outputVolume <= 0.001 }
-        .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { muted = $0 <= 0.001 }
-        .accessibilityLabel(muted ? String(localized: "إلغاء الكتم") : String(localized: "كتم الصوت"))
+        .playerGlass(23)
+        .background { VolumeHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false) }
+        .animation(.calm(.smooth(duration: 0.28)), value: volOpen)
+        .onAppear { vol = AVAudioSession.sharedInstance().outputVolume; muted = vol <= 0.001 }
+        .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { vol = $0; muted = $0 <= 0.001 }
+        .accessibilityLabel(muted ? String(localized: "إلغاء الكتم") : String(localized: "مستوى الصوت"))
+    }
+
+    private func armVolClose() {
+        volTask?.cancel()
+        volTask = Task { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = false } } }
     }
 
     private func toggleMute() {
@@ -1068,9 +1089,8 @@ struct PlayerOverlay: View {
         if dragMode == nil {
             guard abs(dy) > abs(dx) else { return }
             let x = d.startLocation.x, w = max(zone.width, 1)
-            if x < w * 0.25 { dragMode = .brightness; dragBase = UIScreen.main.brightness }
-            else if x > w * 0.75 { dragMode = .volume; dragBase = CGFloat(AVAudioSession.sharedInstance().outputVolume) }
-            else if dy > 0 && !showEpisodes && !showChannels && menu == nil { dragMode = .dismiss }
+            _ = x; _ = w                                     // جوانب الإضاءة والصوت انشالت: الصوت بزر فوق بس
+            if dy > 0 && !showEpisodes && !showChannels && menu == nil { dragMode = .dismiss }
             else { return }
             adjustTask?.cancel()
         }
