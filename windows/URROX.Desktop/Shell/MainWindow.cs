@@ -504,5 +504,10 @@ public class MainWindow : Window
         t.Start();
     }
 
-    public void ShowError(Exception e) => Toast(Loc.T("Something went wrong on this screen."), G.Warning);
+    public void ShowError(Exception e)
+    {
+        // show where it failed so a screenshot is enough to find it (full trace is in %AppData%\URROX\errors.log)
+        var at = e.StackTrace?.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Contains("Urrox.")) ?? "";
+        Toast(Loc.T("Something went wrong on this screen.") + "\n" + e.GetType().Name + ": " + e.Message + "\n" + at, G.Warning);
+    }
 }
