@@ -4,15 +4,18 @@ import MediaPlayer
 
 private struct AVSurface: UIViewRepresentable {
     let player: AVPlayer
+    let fill: Bool
     final class Surface: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
     func makeUIView(context: Context) -> Surface {
-        let view = Surface(); view.playerLayer.player = player; view.playerLayer.videoGravity = .resizeAspect
+        let view = Surface(); view.playerLayer.player = player; view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         return view
     }
-    func updateUIView(_ uiView: Surface, context: Context) {}
+    func updateUIView(_ uiView: Surface, context: Context) {
+        uiView.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+    }
 }
 private struct MPVSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
@@ -106,7 +109,7 @@ struct PlayerScreen: View {
 
     @ViewBuilder private var video: some View {
         if session.activeEngine == .mpv { MPVSurface() }
-        else { AVSurface(player: session.av) }
+        else { AVSurface(player: session.av, fill: session.fillVideo) }
     }
     private func surfaceGestures(width: CGFloat) -> some View {
         Color.clear.contentShape(.rect)
@@ -120,6 +123,9 @@ struct PlayerScreen: View {
                 else if tray { withAnimation(Brand.motion) { tray = false }; scheduleHide() }
                 else { withAnimation(.easeInOut(duration: 0.22)) { chrome.toggle() }; scheduleHide() }
             }
+            .simultaneousGesture(MagnifyGesture().onEnded { value in
+                if abs(value.magnification - 1) > 0.15 { session.toggleFill() }
+            })
             .gesture(DragGesture(minimumDistance: 16)
                 .onChanged { value in
                     guard !tray, !volumeOpen, value.translation.height > abs(value.translation.width) else { return }
@@ -135,6 +141,7 @@ struct PlayerScreen: View {
             HStack {
                 GlassAction(symbol: "xmark", label: "Close Player") { close() }.accessibilityIdentifier("player.close")
                 Spacer()
+                GlassAction(symbol: session.fillVideo ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", label: "Fit or Fill") { session.toggleFill() }
                 if session.activeEngine == .avplayer {
                     RoutePicker().frame(width: 44, height: 44)
                         .glassEffect(.regular, in: .circle)

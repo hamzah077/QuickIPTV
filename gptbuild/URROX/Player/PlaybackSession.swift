@@ -27,6 +27,7 @@ final class PlaybackSession {
     private(set) var failure: String?
     private(set) var closing = false
     var muted = false
+    private(set) var fillVideo = false
     var rate: Float = 1
     @ObservationIgnored private weak var store: LibraryStore?
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -50,7 +51,7 @@ final class PlaybackSession {
         } else { activeEngine = preference }
         // Avoid speculative engine races: one chosen engine, no automatic retry/failover.
         sessionID = UUID(); request = next; position = next.start; duration = 0; failure = nil
-        buffering = true; playing = true; muted = false; rate = 1; reachedEnd = false
+        buffering = true; playing = true; muted = false; rate = 1; fillVideo = false; reachedEnd = false
         sessionStarted = Date(); engineOpened = false
         UIApplication.shared.isIdleTimerDisabled = true
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -67,7 +68,7 @@ final class PlaybackSession {
                 failure = String(localized: "Could not initialize MPV."); buffering = false; playing = false; return
             }
             engineOpened = true
-            engine.mute(false); engine.setSpeed(1)
+            engine.mute(false); engine.setSpeed(1); engine.setFill(false)
         } else {
             av.isMuted = false
             let item = AVPlayerItem(url: next.url)
@@ -92,7 +93,8 @@ final class PlaybackSession {
         if activeEngine == .mpv {
             let engine = MPVEngine.shared
             if engine.restartDate != nil {
-                position = engine.time; duration = engine.duration
+                if engine.time.isFinite { position = max(0, engine.time) }
+                if engine.duration.isFinite { duration = max(0, engine.duration) }
                 engine.started()
             }
             buffering = !reachedEnd && failure == nil && (engine.waiting || engine.restartDate == nil)
@@ -127,6 +129,10 @@ final class PlaybackSession {
         position = target
         if activeEngine == .mpv { MPVEngine.shared.seek(target) }
         else { av.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
+    }
+    func toggleFill() {
+        fillVideo.toggle()
+        if activeEngine == .mpv { MPVEngine.shared.setFill(fillVideo) }
     }
     func toggleMute() {
         muted.toggle()

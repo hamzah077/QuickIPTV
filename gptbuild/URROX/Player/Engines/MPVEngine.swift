@@ -87,7 +87,7 @@ final class MPVEngine {
         }
         guard let stage = d.string(forKey: pendingKey) else { return }
         d.removeObject(forKey: pendingKey)
-        d.set("auto", forKey: "enginePref")
+        d.set("automatic", forKey: "enginePref")
         // آخر سطور سجل MPV (توضح وين وقف)
         var tail = ""
         if let txt = try? String(contentsOfFile: logPath, encoding: .utf8) {
@@ -234,6 +234,7 @@ final class MPVEngine {
         view.metal.opacity = on ? 1 : 0
         CATransaction.commit()
     }
+    func setFill(_ fill: Bool) { set("panscan", fill ? "1" : "0") }
     func mute(_ on: Bool) { set("mute", on ? "yes" : "no") }
     func pause(_ on: Bool) { set("pause", on ? "yes" : "no") }
     func seek(_ t: Double) { command("seek", [String(format: "%.2f", t), "absolute"]) }
@@ -308,7 +309,7 @@ final class MPVState: @unchecked Sendable {
     var waiting: Bool { lock.withLock { _cache || _seeking } }
     var tracks: [MPVEngine.Track] { lock.withLock { _tracks } }
 
-    func reset() { lock.withLock { _time = 0; _duration = 0; _cache = false; _seeking = false; _tracks = [] } }
+    func reset() { lock.withLock { _time = 0; _duration = 0; _paused = false; _cache = false; _seeking = false; _tracks = [] } }
     func setTracks(_ t: [MPVEngine.Track]) { lock.withLock { _tracks = t } }
 
     func apply(_ p: mpv_event_property, reply: UInt64) {

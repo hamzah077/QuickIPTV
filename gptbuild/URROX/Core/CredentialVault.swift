@@ -7,7 +7,7 @@ struct AccountCollection: Codable {
 }
 
 enum CredentialVault {
-    private static let service = "com.urrox.gptbuild.account"
+    private static let service = "com.urrox.gptbuild.test.account"
     private static func query(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,

@@ -1,4 +1,4 @@
-name: GPTBuild static source review
+name: GPTBuild test IPA (device only)
 on:
   push:
     branches: [gptbuild]
@@ -11,14 +11,64 @@ concurrency:
   group: gptbuild-compile
   cancel-in-progress: true
 jobs:
-  source-review:
+  device-ipa:
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Parse Swift source only (no app build, no simulator, no IPTV)
+      - name: Select Xcode 26+
         run: |
           set -euo pipefail
-          find gptbuild/URROX gptbuild/URROXUITests -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
-          git diff --check HEAD^ HEAD
-          echo "Static Swift syntax review passed. No SDK type-check or runtime verification performed."
+          X=$(find /Applications -maxdepth 1 -name 'Xcode_2[6-9]*.app' | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+          xcodebuild -showsdks
+          test "$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)" -ge 26
+      - name: Generate independent Xcode project
+        run: |
+          set -euo pipefail
+          command -v xcodegen || brew install xcodegen
+          cd gptbuild
+          mkdir -p Generated
+          xcodegen
+      - name: Compile Release for physical devices (no launch or tests)
+        run: |
+          cd gptbuild
+          set +e
+          xcodebuild -project URROXGPT.xcodeproj -scheme URROXGPT -sdk iphoneos \
+            -destination 'generic/platform=iOS' -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/gpt-device" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build > "$RUNNER_TEMP/gpt-device.log" 2>&1
+          rc=$?
+          grep -E 'error:|warning:|BUILD (SUCCEEDED|FAILED)' "$RUNNER_TEMP/gpt-device.log" || true
+          tail -40 "$RUNNER_TEMP/gpt-device.log"
+          exit "$rc"
+      - name: Verify bundle and package unsigned test IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/gpt-device/Build/Products/Release-iphoneos/URROXGPT.app"
+          test -d "$APP"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "com.urrox.gptbuild.test"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$APP/Info.plist")" = "URROX GPT Test"
+          BIN=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")
+          test -f "$APP/$BIN"
+          lipo -verify_arch arm64 "$APP/$BIN"
+          mkdir -p "$RUNNER_TEMP/gpt-package/Payload" "$GITHUB_WORKSPACE/gptbuild/dist"
+          cp -R "$APP" "$RUNNER_TEMP/gpt-package/Payload/"
+          cd "$RUNNER_TEMP/gpt-package"
+          zip -qry "$GITHUB_WORKSPACE/gptbuild/dist/URROX-GPT-Test.ipa" Payload
+          unzip -tq "$GITHUB_WORKSPACE/gptbuild/dist/URROX-GPT-Test.ipa"
+          cd "$GITHUB_WORKSPACE/gptbuild/dist"
+          shasum -a 256 URROX-GPT-Test.ipa > URROX-GPT-Test.sha256
+          ls -lh
+          echo "Unsigned device IPA; re-sign before installation."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: URROX-GPT-Test-IPA
+          path: |
+            gptbuild/dist/URROX-GPT-Test.ipa
+            gptbuild/dist/URROX-GPT-Test.sha256
+          if-no-files-found: error
+          retention-days: 14

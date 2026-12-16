@@ -1160,6 +1160,16 @@
           }
         }
       }
+    },
+    "Fit or Fill": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملاءمة أو ملء الشاشة"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

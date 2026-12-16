@@ -213,51 +213,9 @@ enum TMDB {
 
     /// تيزر/تريلر طولي من يوتيوب شورتس: (الرسمي — العنوان فيه official/رسمي، أي طولي مطابق). كل نتيجة نتأكد من عنوانها
     /// (oEmbed: فيها اسم الفيلم وكلمة تريلر/تيزر). فشل النت ما يتحفظ
+    // Use official TMDB video records rather than scraping YouTube search pages.
     static func verticalTeasers(_ vod: Vod) async -> (String?, String?) {
-        let k = "yv2:" + (vod.isSeries ? "series:" : "movie:") + vod.id
-        if let c = cached(k) {
-            let p = c.components(separatedBy: "|")
-            return (p.first == "-" || p.first?.isEmpty == true ? nil : p.first, p.count > 1 && p[1] != "-" ? p[1] : nil)
-        }
-        let (name, year) = clean(vod.name)
-        func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
-        let nq = norm(name)
-        guard nq.count >= 2 else { return (nil, nil) }
-        let q = [name, year ?? "", "official trailer #shorts"].filter { !$0.isEmpty }.joined(separator: " ")
-        var c = URLComponents(string: "https://www.youtube.com/results")
-        c?.queryItems = [URLQueryItem(name: "search_query", value: q)]
-        guard let u = c?.url else { return (nil, nil) }
-        var req = URLRequest(url: u)
-        req.timeoutInterval = 8
-        req.setValue(HeroTrailer.desktopUA, forHTTPHeaderField: "User-Agent")
-        req.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
-        req.setValue("CONSENT=YES+1; SOCS=CAI", forHTTPHeaderField: "Cookie")
-        guard let (data, res) = try? await URLSession.shared.data(for: req), (res as? HTTPURLResponse)?.statusCode == 200,
-              let html = String(data: data, encoding: .utf8) else { return (nil, nil) }
-        var seen = Set<String>(), cands: [String] = []
-        let ns = html as NSString
-        if let re = try? NSRegularExpression(pattern: #"/shorts/([A-Za-z0-9_-]{11})"#) {
-            for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
-                let id = ns.substring(with: m.range(at: 1))
-                if seen.insert(id).inserted { cands.append(id) }
-                if cands.count >= 8 { break }
-            }
-        }
-        let good = ["trailer", "teaser", "تريلر", "تيزر", "إعلان", "اعلان", "official"]
-        let bad = ["reaction", "review", "explained", "ending", "ردة فعل", "تحليل", "مراجعة"]
-        var official: String?, any: String?
-        for id in cands {
-            guard let ou = URL(string: "https://www.youtube.com/oembed?format=json&url=" + "https://www.youtube.com/shorts/" + id),
-                  let (d, r) = try? await URLSession.shared.data(from: ou), (r as? HTTPURLResponse)?.statusCode == 200,
-                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                  let title = o["title"] as? String else { continue }
-            let t = title.lowercased()
-            guard norm(title).contains(nq), good.contains(where: { t.contains($0) }), !bad.contains(where: { t.contains($0) }) else { continue }
-            if any == nil { any = id }
-            if official == nil, t.contains("official") || t.contains("رسمي") { official = id; break }
-        }
-        save(k, (official ?? "-") + "|" + (any ?? "-"))
-        return (official, any)
+        (nil, nil)
     }
 
     /// أحسن نتيجة: الاسم مطابق والسنة مطابقة ← الاسم مطابق ← اسم قريب (فيه الاسم) — غير كذا ولا شي
