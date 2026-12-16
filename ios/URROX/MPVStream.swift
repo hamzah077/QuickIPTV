@@ -3,63 +3,150 @@ import Foundation
 import Libmpv
 #endif
 
-// تحميل متوازي للأفلام والحلقات (يشتغل داخل MPV كـ «urrox://…»)
+// بث الأفلام والحلقات داخل MPV كـ «urrox://…» — اتصال واحد مستمر بدل طلبات ١ ميقا المتكررة
 //
-// اللي بيّنه الاختبار على سيرفرك (خط زمني لكل طلب):
-//  - السيرفر يحدّ كل اتصال بـ ~650 كيلوبايت/ث، وكل طلب جديد ياخذ ~٠٫٣–١ ث قبل أول بايت (أول طلب فيه تحويل لسيرفر ثاني)
-//  - فهرس الفيلم (MP4: moov ~٤٫٦ ميقا) بآخر الملف — لازم ينقرا كامل قبل أول صورة
-// الترتيب:
-//  1) طلبين مع بعض من أول لحظة: أول الملف + آخر بايت (يعطينا الحجم) — بدون ما ننتظر واحد عشان الثاني
-//  2) أول ما نعرف الحجم: آخر الملف (الفهرس) بـ ٨ اتصالات مع بعض — قبل أي شي ثاني
-//  3) بعدها: من مكان القراءة لقدام (٤ اتصالات بعد ما يبدأ)
-//  4) أول الملف وآخره ينحفظون بالجهاز: تكمل نفس الفيلم/الحلقة = يفتح بدون انتظار الشبكة
-//  5) الرابط النهائي (بعد التحويل) ينحفظ: الطلبات الجاية تروح له مباشرة
-final class ParallelStream: @unchecked Sendable {
-    nonisolated(unsafe) static var chunk = 1024 * 1024            // ١ ميقا لكل قطعة (أول قطعة أسرع، والطلبات قليلة على السيرفر)
-    static let ahead = 4                                        // كم قطعة نحمل مقدما من مكان القراءة (~٦ ميقا)
-    static let tailBytes: Int64 = 5 * 1024 * 1024               // آخر ٥ ميقا من أول لحظة (فهرس MP4 / MKV)
-    /// اتصالات مع بعض: ٨ وقت الفتح (الفهرس)، و٤ بعد ما يبدأ التشغيل (ما نضغط السيرفر — يرد 401 لو زاد)
-    nonisolated(unsafe) static var maxParallel = 1       // سيرفرات IPTV تسمح باتصال واحد بس
-    nonisolated(unsafe) static var steadyParallel = 1
-    static let keep = 24                                        // أقصى قطع بالذاكرة (~٢٨ ميقا — MPV نفسه يحفظ اللي قراه)
+// الأولوية: اشتراكات IPTV تسمح باتصال واحد، فكل شي هنا يمشي على هالأساس:
+//  1) طلب HTTP واحد مفتوح «Range: bytes=X-» يمشي مع القراءة المتتابعة، والبيانات توصل تدريجيا (URLSessionDataDelegate)
+//  2) بفر محدود: لو الجاهز قدام القراءة وصل الحد نوقف الاستلام مؤقتا (suspend) ونكمل لما MPV يستهلك
+//  3) طلب واحد نشط بس بكل التطبيق (ConnGate): ما نفتح طلب جديد لين ينتهي إلغاء السابق، ولا مع تحميل شغال أو مشغل آبل
+//  4) القفزة داخل الجاهز (النافذة أو أول الملف/فهرس MP4) = بدون أي طلب. القفزات المتقاربة تنجمع (تهدأ ٠٫٢٥ ث) قبل ما نفتح اتصال
+//  5) أول الملف وآخره (فهرس moov) ينحفظون بالجهاز: تكمل نفس الفيلم = يفتح بدون شبكة. الفهرس بآخر الملف ينقرا باتصال واحد عند الحاجة بس
+//  6) أخطاء الشبكة المؤقتة: إعادة محدودة بتأخير متضاعف. 429: نحترم Retry-After. رفض الحساب (401/403): نوقف على طول
+//  7) السيرفر ما يدعم الطلب المفتوح؟ قطع أكبر ومتسلسلة (اتصال واحد). ما يدعم Range أبدا؟ نرجع للتشغيل العادي
 
-    /// تتبع (اختبار السرعة فقط): كل طلب قطعة متى بدأ ومتى خلص
+// MARK: بوابة الاتصال الواحد (على مستوى التطبيق)
+
+/// طلب بث واحد نشط بالتطبيق كله. تحميلات الملفات ومشغل آبل يمرون من هنا (التحميلات تعلّمنا بعددها، وآبل بوقت تحريره)
+enum ConnGate {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var owner: ObjectIdentifier?
+    nonisolated(unsafe) private static var ownerSince = Date.distantPast
+    nonisolated(unsafe) private static var downloads = 0
+    nonisolated(unsafe) private static var downloadsSince = Date.distantPast
+    nonisolated(unsafe) private static var avFreed = Date.distantPast
+
+    /// يمسك الاتصال لو فاضي. false = لسا فيه طلب ثاني ينتهي (المنادي يعيد المحاولة بعد شوي)
+    static func tryAcquire(_ o: AnyObject) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let id = ObjectIdentifier(o), now = Date()
+        // (لو السابق عالق أكثر من ٦ ثواني ما نعلّق التشغيل عليه)
+        if let cur = owner, cur != id, now.timeIntervalSince(ownerSince) < 6 { return false }
+        if downloads > 0, now.timeIntervalSince(downloadsSince) < 6 { return false }
+        if now.timeIntervalSince(avFreed) < 0.5 { return false }          // مشغل آبل يقفل اتصاله بعد لحظة من تحرير العنصر
+        owner = id; ownerSince = now
+        return true
+    }
+
+    static func release(_ o: AnyObject) {
+        lock.lock(); defer { lock.unlock() }
+        if owner == ObjectIdentifier(o) { owner = nil }
+    }
+
+    static var streamIdle: Bool { lock.lock(); defer { lock.unlock() }; return owner == nil }
+
+    /// كم تحميل نشط على الشبكة (يحدّثه Downloads لما الاشتراك يسمح باتصال واحد بس)
+    static func setDownloads(_ n: Int) {
+        lock.lock(); defer { lock.unlock() }
+        if n > 0, downloads == 0 { downloadsSince = Date() }
+        downloads = n
+    }
+
+    /// مشغل آبل حرّر الفيديو (replaceCurrentItem(nil)): ننتظر نص ثانية قبل ما نفتح اتصال MPV
+    static func avReleased() {
+        lock.lock(); defer { lock.unlock() }
+        avFreed = Date()
+    }
+}
+
+// MARK: البث
+
+final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    /// حجم قطعة الحفظ بالجهاز (أول الملف وآخره)
+    nonisolated(unsafe) static var chunk = 1024 * 1024
+    static let headChunks: Int64 = 3                       // أول ٣ ميقا
+    static let tailBytes: Int64 = 5 * 1024 * 1024          // آخر ٥ ميقا لو ما عرفنا وين الفهرس
+
+    static let windowMax = 18 * 1024 * 1024                // أقصى بفر بالذاكرة
+    static let aheadMax: Int64 = 12 * 1024 * 1024                 // قدام القراءة: فوقها نوقف الاستلام
+    static let aheadResume: Int64 = 6 * 1024 * 1024               // وتحتها نكمل
+    static let backKeep: Int64 = 4 * 1024 * 1024                  // نحتفظ بشوي وراء القراءة (قفزة صغيرة لورا بدون طلب)
+    static let skipMax: Int64 = 2 * 1024 * 1024            // قفزة صغيرة لقدام: ننتظر الاتصال الحالي بدل ما نفتح جديد
+    static let settle: TimeInterval = 0.25                 // القفزات المتقاربة تنجمع
+    static let fallbackChunk: Int64 = 8 * 1024 * 1024      // الطريقة الاحتياطية: قطع كبيرة متسلسلة
+    static let maxAttempts = 4                             // إعادة المحاولة: ١ ث، ٢، ٤، ٨
+
+    // (قديمة — الاتصال صار واحد دايم؛ باقية عشان أدوات الاختبار القديمة تنبني)
+    nonisolated(unsafe) static var maxParallel = 1
+    nonisolated(unsafe) static var steadyParallel = 1
     nonisolated(unsafe) static var trace: ((String) -> Void)?
+
+    /// آخر مرة رفض السيرفر الحساب (401/403) أو وصلنا حد الطلبات (429) — ما نجرب بدائل بعدها
+    nonisolated(unsafe) private static var rejectedAt = Date.distantPast
+    static var rejected: Bool { Date().timeIntervalSince(rejectedAt) < 60 }
+    static func clearRejected() { rejectedAt = .distantPast }
 
     let url: URL
     private(set) var size: Int64 = -1
     private var pos: Int64 = 0
+
+    // النافذة: بايتات متصلة من winStart (تمشي مع طلب واحد)
+    private var win = Data()
+    private var winStart: Int64 = 0
+    private var winEnd: Int64 { winStart + Int64(win.count) }
+
+    // أول الملف وآخره (قطع كاملة ١ ميقا) — تنحفظ بالجهاز
     private var chunks: [Int64: Data] = [:]
-    private var order: [Int64] = []
-    private var inflight: [Int64: URLSessionDataTask] = [:]
-    private var failures: [Int64: Int] = [:]
-    /// مطلوب قبل أي شي (آخر الملف + أوله) — يطلع من القائمة أول ما يوصل
-    private var wanted: [Int64] = []
-    private var cancelled = false
-    private var openState = 0              // 0 ما بدأ، 1 يفتح، 2 تمام، 3 فشل
+    private struct Asm { var idx: Int64; var data: Data }
+    private var asm: Asm?
+    private var tailFrom: Int64 = .max
+    private var tailPlanned = false
+
+    // الطلب الحالي
+    private var task: URLSessionDataTask?
+    private var cancelling = false
+    private var suspended = false
+    private var reqStart: Int64 = 0
+    private var reqEndAsked: Int64?             // نهاية الطلب المغلق (الوضع الاحتياطي)
+    private var reqLast: Int64 = -1             // آخر بايت وعد فيه السيرفر (Content-Range)
+    private var usedFinal = false
+    private var chunked = false                 // السيرفر ما يعطي طلب مفتوح: قطع متسلسلة
     private var finalURL: URL?
+
+    private var openState = 0                   // 0 ما بدأ، 1 يفتح، 2 تمام، 3 فشل
+    private var cancelled = false
+    private var failed = false
+    private var attempts = 0
+    private var rateHits = 0
+    private var retryAt = Date.distantPast
     private var reads = 0
-    /// كم قرا MPV من آخر قفزة: التحميل المقدم يبدأ بس لما يقرا متتابع (وقت الفتح يقرا شوي ويقفز = لا تحمل اللي حوله)
     private var sinceSeek: Int64 = 0
-    /// طلب أول الملف (مع طلب الحجم) لسا ما رجع — ما نطلب القطعة صفر مرة ثانية
-    private var headPending = false
+    private var lastSeekAt = Date.distantPast
+    private var openedAt = Date.distantPast
+
     private let cond = NSCondition()
-    private let session: URLSession
     private let ua = "IPTVSmartersPro"
-    private let created = Date()
+    private var session: URLSession!
+    private let queue: OperationQueue = {
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = 1
+        q.qualityOfService = .userInitiated
+        return q
+    }()
 
     init(url: URL) {
         self.url = url
+        super.init()
         let c = URLSessionConfiguration.ephemeral
-        c.httpMaximumConnectionsPerHost = Self.maxParallel + 2
+        c.httpMaximumConnectionsPerHost = 1             // اتصال واحد بس — ما فيه maxParallel + 2
         c.timeoutIntervalForRequest = 20
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil
-        session = URLSession(configuration: c)
+        c.waitsForConnectivity = false
+        session = URLSession(configuration: c, delegate: self, delegateQueue: queue)
         finalURL = Self.knownFinal(url)
     }
 
-    // MARK: الرابط النهائي (السيرفر يحول كل طلب لسيرفر ثاني — نحفظ وين حولنا ونروح له مباشرة)
+    // MARK: الرابط النهائي (السيرفر يحول الطلب لسيرفر ثاني — نحفظ وين حولنا)
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var finals: [URL: (URL, Date)] = [:]
@@ -73,184 +160,95 @@ final class ParallelStream: @unchecked Sendable {
         if let f, f != u { finals[u] = (f, Date()) } else { finals[u] = nil }
     }
 
-    // MARK: التجهيز المسبق (صفحة الفيلم/الحلقة): نعرف الحجم ونحمل أول الملف وآخره قبل ما تضغط تشغيل
+    // MARK: التسجيل (عشان نقدر نلغي كل البث لما نحول لمشغل آبل)
 
-    nonisolated(unsafe) private static var warm: ParallelStream?
+    nonisolated(unsafe) private static var live: [ObjectIdentifier: PersistentStream] = [:]
+    private static func register(_ s: PersistentStream) { lock.lock(); live[ObjectIdentifier(s)] = s; lock.unlock() }
+    private static func unregister(_ s: PersistentStream) { lock.lock(); live[ObjectIdentifier(s)] = nil; lock.unlock() }
 
-    static func prewarm(_ u: URL) {
-        return          // موقوف: ما نرسل أي طلب للسيرفر قبل ما تضغط تشغيل (كان يصير ~٢٥ طلب لكل صفحة تنفتح)
-        guard !u.isFileURL else { return }
-        lock.lock()
-        if let w = warm, w.url == u, Date().timeIntervalSince(w.created) < 300 { lock.unlock(); return }
-        lock.unlock()
-        let s = ParallelStream(url: u)          // (برا القفل: الإنشاء نفسه يقرا الرابط النهائي المحفوظ بنفس القفل)
-        lock.lock()
-        let old = warm
-        warm = s
-        lock.unlock()
-        old?.close()
-        DispatchQueue.global(qos: .utility).async { _ = s.open() }
+    /// يلغي أي بث شغال وينتظر (لحظة) لين ينتهي الطلب فعلا — قبل ما مشغل آبل يفتح اتصاله
+    @discardableResult
+    static func quiesce(timeout: TimeInterval = 0.6) -> Bool {
+        lock.lock(); let all = Array(live.values); lock.unlock()
+        all.forEach { $0.cancel() }
+        let end = Date().addingTimeInterval(timeout)
+        while !ConnGate.streamIdle, Date() < end { Thread.sleep(forTimeInterval: 0.02) }
+        return ConnGate.streamIdle
     }
 
-    /// MPV فتح الرابط: لو جهزناه نستخدم نفس المحمل (قطعه جاهزة)
-    static func take(_ u: URL) -> ParallelStream {
-        lock.lock()
-        if let w = warm, w.url == u, Date().timeIntervalSince(w.created) < 300 {
-            warm = nil
-            lock.unlock()
-            return w
-        }
-        lock.unlock()
-        return ParallelStream(url: u)
-    }
+    /// موقوف: ما نرسل أي طلب للسيرفر قبل ما تضغط تشغيل (صفحة الفيلم/الحلقة ما تتصل أبدا)
+    static func prewarm(_ u: URL) {}
+
+    /// MPV فتح الرابط
+    static func take(_ u: URL) -> PersistentStream { PersistentStream(url: u) }
 
     // MARK: الفتح
 
-    private var lastIdx: Int64 { size > 0 ? (size - 1) / Int64(Self.chunk) : 0 }
-
-    /// يرجع أول ما نعرف حجم الملف (MPV يكمل يطلب، والقطع توصل وراه). false = السيرفر ما يدعم التحميل بأجزاء
+    /// يرجع أول ما نعرف حجم الملف (أو من الجهاز). false = السيرفر ما يدعم الطلب بأجزاء أو رفض (MPV يجرب التشغيل العادي)
     func open() -> Bool {
-        cond.lock()
+        cond.lock(); defer { cond.unlock() }
         if openState == 0 {
             openState = 1
+            openedAt = Date()
+            Self.register(self)
             if loadDisk() {
-                // فتحته قبل؟ أول الملف وآخره محفوظين بالجهاز = يبدأ بدون انتظار الشبكة
-                openState = 2
+                openState = 2          // محفوظ بالجهاز: يبدأ بدون شبكة، والطلب ينفتح لما نحتاجه
                 Self.trace?("open from disk size=\(size) chunks=\(chunks.count)")
-            } else {
-                headPending = true
-                cond.unlock()
-                probe()
-                cond.lock()
             }
-            cond.broadcast()
         }
-        while openState == 1 && !cancelled { cond.wait(until: Date().addingTimeInterval(0.5)) }
-        let ok = openState == 2
-        burstUntil = Date().addingTimeInterval(4)
-        cancelled = false
+        let deadline = Date().addingTimeInterval(45)
+        while openState == 1 && !cancelled && Date() < deadline {
+            pump()
+            cond.wait(until: Date().addingTimeInterval(0.1))
+        }
+        if openState == 1 { openState = 3; cancelTask() }
+        let ok = openState == 2 && !cancelled && !failed
         if ok { pump() }
-        cond.unlock()
         return ok
     }
 
-    /// طلبين مع بعض: أول قطعة (بياناتها نحتاجها على طول) + آخر بايت (رده أسرع = نعرف الحجم بدري)
-    private func probe() {
-        let first = Box()        // (المنادي ماسك القفل أو حاط headPending قبل)
-        for (label, range) in [("head", "bytes=0-\(Self.chunk - 1)")] {   // طلب واحد بس (الحجم يجي من Content-Range)
-            var q = URLRequest(url: finalURL ?? url)
-            q.setValue(ua, forHTTPHeaderField: "User-Agent")
-            q.setValue(range, forHTTPHeaderField: "Range")
-            session.dataTask(with: q) { [weak self] data, res, err in
-                guard let self else { return }
-                let h = res as? HTTPURLResponse
-                let total: Int64 = Self.totalSize(h)
-                Self.trace?("probe \(label) code=\(h?.statusCode ?? 0) size=\(total)\(err.map { " err=\($0.localizedDescription)" } ?? "")")
-                self.cond.lock()
-                defer { self.cond.broadcast(); self.cond.unlock() }
-                if h?.statusCode == 206, total > 0 {
-                    if self.size < 0 {
-                        self.size = total
-                        if let f = h?.url { self.finalURL = f; Self.setFinal(self.url, f) }
-                        self.openState = 2
-                        // الفهرس: لو بأول الملف ما نحمل آخره أبداً. لو بآخره نحمل منه بس (مو ٥ ميقا ثابتة)
-                        let last: Int64 = self.lastIdx
-                        var ts: Int64? = max(0, total - Self.tailBytes)
-                        if let data { ts = Self.tailPlan(head: data, total: total) }
-                        self.tailFrom = ts.map { max(1, $0 / Int64(Self.chunk)) } ?? .max
-                        var w: [Int64] = []
-                        if self.tailFrom <= last { w.append(contentsOf: (self.tailFrom...last).reversed()) }
-                        for i: Int64 in 0...1 where i <= last { w.append(i) }
-                        self.wanted = w
-                        Self.trace?("size known: tailFrom=\(self.tailFrom) last=\(self.lastIdx)")
-                        self.pump()
-                    }
-                    if label == "head" {
-                        self.headPending = false
-                        if let data, data.count == min(Self.chunk, Int(total)) { self.store(0, data) }
-                        self.pump()
-                    }
-                } else {
-                    if label == "head" { self.headPending = false; self.pump() }
-                    // الطلبين فشلوا: الرابط النهائي المحفوظ انتهى؟ نعيد على الرابط الأصلي، غير كذا السيرفر ما يدعم الأجزاء
-                    first.fails += 1
-                    if first.fails >= 1 && self.size < 0 {
-                        if self.finalURL != nil {
-                            self.finalURL = nil
-                            Self.setFinal(self.url, nil)
-                            self.headPending = true
-                            self.probe()
-                        } else {
-                            self.openState = 3
-                        }
-                    }
-                }
-            }.resume()
-        }
-    }
-
-    /// الحجم الكامل من Content-Range ("bytes 0-1/12345")
-    private static func totalSize(_ h: HTTPURLResponse?) -> Int64 {
-        guard let cr = h?.value(forHTTPHeaderField: "Content-Range"), let slash = cr.lastIndex(of: "/") else { return -1 }
-        return Int64(cr[cr.index(after: slash)...]) ?? -1
-    }
-
-    // MARK: القراءة (تنادى من خيط MPV — تنتظر لين توصل القطعة)
+    // MARK: القراءة (تنادى من خيط MPV — تنتظر لين توصل البيانات)
 
     func read(_ buf: UnsafeMutablePointer<CChar>, _ n: Int) -> Int64 {
         cond.lock(); defer { cond.unlock() }
         guard size > 0 else { return -1 }
         if pos >= size { return 0 }
         reads += 1
-        let idx = pos / Int64(Self.chunk)
-        pump()
-        if chunks[idx] == nil { Self.trace?("read WAIT chunk \(idx) (pos \(pos))") }
-        waiting = chunks[idx] == nil
-        defer { waiting = false }
-        while chunks[idx] == nil && !cancelled {
-            if (failures[idx] ?? 0) >= 4 { return -1 }
-            if inflight[idx] == nil && !(idx == 0 && headPending) {
-                // القطعة المطلوبة الحين أهم من أي تحميل مقدم: لو الاتصالات كلها مشغولة نلغي الأبعد
-                let others: [Int64] = inflight.keys.filter { !wanted.contains($0) }
-                if inflight.count >= limit, let far = others.max(by: { abs($0 - idx) < abs($1 - idx) }) {
-                    inflight[far]?.cancel(); inflight[far] = nil
-                }
-                fetch(idx)
+        while true {
+            if cancelled || failed { return -1 }
+            let len = copyOut(buf, n)
+            if len > 0 {
+                pos += Int64(len)
+                sinceSeek += Int64(len)
+                maybeResume()
+                pump()
+                return Int64(len)
             }
-            cond.wait(until: Date().addingTimeInterval(0.5))
-        }
-        guard !cancelled, let d = chunks[idx] else { return -1 }
-        let off = Int(pos - idx * Int64(Self.chunk))
-        let len = min(n, d.count - off)
-        guard len > 0 else { return 0 }
-        d.withUnsafeBytes { raw in
-            buf.withMemoryRebound(to: UInt8.self, capacity: len) { dst in
-                dst.update(from: raw.baseAddress!.assumingMemoryBound(to: UInt8.self) + off, count: len)
+            // البيانات مو عندنا: الطلب الحالي يوصلها (قفزة صغيرة لقدام)؟ ننتظر. غير كذا نعيد فتحه بعد ما تهدأ القفزات
+            if task != nil, !cancelling, (pos < winStart || pos > winEnd + Self.skipMax), quiet {
+                Self.trace?("reposition: cancel current request (pos \(pos), window \(winStart)-\(winEnd))")
+                cancelTask()
             }
+            pump()
+            cond.wait(until: Date().addingTimeInterval(0.1))
         }
-        pos += Int64(len)
-        sinceSeek += Int64(len)
-        touch(idx)
-        return Int64(len)
     }
 
     func seek(_ to: Int64) -> Int64 {
         cond.lock(); defer { cond.unlock() }
-        Self.trace?("seek \(to) (chunk \(to / Int64(Self.chunk)))")
+        Self.trace?("seek \(to)")
         guard to >= 0, size < 0 || to <= size else { return -1 }
-        // قفزة بعيدة (تكمل من نص الفيلم/تقدم): دفعة اتصالات لين يتعبى البفر
-        if abs(to - pos) > Int64(Self.ahead * Self.chunk) { burstUntil = Date().addingTimeInterval(4) }
-        if to != pos { sinceSeek = 0 }
+        if to != pos { sinceSeek = 0; lastSeekAt = Date() }
         pos = to
-        pump()
+        maybeResume()
+        // ما نفتح أي طلب هنا: لو المكان بالجاهز ما نحتاج شي، وغير كذا الطلب ينفتح لما MPV يقرا فعلا (وبعد ما تهدأ الضغطات)
         return to
     }
 
     func cancel() {
         cond.lock()
         cancelled = true
-        inflight.values.forEach { $0.cancel() }
-        inflight.removeAll()
+        cancelTask()
         cond.broadcast()
         cond.unlock()
     }
@@ -259,91 +257,304 @@ final class ParallelStream: @unchecked Sendable {
         cancel()
         saveDisk()
         session.invalidateAndCancel()
+        ConnGate.release(self)
+        Self.unregister(self)
     }
 
-    // MARK: التحميل
+    // MARK: داخلي (كل الدوال هنا تنادى والقفل ماسكينه)
 
-    /// وقت الفتح (لين يوصل الفهرس) ٨ اتصالات، بعدها ٤
-    /// ٨ اتصالات: وقت الفتح (لين يوصل الفهرس)، أو MPV ينتظر قطعة، أو أول ٤ ثواني بعد الفتح/القفز. غير كذا ٤
-    private var burstUntil = Date.distantPast
-    private var waiting = false
-    private var limit: Int { (!wanted.isEmpty || waiting || Date() < burstUntil) ? Self.maxParallel : Self.steadyParallel }
+    private var quiet: Bool {
+        Date().timeIntervalSince(lastSeekAt) >= Self.settle || Date().timeIntervalSince(openedAt) < 6
+    }
 
-    /// يعبي الاتصالات الفاضية بالترتيب: القطعة اللي MPV يقراها الحين، بعدها المطلوب للفتح (الفهرس)، بعدها اللي قدام القراءة
-    private func pump() {
-        guard !cancelled, size > 0 else { return }
-        let cur = min(pos / Int64(Self.chunk), lastIdx)
-        wanted.removeAll { chunks[$0] != nil }
-        // قبل ما يقرا MPV شي: ما فيه داعي نحمل من نص الملف — الفهرس أول
-        var todo: [Int64] = [cur]
-        todo.append(contentsOf: wanted)
-        // قدام القراءة: بعد ما يقرا متتابع شوي (٦٤ كيلو) — وقت الفتح يقرا رؤوس صغيرة ويقفز
-        if reads > 0 && sinceSeek >= 64 * 1024 { todo.append(contentsOf: cur...min(lastIdx, cur + Int64(Self.ahead))) }
-        for i in todo where inflight.count < limit {
-            if i == 0 && headPending { continue }
-            if chunks[i] == nil && inflight[i] == nil && (failures[i] ?? 0) < 4 { fetch(i) }
+    private func hasData(_ p: Int64) -> Bool {
+        (p >= winStart && p < winEnd) || chunks[p / Int64(Self.chunk)] != nil
+    }
+
+    private func copyOut(_ buf: UnsafeMutablePointer<CChar>, _ n: Int) -> Int {
+        if pos >= winStart && pos < winEnd {
+            let off = Int(pos - winStart)
+            let len = min(n, win.count - off)
+            win.withUnsafeBytes { raw in _ = memcpy(buf, raw.baseAddress! + off, len) }
+            return len
+        }
+        let idx = pos / Int64(Self.chunk)
+        if let d = chunks[idx] {
+            let off = Int(pos - idx * Int64(Self.chunk))
+            guard off < d.count else { return 0 }
+            let len = min(n, d.count - off)
+            d.withUnsafeBytes { raw in _ = memcpy(buf, raw.baseAddress! + off, len) }
+            return len
+        }
+        return 0
+    }
+
+    /// أبعد مكان ينقرا من p بدون شبكة (النافذة + أول الملف/آخره)
+    private func coverEnd(_ p: Int64) -> Int64 {
+        var e = p
+        while e < size {
+            if e >= winStart && e < winEnd { e = winEnd; continue }
+            let idx = e / Int64(Self.chunk)
+            if chunks[idx] != nil { e = min((idx + 1) * Int64(Self.chunk), size); continue }
+            break
+        }
+        return e
+    }
+
+    private func aligned(_ p: Int64) -> Int64 {
+        let idx = p / Int64(Self.chunk)
+        return (idx < Self.headChunks || idx >= tailFrom) ? idx * Int64(Self.chunk) : p
+    }
+
+    private func cancelTask() {
+        guard let t = task, !cancelling else { return }
+        cancelling = true
+        t.cancel()
+    }
+
+    private func maybeResume() {
+        if suspended, let t = task, !cancelling, winEnd - pos < Self.aheadResume {
+            suspended = false
+            t.resume()
         }
     }
 
-    private func fetch(_ idx: Int64) {
-        guard !cancelled, size > 0 else { return }
-        let a = idx * Int64(Self.chunk)
-        let b = min(a + Int64(Self.chunk), size) - 1
-        guard b >= a else { return }
+    /// يقرر لو لازم نفتح طلب جديد (فقط لو ما فيه طلب نشط، والسابق انتهى إلغاؤه)
+    private func pump() {
+        guard task == nil, !cancelled, !failed, Date() >= retryAt else { return }
+        if size < 0 {
+            if openState == 1 { startRequest(at: 0) }
+            return
+        }
+        guard pos < size else { return }
+        let ce = coverEnd(pos)
+        guard ce < size else { return }
+        let ahead = ce - pos
+        let sequential = reads > 0 && sinceSeek >= 64 * 1024
+        guard ahead == 0 || (ahead < Self.aheadResume && sequential) else { return }
+        var start = ce
+        if ce != winEnd {
+            // نقطة جديدة (قفزة): ننتظر تهدأ الضغطات لو القارئ ينتظر
+            if ahead == 0 { guard quiet else { return }; start = aligned(ce) }
+        }
+        startRequest(at: start)
+    }
+
+    private func startRequest(at start: Int64) {
+        guard task == nil, ConnGate.tryAcquire(self) else { return }
+        if start != winEnd { win = Data(); winStart = start }
+        reqStart = start
+        reqLast = -1
+        var end: Int64?
+        if chunked, size > 0 { end = min(start + Self.fallbackChunk, size) - 1 }
+        reqEndAsked = end
+        usedFinal = finalURL != nil
         var q = URLRequest(url: finalURL ?? url)
         q.setValue(ua, forHTTPHeaderField: "User-Agent")
-        q.setValue("bytes=\(a)-\(b)", forHTTPHeaderField: "Range")
-        let box = Box()
-        let t = session.dataTask(with: q) { [weak self] data, res, err in
-            guard let self else { return }
-            self.cond.lock()
-            if self.inflight[idx] === box.task { self.inflight[idx] = nil }
-            let code = (res as? HTTPURLResponse)?.statusCode ?? 0
-            Self.trace?("fetch \(idx) done code=\(code) bytes=\(data?.count ?? 0)\(err.map { " err=\($0.localizedDescription)" } ?? "")")
-            if let data, code == 206, data.count == Int(b - a + 1) {
-                self.store(idx, data)
-                self.failures[idx] = nil
-            } else if (err as? URLError)?.code != .cancelled {
-                self.failures[idx, default: 0] += 1
-                // الرابط النهائي انتهت صلاحيته؟ نرجع للرابط الأصلي (يحولنا من جديد)
-                if self.failures[idx, default: 0] >= 2 { self.finalURL = nil; Self.setFinal(self.url, nil) }
-            }
-            self.pump()
-            self.cond.broadcast()
-            self.cond.unlock()
-        }
-        box.task = t
-        inflight[idx] = t
-        Self.trace?("fetch \(idx) start (inflight \(inflight.count))")
+        q.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        q.setValue(Self.rangeHeader(start, end), forHTTPHeaderField: "Range")
+        let t = session.dataTask(with: q)
+        task = t
+        suspended = false
+        cancelling = false
+        Self.trace?("request \(Self.rangeHeader(start, end))")
         t.resume()
     }
 
-    private func store(_ idx: Int64, _ d: Data) {
-        chunks[idx] = d
-        touch(idx)
-        // الذاكرة: نشيل الأقدم (ما عدا القريب من مكان القراءة، وأول الملف وآخره — ينحفظون بالجهاز)
-        let cur = pos / Int64(Self.chunk)
-        var tries = order.count
-        while order.count > Self.keep, tries > 0, let old = order.first {
-            tries -= 1
-            order.removeFirst()
-            if abs(old - cur) > Int64(Self.ahead) && !isEdge(old) { chunks[old] = nil } else { order.append(old) }
+    private static func rangeHeader(_ a: Int64, _ b: Int64?) -> String {
+        b.map { "bytes=\(a)-\($0)" } ?? "bytes=\(a)-"
+    }
+
+    private func failTransient(_ why: String) {
+        attempts += 1
+        Self.trace?("transient: \(why) (attempt \(attempts))")
+        if attempts > Self.maxAttempts {
+            failed = true
+            if openState == 1 { openState = 3 }
+            return
+        }
+        retryAt = Date().addingTimeInterval(min(16, pow(2, Double(attempts - 1))) + Double.random(in: 0..<0.5))
+    }
+
+    private func failHard(_ why: String, reject: Bool) {
+        Self.trace?("fail: \(why)")
+        failed = true
+        if openState == 1 { openState = 3 }
+        if reject { Self.rejectedAt = Date() }
+    }
+
+    /// Retry-After: ثواني أو تاريخ HTTP
+    private static func retryAfter(_ h: HTTPURLResponse) -> TimeInterval? {
+        guard let v = h.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces), !v.isEmpty else { return nil }
+        if let s = Double(v) { return min(120, max(1, s)) }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "GMT")
+        f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        if let d = f.date(from: v) { return min(120, max(1, d.timeIntervalSinceNow)) }
+        return nil
+    }
+
+    /// "bytes a-b/total" (total = -1 لو "*")
+    private static func contentRange(_ h: HTTPURLResponse) -> (a: Int64, b: Int64, total: Int64)? {
+        guard var s = h.value(forHTTPHeaderField: "Content-Range") else { return nil }
+        s = s.replacingOccurrences(of: "bytes", with: "").trimmingCharacters(in: .whitespaces)
+        let p = s.split(separator: "/", maxSplits: 1).map { String($0) }
+        guard p.count == 2 else { return nil }
+        let r = p[0].split(separator: "-").map { String($0) }
+        guard r.count == 2, let a = Int64(r[0]), let b = Int64(r[1]), b >= a else { return nil }
+        return (a, b, Int64(p[1]) ?? -1)
+    }
+
+    // MARK: استلام البيانات تدريجيا
+
+    func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+        cond.lock(); defer { cond.broadcast(); cond.unlock() }
+        guard t === task, !cancelling, !cancelled, let h = response as? HTTPURLResponse else { completionHandler(.cancel); return }
+        let code = h.statusCode
+        Self.trace?("response \(code) \(h.value(forHTTPHeaderField: "Content-Range") ?? "")")
+        // الرابط النهائي المحفوظ ما اشتغل؟ نرجع للأصلي (يحولنا من جديد) بدون ما نحسبها محاولة
+        if code >= 400, usedFinal {
+            finalURL = nil
+            Self.setFinal(url, nil)
+            retryAt = Date()
+            completionHandler(.cancel)
+            return
+        }
+        switch code {
+        case 206:
+            guard let r = Self.contentRange(h), r.a == reqStart else { failHard("Content-Range غير صحيح", reject: false); completionHandler(.cancel); return }
+            if r.total > 0 {
+                if size > 0, size != r.total { failHard("حجم الملف تغيّر", reject: false); completionHandler(.cancel); return }
+                if size < 0 { size = r.total }
+            } else if size < 0 {
+                failHard("السيرفر ما يعطي حجم الملف", reject: false); completionHandler(.cancel); return
+            }
+            // طلبنا مفتوح وجاء مقطوع؟ السيرفر ما يدعم الطلب المفتوح: نكمل بقطع أكبر ومتسلسلة
+            if reqEndAsked == nil, r.b + 1 < size, !chunked { chunked = true; Self.trace?("server truncates open range -> chunked") }
+            reqLast = r.b
+            if let f = h.url, f != url { finalURL = f; Self.setFinal(url, f) }
+            if openState == 1 { openState = 2 }
+            completionHandler(.allow)
+        case 200:
+            // السيرفر تجاهل Range: ما نقدر نقفز ولا نكمل بأجزاء — MPV يشغله عادي
+            failHard("السيرفر ما يدعم Range", reject: false)
+            completionHandler(.cancel)
+        case 416:
+            if size > 0, reqStart >= size { Self.trace?("416 at EOF") } else { failHard("416", reject: false) }
+            completionHandler(.cancel)
+        case 401, 403, 407:
+            failHard("رفض السيرفر الحساب (\(code))", reject: true)
+            completionHandler(.cancel)
+        case 429:
+            rateHits += 1
+            if rateHits > 3 { failHard("429 متكرر", reject: true) }
+            else { retryAt = Date().addingTimeInterval(Self.retryAfter(h) ?? min(30, pow(2, Double(rateHits)))); Self.trace?("429: retry in \(retryAt.timeIntervalSinceNow)s") }
+            completionHandler(.cancel)
+        case 408, 500...599:
+            failTransient("http \(code)")
+            completionHandler(.cancel)
+        default:
+            failHard("http \(code)", reject: false)
+            completionHandler(.cancel)
         }
     }
 
-    private func touch(_ idx: Int64) {
-        if let i = order.lastIndex(of: idx) { order.remove(at: i) }
-        order.append(idx)
+    func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive data: Data) {
+        cond.lock(); defer { cond.unlock() }
+        guard t === task, !cancelling, !cancelled else { return }
+        attempts = 0; rateHits = 0               // وصلت بيانات = الاتصال سليم
+        if size > 0 { capture(winEnd, data) }
+        win.append(data)
+        trim()
+        if !suspended, winEnd - pos >= Self.aheadMax {
+            suspended = true
+            t.suspend()                          // البفر وصل حده: نوقف الاستلام لين MPV يستهلك
+        }
+        cond.broadcast()
     }
 
-    // MARK: الحفظ بالجهاز (أول الملف + آخره) — تكمل نفس الفيلم/الحلقة = يفتح على طول
+    func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError error: Error?) {
+        ConnGate.release(self)                   // (قبل القفل — ما نمسك قفلين)
+        cond.lock(); defer { cond.broadcast(); cond.unlock() }
+        guard t === task else { return }
+        task = nil
+        suspended = false
+        let intentional = cancelling
+        cancelling = false
+        if intentional || cancelled { return }
+        if let e = error as? URLError, e.code == .cancelled { return }      // انلغى من ردّ السيرفر (الحالة محدّثة فوق)
+        if let error {
+            failTransient(error.localizedDescription)
+        } else if reqLast >= 0, winEnd <= reqLast {
+            failTransient("الرد انقطع بدري")
+        }
+    }
 
-    /// أول قطعة من آخر الملف نحتاجها (Int64.max = ما نحتاج آخر الملف — الفهرس بأوله)
-    private var tailFrom: Int64 = .max
-    private func isEdge(_ i: Int64) -> Bool { i <= 2 || (size > 0 && i >= tailFrom) }
+    func urlSession(_ s: URLSession, task t: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        var q = request
+        q.setValue(ua, forHTTPHeaderField: "User-Agent")
+        q.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        if let r = t.originalRequest?.value(forHTTPHeaderField: "Range") { q.setValue(r, forHTTPHeaderField: "Range") }
+        completionHandler(q)
+    }
+
+    func urlSession(_ s: URLSession, didBecomeInvalidWithError error: Error?) {
+        ConnGate.release(self)
+    }
+
+    // MARK: البفر
+
+    private func trim() {
+        guard win.count > Self.windowMax else { return }
+        let want = Int(max(0, min(pos - Self.backKeep - winStart, Int64(win.count))))
+        guard want >= 2 * 1024 * 1024 else { return }
+        win.removeSubrange(win.startIndex..<(win.startIndex + want))
+        winStart += Int64(want)
+    }
+
+    /// يجمع قطع أول الملف وآخره (كاملة ١ ميقا) من الطلب الجاري عشان تنحفظ بالجهاز
+    private func capture(_ off: Int64, _ d: Data) {
+        var o = off
+        var used = 0
+        let total = d.count
+        while used < total {
+            let idx = o / Int64(Self.chunk)
+            let cStart = idx * Int64(Self.chunk)
+            let cEnd = min(cStart + Int64(Self.chunk), size)
+            let take = min(total - used, Int(cEnd - o))
+            if take <= 0 { break }
+            if (idx < Self.headChunks || idx >= tailFrom), chunks[idx] == nil {
+                if o == cStart { asm = Asm(idx: idx, data: Data()) }
+                if let a = asm, a.idx == idx, Int64(a.data.count) == o - cStart {
+                    let lo = d.startIndex + used
+                    asm!.data.append(d.subdata(in: lo..<(lo + take)))
+                    if Int64(asm!.data.count) == cEnd - cStart {
+                        let done = asm!.data
+                        chunks[idx] = done
+                        asm = nil
+                        if idx == 0, !tailPlanned {
+                            // الفهرس: لو بأول الملف ما نحتاج آخره. لو بآخره نحمل منه بس (مو ٥ ميقا ثابتة)
+                            tailPlanned = true
+                            let ts = Self.tailPlan(head: done, total: size)
+                            tailFrom = ts.map { max(1, $0 / Int64(Self.chunk)) } ?? .max
+                            Self.trace?("tailFrom=\(tailFrom)")
+                        }
+                    }
+                }
+            }
+            o += Int64(take); used += take
+        }
+    }
+
+    private func isEdge(_ i: Int64) -> Bool { i < Self.headChunks || (size > 0 && i >= tailFrom) }
+
+    // MARK: الفهرس (MP4)
 
     /// يقرا صناديق MP4 من أول الملف: وين الفهرس (moov)؟ nil = بأول الملف أو الملف مو MP4 (ما نحتاج آخره)، وإلا وين يبدأ بالبايت.
-    /// ما قدر يعرف (الرأس أطول من اللي نزل) = آخر ٥ ميقا زي قبل
+    /// ما قدر يعرف (الرأس أطول من اللي نزل) = آخر ٥ ميقا
     static func tailPlan(head: Data, total: Int64) -> Int64? {
         let b = [UInt8](head)
         func u32(_ o: Int) -> Int64 { var v: Int64 = 0; for k in 0..<4 { v = (v << 8) + Int64(b[o + k]) }; return v }
@@ -363,15 +574,17 @@ final class ParallelStream: @unchecked Sendable {
         return max(0, total - tailBytes)
     }
 
+    // MARK: الحفظ بالجهاز (أول الملف + آخره) — تكمل نفس الفيلم/الحلقة = يفتح بدون شبكة
+
     private static let diskDir: URL = {
         let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("urrox-stream", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()
-    private static let maxDiskFiles = 20             // ~٢٠ فيلم/حلقة (~١٢٠ ميقا)
+    private static let maxDiskFiles = 20             // ~٢٠ فيلم/حلقة
 
     private var diskFile: URL {
-        // الاسم من الرابط بدون اسم المستخدم/كلمة السر (آخر جزئين: رقم الفيلم والصيغة)
+        // الاسم من الرابط بدون اسم المستخدم/كلمة السر (آخر جزء: رقم الفيلم والصيغة)
         let key = url.pathComponents.suffix(1).joined() + "-" + String(url.absoluteString.hashValueStable, radix: 36)
         return Self.diskDir.appendingPathComponent(key + ".cache")
     }
@@ -405,8 +618,9 @@ final class ParallelStream: @unchecked Sendable {
         }
         guard got[0] != nil else { return false }
         size = total
-        tailFrom = got.keys.filter { $0 > 2 }.min() ?? .max
-        for (i, c) in got { chunks[i] = c; touch(i) }
+        tailFrom = got.keys.filter { $0 >= Self.headChunks }.min() ?? .max
+        tailPlanned = true
+        chunks = got
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: diskFile.path)
         return true
     }
@@ -442,10 +656,8 @@ final class ParallelStream: @unchecked Sendable {
     }
 }
 
-private final class Box: @unchecked Sendable {
-    var task: URLSessionDataTask?
-    var fails = 0
-}
+/// الاسم القديم (باقي عشان أدوات الاختبار)
+typealias ParallelStream = PersistentStream
 
 private extension String {
     /// رقم ثابت من النص (hashValue يتغير مع كل تشغيل للتطبيق)
@@ -475,29 +687,33 @@ private func mpvStreamOpen(_ ud: UnsafeMutableRawPointer?, _ uri: UnsafeMutableP
     let s = String(cString: uri)
     let raw = String(s.dropFirst(MPVStreamProtocol.scheme.count + 3)).removingPercentEncoding ?? ""
     guard let u = URL(string: raw) else { return MPV_ERROR_LOADING_FAILED.rawValue }
-    let st = ParallelStream.take(u)
-    guard st.open() else { st.close(); return MPV_ERROR_LOADING_FAILED.rawValue }
+    let st = PersistentStream.take(u)
+    guard st.open() else {
+        st.close()
+        PersistentStream.quiesce(timeout: 0.6)        // ما نخلي MPV يفتح التشغيل العادي وطلبنا لسا ما انتهى
+        return MPV_ERROR_LOADING_FAILED.rawValue
+    }
     info.pointee.cookie = Unmanaged.passRetained(st).toOpaque()
     info.pointee.read_fn = { c, buf, n in
         guard let c, let buf else { return -1 }
-        return Unmanaged<ParallelStream>.fromOpaque(c).takeUnretainedValue().read(buf, Int(min(n, UInt64(Int32.max))))
+        return Unmanaged<PersistentStream>.fromOpaque(c).takeUnretainedValue().read(buf, Int(min(n, UInt64(Int32.max))))
     }
     info.pointee.seek_fn = { c, off in
         guard let c else { return Int64(MPV_ERROR_GENERIC.rawValue) }
-        let r = Unmanaged<ParallelStream>.fromOpaque(c).takeUnretainedValue().seek(off)
+        let r = Unmanaged<PersistentStream>.fromOpaque(c).takeUnretainedValue().seek(off)
         return r < 0 ? Int64(MPV_ERROR_GENERIC.rawValue) : r
     }
     info.pointee.size_fn = { c in
         guard let c else { return Int64(MPV_ERROR_UNSUPPORTED.rawValue) }
-        return Unmanaged<ParallelStream>.fromOpaque(c).takeUnretainedValue().size
+        return Unmanaged<PersistentStream>.fromOpaque(c).takeUnretainedValue().size
     }
     info.pointee.cancel_fn = { c in
         guard let c else { return }
-        Unmanaged<ParallelStream>.fromOpaque(c).takeUnretainedValue().cancel()
+        Unmanaged<PersistentStream>.fromOpaque(c).takeUnretainedValue().cancel()
     }
     info.pointee.close_fn = { c in
         guard let c else { return }
-        let st = Unmanaged<ParallelStream>.fromOpaque(c)
+        let st = Unmanaged<PersistentStream>.fromOpaque(c)
         st.takeUnretainedValue().close()
         st.release()
     }

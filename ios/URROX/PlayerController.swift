@@ -145,6 +145,8 @@ final class PlayerController {
             r.url = r.url.deletingPathExtension().appendingPathExtension("ts"); req = r
         }
         startAt = Date()
+        PersistentStream.clearRejected()
+        Downloads.shared.playback(remote: !r.url.isFileURL)       // اتصال واحد: التحميلات توقف لين تخلص المشاهدة
         Self.probeServer(r)
         stopMPV()
         // اخترت المحرك بنفسك من الإعدادات؟ (الملفات المحملة بالجهاز كذلك)
@@ -229,7 +231,9 @@ final class PlayerController {
         let par = parallel ?? (r.type != "live" && !r.url.isFileURL)
         avStartTask?.cancel()
         if pipHandoff { pipHandoff = false; PiP.shared.stop() }
-        player.pause(); player.replaceCurrentItem(with: nil)
+        player.pause()
+        if player.currentItem != nil { ConnGate.avReleased() }       // اتصال آبل يقفل بعد لحظة: MPV ينتظر نص ثانية
+        player.replaceCurrentItem(with: nil)
         clearTracks()
         engine = .mpv
         userPaused = false
@@ -238,6 +242,12 @@ final class PlayerController {
         mpv.onEnd = { [weak self] error in
             guard let self, self.engine == .mpv else { return }
             if error {
+                // السيرفر رفض الحساب أو وصلنا حد الاتصالات/الطلبات: ما نجرب اتصال ثاني ولا سيرفر بديل
+                if PersistentStream.rejected {
+                    self.buffering = false
+                    self.failed = String(localized: "رفض السيرفر الاتصال (الحساب أو حد الاتصالات). جرب بعد شوي.")
+                    return
+                }
                 if par, self.lastMpvT < 0, let rr = self.req { self.playMPV(rr, parallel: false); return }
                 // الخادم خرب: نبدل لعنوان بديل (لو الحساب عنده) ونعيد التشغيل من نفس المكان
                 if self.hostSwitches < 4, var rr = self.req, let api = AppModel.shared.api, let nu = api.switchHost(from: rr.url) {
@@ -306,8 +316,9 @@ final class PlayerController {
     func pipFailed() { pipEnded() }
 
     private func stopMPV() {
+        mpvSeekTask?.cancel(); mpvSeekTask = nil; seekTarget = nil
         mpvTimer?.invalidate(); mpvTimer = nil
-        if engine == .mpv { mpv.stop() }
+        if engine == .mpv { mpv.stop(); PersistentStream.quiesce() }
     }
 
     /// أطول وقت بين نبضتين (الواجهة معلقة؟) — من بداية التشغيل لين يبدأ
@@ -466,12 +477,14 @@ final class PlayerController {
 
     func stop(keepMini: Bool = false) {
         saveNow()
+        Downloads.shared.playback(remote: false)
         if pipHandoff { pipHandoff = false; PiP.shared.stop() }
         if !keepMini { mini = false }
         watchVod = nil
         watchLive = nil
         stopMPV()
         player.pause()
+        if player.currentItem != nil { ConnGate.avReleased() }
         player.replaceCurrentItem(with: nil)
         req = nil
         fullscreen = false
@@ -515,6 +528,7 @@ final class PlayerController {
 
     /// وين رايح التقديم (الضغطات ورا بعض تنجمع على الهدف، مو على مكان الفيديو اللي لسه ما وصل)
     @ObservationIgnored private var seekTarget: Double?
+    @ObservationIgnored private var mpvSeekTask: Task<Void, Never>?
 
     func seek(by s: Double) {
         seek(to: (seekTarget ?? position) + s)
@@ -525,8 +539,15 @@ final class PlayerController {
         position = t
         seekTarget = t
         if engine == .mpv {
-            mpv.seek(t)
-            Task { try? await Task.sleep(for: .milliseconds(900)); if seekTarget == t { seekTarget = nil } }
+            // الضغطات المتقاربة (±١٠ ورا بعض) تنجمع: قفزة وحدة للهدف الأخير بعد ما تهدأ، بدل اتصال جديد مع كل ضغطة
+            mpvSeekTask?.cancel()
+            mpvSeekTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, let self, self.engine == .mpv else { return }
+                self.mpv.seek(t)
+                try? await Task.sleep(for: .milliseconds(900))
+                if self.seekTarget == t { self.seekTarget = nil }
+            }
             return
         }
         // تقديم سريع: نلغي التقديم اللي قبله، ونسمح بثانية = يقفز لأقرب نقطة جاهزة بدل ما يفك الفيديو من أول
