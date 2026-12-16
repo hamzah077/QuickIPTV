@@ -82,3 +82,16 @@ AVPlayer + MPVKit 1.0.0 بدون تغيير؛ Automatic (آبل ثم MPV)، و`u
 
 ## 8. نقطة استئناف
 الفرع `ios-rebuild` مكتمل التنفيذ ويترجم. لم يُدمج في main: ينتظر قرار المالك بعد تجربة نسخة من الفرع (لا IPA بدون طلب).
+
+## Apple TV experience pass (Dec 16, 2026)
+- Cinematic hero teaser restored in the new architecture — see `TEASER_RESTORATION.md`.
+- Home header like the reference: "Home" over the hero (top-left), teaser mute/captions + avatar (top-right).
+- Player redesigned per the reference: ✕ · [PiP | AirPlay | Share] · mute on top; −10 / play / +10; episode line,
+  bold title › (details), "…" options, thin scrubber, chips.
+- Continue Watching inside the player: portrait — the picture and transport move up and a real-history list rises
+  under them (same `VideoSurface`, only translated → no restart/flash); landscape — horizontal shelf. Not a sheet,
+  push or mini-player.
+- Player-level mute for both engines (AVPlayer `isMuted`, MPV `mute`) instead of the system volume.
+- Player slides up from the bottom and back down; all timings centralized in `Motion` (Reduce Motion → fades).
+- iPad: hero/detail headers are 16:9 so teasers fill them; tray uses list (portrait) / shelf (landscape).
+- Measurements: `MOTION_REFERENCE.md`. Build: compiles on Xcode 26 (iOS build check run 49713341789 ✅).

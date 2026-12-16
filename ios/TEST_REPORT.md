@@ -41,3 +41,9 @@
 
 ## اختبار الجهاز الحقيقي (مطلوب)
 PiP، AirPlay، الصوت/السطوع، تنزيل كامل وتشغيله بدون نت، الإعلان بالصوت، سلاسة 120Hz، الاتجاهات الفعلية.
+
+## Dec 16, 2026 — Apple TV experience pass
+- Compile check: ✅ run 49713341789 (Xcode 26, iOS simulator SDK).
+- New focused tests added (`test12_PlayerTray`, `test13_HomeHeader`) but **not run**: the owner asked to stop testing
+  and only push changes until further notice. The started run 49714057888 was cancelled before producing results.
+  No results are claimed for this pass.
