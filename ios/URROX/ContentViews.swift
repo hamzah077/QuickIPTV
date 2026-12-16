@@ -2505,14 +2505,14 @@ private struct SearchHome: View {
     let pick: (String) -> Void
     let clear: () -> Void
 
-    private static let tints: [[Color]] = [
-        [Color(red: 0.49, green: 0.18, blue: 0.23), Color(red: 0.23, green: 0.07, blue: 0.10)],
-        [Color(red: 0.17, green: 0.29, blue: 0.43), Color(red: 0.08, green: 0.14, blue: 0.23)],
-        [Color(red: 0.31, green: 0.42, blue: 0.23), Color(red: 0.13, green: 0.19, blue: 0.10)],
-        [Color(red: 0.42, green: 0.29, blue: 0.69), Color(red: 0.20, green: 0.13, blue: 0.37)],
-        [Color(red: 0.23, green: 0.56, blue: 0.54), Color(red: 0.09, green: 0.31, blue: 0.29)],
-        [Color(red: 0.80, green: 0.50, blue: 0.20), Color(red: 0.42, green: 0.21, blue: 0.09)],
-    ]
+    /// بطاقات الأقسام: بوستر أحدث عنصر انضاف للقسم (بتاريخ الإضافة بمكتبة IPTV) — يتحسب مرة بالخلفية من البيانات المحفوظة
+    @State private var movieTiles: [CatTile] = []
+    @State private var seriesTiles: [CatTile] = []
+    /// بصمة المكتبة: تتغير بس لما ينضاف/يتبدل محتوى = الأغلفة ثابتة بين التحديثات
+    private var signature: String {
+        "\(model.movies.count)|\(model.movies.first?.id ?? "")|\(model.movies.last?.id ?? "")|\(model.movieCats.count)|"
+        + "\(model.seriesList.count)|\(model.seriesList.first?.id ?? "")|\(model.seriesList.last?.id ?? "")|\(model.seriesCats.count)"
+    }
 
     var body: some View {
         ScrollView {
@@ -2538,34 +2538,84 @@ private struct SearchHome: View {
                         .padding(.horizontal, 16)
                     }
                 }
-                tiles(String(localized: "الأفلام"), model.movieCats, series: false)
-                tiles(String(localized: "المسلسلات"), model.seriesCats, series: true)
+                tiles(String(localized: "الأفلام"), movieTiles, series: false)
+                tiles(String(localized: "المسلسلات"), seriesTiles, series: true)
             }
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .task(id: signature) { await buildTiles() }
     }
 
-    @ViewBuilder private func tiles(_ title: String, _ cats: [Category], series: Bool) -> some View {
-        if !cats.isEmpty {
+    /// لكل قسم فيه محتوى: أحدث عنصر (بتاريخ الإضافة مو سنة الفيلم) عنده بوستر صالح — TMDB المحفوظ، وإلا بوستر السيرفر.
+    /// ما فيه أي طلب: كله من القائمة والكاش اللي بالجهاز
+    private func buildTiles() async {
+        let (mv, sr, mc, sc) = (model.movies, model.seriesList, model.movieCats, model.seriesCats)
+        let (m, s) = await Task.detached(priority: .utility) { (Self.tiles(mv, mc), Self.tiles(sr, sc)) }.value
+        guard !Task.isCancelled else { return }
+        // نبدل بس البطاقات اللي تغير غلافها (باقي الشبكة ما تنبني من جديد)
+        if m != movieTiles || s != seriesTiles {
+            withAnimation(.calm(.smooth(duration: 0.6))) { movieTiles = m; seriesTiles = s }
+        }
+    }
+
+    nonisolated private static func tiles(_ list: [Vod], _ cats: [Category]) -> [CatTile] {
+        var best: [String: (added: Int, url: String)] = [:]
+        var has = Set<String>()
+        for v in list {
+            has.insert(v.categoryId)
+            let u = TMDB.cachedPoster(v) ?? v.icon
+            guard !u.isEmpty, CachedImage.imageURL(u) != nil else { continue }
+            if let b = best[v.categoryId], b.added >= v.added { continue }
+            best[v.categoryId] = (v.added, u)
+        }
+        return cats.filter { has.contains($0.id) }.map { CatTile(id: $0.id, name: $0.name, url: best[$0.id]?.url) }
+    }
+
+    @ViewBuilder private func tiles(_ title: String, _ items: [CatTile], series: Bool) -> some View {
+        if !items.isEmpty {
             Text(title).font(.headline).padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: isPad ? 200 : 150), spacing: 10)], spacing: 10) {
-                ForEach(Array(cats.prefix(12).enumerated()), id: \.element.id) { i, c in
-                    NavigationLink { VodGridView(series: series, startCat: c.id) } label: {
-                        let t = Self.tints[(i + (series ? 3 : 0)) % Self.tints.count]
-                        Text(c.name).font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                            .lineLimit(2).multilineTextAlignment(.leading)
-                            .padding(10)
-                            .frame(maxWidth: .infinity, minHeight: 84, alignment: .bottomLeading)
-                            .background(LinearGradient(colors: t, startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
+            // آيفون: ٣ أعمدة ثابتة — آيباد: أعمدة تتكيف مع العرض
+            LazyVGrid(columns: isPad ? [GridItem(.adaptive(minimum: 170), spacing: 12)] : Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
+                      spacing: isPad ? 12 : 10) {
+                ForEach(items) { t in
+                    // الضغط يفتح القسم كامل (مو الفيلم اللي عليه الغلاف)
+                    NavigationLink { VodGridView(series: series, startCat: t.id) } label: { CatTileView(tile: t) }
+                        .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
         }
+    }
+}
+
+struct CatTile: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let url: String?
+}
+
+/// بطاقة قسم (أسلوب Apple TV): بوستر طولي ٢:٣، واسم القسم أسفل البداية فوق تدرج غامق خفيف
+private struct CatTileView: View {
+    let tile: CatTile
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Theme.surface
+            if let u = tile.url {
+                Poster(url: u, radius: 0).id(u).transition(.opacity)
+            }
+            LinearGradient(stops: [.init(color: .black.opacity(0.72), location: 0), .init(color: .black.opacity(0.28), location: 0.4),
+                                   .init(color: .clear, location: 0.65)], startPoint: .bottom, endPoint: .top)
+            Text(tile.name).font(.footnote.weight(.bold)).foregroundStyle(.white)
+                .lineLimit(2).multilineTextAlignment(.leading)
+                .padding(8)
+        }
+        .aspectRatio(2.0 / 3.0, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .animation(.calm(.smooth(duration: 0.6)), value: tile.url)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tile.name)
     }
 }
 
