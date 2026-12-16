@@ -926,14 +926,28 @@ struct PlayerOverlay: View {
 
     /// زر الصوت فوق يمين (زي Apple TV): دائرة زجاج — مكتوم/شغال
     private var muteButton: some View {
-        HStack(spacing: 0) {
-            if volOpen {
-                Slider(value: Binding(get: { Double(vol) }, set: { vol = Float($0); SystemVolume.shared.set(vol); scheduleHide(); armVolClose() }), in: 0...1)
-                    .tint(.white).frame(width: vsize == .regular ? 84 : 110).padding(.leading, 14)
-                    .transition(.opacity)
+        let land = vsize != .regular                       // أفقي: كبسولة مفتوحة دايم · عمودي: تتمدد بالضغط
+        let open = land || volOpen
+        return HStack(spacing: 0) {
+            if open {
+                // شريط تعبئة رفيع بدون مقبض (مثل كبسولة صوت النظام): السحب عليه يغير الصوت
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.3))
+                        Capsule().fill(.white).frame(width: max(5, g.size.width * CGFloat(vol)))
+                    }
+                    .frame(height: 5).frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { d in
+                        let x = Float(min(max(d.location.x / max(g.size.width, 1), 0), 1))
+                        vol = x; SystemVolume.shared.set(x); scheduleHide(); armVolClose()
+                    })
+                }
+                .frame(width: land ? 120 : 84, height: 46).padding(.leading, 16)
+                .transition(.opacity)
             }
             Button {
-                if volOpen { toggleMute() } else { withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = true } }
+                if open { toggleMute() } else { withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = true } }
                 scheduleHide(); armVolClose()
             } label: {
                 Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -953,6 +967,7 @@ struct PlayerOverlay: View {
 
     private func armVolClose() {
         volTask?.cancel()
+        guard vsize == .regular else { return }
         volTask = Task { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = false } } }
     }
 
