@@ -5,64 +5,7 @@ import SwiftUI
 
 struct LibraryBrowseScreen: View {
     let kind: LibraryKind
-    @Environment(AppModel.self) private var model
-    @Environment(\.metrics) private var m
-    @State private var shelves: [HomeFeed.CategoryShelf] = []
-    @State private var signature = ""
-
-    private var items: [Vod] { kind == .movies ? model.movies : model.seriesList }
-    private var cats: [Category] { kind == .movies ? model.movieCats : model.seriesCats }
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 34) {
-                if !items.isEmpty {
-                    HeroCarousel(items: Array(items.prefix(6)), height: m.heroHeight * 0.86)
-                    Shelf(title: "Recently Added", items: Array(items.prefix(20)), seeAll: { AppRouter.shared.push(.library(kind)) }) {
-                        PosterLink(vod: $0, origin: "\(kind.rawValue).recent")
-                    }
-                    ForEach(shelves) { shelf in
-                        Shelf(title: LocalizedStringKey(shelf.title), items: shelf.items,
-                              seeAll: { AppRouter.shared.push(.library(kind, categoryId: String(shelf.id.split(separator: ":").last ?? ""), title: shelf.title)) }) {
-                            PosterLink(vod: $0, origin: shelf.id)
-                        }
-                    }
-                } else if model.loading {
-                    SkeletonShelf(); SkeletonShelf(); SkeletonShelf()
-                } else {
-                    ContentUnavailableView(kind == .movies ? LocalizedStringKey("No Movies") : LocalizedStringKey("No Series"), systemImage: kind == .movies ? "film" : "tv",
-                                           description: Text("Pull down to refresh your lists."))
-                        .padding(.top, 80)
-                }
-            }
-            .padding(.bottom, 32)
-        }
-        .scrollIndicators(.hidden)
-        .ignoresSafeArea(.container, edges: .top)
-        .background(Palette.canvas)
-        .navigationTitle(kind == .movies ? "Movies" : "Series")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: Route.library(kind)) { Label("All", systemImage: "square.grid.2x2") }
-            }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(removing: .title)
-        .refreshable { await model.loadAll(force: true) }
-        .task(id: "\(model.currentId)|\(items.count)|\(items.first?.id ?? "")") { await build() }
-    }
-
-    private func build() async {
-        let list = items, categories = cats, k = kind
-        shelves = await Task.detached(priority: .userInitiated) {
-            var byCat: [String: [Vod]] = [:]
-            for v in list where byCat[v.categoryId, default: []].count < 20 { byCat[v.categoryId, default: []].append(v) }
-            return categories.compactMap { c -> HomeFeed.CategoryShelf? in
-                guard let it = byCat[c.id], !it.isEmpty else { return nil }
-                return HomeFeed.CategoryShelf(id: "\(k.rawValue):\(c.id)", title: c.name, kind: k, items: it)
-            }
-        }.value
-    }
+    var body: some View { TVHomeScreen(kind: kind == .movies ? .movies : .series) }
 }
 
 enum LibrarySort: String, CaseIterable, Identifiable {

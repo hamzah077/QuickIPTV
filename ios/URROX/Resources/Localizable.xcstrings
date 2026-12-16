@@ -649,6 +649,17 @@
       },
       "extractionState": "manual"
     },
+    "Categories": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التصنيفات"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Category": {
       "localizations": {
         "ar": {
@@ -1452,6 +1463,17 @@
       },
       "extractionState": "manual"
     },
+    "LIVE": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مباشر"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Language": {
       "localizations": {
         "ar": {
@@ -1732,6 +1754,39 @@
       },
       "extractionState": "manual"
     },
+    "New Movie": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فيلم جديد"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "New Movies": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أفلام جديدة"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "New Series": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسلسل جديد"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Newest Movies": {
       "localizations": {
         "ar": {
@@ -2002,6 +2057,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "لا يوجد شيء آخر للمتابعة"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Nothing here yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد محتوى بعد"
           }
         }
       },
@@ -2618,6 +2684,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "استئناف التنزيل"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Resumes where you left off": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يكمل من حيث توقفت"
           }
         }
       },
@@ -3388,6 +3465,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "أمس"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Your Favorites": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفضلتك"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Your Most Watched": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأكثر مشاهدة عندك"
           }
         }
       },
