@@ -214,8 +214,11 @@ public class MainWindow : Window
 
     static async Task RefreshAccountInfo()
     {
-        // one login call per app start (connection limit + expiry are needed by the connection coordinator)
-        try { if (Catalog.Api != null) await Catalog.Api.Info(); } catch { }
+        // the connection limit + expiry are refreshed at most once a day (one login call) — no other startup requests
+        var a = Store.Current;
+        if (a == null || Catalog.Api == null) return;
+        if (Store.Data.AccInfo.TryGetValue(a.Id, out var i) && DateTimeOffset.Now.ToUnixTimeSeconds() - i.Fetched < 86400) return;
+        try { await Catalog.Api.Info(); } catch { }
     }
 
     /// <summary>Account added / switched / removed: rebuild everything for the new library</summary>
