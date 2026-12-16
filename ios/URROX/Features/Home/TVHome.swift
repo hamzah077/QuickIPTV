@@ -286,11 +286,6 @@ private struct TVHero: View {
     /// iPad: only the teaser buttons (the sidebar carries the navigation).
     private var header: some View {
         HStack(spacing: 10) {
-            if !m.isWide {
-                Text(title).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
-                    .accessibilityAddTraits(.isHeader)
-            }
             Spacer()
             if teaserPlaying { TVHeroMediaButtons().transition(.opacity.combined(with: .scale(scale: 0.8))) }
             if !m.isWide {
