@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: gptbuild-compile
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   device-ipa:
     runs-on: macos-26

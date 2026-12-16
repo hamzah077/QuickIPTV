@@ -5,14 +5,14 @@ import Foundation
 enum TMDB {
     private static let key = "599a510a95f29db82d61797ac9b73b16"
     private static let base = "https://api.themoviedb.org/3"
-    private static let storeKey = "tmdbPosters4"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
+    private static let storeKey = "gptTmdbPosters5"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
     private static let lock = NSLock()
     /// "movie:123" → رابط البوستر ("" = ما لقينا)
     nonisolated(unsafe) private static var mem: [String: String] = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:]
 
     /// رابط البوستر المحفوظ من قبل (بدون نت) — عشان الصفحة تبدأ تحمل الصورة من أول فريم
     static func cachedPoster(_ vod: Vod) -> String? {
-        guard let c = cached((vod.isSeries ? "series:" : "movie:") + vod.id), !c.isEmpty else { return nil }
+        guard let c = cached((vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name), !c.isEmpty else { return nil }
         return c
     }
     /// نفس البوستر بمقاس أصغر (w780 ≈ ١٥٠ كيلو بدل ميقات): يطلع بسرعة، والأصلي يركب فوقه بنفس الصورة
@@ -37,7 +37,7 @@ enum TMDB {
 
     /// رابط البوستر بأعلى جودة (أو nil لو ما لقينا) — [info] تفاصيل السيرفر (للرقم والسنة) لو موجودة
     static func poster(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
-        let k = (vod.isSeries ? "series:" : "movie:") + vod.id
+        let k = (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name
         let kind = vod.isSeries ? "tv" : "movie"
         let tid = (info?.str("tmdb_id")).flatMap { $0.isEmpty ? nil : $0 } ?? info?.str("tmdb") ?? ""
         if let c = cached(k) {
@@ -64,7 +64,7 @@ enum TMDB {
 
     /// رقم الفيلم/المسلسل بـ TMDB (من السيرفر، غير كذا بحث بالاسم والسنة) — 0 = ما لقى، nil = النت فشل
     private static func tmdbID(_ vod: Vod, info: [String: Any]?) async -> Int? {
-        let k = "id:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        let k = "id:" + (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name
         if let c = cached(k), let n = Int(c), n > 0 { return n }
         let tid = (info?.str("tmdb_id")).flatMap { $0.isEmpty ? nil : $0 } ?? info?.str("tmdb") ?? ""
         if let n = Int(tid), n > 0 { save(k, String(n)); return n }
@@ -82,11 +82,11 @@ enum TMDB {
 
     /// صورة خلفية عريضة بدون كتابة (الآيباد) — nil = ما فيه (أو النت فشل)
     static func cachedBackdrop(_ vod: Vod) -> String? {
-        guard let c = cached("bd:" + (vod.isSeries ? "series:" : "movie:") + vod.id), !c.isEmpty else { return nil }
+        guard let c = cached("bd:" + (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name), !c.isEmpty else { return nil }
         return c
     }
     static func backdrop(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
-        let k = "bd:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        let k = "bd:" + (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name
         if let c = cached(k) { return c.isEmpty ? nil : c }
         guard let id = await tmdbID(vod, info: info) else { return nil }
         if id <= 0 { save(k, ""); return nil }
@@ -102,9 +102,9 @@ enum TMDB {
     }
 
     /// شعار اسم الفيلم (نفس تصميم الاسم بالفيلم نفسه، صورة شفافة) — nil = ما فيه
-    static func cachedLogo(_ vod: Vod) -> String? { cached("logo:" + (vod.isSeries ? "series:" : "movie:") + vod.id) }
+    static func cachedLogo(_ vod: Vod) -> String? { cached("logo:" + (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name) }
     static func logo(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
-        let k = "logo:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        let k = "logo:" + (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name
         if let c = cached(k) { return c }
         guard let id = await tmdbID(vod, info: info) else { return nil }
         if id <= 0 { save(k, ""); return "" }
@@ -138,7 +138,7 @@ enum TMDB {
             let w: (Int) -> Int = { r in teaserFirst ? ([2: 0, 0: 1, 3: 2, 1: 3][r] ?? r) : r }      // التيزر الرسمي ← التريلر الرسمي ← غير الرسمي (غير الرسمي كثير ممنوع = تأخير)
             return es.enumerated().sorted { (w($0.element.0), $0.offset) < (w($1.element.0), $1.offset) }.map(\.element.1)
         }
-        let k = "yt2:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        let k = "yt2:" + (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name
         let kind = vod.isSeries ? "tv" : "movie"
         if let c = cached(k) { return c.isEmpty ? [] : order(c) }
         guard let id = await tmdbID(vod, info: info) else { return [] }       // النت فشل: ما نحفظ
@@ -200,7 +200,7 @@ enum TMDB {
 
     /// أكواد التريلرات «الرسمية» من TMDB (ترتيب ٠ أو ٢ بالمحفوظ)
     private static func officialKeys(_ vod: Vod) -> Set<String> {
-        guard let c = cached("yt2:" + (vod.isSeries ? "series:" : "movie:") + vod.id) else { return [] }
+        guard let c = cached("yt2:" + (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name) else { return [] }
         var r = Set<String>()
         for e in c.components(separatedBy: ",") {
             let p = e.split(separator: ":", maxSplits: 1).map(String.init)
@@ -289,7 +289,7 @@ extension TMDB {
     nonisolated(unsafe) private static var xMem: [String: Any] = [:]
     private static func xGet<T>(_ k: String) -> T? { xLock.lock(); defer { xLock.unlock() }; return xMem[k] as? T }
     private static func xSet(_ k: String, _ v: Any) { xLock.lock(); xMem[k] = v; xLock.unlock() }
-    private static func vk(_ vod: Vod) -> String { (vod.isSeries ? "series:" : "movie:") + vod.id }
+    private static func vk(_ vod: Vod) -> String { (vod.isSeries ? "series:" : "movie:") + vod.id + "|" + vod.name }
 
     /// رابط الفيلم/المسلسل بموقع TMDB (للمشاركة) — nil = ما لقينا رقمه
     static func webURL(_ vod: Vod) async -> URL? {

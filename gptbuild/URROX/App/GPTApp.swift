@@ -22,6 +22,7 @@ struct GPTApp: App {
 }
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(LibraryStore.self) private var store
     @Environment(PlaybackSession.self) private var playback
     var body: some View {
@@ -39,6 +40,9 @@ struct RootView: View {
         }
         .animation(.spring(duration: 0.32, bounce: 0), value: playback.request != nil)
         .task(id: store.account?.id) { await store.restoreCatalog() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { playback.save() }
+        }
         #if DEBUG
         .task {
             guard QAConfiguration.enabled, store.account == nil else { return }

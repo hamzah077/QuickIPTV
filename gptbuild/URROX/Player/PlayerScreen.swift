@@ -5,12 +5,14 @@ import MediaPlayer
 private struct AVSurface: UIViewRepresentable {
     let player: AVPlayer
     let fill: Bool
+    let onLayer: (AVPlayerLayer) -> Void
     final class Surface: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
     func makeUIView(context: Context) -> Surface {
         let view = Surface(); view.playerLayer.player = player; view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        onLayer(view.playerLayer)
         return view
     }
     func updateUIView(_ uiView: Surface, context: Context) {
@@ -75,7 +77,12 @@ struct PlayerScreen: View {
                     }
                     .transition(.opacity)
                 }
-                if tray { historyPanel(wide: wide).padding(.top, height).transition(.opacity) }
+                if tray {
+                    historyPanel(wide: wide)
+                        .frame(width: g.size.width, height: max(0, g.size.height - height))
+                        .offset(y: height)
+                        .transition(.opacity)
+                }
                 if session.buffering { ProgressView().tint(.white).frame(height: height).allowsHitTesting(false) }
                 if let failure = session.failure {
                     VStack(spacing: 12) {
@@ -109,7 +116,9 @@ struct PlayerScreen: View {
 
     @ViewBuilder private var video: some View {
         if session.activeEngine == .mpv { MPVSurface() }
-        else { AVSurface(player: session.av, fill: session.fillVideo) }
+        else { AVSurface(player: session.av, fill: session.fillVideo) { layer in
+            session.attachPictureInPicture(to: layer)
+        } }
     }
     private func surfaceGestures(width: CGFloat) -> some View {
         Color.clear.contentShape(.rect)
@@ -132,8 +141,11 @@ struct PlayerScreen: View {
                     dragY = max(0, value.translation.height)
                 }
                 .onEnded { value in
-                    if dragY > 140 || (dragY > 25 && value.predictedEndTranslation.height > 380) { close() }
-                    withAnimation(.smooth(duration: 0.28)) { dragY = 0 }
+                    if dragY > 140 || (dragY > 25 && value.predictedEndTranslation.height > 380) {
+                        close()
+                    } else {
+                        withAnimation(.smooth(duration: 0.28)) { dragY = 0 }
+                    }
                 })
     }
     private var topBar: some View {
@@ -143,6 +155,11 @@ struct PlayerScreen: View {
                 Spacer()
                 GlassAction(symbol: session.fillVideo ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", label: "Fit or Fill") { session.toggleFill() }
                 if session.activeEngine == .avplayer {
+                    if session.pipPossible || session.pipActive {
+                        GlassAction(symbol: session.pipActive ? "pip.exit" : "pip.enter", label: "Picture in Picture") {
+                            session.togglePictureInPicture(); scheduleHide()
+                        }
+                    }
                     RoutePicker().frame(width: 44, height: 44)
                         .glassEffect(.regular, in: .circle)
                 }
@@ -261,7 +278,10 @@ struct PlayerScreen: View {
     }
     private func close() {
         hideTask?.cancel()
-        Task { await session.stop() }
+        Task {
+            await session.stop()
+            if session.request != nil { withAnimation(.smooth(duration: 0.28)) { dragY = 0 } }
+        }
     }
     private func scheduleHide() {
         hideTask?.cancel()

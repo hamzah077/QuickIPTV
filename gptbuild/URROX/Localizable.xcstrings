@@ -1170,6 +1170,16 @@
           }
         }
       }
+    },
+    "Picture in Picture": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صورة داخل صورة"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

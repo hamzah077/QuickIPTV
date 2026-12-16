@@ -4,7 +4,9 @@ struct HomeScreen: View {
     @Environment(LibraryStore.self) private var store
     @Environment(PlaybackSession.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selection = 0
+    @State private var heroVisible = false
     private var featured: [Vod] {
         Array(store.catalog.movies.filter { !$0.icon.isEmpty }.prefix(5)) +
         Array(store.catalog.series.filter { !$0.icon.isEmpty }.prefix(3))
@@ -24,11 +26,14 @@ struct HomeScreen: View {
                         }
                         .tabViewStyle(.page(indexDisplayMode: .always))
                         .frame(height: g.size.width > 700 ? min(g.size.width * 0.57, 540) : g.size.height * 0.72)
+                        .onAppear { heroVisible = true }
+                        .onDisappear { heroVisible = false }
                         .task(id: featured.map(LibraryStore.key)) {
                             selection = 0
                             guard !reduceMotion, featured.count > 1 else { return }
                             while !Task.isCancelled {
                                 do { try await Task.sleep(for: .seconds(7)) } catch { return }
+                                guard heroVisible, scenePhase == .active, !playback.hasVideo else { continue }
                                 withAnimation(Brand.motion) { selection = (selection + 1) % max(1, featured.count) }
                             }
                         }

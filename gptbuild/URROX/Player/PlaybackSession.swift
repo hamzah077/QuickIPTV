@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import Observation
 import UIKit
 
@@ -28,6 +29,11 @@ final class PlaybackSession {
     private(set) var closing = false
     var muted = false
     private(set) var fillVideo = false
+    private(set) var pipPossible = false
+    private(set) var pipActive = false
+    @ObservationIgnored private var pipController: AVPictureInPictureController?
+    @ObservationIgnored private var pipObservation: NSKeyValueObservation?
+    @ObservationIgnored private var pipEvents: PictureInPictureEvents?
     var rate: Float = 1
     @ObservationIgnored private weak var store: LibraryStore?
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -130,6 +136,33 @@ final class PlaybackSession {
         if activeEngine == .mpv { MPVEngine.shared.seek(target) }
         else { av.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
     }
+    func attachPictureInPicture(to layer: AVPlayerLayer) {
+        guard AVPictureInPictureController.isPictureInPictureSupported(),
+              let controller = AVPictureInPictureController(playerLayer: layer) else { return }
+        let events = PictureInPictureEvents(session: self)
+        controller.delegate = events
+        // Explicit user action only; no surprise PiP when going to the Home Screen.
+        controller.canStartPictureInPictureAutomaticallyFromInline = false
+        pipEvents = events
+        pipController = controller
+        pipObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] _, change in
+            let possible = change.newValue ?? false
+            Task { @MainActor [weak self] in self?.pipPossible = possible }
+        }
+    }
+    func togglePictureInPicture() {
+        guard !closing, activeEngine == .avplayer, let controller = pipController else { return }
+        if controller.isPictureInPictureActive { controller.stopPictureInPicture() }
+        else if controller.isPictureInPicturePossible { controller.startPictureInPicture() }
+    }
+    fileprivate func pictureInPictureChanged(_ active: Bool) { pipActive = active }
+    private func clearPictureInPicture() {
+        pipController?.stopPictureInPicture()
+        pipObservation?.invalidate(); pipObservation = nil
+        pipController?.delegate = nil
+        pipController = nil; pipEvents = nil
+        pipPossible = false; pipActive = false
+    }
     func toggleFill() {
         fillVideo.toggle()
         if activeEngine == .mpv { MPVEngine.shared.setFill(fillVideo) }
@@ -164,12 +197,13 @@ final class PlaybackSession {
     }
 
     func save() {
-        if let request { store?.record(request, position: position, duration: duration) }
+        if let request, failure == nil { store?.record(request, position: position, duration: duration) }
     }
 
     func stop() async {
         guard request != nil, !closing else { return }
         closing = true; ticker?.cancel(); ticker = nil
+        clearPictureInPicture()
         save()
         if activeEngine == .mpv && engineOpened {
             let engine = MPVEngine.shared
@@ -207,5 +241,26 @@ final class PlaybackSession {
         await stop()
         guard request == nil, !closing else { return }
         start(next, store: store)
+    }
+}
+
+@MainActor
+private final class PictureInPictureEvents: NSObject, AVPictureInPictureControllerDelegate {
+    weak var session: PlaybackSession?
+    init(session: PlaybackSession) { self.session = session }
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        session?.pictureInPictureChanged(true)
+    }
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        session?.pictureInPictureChanged(false)
+    }
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+        failedToStartPictureInPictureWithError error: Error) {
+        session?.pictureInPictureChanged(false)
+    }
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        // The original player remains mounted underneath PiP.
+        completionHandler(session?.request != nil)
     }
 }
