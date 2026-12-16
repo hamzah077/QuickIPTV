@@ -900,6 +900,23 @@ struct PlayerOverlay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .background(LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.85), location: 0.62)],
                                    startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .offset(y: panelDrag)
+        .opacity(1 - Double(min(panelDrag, 300)) / 700)
+        // سحب لتحت = يقفل الرف (زي العمودي)
+        .simultaneousGesture(DragGesture(minimumDistance: 12)
+            .onChanged { d in
+                guard d.translation.height > 0, abs(d.translation.height) > abs(d.translation.width) else { return }
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { panelDrag = d.translation.height * 0.9 }
+            }
+            .onEnded { d in
+                if panelDrag > 60 || (panelDrag > 15 && d.predictedEndTranslation.height > 160) {
+                    withAnimation(.calm(.spring(duration: 0.3, bounce: 0.06))) { vtab = nil; panelDrag = 0 }
+                    scheduleHide()
+                } else {
+                    withAnimation(.calm(.smooth(duration: 0.45))) { panelDrag = 0 }
+                }
+            })
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .onAppear { rowsIn = false; DispatchQueue.main.async { rowsIn = true } }
     }
