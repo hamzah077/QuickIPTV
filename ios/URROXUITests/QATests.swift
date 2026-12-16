@@ -422,4 +422,53 @@ final class QATests: XCTestCase {
             closePlayer()
         }
     }
+
+    // MARK: - 12. Player redesign: Continue Watching inside the player (same instance), mute, landscape shelf
+
+    func test12_PlayerTray() {
+        launch()
+        guard openFirst("movie") else { result("tray.open", false, "no movie"); return }
+        tap(any("detail.play"))
+        guard waitForPlayback(timeout: 60) != nil else { result("tray.play", false, "\(probe() ?? [:])"); closePlayer(); return }
+        pause(3)
+        let a = Int(probe()?["pos"] ?? "0") ?? 0
+        let opened = tapPlayer("player.chip.cw")
+        pause(1.5)
+        let listShown = any("player.cw.list").exists || label("Nothing else to continue").exists
+        result("tray.expand", opened && listShown, opened ? "list=\(listShown)" : "chip not found")
+        shot("player/tray-portrait")
+        pause(4)
+        let b = Int(probe()?["pos"] ?? "0") ?? 0
+        let p = probe() ?? [:]
+        // Same player instance: position keeps advancing (no restart to 0, no stop).
+        result("tray.samePlayer", b > a && p["playing"] == "true" && (p["failed"] ?? "").isEmpty, "\(a)s → \(b)s playing=\(p["playing"] ?? "?")")
+        // Mute button in the top bar
+        if tap(any("player.mute"), wait: 3) { pause(0.8); result("player.mute", any("player.mute").label == "Unmute", any("player.mute").label); tap(any("player.mute"), wait: 2) }
+        else { result("player.mute", false, "button not found") }
+        // Landscape: horizontal shelf instead of the list
+        if device == "iphone" {
+            XCUIDevice.shared.orientation = .landscapeLeft; pause(2.5)
+            let shelf = any("player.cw.shelf").exists || label("Nothing else to continue").exists
+            result("tray.landscapeShelf", shelf)
+            shot("player/tray-landscape")
+            XCUIDevice.shared.orientation = .portrait; pause(2)
+        }
+        // Folding back keeps playing
+        tapPlayer("player.chip.cw"); pause(1.5)
+        let c = Int(probe()?["pos"] ?? "0") ?? 0
+        result("tray.collapse", !any("player.cw.list").exists && c >= b, "pos \(c)s")
+        closePlayer()
+        result("player.closed", !any("player.state").exists || !any("player.close").exists)
+    }
+
+    // MARK: - 13. Home header like the reference (title over the hero, controls top-right)
+
+    func test13_HomeHeader() {
+        launch()
+        _ = tab("Home"); pause(3)
+        let title = app.staticTexts.matching(NSPredicate(format: "label == %@", "Home")).firstMatch.waitForExistence(timeout: 10)
+        result("home.title", title)
+        result("home.heroPlay", any("hero.play").waitForExistence(timeout: 20))
+        shot("home/header")
+    }
 }
