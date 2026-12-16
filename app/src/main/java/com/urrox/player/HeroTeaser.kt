@@ -246,13 +246,13 @@ function next(){
   if(started||!player||!player.loadVideoById)return false;
   var j=ix+1; while(j<ids.length&&!usable(j))j++;
   if(j>=ids.length)return false;
-  ix=j; if(timer){clearInterval(timer);timer=null;} lay(); player.loadVideoById(ids[ix]); arm(); return true;
+  ix=j; ccPicked=false; ccGot=false; if(timer){clearInterval(timer);timer=null;} lay(); player.loadVideoById(ids[ix]); arm(); return true;
 }
 var player, started=false, shown=false, timer=null, ccPicked=false;
 // الترجمة: تنحمل دايم من بداية الفيديو (يوتيوب ما يحمّلها لو انطلبت بعد ما يبدأ). عربي لو موجود، وإلا إنجليزي، وإلا أول مسار
 function setCC(on){ if(on){ try{player.loadModule('captions');}catch(e){} ccTry(0); } }
 function ccTry(n){
-  if(n>14)return;
+  if(n>40)return;
   try{
     var l=player.getOption('captions','tracklist')||[];
     if(l.length){
@@ -261,7 +261,9 @@ function ccTry(n){
       return;
     }
   }catch(e){}
-  if(n===7){try{player.unloadModule('captions');player.loadModule('captions');}catch(e){}}
+  if(n===7||n===18||n===29){try{player.unloadModule('captions');player.loadModule('captions');}catch(e){}}
+  // يوتيوب أحياناً ما يعرض قائمة المسارات للتوليد التلقائي: نفرض اللغة مباشرة (عربي ثم إنجليزي مترجم عربي)
+  if(n===12||n===24||n===36){try{player.setOption('captions','track',n===12?{languageCode:'ar'}:{languageCode:'en',translationLanguage:{languageCode:'ar',languageName:'Arabic'}});}catch(e){}}
   setTimeout(function(){ccTry(n+1);},700);
 }
 function isAsr(t){return t.kind==='asr'||/auto|تلقائ/i.test((t.displayName||'')+' '+(t.name&&t.name.simpleText||''));}
@@ -274,7 +276,8 @@ function ccPick(l){
       || find(function(){return true;})
       || l[0];
 }
-function ccApply(base){
+var ccGot=false;
+function ccApply(base){ ccGot=true;
   try{player.setOption('captions','track',{languageCode:base.languageCode});}catch(e){}
   if(base.languageCode==='ar')return;
   var tries=[{languageCode:base.languageCode,translationLanguage:{languageCode:'ar',languageName:'Arabic'}},
@@ -306,6 +309,7 @@ function onYouTubeIframeAPIReady(){
               if(e.data===0){URROX.ended();return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;URROX.hide();}
               if(e.data===2)setTimeout(function(){player.playVideo();},300);},
+            onApiChange:function(){try{if(ccPicked&&!ccGot&&(player.getOption('captions','tracklist')||[]).length)ccTry(0);}catch(x){}},
             onError:function(e){if(next())return;URROX.ended();}}});
 }
 function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;URROX.ended();}},ix+1<ids.length?5000:12000); }

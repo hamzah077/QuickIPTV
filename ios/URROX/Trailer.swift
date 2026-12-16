@@ -354,7 +354,7 @@ function next(){
   if(started||!player||!player.loadVideoById)return false;
   var j=ix+1; while(j<ids.length&&!usable(j))j++;
   if(j>=ids.length)return false;
-  ix=j; if(timer){clearInterval(timer);timer=null;} lay(); player.loadVideoById(ids[ix]); arm(); return true;
+  ix=j; ccPicked=false; ccGot=false; if(timer){clearInterval(timer);timer=null;} lay(); player.loadVideoById(ids[ix]); arm(); return true;
 }
 // (أزرار يوتيوب مخفية من داخل المشغل نفسه — playerCSS — فالبوستر يختفي أول ما يمشي الفيديو)
 var HOLD=0.25, ccOn=false, ccPicked=false;
@@ -363,7 +363,7 @@ var HOLD=0.25, ccOn=false, ccPicked=false;
 // التطبيق يعرض النص بس لما زر CC شغال (ترجمة يوتيوب نفسها مخفية بالصفحة)
 function setCC(on){ ccOn=on; if(on){ try{player.loadModule('captions');}catch(e){} ccTry(0); } }
 function ccTry(n){
-  if(n>14)return;
+  if(n>40)return;
   try{
     var l=player.getOption('captions','tracklist')||[];
     if(n%3===0)post('diag:cc try '+n+' tracks='+l.map(function(t){return t.languageCode}).join('/'));
@@ -374,7 +374,9 @@ function ccTry(n){
     }
   }catch(e){}
   if(n===14)post('diag:cc no tracks');
-  if(n===7){try{player.unloadModule('captions');player.loadModule('captions');}catch(e){}}
+  if(n===7||n===18||n===29){try{player.unloadModule('captions');player.loadModule('captions');}catch(e){}}
+  // يوتيوب أحياناً ما يعرض قائمة المسارات للتوليد التلقائي: نفرض اللغة مباشرة (عربي ثم إنجليزي مترجم عربي)
+  if(n===12||n===24||n===36){try{player.setOption('captions','track',n===12?{languageCode:'ar'}:{languageCode:'en',translationLanguage:{languageCode:'ar',languageName:'Arabic'}});}catch(e){}}
   setTimeout(function(){ccTry(n+1);},700);
 }
 function isAsr(t){return t.kind==='asr'||/auto|تلقائ/i.test((t.displayName||'')+' '+(t.name&&t.name.simpleText||''));}
@@ -387,7 +389,8 @@ function ccPick(l){
       || find(function(){return true;})
       || l[0];
 }
-function ccApply(base){
+var ccGot=false;
+function ccApply(base){ ccGot=true;
   try{player.setOption('captions','track',{languageCode:base.languageCode});}catch(e){}
   if(base.languageCode==='ar')return;
   var tries=[{languageCode:base.languageCode,translationLanguage:{languageCode:'ar',languageName:'Arabic'}},
@@ -421,6 +424,7 @@ function onYouTubeIframeAPIReady(){
               if(e.data===0){post('ended');return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;post('hide');}
               if(e.data===2)setTimeout(function(){player.playVideo();},300);},
+            onApiChange:function(){try{if(ccPicked&&!ccGot&&(player.getOption('captions','tracklist')||[]).length)ccTry(0);}catch(x){}},
             onError:function(e){window.webkit.messageHandlers.urrox.postMessage('diag:error '+e.data);if(next())return;post('failed');}}});
 }
 arm();
