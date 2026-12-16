@@ -1,4 +1,5 @@
-# تجهيز التشغيل المحلي (dotnet run): ينزل محرك الفيديو mpv و yt-dlp (للتيزر) جنب المشروع.
+# Local run setup (dotnet run): downloads the mpv video engine (libmpv-2.dll) next to the project.
+# The hero teaser uses the official YouTube player through WebView2 (no yt-dlp).
 # الاستخدام من مجلد windows:   powershell -ExecutionPolicy Bypass -File .\setup.ps1
 $ErrorActionPreference = "Stop"
 $dst = Join-Path $PSScriptRoot "URROX.Desktop"
@@ -16,10 +17,5 @@ if (-not (Test-Path "$dst\libmpv-2.dll")) {
   else { tar -xf $tmp -C (New-Item -ItemType Directory -Force $x) }
   Copy-Item (Get-ChildItem $x -Recurse -Filter "libmpv-2.dll" | Select-Object -First 1).FullName $dst
   Write-Host "تم: libmpv-2.dll"
-}
-if (-not (Test-Path "$dst\yt-dlp.exe")) {
-  Write-Host "تنزيل yt-dlp…"
-  Invoke-WebRequest -Headers $h "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "$dst\yt-dlp.exe"
-  Write-Host "تم: yt-dlp.exe"
 }
 Write-Host "جاهز. شغّل:  cd URROX.Desktop;  dotnet run -c Release"

@@ -1,0 +1,505 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shell;
+using Urrox.Features;
+using Urrox.Native;
+using Urrox.Playback;
+using Urrox.Services;
+using Urrox.Ui;
+
+namespace Urrox.Shell;
+
+/// <summary>
+/// The single application window: thin native-style title bar, permanent sidebar, content area with per-section
+/// navigation stacks, and layers above the content for the poster→details transition and the player.
+/// </summary>
+public class MainWindow : Window
+{
+    public static MainWindow Current { get; private set; }
+
+    readonly Grid root = new();
+    readonly Grid titleBar = new() { Height = 36 };
+    readonly Grid body = new();
+    readonly Border sidebar = new();
+    readonly Grid content = new() { ClipToBounds = true };
+    public Canvas TransitionLayer { get; } = new() { IsHitTestVisible = false };
+    public Grid PlayerLayer { get; } = new() { Visibility = Visibility.Collapsed };
+    readonly StackPanel toasts = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 28) };
+    readonly ColumnDefinition sideCol = new() { Width = new GridLength(240) };
+    Button maxBtn;
+
+    // navigation: one stack per section, all kept alive (hidden) so their state survives
+    readonly Dictionary<string, List<View>> stacks = new();
+    readonly Dictionary<string, RadioButton> navButtons = new();
+    public string Section { get; private set; } = "home";
+    bool compact, autoCompact;
+    bool fullscreen;
+    Rect restoreBounds; WindowState restoreState;
+
+    public MainWindow()
+    {
+        Current = this;
+        Title = "URROX Player";
+        Icon = new BitmapImage(new Uri("pack://application:,,,/URROX;component/Assets/urrox.ico"));
+        MinWidth = 960; MinHeight = 600;
+        var wa = SystemParameters.WorkArea;
+        Width = Math.Min(1500, wa.Width * 0.86); Height = Math.Min(940, wa.Height * 0.88);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        FontFamily = Ds.UiFont;
+        UseLayoutRounding = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = 36, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0),
+            GlassFrameThickness = Dwm.BackdropSupported ? new Thickness(-1) : new Thickness(0), UseAeroCaptionButtons = false,
+        });
+        if (Dwm.BackdropSupported) Background = Brushes.Transparent; else SetResourceReference(BackgroundProperty, "SidebarSolid");
+
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition());
+        BuildTitleBar();
+        Grid.SetRow(titleBar, 0); root.Children.Add(titleBar);
+
+        body.ColumnDefinitions.Add(sideCol);
+        body.ColumnDefinitions.Add(new ColumnDefinition());
+        sidebar.SetResourceReference(Border.BackgroundProperty, Dwm.BackdropSupported ? "Sidebar" : "SidebarSolid");
+        body.Children.Add(sidebar);
+        content.SetResourceReference(Panel.BackgroundProperty, "Bg");
+        Grid.SetColumn(content, 1); body.Children.Add(content);
+        Grid.SetRow(body, 1); root.Children.Add(body);
+
+        // layers above the body
+        foreach (var layer in new UIElement[] { TransitionLayer, PlayerLayer, toasts })
+        {
+            Grid.SetRow(layer, 1); root.Children.Add(layer);
+        }
+        Content = root;
+
+        SourceInitialized += (_, _) => { Dwm.Apply(this, Theme.Dark); HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WndProc); };
+        Theme.Changed += () => { Dwm.Apply(this, Theme.Dark); };
+        Loc.Changed += Rebuild;
+        StateChanged += (_, _) => OnStateChanged();
+        SizeChanged += (_, _) => AutoCompact();
+        PreviewKeyDown += OnKey;
+        PreviewMouseDown += (_, e) =>
+        {
+            if (e.ChangedButton == MouseButton.XButton1) { e.Handled = true; GoBack(); }
+        };
+        Closing += (_, _) => { PlayerView.Current?.Close(); };
+        FlowDirection = Loc.Flow;
+        Start();
+    }
+
+    // ───────── title bar
+
+    void BuildTitleBar()
+    {
+        titleBar.Children.Clear();
+        titleBar.ColumnDefinitions.Clear();
+        titleBar.FlowDirection = FlowDirection.LeftToRight;      // caption buttons stay on the right like every Windows app
+        titleBar.ColumnDefinitions.Add(new ColumnDefinition());
+        titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var logo = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/URROX;component/Assets/logo.png")), Width = 16, Height = 16, Margin = new Thickness(14, 0, 9, 0) };
+        RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
+        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(logo);
+        left.Children.Add(Ds.T("URROX Player", 12, "Text"));
+        titleBar.Children.Add(left);
+
+        var caps = new StackPanel { Orientation = Orientation.Horizontal };
+        Button Cap(string glyph, string tip, Action a, bool close = false)
+        {
+            var b = new Button { Width = 46, Height = 36, Style = Ds.S("Plain"), Content = Ds.I(glyph, 10, "Text"), ToolTip = tip };
+            Ds.AutomationName(b, tip);
+            b.Template = CaptionTemplate(close);
+            WindowChrome.SetIsHitTestVisibleInChrome(b, true);
+            b.Click += (_, _) => a();
+            return b;
+        }
+        caps.Children.Add(Cap(G.Min, Loc.T("Minimize"), () => WindowState = WindowState.Minimized));
+        maxBtn = Cap(G.Max, Loc.T("Maximize"), ToggleMax);
+        caps.Children.Add(maxBtn);
+        caps.Children.Add(Cap(G.CloseW, Loc.T("Close"), Close, true));
+        Grid.SetColumn(caps, 1);
+        titleBar.Children.Add(caps);
+    }
+
+    static ControlTemplate CaptionTemplate(bool close)
+    {
+        var t = new ControlTemplate(typeof(Button));
+        var b = new FrameworkElementFactory(typeof(Border), "b");
+        b.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        cp.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        cp.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        b.AppendChild(cp);
+        t.VisualTree = b;
+        var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
+        hover.Setters.Add(close ? new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)), "b")
+                                : new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x22, 0x80, 0x80, 0x80)), "b"));
+        t.Triggers.Add(hover);
+        return t;
+    }
+
+    void ToggleMax() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    void OnStateChanged()
+    {
+        // a maximized borderless window overhangs the monitor by the frame thickness
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        root.Margin = WindowState == WindowState.Maximized && !fullscreen ? new Thickness(Dwm.MaximizedOverhang / dpi) : new Thickness(0);
+        if (maxBtn != null)
+        {
+            maxBtn.Content = Ds.I(WindowState == WindowState.Maximized ? G.RestoreW : G.Max, 10, "Text");
+            maxBtn.ToolTip = Loc.T(WindowState == WindowState.Maximized ? "Restore" : "Maximize");
+        }
+    }
+
+    // Snap Layouts: Windows shows the layout flyout only when the maximize button reports HTMAXBUTTON
+    IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WM_NCHITTEST = 0x84, WM_NCLBUTTONDOWN = 0xA1, WM_NCLBUTTONUP = 0xA2, HTMAXBUTTON = 9;
+        if (fullscreen || maxBtn == null || !maxBtn.IsVisible) return IntPtr.Zero;
+        if (msg == WM_NCHITTEST)
+        {
+            var x = (short)(lParam.ToInt64() & 0xFFFF); var y = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
+            try
+            {
+                var p = maxBtn.PointFromScreen(new Point(x, y));
+                if (p.X >= 0 && p.Y >= 0 && p.X < maxBtn.ActualWidth && p.Y < maxBtn.ActualHeight)
+                {
+                    handled = true;
+                    maxBtn.Background = new SolidColorBrush(Color.FromArgb(0x22, 0x80, 0x80, 0x80));
+                    return new IntPtr(HTMAXBUTTON);
+                }
+                maxBtn.ClearValue(BackgroundProperty);
+            }
+            catch { }
+        }
+        else if (msg == WM_NCLBUTTONDOWN && wParam.ToInt32() == HTMAXBUTTON) { handled = true; }
+        else if (msg == WM_NCLBUTTONUP && wParam.ToInt32() == HTMAXBUTTON) { handled = true; ToggleMax(); }
+        return IntPtr.Zero;
+    }
+
+    // ───────── startup / account
+
+    void Start()
+    {
+        stacks.Clear();
+        foreach (var c in content.Children.OfType<View>().ToList()) c.OnClosed();
+        content.Children.Clear();
+        if (Store.Current == null)
+        {
+            sideCol.Width = new GridLength(0);
+            sidebar.Visibility = Visibility.Collapsed;
+            var login = new LoginView(null);
+            content.Children.Add(login);
+            return;
+        }
+        sidebar.Visibility = Visibility.Visible;
+        Catalog.Use(Store.Current);
+        BuildSidebar();
+        AutoCompact();
+        Navigate(Section);
+        Sync.Kick(1500);
+        _ = RefreshAccountInfo();
+        _ = Guide.Load();
+    }
+
+    static async Task RefreshAccountInfo()
+    {
+        // one login call per app start (connection limit + expiry are needed by the connection coordinator)
+        try { if (Catalog.Api != null) await Catalog.Api.Info(); } catch { }
+    }
+
+    /// <summary>Account added / switched / removed: rebuild everything for the new library</summary>
+    public void AccountChanged()
+    {
+        PlayerView.Current?.Close();
+        Section = "home";
+        Start();
+    }
+
+    void Rebuild()
+    {
+        FlowDirection = Loc.Flow;
+        BuildTitleBar();
+        var sec = Section;
+        Start();
+        Navigate(sec);
+    }
+
+    // ───────── sidebar
+
+    void BuildSidebar()
+    {
+        navButtons.Clear();
+        var g = new DockPanel { LastChildFill = true, Margin = new Thickness(compact ? 10 : 16, 14, compact ? 10 : 16, 16) };
+
+        // header: logo + wordmark + collapse
+        var head = new Grid { Margin = new Thickness(compact ? 0 : 4, 6, 0, 26) };
+        var logoImg = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/URROX;component/Assets/logo.png")), Width = 40, Height = 40 };
+        RenderOptions.SetBitmapScalingMode(logoImg, BitmapScalingMode.HighQuality);
+        var collapse = Ds.Btn(Ds.I(G.Menu, 15, "Text2"), "Ghost", ToggleCompact, Loc.T(compact ? "Expand sidebar" : "Collapse sidebar"));
+        collapse.Padding = new Thickness(8);
+        if (compact)
+        {
+            var col = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            col.Children.Add(collapse);
+            logoImg.Margin = new Thickness(0, 14, 0, 0);
+            col.Children.Add(logoImg);
+            head.Children.Add(col);
+        }
+        else
+        {
+            var brand = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = Loc.Arabic ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+            brand.Children.Add(logoImg);
+            var words = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            words.Children.Add(Ds.T("URROX", 23, "Text", FontWeights.Bold, true));
+            var pl = Ds.T("PLAYER", 9.5, "Text2", FontWeights.SemiBold); pl.Margin = new Thickness(2, -3, 0, 0);
+            pl.SetValue(TextBlock.TextProperty, "P L A Y E R");
+            words.Children.Add(pl);
+            brand.Children.Add(words);
+            head.Children.Add(brand);
+            collapse.HorizontalAlignment = HorizontalAlignment.Right; collapse.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(collapse);
+        }
+        DockPanel.SetDock(head, Dock.Top);
+        g.Children.Add(head);
+
+        var settings = NavItem("settings", G.Settings, Loc.T("Settings"));
+        var bottom = new StackPanel();
+        bottom.Children.Add(Ds.Divider(10));
+        bottom.Children.Add(settings);
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        g.Children.Add(bottom);
+
+        var list = new StackPanel();
+        foreach (var (k, gl, t) in new[] { ("home", G.Home, "Home"), ("live", G.Live, "Live TV"), ("movies", G.Movies, "Movies"), ("series", G.Series, "Series"), ("search", G.Search, "Search") })
+        {
+            var b = NavItem(k, gl, Loc.T(t)); b.Margin = new Thickness(0, 0, 0, 6); list.Children.Add(b);
+        }
+        list.Children.Add(Ds.Divider(14));
+        if (!compact)
+        {
+            var lib = Ds.T(Loc.T("Library"), 13, "Muted"); lib.Margin = new Thickness(12, 0, 0, 10);
+            list.Children.Add(lib);
+        }
+        foreach (var (k, gl, t) in new[] { ("favorites", G.Heart, "Favorites"), ("history", G.History, "History"), ("downloads", G.Download, "Downloads") })
+        {
+            var b = NavItem(k, gl, Loc.T(t)); b.Margin = new Thickness(0, 0, 0, 6); list.Children.Add(b);
+        }
+        g.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        sidebar.Child = g;
+        if (navButtons.TryGetValue(Section, out var cur)) cur.IsChecked = true;
+    }
+
+    RadioButton NavItem(string key, string glyph, string text)
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal };
+        var ic = Ds.I(glyph, 18, "Text"); ic.Width = 22;
+        p.Children.Add(ic);
+        if (!compact) { var t = Ds.T(text, 15, "Text"); t.Margin = new Thickness(14, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; p.Children.Add(t); }
+        var b = new RadioButton { Content = p, Style = Ds.S("Nav"), GroupName = "nav", ToolTip = compact ? text : null };
+        if (compact) { b.Width = 48; b.HorizontalAlignment = HorizontalAlignment.Center; }
+        Ds.AutomationName(b, text);
+        b.Checked += (_, _) => { if (Section != key || !stacks.ContainsKey(key)) Navigate(key); };
+        // clicking the current section again returns to its root (like tab bars)
+        b.PreviewMouseLeftButtonUp += (_, _) => { if (Section == key) PopToRoot(); };
+        navButtons[key] = b;
+        return b;
+    }
+
+    void ToggleCompact()
+    {
+        compact = !compact; autoCompact = false;
+        Store.Data.SidebarCompact = compact; Store.Save();
+        ApplySidebarWidth(true);
+    }
+
+    void AutoCompact()
+    {
+        if (Store.Current == null) return;
+        var want = Store.Data.SidebarCompact || ActualWidth > 0 && ActualWidth < 1120;
+        if (want == compact && sideCol.Width.Value > 0) return;
+        compact = want;
+        ApplySidebarWidth(false);
+    }
+
+    void ApplySidebarWidth(bool animate)
+    {
+        var to = compact ? 76 : 240;
+        BuildSidebar();
+        if (!animate || Motion.Reduced) { sideCol.Width = new GridLength(to); return; }
+        var from = sideCol.Width.Value;
+        _ = new Motion.Tween(Motion.Base, v => sideCol.Width = new GridLength(Motion.Lerp(from, to, v)));
+    }
+
+    // ───────── navigation
+
+    public View Top => stacks.TryGetValue(Section, out var s) && s.Count > 0 ? s[^1] : null;
+
+    public void Navigate(string section)
+    {
+        if (Store.Current == null) return;
+        if (fullscreen) return;
+        var prev = Top;
+        Section = section;
+        if (!stacks.TryGetValue(section, out var stack) || stack.Count == 0)
+        {
+            stack = new List<View> { Create(section) };
+            stacks[section] = stack;
+            content.Children.Add(stack[0]);
+        }
+        foreach (var v in content.Children.OfType<View>()) v.Visibility = Visibility.Collapsed;
+        var top = stack[^1];
+        if (prev != null && prev != top) prev.OnHidden();
+        top.Visibility = Visibility.Visible;
+        top.Opacity = 0;
+        Motion.Fade(top, 1, Motion.Fast);
+        top.OnShown();
+        if (navButtons.TryGetValue(section, out var b) && b.IsChecked != true) b.IsChecked = true;
+    }
+
+    static View Create(string section) => section switch
+    {
+        "live" => new LiveView(),
+        "movies" => new HomeView("movies"),
+        "series" => new HomeView("series"),
+        "search" => new SearchView(),
+        "favorites" => new FavoritesView(),
+        "history" => new HistoryView(),
+        "downloads" => new DownloadsView(),
+        "settings" => new SettingsView(),
+        _ => new HomeView(null),
+    };
+
+    /// <summary>Open a view on top of the current section (details, see-all, guide…). origin = the poster that was clicked.</summary>
+    public void Push(View v, FrameworkElement origin = null)
+    {
+        if (!stacks.TryGetValue(Section, out var stack)) return;
+        var under = stack[^1];
+        stack.Add(v);
+        content.Children.Add(v);
+        v.OriginElement = origin;
+        if (origin != null && origin.IsVisible)
+        {
+            try { v.Origin = new Rect(origin.TranslatePoint(new Point(0, 0), content), origin.RenderSize); } catch { }
+        }
+        under.OnHidden();
+        Transitions.Open(this, content, under, v);
+        v.OnShown();
+    }
+
+    public bool GoBack()
+    {
+        if (PlayerView.Current != null) return PlayerView.Current.Back();
+        if (!stacks.TryGetValue(Section, out var stack) || stack.Count < 2) return false;
+        var top = stack[^1];
+        stack.RemoveAt(stack.Count - 1);
+        var under = stack[^1];
+        under.Visibility = Visibility.Visible;
+        under.OnShown();
+        top.OnHidden();
+        Transitions.Close(this, content, top, under, () => { content.Children.Remove(top); top.OnClosed(); });
+        return true;
+    }
+
+    void PopToRoot()
+    {
+        while (stacks.TryGetValue(Section, out var s) && s.Count > 1) { var t = s[^1]; s.RemoveAt(s.Count - 1); content.Children.Remove(t); t.OnHidden(); t.OnClosed(); }
+        if (Top is View v) { v.Visibility = Visibility.Visible; v.Opacity = 1; v.OnShown(); }
+    }
+
+    /// <summary>Search: Ctrl+K / Ctrl+F or the hero's search button</summary>
+    public void OpenSearch()
+    {
+        Navigate("search");
+        PopToRoot();
+        (Top as SearchView)?.Activate();
+    }
+
+    // ───────── keyboard
+
+    void OnKey(object s, KeyEventArgs e)
+    {
+        var typing = Keyboard.FocusedElement is TextBox or PasswordBox;
+        if (PlayerView.Current != null && PlayerView.Current.HandleKey(e, typing)) { e.Handled = true; return; }
+        if (Keyboard.Modifiers == ModifierKeys.Control && (e.Key == Key.K || e.Key == Key.F)) { e.Handled = true; OpenSearch(); return; }
+        if (Top?.HandleKey(e) == true) { e.Handled = true; return; }
+        if (e.Key == Key.Escape || (e.Key == Key.Back && !typing) || (e.Key == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt))
+        {
+            if (GoBack()) e.Handled = true;
+        }
+        if (e.Key == Key.F11) { e.Handled = true; SetFullscreen(!fullscreen); }
+    }
+
+    // ───────── fullscreen (used by the player; never recreates the video surface)
+
+    public bool Fullscreen => fullscreen;
+
+    public void SetFullscreen(bool on)
+    {
+        if (on == fullscreen) return;
+        fullscreen = on;
+        if (on)
+        {
+            restoreState = WindowState;
+            restoreBounds = RestoreBounds.IsEmpty ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            titleBar.Visibility = Visibility.Collapsed;
+            body.Visibility = Visibility.Hidden;
+            root.Margin = new Thickness(0);
+            var m = MonitorRect();
+            WindowState = WindowState.Normal;
+            Left = m.Left; Top = m.Top; Width = m.Width; Height = m.Height;
+            Topmost = true;
+        }
+        else
+        {
+            Topmost = false;
+            titleBar.Visibility = Visibility.Visible;
+            body.Visibility = Visibility.Visible;
+            Left = restoreBounds.Left; Top = restoreBounds.Top; Width = restoreBounds.Width; Height = restoreBounds.Height;
+            WindowState = restoreState;
+            OnStateChanged();
+        }
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr m, ref MonitorInfo mi);
+    [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Rr, B; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct MonitorInfo { public int Size; public R Monitor, Work; public int Flags; }
+
+    /// <summary>Bounds of the monitor the window is on, in device-independent units (multi-monitor + per-monitor DPI)</summary>
+    Rect MonitorRect()
+    {
+        var mi = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        var h = MonitorFromWindow(new WindowInteropHelper(this).Handle, 2);
+        if (!GetMonitorInfo(h, ref mi)) return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new Rect(mi.Monitor.L / dpi.DpiScaleX, mi.Monitor.T / dpi.DpiScaleY, (mi.Monitor.Rr - mi.Monitor.L) / dpi.DpiScaleX, (mi.Monitor.B - mi.Monitor.T) / dpi.DpiScaleY);
+    }
+
+    // ───────── toasts / errors
+
+    public void Toast(string text, string glyph = null)
+    {
+        var b = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 11, 16, 11), Margin = new Thickness(0, 8, 0, 0), BorderThickness = new Thickness(1), Effect = Ds.Shadow(20, 4, 0.3) };
+        b.SetResourceReference(Border.BackgroundProperty, "Menu");
+        b.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+        b.Child = glyph == null ? Ds.T(text, 13.5) : Ds.IconText(glyph, text, 13.5);
+        toasts.Children.Add(b);
+        b.Opacity = 0; Motion.Fade(b, 1);
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
+        t.Tick += (_, _) => { t.Stop(); Motion.Fade(b, 0, Motion.Base, () => toasts.Children.Remove(b)); };
+        t.Start();
+    }
+
+    public void ShowError(Exception e) => Toast(Loc.T("Something went wrong on this screen."), G.Warning);
+}

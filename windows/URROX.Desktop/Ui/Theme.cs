@@ -6,52 +6,63 @@ using Urrox.Services;
 namespace Urrox.Ui;
 
 /// <summary>
-/// الفاتح والليلي: كل الألوان بمفاتيح بموارد التطبيق (الأزرار والقوائم تتحدث لحالها)،
-/// والصفحات المبنية بالكود تنبني من جديد وقت التبديل. "تلقائي" = نفس إعداد ويندوز.
+/// Design tokens. Dark-first palette taken from the desktop reference (#08090B canvas, graphite sidebar, white text,
+/// zinc secondary text, URROX red #E5484D used only for selection, progress and live markers).
+/// Brushes go into Application.Resources so every DynamicResource updates when the appearance changes.
+/// Chrome that sits on artwork or video (hero buttons, player controls) always uses the dark set (Dk).
 /// </summary>
 public static class Theme
 {
-    public static bool Dark { get; private set; } = true;
-    public static event Action Changed;
+    public const string RedHex = "#FFE5484D";
+    public static readonly Color Red = (Color)ColorConverter.ConvertFromString(RedHex);
 
     static readonly Dictionary<string, string> dark = new()
     {
-        ["Bg"] = "#FF0F0F11", ["Chrome"] = "#FF1C1D21", ["Surface"] = "#FF1A1B1F", ["Card"] = "#FF24252B", ["Stroke"] = "#1FFFFFFF",
-        ["Text"] = "#FFFFFFFF", ["Text2"] = "#C7FFFFFF", ["Muted"] = "#99FFFFFF", ["Faint"] = "#66FFFFFF",
-        ["Hover"] = "#14FFFFFF", ["Pressed"] = "#0AFFFFFF", ["Selected"] = "#1AFFFFFF", ["SoftBg"] = "#1FFFFFFF", ["SoftHover"] = "#2EFFFFFF",
-        ["PrimaryBg"] = "#FFFFFFFF", ["PrimaryFg"] = "#FF111111", ["PrimaryHover"] = "#FFE6E6E6", ["PrimaryPressed"] = "#FFCFCFCF",
-        ["InputBg"] = "#0FFFFFFF", ["InputStroke"] = "#24FFFFFF", ["InputFocus"] = "#99FFFFFF", ["Thumb"] = "#55FFFFFF",
-        ["MenuBg"] = "#FF26272C", ["MenuHover"] = "#1FFFFFFF", ["Track"] = "#33FFFFFF", ["Fill"] = "#FFFFFFFF",
-        ["Accent"] = "#FF0A84FF", ["Red"] = "#FFFF5A5F", ["Green"] = "#FF30D158", ["Orange"] = "#FFFF9F0A", ["Kbd"] = "#14FFFFFF",
+        ["Bg"] = "#FF08090B", ["Bg2"] = "#FF111318", ["Sidebar"] = "#E60D0F13", ["SidebarSolid"] = "#FF0D0F13",
+        ["Card"] = "#FF16181D", ["CardHover"] = "#FF1F2228", ["Stroke"] = "#17FFFFFF", ["StrokeStrong"] = "#2EFFFFFF",
+        ["Text"] = "#FFFFFFFF", ["Text2"] = "#FFA1A1AA", ["Muted"] = "#FF71717A", ["Faint"] = "#FF3F3F46",
+        ["Accent"] = RedHex, ["AccentSoft"] = "#5C7A1E22", ["Hover"] = "#0FFFFFFF", ["Pressed"] = "#1AFFFFFF",
+        ["Field"] = "#FF15171C", ["FieldFocus"] = "#80FFFFFF", ["Menu"] = "#F51A1C21", ["MenuHover"] = "#14FFFFFF",
+        ["Thumb"] = "#40FFFFFF", ["Track"] = "#26FFFFFF", ["Skeleton"] = "#FF15171B", ["Shade"] = "#FF08090B",
     };
-
     static readonly Dictionary<string, string> light = new()
     {
-        ["Bg"] = "#FFF5F5F7", ["Chrome"] = "#FFFCFCFD", ["Surface"] = "#FFFFFFFF", ["Card"] = "#FFE5E5EA", ["Stroke"] = "#1A000000",
-        ["Text"] = "#FF111113", ["Text2"] = "#D9111113", ["Muted"] = "#8C111113", ["Faint"] = "#59111113",
-        ["Hover"] = "#0D000000", ["Pressed"] = "#17000000", ["Selected"] = "#12000000", ["SoftBg"] = "#0F000000", ["SoftHover"] = "#1A000000",
-        ["PrimaryBg"] = "#FF111113", ["PrimaryFg"] = "#FFFFFFFF", ["PrimaryHover"] = "#FF2C2C30", ["PrimaryPressed"] = "#FF404045",
-        ["InputBg"] = "#FFFFFFFF", ["InputStroke"] = "#26000000", ["InputFocus"] = "#8C000000", ["Thumb"] = "#40000000",
-        ["MenuBg"] = "#FFFFFFFF", ["MenuHover"] = "#12000000", ["Track"] = "#1F000000", ["Fill"] = "#FF111113",
-        ["Accent"] = "#FF0A6CFF", ["Red"] = "#FFE5383B", ["Green"] = "#FF1F9D45", ["Orange"] = "#FFE07B00", ["Kbd"] = "#0F000000",
+        ["Bg"] = "#FFF6F6F7", ["Bg2"] = "#FFFFFFFF", ["Sidebar"] = "#EBF0F0F2", ["SidebarSolid"] = "#FFF0F0F2",
+        ["Card"] = "#FFFFFFFF", ["CardHover"] = "#FFF0F0F2", ["Stroke"] = "#1A000000", ["StrokeStrong"] = "#33000000",
+        ["Text"] = "#FF0B0B0C", ["Text2"] = "#FF52525B", ["Muted"] = "#FF8A8A93", ["Faint"] = "#FFD4D4D8",
+        ["Accent"] = RedHex, ["AccentSoft"] = "#2EE5484D", ["Hover"] = "#0D000000", ["Pressed"] = "#1A000000",
+        ["Field"] = "#FFFFFFFF", ["FieldFocus"] = "#80000000", ["Menu"] = "#FAFFFFFF", ["MenuHover"] = "#0F000000",
+        ["Thumb"] = "#40000000", ["Track"] = "#1F000000", ["Skeleton"] = "#FFE7E7EA", ["Shade"] = "#FFF6F6F7",
     };
 
-    static Dictionary<string, Brush> cur = new();
+    public static bool Dark { get; private set; } = true;
+    public static event Action Changed;
+    static bool hooked;
 
-    public static Brush B(string key) => cur.TryGetValue(key, out var b) ? b : Brushes.Magenta;
-    public static Color C(string key) => ((SolidColorBrush)B(key)).Color;
-
-    /// <summary>قاموس ألوان الليلي (للمشغل: دايم غامق فوق الفيديو)</summary>
-    public static ResourceDictionary DarkDictionary()
+    public static void Apply()
     {
-        var d = new ResourceDictionary();
-        foreach (var kv in dark) d[kv.Key] = Make(kv.Value);
-        return d;
+        var mode = Store.Data.Appearance;
+        Dark = mode switch { "light" => false, "dark" => true, _ => SystemDark() };
+        var res = Application.Current.Resources;
+        foreach (var kv in Dark ? dark : light)
+        {
+            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(kv.Value));
+            b.Freeze();
+            res[kv.Key] = b;
+        }
+        if (!hooked)
+        {
+            hooked = true;
+            SystemEvents.UserPreferenceChanged += (_, e) =>
+            {
+                if (e.Category == UserPreferenceCategory.General && Store.Data.Appearance == "auto")
+                    Application.Current.Dispatcher.BeginInvoke(new Action(Apply));
+            };
+        }
+        Changed?.Invoke();
     }
 
-    static Brush Make(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
-
-    public static bool SystemDark()
+    static bool SystemDark()
     {
         try
         {
@@ -61,40 +72,22 @@ public static class Theme
         catch { return true; }
     }
 
-    static bool hooked;
-
-    /// <summary>يطبق الإعداد المحفوظ (auto / light / dark)</summary>
-    public static void Apply()
-    {
-        var pref = Store.Data.Appearance ?? "auto";
-        var d = pref == "dark" || (pref != "light" && SystemDark());
-        var changed = d != Dark || cur.Count == 0;
-        Dark = d;
-        var src = d ? dark : light;
-        var res = Application.Current.Resources;
-        var nd = new Dictionary<string, Brush>();
-        foreach (var kv in src) { var b = Make(kv.Value); nd[kv.Key] = b; if (res[kv.Key] is null or Brush) res[kv.Key] = b; }   // ما نكتب فوق ستايل بنفس الاسم
-        cur = nd;
-        if (!hooked)
-        {
-            hooked = true;
-            SystemEvents.UserPreferenceChanged += (_, e) =>
-            {
-                if (e.Category == UserPreferenceCategory.General && (Store.Data.Appearance ?? "auto") == "auto")
-                    Application.Current.Dispatcher.BeginInvoke(new Action(Apply));
-            };
-        }
-        if (changed) Changed?.Invoke();
-    }
+    public static Brush B(string key) => Application.Current.Resources[key] as Brush ?? Brushes.Magenta;
+    public static Color C(string key) => (B(key) as SolidColorBrush)?.Color ?? Colors.Magenta;
 }
 
-/// <summary>ألوان ثابتة غامقة (المشغل فوق الفيديو، ما يتأثر بالفاتح)</summary>
+/// <summary>Fixed brushes for chrome over artwork/video (player, hero): never follow the light theme.</summary>
 public static class Dk
 {
-    public static readonly Brush Text2 = U.B("#C7FFFFFF");
-    public static readonly Brush Muted = U.B("#99FFFFFF");
-    public static readonly Brush Faint = U.B("#66FFFFFF");
-    public static readonly Brush Card = U.B("#FF24252B");
-    public static readonly Brush Line = U.B("#1FFFFFFF");
-    public static readonly Brush Red = U.B("#FFFF5A5F");
+    static SolidColorBrush F(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
+    public static readonly SolidColorBrush White = F("#FFFFFFFF");
+    public static readonly SolidColorBrush Text2 = F("#D9FFFFFF");
+    public static readonly SolidColorBrush Muted = F("#99FFFFFF");
+    public static readonly SolidColorBrush Red = F(Theme.RedHex);
+    public static readonly SolidColorBrush Track = F("#40FFFFFF");
+    public static readonly SolidColorBrush Glass = F("#73141619");
+    public static readonly SolidColorBrush GlassStrong = F("#CC15171B");
+    public static readonly SolidColorBrush GlassStroke = F("#2EFFFFFF");
+    public static readonly SolidColorBrush Hover = F("#1FFFFFFF");
+    public static readonly SolidColorBrush Black = F("#FF000000");
 }

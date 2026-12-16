@@ -160,7 +160,7 @@ public static class Tmdb
     /// <summary>أكواد يوتيوب للإعلانات (الرسمي أول)</summary>
     public static async Task<List<string>> Trailers(string id, bool series, string name, string serverTmdb = null)
     {
-        var k = "yt:" + VK(id, series);
+        var k = "yt2:" + VK(id, series);
         if (cache.TryGetValue(k, out var c)) return c.Length == 0 ? new() : c.Split(',').ToList();
         var tm = await TmdbId(id, series, name, serverTmdb);
         if (tm == null) return new();
@@ -170,7 +170,9 @@ public static class Tmdb
         static int Rank(JsonNode v)
         {
             bool off = false; try { off = v["official"]?.GetValue<bool>() ?? false; } catch { }
-            return (v["type"]?.ToString()) switch { "Trailer" => off ? 0 : 1, "Teaser" => off ? 2 : 3, _ => 9 };
+            // official videos only (same rule as iOS): teaser first, then trailer
+            if (!off) return 9;
+            return (v["type"]?.ToString()) switch { "Teaser" => 0, "Trailer" => 1, _ => 9 };
         }
         var ids = (o["results"] as JsonArray)?.Where(v => v?["site"]?.ToString() == "YouTube" && Rank(v) < 9)
             .OrderBy(Rank).Select(v => v["key"]?.ToString()).Where(x => !string.IsNullOrEmpty(x)).Distinct().Take(6).ToList() ?? new();
@@ -191,7 +193,7 @@ public static class Tmdb
             foreach (var c in crew)
             {
                 if (c?["job"]?.ToString() == "Director" && outp.All(p => p.Name != c["name"]?.ToString()))
-                    outp.Add(new Person(c["name"]?.ToString() ?? "", "مخرج", Photo(c)));
+                    outp.Add(new Person(c["name"]?.ToString() ?? "", Loc.T("Director"), Photo(c)));
                 if (outp.Count >= 2) break;
             }
         if (o["cast"] is JsonArray cast)
@@ -199,7 +201,7 @@ public static class Tmdb
             {
                 var role = c?["character"]?.ToString();
                 if (string.IsNullOrEmpty(role)) role = (c?["roles"] as JsonArray)?.FirstOrDefault()?["character"]?.ToString();
-                outp.Add(new Person(c?["name"]?.ToString() ?? "", string.IsNullOrEmpty(role) ? "تمثيل" : role, Photo(c)));
+                outp.Add(new Person(c?["name"]?.ToString() ?? "", string.IsNullOrEmpty(role) ? Loc.T("Cast") : role, Photo(c)));
             }
         return outp;
     }
@@ -225,6 +227,47 @@ public static class Tmdb
             res[num] = new Ep(still.StartsWith("/") ? "https://image.tmdb.org/t/p/w500" + still : "", ov, x["name"]?.ToString() ?? "", rt);
         }
         return res;
+    }
+
+    public record Meta(string Overview, List<string> Genres, int Runtime, double Vote, string Year, int CollectionId, string CollectionName, string Tagline);
+
+    /// <summary>Overview, genres, runtime, rating, year and collection in the app language (English falls back to Arabic and back). One request, cached.</summary>
+    public static async Task<Meta> Details(string id, bool series, string name, string serverTmdb = null)
+    {
+        var lang = Loc.Arabic ? "ar" : "en-US";
+        var k = "meta:" + lang + ":" + VK(id, series);
+        if (cache.TryGetValue(k, out var c)) return c.Length == 0 ? null : JsonSerializer.Deserialize<Meta>(c);
+        var tm = await TmdbId(id, series, name, serverTmdb);
+        if (tm == null) return null;
+        if (tm <= 0) { Put(k, ""); return null; }
+        var kind = series ? "tv" : "movie";
+        var o = await Get($"/{kind}/{tm}", null, lang);
+        if (o == null) return null;
+        var ov = o["overview"]?.ToString() ?? "";
+        if (ov.Length == 0) ov = (await Get($"/{kind}/{tm}", null, Loc.Arabic ? "en-US" : "ar"))?["overview"]?.ToString() ?? "";
+        var genres = (o["genres"] as JsonArray)?.Select(g => g?["name"]?.ToString()).Where(g => !string.IsNullOrEmpty(g)).Take(3).ToList() ?? new();
+        int rt = 0;
+        try { rt = series ? ((o["episode_run_time"] as JsonArray)?.FirstOrDefault()?.GetValue<int>() ?? 0) : (o["runtime"]?.GetValue<int>() ?? 0); } catch { }
+        double vote = 0; try { vote = o["vote_average"]?.GetValue<double>() ?? 0; } catch { }
+        var date = o[series ? "first_air_date" : "release_date"]?.ToString() ?? "";
+        int col = 0; string colName = "";
+        try { col = o["belongs_to_collection"]?["id"]?.GetValue<int>() ?? 0; colName = o["belongs_to_collection"]?["name"]?.ToString() ?? ""; } catch { }
+        var m = new Meta(ov, genres, rt, vote, date.Length >= 4 ? date[..4] : "", col, colName, o["tagline"]?.ToString() ?? "");
+        Put(k, JsonSerializer.Serialize(m));
+        return m;
+    }
+
+    /// <summary>Titles and years of a TMDB collection's parts (to match against the library — nothing is invented)</summary>
+    public static async Task<List<(string title, string year)>> CollectionParts(int collectionId)
+    {
+        var k = "col:" + collectionId;
+        if (cache.TryGetValue(k, out var c)) return c.Length == 0 ? new() : JsonSerializer.Deserialize<List<string[]>>(c).Select(a => (a[0], a[1])).ToList();
+        var o = await Get($"/collection/{collectionId}");
+        if (o == null) return new();
+        var parts = (o["parts"] as JsonArray)?.Select(p => new[] { p?["title"]?.ToString() ?? "", ((p?["release_date"]?.ToString() ?? "") + "    ")[..4].Trim() })
+            .Where(a => a[0].Length > 0).OrderBy(a => a[1]).ToList() ?? new();
+        Put(k, JsonSerializer.Serialize(parts));
+        return parts.Select(a => (a[0], a[1])).ToList();
     }
 
     /// <summary>"4K | The Runner - مترجم (2026)" → ("The Runner", "2026")</summary>

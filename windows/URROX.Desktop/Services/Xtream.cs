@@ -30,9 +30,74 @@ public class Account
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
+    /// <summary>What the user typed: a URL, several URLs, or a server code (e.g. 111)</summary>
     public string Server { get; set; } = "";
     public string Username { get; set; } = "";
-    public string Password { get; set; } = "";
+    /// <summary>Alternate addresses (server-code expansion or extra URLs). Tried in order when the current one fails.</summary>
+    public List<string> Alts { get; set; } = new();
+
+    // Password: stored encrypted with Windows DPAPI (current user). Old files kept it in "Password" as plain text;
+    // it is read once, then re-saved encrypted (Store.Load migrates).
+    [System.Text.Json.Serialization.JsonPropertyName("Password")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string LegacyPassword { get; set; }
+    public string PasswordProtected { get; set; } = "";
+    string plain;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Password
+    {
+        get => plain ??= (string.IsNullOrEmpty(PasswordProtected) ? LegacyPassword : Secure.Unprotect(PasswordProtected)) ?? "";
+        set { plain = value ?? ""; PasswordProtected = Secure.Protect(plain); LegacyPassword = null; }
+    }
+    /// <summary>true = file still had a plain password (migrated on next save)</summary>
+    public bool Migrate()
+    {
+        if (LegacyPassword == null) return false;
+        Password = LegacyPassword;
+        return true;
+    }
+
+    /// <summary>All addresses in order (primary first), normalized, unique</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<string> Hosts
+    {
+        get
+        {
+            var outp = new List<string>();
+            foreach (var h in ServerCodes.Resolve(Server).Concat(Alts ?? new()))
+            {
+                var n = Xtream.NormalizeServer(h);
+                if (n.Length > 0 && !outp.Contains(n)) outp.Add(n);
+            }
+            return outp;
+        }
+    }
+}
+
+/// <summary>Server codes: typing a code instead of an address expands to that server's addresses (same table as iOS/Android).</summary>
+public static class ServerCodes
+{
+    public static readonly Dictionary<string, string[]> Codes = new()
+    {
+        ["111"] = new[]
+        {
+            "http://u643-a.store:2095",
+            "http://u729-v.space:2095",
+            "http://u7436-u.world:2095",
+            "http://ui-mi.com:2095",
+            "http://live-sa.com:2095",
+        },
+    };
+
+    /// <summary>Address field → list of addresses. Unknown numeric code = empty.</summary>
+    public static List<string> Resolve(string text)
+    {
+        var toks = (text ?? "").Split(new[] { ' ', '\n', '\r', '\t', ',', ';', '،' }, StringSplitOptions.RemoveEmptyEntries);
+        if (toks.Length == 0) return new();
+        if (toks.Length == 1 && Codes.TryGetValue(toks[0], out var c)) return c.ToList();
+        if (toks.Length == 1 && toks[0].All(char.IsDigit)) return new();
+        return toks.ToList();
+    }
 }
 
 /// <summary>
@@ -46,15 +111,33 @@ public class Xtream
     static Xtream() { http.DefaultRequestHeaders.UserAgent.ParseAdd("URROX/1.0 (Windows)"); }
 
     public Account Acc { get; }
-    readonly string baseUrl;
+    readonly List<string> hosts;
+    volatile string baseUrl;
     readonly string up;
     readonly Dictionary<string, object> mem = new();
+    /// <summary>The primary address (cache keys stay stable when failing over)</summary>
+    readonly string primary;
 
     public Xtream(Account a)
     {
         Acc = a;
-        baseUrl = NormalizeServer(a.Server);
+        hosts = a.Hosts;
+        if (hosts.Count == 0) hosts.Add(NormalizeServer(a.Server));
+        primary = baseUrl = hosts[0];
         up = Uri.EscapeDataString(a.Username) + "/" + Uri.EscapeDataString(a.Password);
+    }
+
+    /// <summary>Playback failed on the current address: move to the next one. Returns the same path on the new host, or null.</summary>
+    public string SwitchHost(string url)
+    {
+        if (hosts.Count < 2 || url == null) return null;
+        var cur = hosts.FirstOrDefault(h => url.StartsWith(h, StringComparison.OrdinalIgnoreCase)) ?? baseUrl;
+        var i = hosts.IndexOf(cur);
+        if (i < 0) return null;
+        var next = hosts[(i + 1) % hosts.Count];
+        if (next == cur) return null;
+        baseUrl = next;
+        return next + url[cur.Length..];
     }
 
     public static string NormalizeServer(string s)
@@ -79,8 +162,9 @@ public class Xtream
         catch { return null; }
     }
 
-    string ApiUrl(string action, string extra = "") =>
-        $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(Acc.Username)}&password={Uri.EscapeDataString(Acc.Password)}" +
+    string ApiUrl(string action, string extra = "") => ApiUrlOn(baseUrl, action, extra);
+    string ApiUrlOn(string host, string action, string extra = "") =>
+        $"{host}/player_api.php?username={Uri.EscapeDataString(Acc.Username)}&password={Uri.EscapeDataString(Acc.Password)}" +
         (action == null ? "" : "&action=" + action) + extra;
 
     static string CacheDir
@@ -93,14 +177,45 @@ public class Xtream
         }
     }
 
-    string CacheFile(string action) => Path.Combine(CacheDir, Hash(baseUrl + Acc.Username + action) + ".json");
+    string CacheFile(string action) => Path.Combine(CacheDir, Hash(primary + Acc.Username + action) + ".json");
     static string Hash(string s) => Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(s)));
 
     async Task<string> Get(string url, CancellationToken ct = default)
     {
-        using var r = await http.GetAsync(url, ct);
-        r.EnsureSuccessStatusCode();
-        return await r.Content.ReadAsStringAsync(ct);
+        await RequestGate.Enter(ct);
+        try
+        {
+            using var r = await http.GetAsync(url, ct);
+            if ((int)r.StatusCode == 429 && r.Headers.RetryAfter?.Delta is { } ra) RequestGate.Backoff(ra);
+            if ((int)r.StatusCode is 401 or 403) throw new AuthException();
+            r.EnsureSuccessStatusCode();
+            return await r.Content.ReadAsStringAsync(ct);
+        }
+        finally { RequestGate.Leave(); }
+    }
+
+    /// <summary>
+    /// Try the current address; on connection errors / 5xx try the others (bounded: each address once), and the
+    /// working one becomes current. Auth errors never move to another address.
+    /// </summary>
+    async Task<string> GetApi(string action, string extra, CancellationToken ct = default)
+    {
+        Exception last = null;
+        var cur = baseUrl;
+        foreach (var h in new[] { cur }.Concat(hosts.Where(x => x != cur)))
+        {
+            try
+            {
+                var s = await Get(ApiUrlOn(h, action, extra), ct);
+                baseUrl = h;
+                return s;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (AuthException) { throw; }
+            catch (HttpRequestException e) when (e.StatusCode is null || (int)e.StatusCode >= 500) { last = e; }
+            catch (TaskCanceledException e) { last = e; }       // timeout
+        }
+        throw last ?? new HttpRequestException("server");
     }
 
     /// <summary>القوائم تتحدث حسب الإعداد (كل يوم افتراضياً، 0 = يدوي بس)، وتفاصيل الأعمال كل ١٢ ساعة</summary>
@@ -120,7 +235,7 @@ public class Xtream
             return await File.ReadAllTextAsync(f);
         try
         {
-            var s = await Get(ApiUrl(action, extra));
+            var s = await GetApi(action, extra);
             try { await File.WriteAllTextAsync(f, s); } catch { }
             return s;
         }
@@ -129,10 +244,10 @@ public class Xtream
 
     public async Task<JsonNode> Login()
     {
-        var s = await Get(ApiUrl(null));
+        var s = await GetApi(null, "");
         var n = JsonNode.Parse(s);
         var auth = n?["user_info"]?["auth"]?.ToString();
-        if (auth != "1" && auth != "true") throw new Exception("اسم المستخدم أو كلمة المرور غلط");
+        if (auth != "1" && auth != "true") throw new AuthException();
         return n;
     }
 
@@ -262,7 +377,7 @@ public class Xtream
         var list = new List<(DateTime, DateTime, string)>();
         try
         {
-            var s = await Get(ApiUrl("get_short_epg", $"&stream_id={streamId}&limit={limit}"));
+            var s = await GetApi("get_short_epg", $"&stream_id={streamId}&limit={limit}");
             var n = JsonNode.Parse(s)?["epg_listings"] as JsonArray;
             if (n == null) return list;
             foreach (var e in n)
@@ -278,7 +393,34 @@ public class Xtream
         return list;
     }
 
+    /// <summary>XMLTV guide of the subscription itself (one request, used only when the user enables it)</summary>
+    public string XmltvUrl => $"{baseUrl}/xmltv.php?username={Uri.EscapeDataString(Acc.Username)}&password={Uri.EscapeDataString(Acc.Password)}";
+
     public string LiveUrl(string id) => $"{baseUrl}/live/{up}/{id}.ts";
     public string VodUrl(string id, string ext) => $"{baseUrl}/movie/{up}/{id}.{(string.IsNullOrEmpty(ext) ? "mp4" : ext)}";
     public string EpisodeUrl(string id, string ext) => $"{baseUrl}/series/{up}/{id}.{(string.IsNullOrEmpty(ext) ? "mp4" : ext)}";
+}
+
+/// <summary>The server rejected the username/password or the subscription. Never retried, never failed over.</summary>
+public class AuthException : Exception
+{
+    public AuthException() : base(Loc.T("The server rejected the username or password, or the subscription is not active.")) { }
+}
+
+/// <summary>
+/// Every API request goes through here: at most 2 at a time with a small gap, and a global pause when the server
+/// answers 429 (Retry-After). Some providers ban accounts that send bursts.
+/// </summary>
+public static class RequestGate
+{
+    static readonly SemaphoreSlim sem = new(2, 2);
+    static DateTime notBefore = DateTime.MinValue;
+    public static async Task Enter(CancellationToken ct)
+    {
+        await sem.WaitAsync(ct);
+        var wait = notBefore - DateTime.UtcNow;
+        if (wait > TimeSpan.Zero) { try { await Task.Delay(wait, ct); } catch { sem.Release(); throw; } }
+    }
+    public static void Leave() { notBefore = DateTime.UtcNow.AddMilliseconds(120); sem.Release(); }
+    public static void Backoff(TimeSpan t) { var until = DateTime.UtcNow + (t > TimeSpan.FromMinutes(2) ? TimeSpan.FromMinutes(2) : t); if (until > notBefore) notBefore = until; }
 }

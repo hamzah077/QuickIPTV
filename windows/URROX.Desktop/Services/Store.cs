@@ -59,6 +59,16 @@ public class AppData
     public int AutoUpdDays { get; set; } = 1;             // كل كم يوم تتحدث القوائم من السيرفر (0 = يدوي)
     public Dictionary<string, AccountInfo> AccInfo { get; set; } = new();
     public string DownloadDir { get; set; } = "";
+    // ---- added by the 2026 rebuild (older files simply get the defaults) ----
+    public string Language { get; set; } = "en";            // en | ar
+    public bool SidebarCompact { get; set; }
+    public List<string> EpgUrls { get; set; } = new();       // external XMLTV guides (.xml / .xml.gz)
+    public bool EpgFromServer { get; set; }                  // also use the subscription's xmltv.php
+    public string Hwdec { get; set; } = "auto-safe";         // auto-safe | no
+    public double SubScale { get; set; } = 1.0;
+    public bool PauseDownloadsWhilePlaying { get; set; } = true;
+    public string AudioLang { get; set; } = "en";
+    public string Aspect { get; set; } = "fit";              // fit | fill
 }
 
 /// <summary>كل بيانات التطبيق بملف واحد في %AppData%\URROX</summary>
@@ -74,7 +84,16 @@ public static class Store
     {
         Directory.CreateDirectory(Dir);
         try { if (File.Exists(FilePath)) Data = JsonSerializer.Deserialize<AppData>(File.ReadAllText(FilePath), opts) ?? new AppData(); }
-        catch { Data = new AppData(); }
+        catch
+        {
+            // never lose user data: keep the unreadable file next to the new one
+            try { File.Copy(FilePath, FilePath + ".broken-" + DateTime.Now.ToString("yyyyMMddHHmmss"), true); } catch { }
+            Data = new AppData();
+        }
+        // plain-text passwords from older versions → DPAPI
+        var migrated = false;
+        foreach (var a in Data.Accounts) migrated |= a.Migrate();
+        if (migrated) Save();
     }
 
     static readonly object saveLock = new();
@@ -138,6 +157,15 @@ public static class Store
         if (Data.History.Count > 400) Data.History = Data.History.OrderByDescending(x => x.Ts).Take(400).ToList();
         Save(); Changed?.Invoke();
     }
+
+    public static void ClearHistory()
+    {
+        foreach (var h in Data.History) Data.Removed[h.Key] = Now;
+        Data.History.Clear();
+        Save(); Changed?.Invoke(); Sync.Kick();
+    }
+
+    public static void Notify() => Changed?.Invoke();
 
     public static void RemoveHistory(string key)
     {

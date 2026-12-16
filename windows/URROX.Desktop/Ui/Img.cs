@@ -88,6 +88,18 @@ public static class Img
         if (fade) { img.Opacity = 0; img.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180))); }
     }
 
+    /// <summary>Bounded disk cache: above ~600 MB the oldest files are removed (runs in the background at startup)</summary>
+    public static void Trim() => Task.Run(() =>
+    {
+        try
+        {
+            var files = new DirectoryInfo(dir).GetFiles().OrderBy(f => f.LastAccessTimeUtc).ToList();
+            long total = files.Sum(f => f.Length), max = 600L << 20;
+            foreach (var f in files) { if (total <= max) break; total -= f.Length; try { f.Delete(); } catch { } }
+        }
+        catch { }
+    });
+
     public static Image New(Stretch s = Stretch.UniformToFill)
     {
         var i = new Image { Stretch = s, FlowDirection = FlowDirection.LeftToRight };

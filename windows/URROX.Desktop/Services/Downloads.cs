@@ -120,9 +120,22 @@ public static class Downloads
         Save(); Notify();
     }
 
+    // ---- connection coordination: playback can hold the IPTV connection ----
+    static bool held;
+    public static bool Held => held;
+    /// <summary>Playback needs the connection: the running download is stopped (it resumes later from where it was).</summary>
+    public static void Hold()
+    {
+        held = true;
+        if (running != null) { var r = running; cts?.Cancel(); r.State = "queued"; }
+        Notify();
+    }
+    public static void Release() { held = false; Notify(); Pump(); }
+    public static bool Active => running != null;
+
     static void Pump()
     {
-        if (running != null) return;
+        if (running != null || held) return;
         var next = Items.LastOrDefault(i => i.State == "queued");      // الأقدم أول
         if (next == null) return;
         running = next;
@@ -166,7 +179,7 @@ public static class Downloads
             System.IO.File.Move(part, it.File);
             it.Size = it.Got; it.State = "done"; it.Speed = 0;
         }
-        catch (OperationCanceledException) { if (it.State == "running") it.State = "paused"; it.Speed = 0; }
+        catch (OperationCanceledException) { if (it.State == "running") it.State = held ? "queued" : "paused"; it.Speed = 0; }
         catch (Exception e) { it.State = "failed"; it.Error = e is HttpRequestException ? "ما قدر يوصل للسيرفر" : e.Message; it.Speed = 0; }
         finally
         {

@@ -73,6 +73,8 @@ public sealed class MpvPlayer : IDisposable
     public double Duration { get; private set; }
     public bool Paused { get; private set; }
     public bool Buffering { get; private set; }
+    public bool Muted { get; private set; }
+    public double VolumeNow { get; private set; } = 100;
     public bool Ready => ctx != IntPtr.Zero;
     public string Error { get; private set; }
 
@@ -88,12 +90,12 @@ public sealed class MpvPlayer : IDisposable
     {
         ui = System.Windows.Application.Current.Dispatcher;
         try { ctx = MpvApi.mpv_create(); }
-        catch (Exception e) { Error = "مكتبة mpv ناقصة: " + e.Message; ctx = IntPtr.Zero; return; }
-        if (ctx == IntPtr.Zero) { Error = "ما قدر يشغل mpv"; return; }
+        catch (Exception e) { Error = Services.Loc.T("libmpv-2.dll is missing next to URROX.exe.") + " " + e.Message; ctx = IntPtr.Zero; return; }
+        if (ctx == IntPtr.Zero) { Error = "mpv"; return; }
         Opt("wid", ((long)wid).ToString());
         Opt("vo", "gpu-next");
         Opt("gpu-api", "d3d11");
-        Opt("hwdec", "auto-safe");
+        Opt("hwdec", Services.Store.Data.Hwdec == "no" ? "no" : "auto-safe");
         Opt("keep-open", "yes");
         Opt("idle", "yes");
         Opt("input-default-bindings", "no");
@@ -116,16 +118,22 @@ public sealed class MpvPlayer : IDisposable
         Opt("sub-font", "Segoe UI");
         Opt("sub-font-size", "46");
         Opt("sub-border-size", "2.5");
-        Opt("slang", "ar,ara,en,eng");
-        Opt("alang", "ar,ara,en,eng");
+        var sl = Services.Store.Data.SubLang; var al = Services.Store.Data.AudioLang;
+        Opt("slang", sl == "en" ? "en,eng,ar,ara" : "ar,ara,en,eng");
+        Opt("alang", al == "ar" ? "ar,ara,en,eng" : "en,eng,ar,ara");
+        Opt("sub-scale", Services.Store.Data.SubScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (Services.Store.Data.SubLang == "no") Opt("sid", "no");
+        if (Services.Store.Data.Aspect == "fill") Opt("panscan", "1.0");
         Opt("volume-max", "130");
         Opt("volume", Services.Store.Data.Volume.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (MpvApi.mpv_initialize(ctx) < 0) { Error = "ما قدر يجهز mpv"; MpvApi.mpv_terminate_destroy(ctx); ctx = IntPtr.Zero; return; }
+        if (MpvApi.mpv_initialize(ctx) < 0) { Error = "mpv init"; MpvApi.mpv_terminate_destroy(ctx); ctx = IntPtr.Zero; return; }
         Observe("time-pos", FMT_DOUBLE);
         Observe("duration", FMT_DOUBLE);
         Observe("pause", FMT_FLAG);
         Observe("paused-for-cache", FMT_FLAG);
         Observe("track-list/count", FMT_DOUBLE);
+        Observe("mute", FMT_FLAG);
+        Observe("volume", FMT_DOUBLE);
         alive = true;
         loop = new Thread(EventLoop) { IsBackground = true, Name = "mpv-events" };
         loop.Start();
@@ -206,13 +214,13 @@ public sealed class MpvPlayer : IDisposable
 
     static string LangName(string l) => l switch
     {
-        "ar" or "ara" => "عربي",
-        "en" or "eng" => "إنجليزي",
-        "fr" or "fre" or "fra" => "فرنسي",
-        "tr" or "tur" => "تركي",
-        "es" or "spa" => "إسباني",
-        "de" or "ger" or "deu" => "ألماني",
-        "hi" or "hin" => "هندي",
+        "ar" or "ara" => Services.Loc.Arabic ? "عربي" : "Arabic",
+        "en" or "eng" => Services.Loc.Arabic ? "إنجليزي" : "English",
+        "fr" or "fre" or "fra" => Services.Loc.Arabic ? "فرنسي" : "French",
+        "tr" or "tur" => Services.Loc.Arabic ? "تركي" : "Turkish",
+        "es" or "spa" => Services.Loc.Arabic ? "إسباني" : "Spanish",
+        "de" or "ger" or "deu" => Services.Loc.Arabic ? "ألماني" : "German",
+        "hi" or "hin" => Services.Loc.Arabic ? "هندي" : "Hindi",
         _ => l
     };
 
@@ -238,7 +246,7 @@ public sealed class MpvPlayer : IDisposable
                     var ef = Marshal.PtrToStructure<MpvEventEndFile>(ev.data);
                     // 0 = خلص لآخره، 4 = خطأ (2 = stop/loadfile جديد = نتجاهله)
                     if (ef.reason == 0) Post(() => Ended?.Invoke(true));
-                    else if (ef.reason == 4) { Error = "ما قدر يشغل الرابط"; Post(() => Ended?.Invoke(false)); }
+                    else if (ef.reason == 4) { Error = "load"; Post(() => Ended?.Invoke(false)); }
                     break;
                 case EV_PROPERTY_CHANGE:
                     var pr = Marshal.PtrToStructure<MpvEventProperty>(ev.data);
@@ -249,6 +257,7 @@ public sealed class MpvPlayer : IDisposable
                         var d = Marshal.PtrToStructure<double>(pr.data);
                         if (name == "time-pos") Position = d;
                         else if (name == "duration") Duration = d;
+                        else if (name == "volume") VolumeNow = d;
                         else if (name == "track-list/count") { Post(() => TracksChanged?.Invoke()); break; }
                     }
                     else if (pr.format == FMT_FLAG)
@@ -256,6 +265,7 @@ public sealed class MpvPlayer : IDisposable
                         var f = Marshal.ReadInt32(pr.data) != 0;
                         if (name == "pause") Paused = f;
                         else if (name == "paused-for-cache") Buffering = f;
+                        else if (name == "mute") Muted = f;
                     }
                     Post(() => Changed?.Invoke());
                     break;
