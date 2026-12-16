@@ -78,7 +78,7 @@ public class LoginView : View
         };
         // the card is always dark (it sits on the dark backdrop) — force dark text resources inside it
         box.Resources["Text"] = Brushes.White; box.Resources["Text2"] = Dk.Text2; box.Resources["Muted"] = Dk.Muted;
-        box.Resources["Field"] = new SolidColorBrush(Color.FromArgb(0xFF, 0x0E, 0x10, 0x14)); box.Resources["Stroke"] = Dk.GlassStroke;
+        box.Resources["FieldBg"] = new SolidColorBrush(Color.FromArgb(0xFF, 0x0E, 0x10, 0x14)); box.Resources["Stroke"] = Dk.GlassStroke;
         box.Resources["StrokeStrong"] = new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)); box.Resources["FieldFocus"] = new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF));
         box.Resources["Hover"] = Dk.Hover; box.Resources["Pressed"] = Dk.Hover;
         Children.Add(new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });

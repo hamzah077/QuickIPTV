@@ -13,9 +13,9 @@ public static class Motion
 {
     public static bool Reduced => !SystemParameters.ClientAreaAnimation;
 
-    public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(140);
-    public static readonly TimeSpan Base = TimeSpan.FromMilliseconds(240);
-    public static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(420);
+    public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(160);
+    public static readonly TimeSpan Base = TimeSpan.FromMilliseconds(280);
+    public static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(460);
     public static readonly TimeSpan Hero = TimeSpan.FromMilliseconds(700);
 
     public static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -39,14 +39,45 @@ public static class Motion
         target.BeginAnimation(p, a, HandoffBehavior.SnapshotAndReplace);
     }
 
-    /// <summary>Hover lift: subtle scale on the element's own RenderTransform (neighbors never move)</summary>
-    public static void HoverLift(FrameworkElement e, double scale = 1.035)
+    /// <summary>Soft deceleration (expo out) — the default for things that arrive</summary>
+    public static readonly IEasingFunction Decel = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 6 };
+    /// <summary>Quick press response</summary>
+    public static readonly TimeSpan Press = TimeSpan.FromMilliseconds(90);
+
+    /// <summary>
+    /// Hover lift + press squeeze on the element's own RenderTransform (neighbors never move):
+    /// hover scales up smoothly, pressing squeezes slightly, releasing springs back to the hover size.
+    /// </summary>
+    public static void HoverLift(FrameworkElement e, double scale = 1.035, double press = 0.975)
     {
         var st = new ScaleTransform(1, 1);
         e.RenderTransformOrigin = new Point(0.5, 0.5);
         e.RenderTransform = st;
-        e.MouseEnter += (_, _) => { Animate(st, ScaleTransform.ScaleXProperty, scale, Fast); Animate(st, ScaleTransform.ScaleYProperty, scale, Fast); };
-        e.MouseLeave += (_, _) => { Animate(st, ScaleTransform.ScaleXProperty, 1, Fast); Animate(st, ScaleTransform.ScaleYProperty, 1, Fast); };
+        void To(double s, TimeSpan d)
+        {
+            Animate(st, ScaleTransform.ScaleXProperty, s, d, Decel);
+            Animate(st, ScaleTransform.ScaleYProperty, s, d, Decel);
+        }
+        e.MouseEnter += (_, _) => To(scale, TimeSpan.FromMilliseconds(220));
+        e.MouseLeave += (_, _) => To(1, TimeSpan.FromMilliseconds(260));
+        e.PreviewMouseLeftButtonDown += (_, _) => To(press, Press);
+        e.PreviewMouseLeftButtonUp += (_, _) => To(e.IsMouseOver ? scale : 1, TimeSpan.FromMilliseconds(260));
+        e.LostMouseCapture += (_, _) => { if (!e.IsMouseOver) To(1, TimeSpan.FromMilliseconds(260)); };
+    }
+
+    /// <summary>Fade + small rise for something that just appeared (staggered when delay is given)</summary>
+    public static void Reveal(UIElement e, double rise = 14, int delayMs = 0, TimeSpan? d = null)
+    {
+        if (Reduced) { e.Opacity = 1; return; }
+        var tt = new TranslateTransform(0, rise);
+        e.RenderTransform = tt;
+        e.Opacity = 0;
+        var dur = d ?? TimeSpan.FromMilliseconds(520);
+        var fade = new DoubleAnimation(1, dur) { BeginTime = TimeSpan.FromMilliseconds(delayMs), EasingFunction = Out };
+        var move = new DoubleAnimation(0, dur) { BeginTime = TimeSpan.FromMilliseconds(delayMs), EasingFunction = Decel };
+        move.Completed += (_, _) => { if (ReferenceEquals(e.RenderTransform, tt)) e.RenderTransform = Transform.Identity; };
+        e.BeginAnimation(UIElement.OpacityProperty, fade);
+        tt.BeginAnimation(TranslateTransform.YProperty, move);
     }
 
     /// <summary>

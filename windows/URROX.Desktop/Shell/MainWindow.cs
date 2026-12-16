@@ -115,19 +115,43 @@ public class MainWindow : Window
         var caps = new StackPanel { Orientation = Orientation.Horizontal };
         Button Cap(string glyph, string tip, Action a, bool close = false)
         {
-            var b = new Button { Width = 46, Height = 36, Style = Ds.S("Plain"), Content = Ds.I(glyph, 10, "Text"), ToolTip = tip };
+            var b = new Button { Width = 46, Height = 36, Style = Ds.S("Plain"), Content = CapIcon(glyph), ToolTip = tip };
             Ds.AutomationName(b, tip);
             b.Template = CaptionTemplate(close);
             WindowChrome.SetIsHitTestVisibleInChrome(b, true);
             b.Click += (_, _) => a();
+            if (close)
+            {
+                b.MouseEnter += (_, _) => { if (b.Content is System.Windows.Shapes.Shape s) s.Stroke = Brushes.White; };
+                b.MouseLeave += (_, _) => { if (b.Content is System.Windows.Shapes.Shape s) s.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Text"); };
+            }
             return b;
         }
-        caps.Children.Add(Cap(G.Min, Loc.T("Minimize"), () => WindowState = WindowState.Minimized));
-        maxBtn = Cap(G.Max, Loc.T("Maximize"), ToggleMax);
+        caps.Children.Add(Cap("min", Loc.T("Minimize"), () => WindowState = WindowState.Minimized));
+        maxBtn = Cap("max", Loc.T("Maximize"), ToggleMax);
         caps.Children.Add(maxBtn);
-        caps.Children.Add(Cap(G.CloseW, Loc.T("Close"), Close, true));
+        caps.Children.Add(Cap("close", Loc.T("Close"), Close, true));
         Grid.SetColumn(caps, 1);
         titleBar.Children.Add(caps);
+    }
+
+    /// <summary>Caption glyphs are drawn (not font glyphs) so they look identical on every Windows version and DPI</summary>
+    static FrameworkElement CapIcon(string kind)
+    {
+        var d = kind switch
+        {
+            "min" => "M0,5.5 H10",
+            "max" => "M0.5,0.5 H9.5 V9.5 H0.5 Z",
+            "restore" => "M0.5,2.5 H7.5 V9.5 H0.5 Z M2.5,2.5 V0.5 H9.5 V7.5 H7.5",
+            _ => "M0,0 L10,10 M10,0 L0,10",
+        };
+        var p = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(d), StrokeThickness = 1, Width = 10, Height = 10, Stretch = Stretch.None,
+            SnapsToDevicePixels = true, UseLayoutRounding = true, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        p.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Text");
+        return p;
     }
 
     static ControlTemplate CaptionTemplate(bool close)
@@ -156,7 +180,7 @@ public class MainWindow : Window
         root.Margin = WindowState == WindowState.Maximized && !fullscreen ? new Thickness(Dwm.MaximizedOverhang / dpi) : new Thickness(0);
         if (maxBtn != null)
         {
-            maxBtn.Content = Ds.I(WindowState == WindowState.Maximized ? G.RestoreW : G.Max, 10, "Text");
+            maxBtn.Content = CapIcon(WindowState == WindowState.Maximized ? "restore" : "max");
             maxBtn.ToolTip = Loc.T(WindowState == WindowState.Maximized ? "Restore" : "Maximize");
         }
     }
@@ -364,9 +388,9 @@ public class MainWindow : Window
         var top = stack[^1];
         if (prev != null && prev != top) prev.OnHidden();
         top.Visibility = Visibility.Visible;
-        top.Opacity = 0;
-        Motion.Fade(top, 1, Motion.Fast);
         top.OnShown();
+        if (prev != top) Motion.Reveal(top, 10, 0, TimeSpan.FromMilliseconds(340));
+        else top.Opacity = 1;
         if (navButtons.TryGetValue(section, out var b) && b.IsChecked != true) b.IsChecked = true;
     }
 
@@ -498,7 +522,7 @@ public class MainWindow : Window
         b.SetResourceReference(Border.BorderBrushProperty, "Stroke");
         b.Child = glyph == null ? Ds.T(text, 13.5) : Ds.IconText(glyph, text, 13.5);
         toasts.Children.Add(b);
-        b.Opacity = 0; Motion.Fade(b, 1);
+        Motion.Reveal(b, 16, 0, TimeSpan.FromMilliseconds(320));
         var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
         t.Tick += (_, _) => { t.Stop(); Motion.Fade(b, 0, Motion.Base, () => toasts.Children.Remove(b)); };
         t.Start();

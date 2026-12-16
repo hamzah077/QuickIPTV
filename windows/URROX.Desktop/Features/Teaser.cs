@@ -120,7 +120,7 @@ public static class Teaser
     const string Html = """
 <!doctype html><html><head><meta charset="utf-8">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%}</style>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;left:50%;top:50%;border:0;width:max(100vw,177.78vh);height:max(56.25vw,100vh);transform:translate(-50%,-50%) scale(1.04)}</style>
 </head><body><div id="p"></div>
 <script>
 var q=new URLSearchParams(location.search),player,started=false;

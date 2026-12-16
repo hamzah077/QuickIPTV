@@ -22,7 +22,7 @@ public static class Theme
         ["Card"] = "#FF16181D", ["CardHover"] = "#FF1F2228", ["Stroke"] = "#17FFFFFF", ["StrokeStrong"] = "#2EFFFFFF",
         ["Text"] = "#FFFFFFFF", ["Text2"] = "#FFA1A1AA", ["Muted"] = "#FF71717A", ["Faint"] = "#FF3F3F46",
         ["Accent"] = RedHex, ["AccentSoft"] = "#5C7A1E22", ["Hover"] = "#0FFFFFFF", ["Pressed"] = "#1AFFFFFF",
-        ["Field"] = "#FF15171C", ["FieldFocus"] = "#80FFFFFF", ["Menu"] = "#F51A1C21", ["MenuHover"] = "#14FFFFFF",
+        ["FieldBg"] = "#FF15171C", ["FieldFocus"] = "#80FFFFFF", ["Menu"] = "#F51A1C21", ["MenuHover"] = "#14FFFFFF",
         ["Thumb"] = "#40FFFFFF", ["Track"] = "#26FFFFFF", ["Skeleton"] = "#FF15171B", ["Shade"] = "#FF08090B",
     };
     static readonly Dictionary<string, string> light = new()
@@ -31,7 +31,7 @@ public static class Theme
         ["Card"] = "#FFFFFFFF", ["CardHover"] = "#FFF0F0F2", ["Stroke"] = "#1A000000", ["StrokeStrong"] = "#33000000",
         ["Text"] = "#FF0B0B0C", ["Text2"] = "#FF52525B", ["Muted"] = "#FF8A8A93", ["Faint"] = "#FFD4D4D8",
         ["Accent"] = RedHex, ["AccentSoft"] = "#2EE5484D", ["Hover"] = "#0D000000", ["Pressed"] = "#1A000000",
-        ["Field"] = "#FFFFFFFF", ["FieldFocus"] = "#80000000", ["Menu"] = "#FAFFFFFF", ["MenuHover"] = "#0F000000",
+        ["FieldBg"] = "#FFFFFFFF", ["FieldFocus"] = "#80000000", ["Menu"] = "#FAFFFFFF", ["MenuHover"] = "#0F000000",
         ["Thumb"] = "#40000000", ["Track"] = "#1F000000", ["Skeleton"] = "#FFE7E7EA", ["Shade"] = "#FFF6F6F7",
     };
 

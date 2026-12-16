@@ -19,15 +19,15 @@ public class HeroState
 /// <summary>
 /// Cinematic hero: full-bleed backdrop (gentle Ken Burns drift), adaptive shading into the page, TMDB title logo,
 /// "Movie · Genre · Year", short overview, white Play/Resume capsule + glass favorite, page dots, auto-rotation,
-/// top-trailing glass toolbar (search, teaser sound, account). After the hero settles the official teaser fades in on
-/// the trailing side; the artwork stays until playback is confirmed.
+/// top-trailing glass toolbar (search, teaser sound, account). After the hero settles the official teaser fades in
+/// full-bleed behind the shading; the artwork stays until playback is confirmed.
 /// </summary>
 public class Hero : Grid
 {
     readonly HeroState st;
     readonly Image back = Img.New(), backB = Img.New();
     readonly ScaleTransform drift = new(1, 1);
-    readonly Grid teaserBox = new() { HorizontalAlignment = HorizontalAlignment.Right, Opacity = 0, IsHitTestVisible = false };
+    readonly Grid teaserBox = new() { Opacity = 0, IsHitTestVisible = false, ClipToBounds = true };
     readonly Grid teaserPanel = new();
     readonly StackPanel text = new() { VerticalAlignment = VerticalAlignment.Bottom };
     readonly TextBlock meta = Ds.TF("", 15, Dk.Text2);
@@ -61,13 +61,9 @@ public class Hero : Grid
         }
         backB.Opacity = 0;
 
-        // teaser on the trailing side, 16:9 at full hero height, feathered into the artwork
+        // teaser: full-bleed landscape behind the shading (the video covers the hero, 16:9 scaled to fill)
         teaserBox.Children.Add(teaserPanel);
-        teaserBox.Children.Add(new Border { Background = Feather(0, 0.18), IsHitTestVisible = false, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(Loc.Arabic ? -1 : 1, 1) });
-        teaserBox.HorizontalAlignment = Loc.Arabic ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        teaserBox.Children.Add(new Border { Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(0, 8, 9, 11), 0.7), new(Color.FromArgb(0xFF, 8, 9, 11), 1) }, 90), IsHitTestVisible = false });
         Children.Add(teaserBox);
-        SizeChanged += (_, _) => teaserBox.Width = ActualHeight * 16 / 9;
 
         Children.Add(shadeLeft);
         Children.Add(shadeBottom);
@@ -131,9 +127,6 @@ public class Hero : Grid
         soundBtn.Content = Ds.IF(Teaser.Muted ? G.Mute : G.Volume, 17, Dk.White);
         soundBtn.ToolTip = Loc.T(Teaser.Muted ? "Teaser sound on" : "Teaser sound off");
     }
-
-    static Brush Feather(double a, double b) => new LinearGradientBrush(new GradientStopCollection
-        { new(Color.FromArgb(0xFF, 8, 9, 11), a), new(Color.FromArgb(0, 8, 9, 11), b) }, 0);
 
     void Shade()
     {

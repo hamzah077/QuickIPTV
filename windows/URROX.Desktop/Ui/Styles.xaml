@@ -243,7 +243,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type TextBox}">
-                    <Border x:Name="b" Background="{DynamicResource Field}" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Stroke}">
+                    <Border x:Name="b" Background="{DynamicResource FieldBg}" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Stroke}">
                         <Grid>
                             <TextBlock x:Name="ph" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Muted}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False"/>
                             <ScrollViewer x:Name="PART_ContentHost" Margin="10,0" VerticalAlignment="Center"/>
@@ -268,7 +268,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type PasswordBox}">
-                    <Border x:Name="b" Background="{DynamicResource Field}" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Stroke}">
+                    <Border x:Name="b" Background="{DynamicResource FieldBg}" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Stroke}">
                         <ScrollViewer x:Name="PART_ContentHost" Margin="10,0" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>

@@ -20,7 +20,7 @@ public class DetailsView : View
     readonly StackPanel col = new();
     readonly Grid hero = new() { ClipToBounds = true };
     readonly Image backdrop = Img.New();
-    readonly Grid teaserBox = new() { Opacity = 0, IsHitTestVisible = false };
+    readonly Grid teaserBox = new() { Opacity = 0, IsHitTestVisible = false, ClipToBounds = true };
     readonly Grid teaserPanel = new();
     readonly StackPanel heroText = new() { VerticalAlignment = VerticalAlignment.Bottom, MaxWidth = 640 };
     readonly Grid titleSlot = new() { Height = 110 };
@@ -81,8 +81,6 @@ public class DetailsView : View
         {
             hero.Height = Math.Clamp(ActualHeight * 0.66, 420, 760);
             pad = ActualWidth > 1400 ? 56 : ActualWidth > 1100 ? 44 : 32;
-            teaserBox.Width = hero.Height * 16 / 9;
-            teaserBox.HorizontalAlignment = Loc.Arabic ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         };
         Downloads.Changed += OnDownloads;
         Store.Changed += OnStore;

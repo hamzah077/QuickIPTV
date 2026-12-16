@@ -106,6 +106,12 @@ public static class Ds
     public static Button Btn(object content, string style, Action click, string tip = null)
     {
         var b = new Button { Content = content, Style = S(style) };
+        switch (style)
+        {
+            case "Glass": Motion.HoverLift(b, 1.08, 0.92); break;
+            case "Capsule": Motion.HoverLift(b, 1.035, 0.97); break;
+            case "Soft": case "AccentBtn": case "Ghost": Motion.HoverLift(b, 1.0, 0.97); break;
+        }
         if (click != null) b.Click += (_, e) => { e.Handled = true; click(); };
         if (tip != null) { b.ToolTip = tip; AutomationName(b, tip); }
         return b;

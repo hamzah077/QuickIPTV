@@ -11,6 +11,7 @@ public class Block
     public Func<Block, FrameworkElement> Build;
     /// <summary>Remembered horizontal offset of a shelf inside this block</summary>
     public double HOffset;
+    public bool Revealed;
     public string Key;
     public Block(Func<Block, FrameworkElement> build, string key = null) { Build = build; Key = key; }
 }
@@ -23,7 +24,13 @@ public class LazyHost : ContentControl
         Focusable = false;
         DataContextChanged += (_, _) =>
         {
-            try { Content = (DataContext as Block)?.Build(DataContext as Block); }
+            try
+            {
+                var blk = DataContext as Block;
+                Content = blk?.Build(blk);
+                // a block fades up the first time it scrolls into view (never again while recycled)
+                if (blk != null && !blk.Revealed && Content is UIElement ue && blk.Key != "hero") { blk.Revealed = true; Motion.Reveal(ue, 18, 0, TimeSpan.FromMilliseconds(480)); }
+            }
             catch (Exception e) { Services.Diag.Error("block", e); Content = null; }
         };
     }

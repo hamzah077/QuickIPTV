@@ -91,8 +91,9 @@ public static class Transitions
         var tt = new TranslateTransform(0, 18);
         top.RenderTransform = tt;
         top.Opacity = 0;
-        Motion.Fade(top, 1, Motion.Base, () => { under.Visibility = Visibility.Collapsed; });
-        Motion.Animate(tt, TranslateTransform.YProperty, 0, Motion.Base);
+        Motion.Fade(top, 1, Motion.Slow, () => { under.Visibility = Visibility.Collapsed; top.RenderTransform = Transform.Identity; });
+        Motion.Animate(tt, TranslateTransform.YProperty, 0, Motion.Slow, Motion.Decel);
+        Motion.Fade(under, 0.4, Motion.Base);
     }
 
     static Rect TargetRect(View top, Visual layer, Grid content)
