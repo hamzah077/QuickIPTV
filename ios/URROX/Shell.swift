@@ -81,7 +81,10 @@ struct PhoneShell: View {
         }
         // الصفحة تنفتح بالتبويب اللي أنت فيه وقت الضغط (قبل: تبقى بالتبويب اللي انفتحت فيه أول مرة —
         // فتحت فيلم بالرئيسية ورحت للأفلام وضغطت فيلم = ينفتح بالرئيسية المخفية وكأنه ما فتح)
-        .onChange(of: tab, initial: true) { _, t in DetailsNav.currentTab = t }
+        .onChange(of: tab, initial: true) { _, t in DetailsNav.currentTab = t; nav.item = nav.paths[t]?.last }
+        .onChange(of: nav.paths) { _, p in nav.item = p[tab]?.last }
+        .onAppear { DetailsNav.stackMode = true }
+        .onDisappear { DetailsNav.stackMode = false }
         .sensoryFeedback(.selection, trigger: tab)
         .animation(pc.watchVod == nil ? PanelHost.dismiss : PanelHost.spring, value: pc.watchVod?.id)
         .animation(pc.watchLive == nil ? PanelHost.dismiss : PanelHost.spring, value: pc.watchLive == nil)
@@ -106,37 +109,10 @@ struct PhoneShell: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let nav = DetailsNav.shared
 
-    /// صفحة الفيلم/المسلسل فوق محتوى التبويب (تحت شريط التبويبات)
-    /// الحاوية تتجاهل المنطقة الآمنة من برا الحركة: وقت التكبير/التصغير SwiftUI ما يطبق
-    /// ignoresSafeArea اللي داخل الصفحة (الحركة نفسها تمنعه) = الصفحة كانت تنرتب تحت الساعة وتنط لفوق آخر الحركة
-    @ViewBuilder private func details(_ owner: AppSection) -> some View {
-        ZStack {
-            // زي Apple TV: الصفحة داخل تبويبها، وشريط التبويبات يبقى ظاهر فوقها
-            if let it = nav.item, (it.tab ?? tab) == owner {
-                DetailsOverlay(item: it)
-                    .id(it.id)
-                    // أسلوب Apple TV: الصفحة تكبر من البوستر اللي ضغطته، وترجع له لما تسكرها
-                    // الفتح من البوستر داخل الصفحة نفسها (ZoomIn)، هنا الإغلاق بس
-                    .transition(reduceMotion ? .opacity : (it.heroImage != nil ? SlideX.transition(rtl: AppLang.direction == .rightToLeft) : it.source.map { .asymmetric(insertion: .identity, removal: ZoomFrom.transition($0)) } ?? .asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.94)),
-                        removal: .opacity.combined(with: .scale(scale: 0.97)))))
-            }
-        }
-        .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
-    }
-
-    /// صفحة الإعلان تنزلق من الجنب (دفع صفحة): اللي تحتها تتزحزح ٣٠٪ باتجاه الرجوع، وتتبع سحبة الرجوع من الطرف
-    private func parallaxX(_ owner: AppSection) -> CGFloat {
-        guard !reduceMotion, let it = nav.item, it.heroImage != nil, (it.tab ?? tab) == owner else { return 0 }
-        let w = PhoneHomeTV.screenW
-        let k = 0.3 * w * (1 - min(nav.edgeX / max(w, 1), 1))
-        return AppLang.direction == .rightToLeft ? k : -k
-    }
-
     /// نفس الجديد: ضغطة على التبويب اللي أنت فيه ترجعك لأوله (تقفل صفحة الفيلم المفتوحة)
     private var tabSelection: Binding<AppSection> {
         Binding(get: { tab }, set: { t in
-            if t == tab, nav.item != nil { DetailsNav.close() }
+            if t == tab, !(nav.paths[t] ?? []).isEmpty { nav.paths[t] = [] }
             tab = t
         })
     }
@@ -144,26 +120,85 @@ struct PhoneShell: View {
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
-                Tab(AppSection.home.title, systemImage: AppSection.home.icon, value: AppSection.home) { NavigationStack { HomeView() }.offset(x: parallaxX(.home)).overlay { details(.home) } }
-                Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() }.offset(x: parallaxX(.live)).overlay { details(.live) } }
+                Tab(AppSection.home.title, systemImage: AppSection.home.icon, value: AppSection.home) { DetailsStack(.home) { HomeView() } }
+                Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { DetailsStack(.live) { LiveView() } }
                 // الأفلام والمسلسلات بنفس تصميم الرئيسية (إعلان كبير + صفوف)
-                Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { NavigationStack { KindHome(kind: .movies) }.offset(x: parallaxX(.movies)).overlay { details(.movies) } }
-                Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { NavigationStack { KindHome(kind: .series) }.offset(x: parallaxX(.series)).overlay { details(.series) } }
+                Tab(AppSection.movies.title, systemImage: AppSection.movies.icon, value: AppSection.movies) { DetailsStack(.movies) { KindHome(kind: .movies) } }
+                Tab(AppSection.series.title, systemImage: AppSection.series.icon, value: AppSection.series) { DetailsStack(.series) { KindHome(kind: .series) } }
                 // البحث داخل نفس الكبسولة (مو دائرة مفصولة)
-                Tab(AppSection.search.title, systemImage: AppSection.search.icon, value: AppSection.search) { NavigationStack { SearchView() }.offset(x: parallaxX(.search)).overlay { details(.search) } }
+                Tab(AppSection.search.title, systemImage: AppSection.search.icon, value: AppSection.search) { DetailsStack(.search) { SearchView() } }
             }
         } else {
             TabView(selection: tabSelection) {
                 ForEach([AppSection.home, .live, .movies, .series, .search], id: \.self) { s in
-                    NavigationStack {
+                    DetailsStack(s) {
                         if s == .movies { KindHome(kind: .movies) } else if s == .series { KindHome(kind: .series) } else { s.screen }
                     }
-                    .offset(x: parallaxX(s))
-                    .overlay { details(s) }
                     .tabItem { Label(s.title, systemImage: s.icon) }.tag(s)
                 }
             }
         }
+    }
+}
+
+/// مصدر حركة الفتح: namespace التبويب الحالي (البوسترات تعلّم نفسها، والصفحة تكبر منها)
+private struct ZoomNSKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
+extension EnvironmentValues {
+    var zoomNS: Namespace.ID? {
+        get { self[ZoomNSKey.self] }
+        set { self[ZoomNSKey.self] = newValue }
+    }
+}
+extension View {
+    @ViewBuilder func zoomSource(_ id: String, _ ns: Namespace.ID?) -> some View {
+        if let ns { matchedTransitionSource(id: id, in: ns) } else { self }
+    }
+}
+
+/// تبويب بمسار تنقل خاص فيه: صفحة الفيلم تنفتح بدفع بحركة zoom النظام من البوستر (نفس الجديد)،
+/// والرجوع بسحبة النظام (من الطرف أو لتحت)، وشريط التبويبات يبقى ظاهر
+struct DetailsStack<Root: View>: View {
+    let section: AppSection
+    @ViewBuilder let root: () -> Root
+    @Namespace private var ns
+    @State private var nav = DetailsNav.shared
+
+    init(_ section: AppSection, @ViewBuilder _ root: @escaping () -> Root) {
+        self.section = section; self.root = root
+    }
+
+    var body: some View {
+        NavigationStack(path: Binding(get: { nav.paths[section] ?? [] }, set: { nav.paths[section] = $0 })) {
+            root()
+                .navigationDestination(for: DetailsNav.Item.self) { it in
+                    DetailsPage(item: it)
+                        .navigationTransition(.zoom(sourceID: it.zoomID, in: ns))
+                }
+        }
+        .environment(\.zoomNS, ns)
+    }
+}
+
+/// صفحة الفيلم داخل المسار: خلفية بلون البوستر (تذوب للخلفية العادية) والصفحة تمتد فوق وتحت
+struct DetailsPage: View {
+    let item: DetailsNav.Item
+    @Environment(\.colorScheme) private var scheme
+    @State private var tint: Color?
+
+    var body: some View {
+        DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { DetailsNav.close() })
+            .id(item.id)
+            .background {
+                ZStack(alignment: .top) {
+                    Theme.bg
+                    if let t = tint { LinearGradient(colors: [t, Theme.bg], startPoint: .top, endPoint: .bottom).frame(height: 720).transition(.opacity) }
+                }
+                .ignoresSafeArea()
+                .animation(.calm(.smooth(duration: 0.5)), value: tint)
+            }
+            .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
+            .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
+            .toolbar(.hidden, for: .navigationBar)
     }
 }
 
@@ -979,6 +1014,7 @@ private struct RecentPoster: View {
 // MARK: - الرئيسية (الآيفون) بأسلوب تطبيق Apple TV: إعلان كبير يملأ أعلى الشاشة (يتقلب) + رفوف
 
 struct PhoneHomeTV: View {
+    @Environment(\.zoomNS) private var zoomNS
     /// الرئيسية، أو صفحة الأفلام/المسلسلات بنفس التصميم
     enum Kind { case all, movies, series }
     var kind: Kind = .all
@@ -1295,6 +1331,7 @@ struct PhoneHomeTV: View {
                                     if !isPad, let r = heroBox.rect, r.width > 1 { DetailsNav.open(f[i].vod, from: r, heroImage: f[i].image) }
                                     else { DetailsNav.open(f[i].vod, from: TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint() }) }
                                 }
+                                .zoomSource("hero" + f[i].vod.id, zoomNS)
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityAction { DetailsNav.open(f[i].vod) }
                         }

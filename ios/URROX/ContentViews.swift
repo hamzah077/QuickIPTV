@@ -2899,7 +2899,14 @@ struct HistoryDestination: View {
 
 @Observable final class DetailsNav {
     static let shared = DetailsNav()
-    struct Item: Identifiable { let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil; var tab: AppSection? = nil; var heroImage: String? = nil }
+    struct Item: Identifiable, Hashable {
+        let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil; var tab: AppSection? = nil; var heroImage: String? = nil
+        /// معرّف مصدر الحركة: البوستر اللي ضغطته (أو الإعلان الكبير)
+        var zoomID: String { heroImage != nil ? "hero" + vod.id : vod.id }
+    }
+    /// الآيفون: الصفحة تنفتح بدفع (NavigationStack) لكل تبويب وبحركة zoom النظام، والرجوع بسحبة النظام — الآيباد يبقى بالطريقة القديمة
+    @MainActor static var stackMode = false
+    var paths: [AppSection: [Item]] = [:]
     /// التبويب الظاهر الحين (الآيفون): الصفحة تنفتح داخله — يتحدث من PhoneShell
     @MainActor static var currentTab: AppSection?
     var item: Item?
@@ -2920,12 +2927,21 @@ struct HistoryDestination: View {
         // التيزر: قائمة الفيديوهات تبدأ تنطلب من لحظة الضغط (تنحفظ) = الصفحة تلقاها جاهزة
         if UserDefaults.standard.object(forKey: "heroTrailer") as? Bool ?? true { Task { _ = await TMDB.trailers(vod, teaserFirst: true) } }
         shared.atTop = true
+        if stackMode {
+            shared.paths[currentTab ?? .home, default: []].append(Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage))
+            return
+        }
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
         // من الإعلان الكبير: انزلاق من الجنب (دفع صفحة عادي زي Apple TV)
         let a: Animation = (heroImage != nil || source != nil) ? .spring(duration: 0.32, bounce: 0) : .smooth(duration: 0.35)
         withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
     }
     @MainActor static func close(animated: Bool = true) {
+        if stackMode {
+            let t = currentTab ?? .home
+            if !(shared.paths[t] ?? []).isEmpty { shared.paths[t]?.removeLast() }
+            return
+        }
         let toPoster = shared.item?.source != nil
         let slide = shared.item?.heroImage != nil
         if animated { withAnimation(.calm(slide || toPoster ? .spring(duration: 0.28, bounce: 0) : .easeIn(duration: 0.2))) { shared.item = nil } }
@@ -2936,6 +2952,7 @@ struct HistoryDestination: View {
 /// رابط صفحة الفيلم: الجوال = الحركة الجديدة، الآيباد = نفس التنقل العادي
 struct DetailsLink<L: View>: View {
     @Environment(\.horizontalSizeClass) private var hsize
+    @Environment(\.zoomNS) private var zoomNS
     let vod: Vod
     var autoplayKey: String? = nil
     @ViewBuilder let label: () -> L
@@ -2944,6 +2961,7 @@ struct DetailsLink<L: View>: View {
         // الآيفون والآيباد: نفس الحركة (الصفحة تكبر من البوستر، أسلوب Apple TV)
         Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect) } label: { label() }
             .buttonStyle(LiftPress())          // البوستر يرتفع بظل لحظة الضغط (زي Apple TV)
+            .zoomSource(vod.id, zoomNS)        // الصفحة تكبر من هذا البوستر (حركة النظام)
             // مكان البوستر ينحفظ بدون ما يعيد رسم الرابط (التمرير ما يصير فيه لاق)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
     }
