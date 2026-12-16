@@ -29,10 +29,14 @@ struct LayoutMetrics: Equatable, Sendable {
     var channelWidth: CGFloat { width < 500 ? (width * 0.40).rounded() : min(240, (width - margin * 2) / 5) }
     /// Hero height: tall poster-like on iPhone portrait, cinematic 16:9-ish on wide windows.
     var heroHeight: CGFloat {
-        if isWide { return min(max(height * 0.72, 420), 760) }
+        // Wide windows (iPad): a true 16:9 cinematic hero, so a YouTube teaser fills it at its native size.
+        if isWide { return min((width * 9 / 16).rounded(), height * 0.8) }
         if width > height { return height * 0.9 }          // iPhone landscape
         return min(width * 1.32, height * 0.70)
     }
+    /// The hero is exactly 16:9 → a teaser can fill it edge to edge without cropping or letterboxing.
+    var heroFitsTeaser: Bool { isWide && abs(width / max(heroHeight, 1) - 16.0 / 9.0) < 0.06 }
+
     /// Grid column minimum for full-category grids.
     var gridPosterMin: CGFloat { width < 500 ? 104 : 150 }
 

@@ -469,6 +469,11 @@ final class PlayerController {
     /// سرعة التشغيل (نفس الأندرويد: 0.5 … 2) — تبقى للحلقة اللي بعدها، والمباشر دايما عادي
     var rate: Float = 1
     var playRate: Float { isLive ? 1 : rate }
+    /// Player-level mute (top-right button), applied to both engines; kept across titles in this session.
+    var muted = false {
+        didSet { player.isMuted = muted; mpv.setMute(muted) }
+    }
+
     func setRate(_ r: Float) {
         rate = r
         if engine == .mpv { mpv.setSpeed(r) }

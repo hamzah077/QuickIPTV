@@ -7,13 +7,13 @@ struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.metrics) private var m
     @State private var feed = HomeFeed()
-    @State private var overscroll: CGFloat = 0
+    @State private var pastHero = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 34) {
                 if !feed.hero.isEmpty {
-                    HeroCarousel(items: feed.hero, height: m.heroHeight, stretch: overscroll)
+                    HeroCarousel(items: feed.hero, height: m.heroHeight)
                 } else {
                     Rectangle().fill(Palette.placeholder).frame(height: m.heroHeight)
                         .overlay { if model.loading { ProgressView() } }
@@ -29,13 +29,27 @@ struct HomeScreen: View {
         .scrollIndicators(.hidden)
         .ignoresSafeArea(.container, edges: .top)
         .background(Palette.canvas)
-        .onScrollGeometryChange(for: CGFloat.self) { g in max(0, -(g.contentOffset.y + g.contentInsets.top)) } action: { _, v in
-            if abs(v - overscroll) > 0.5 || v == 0 { overscroll = v }
+        // Past the hero the title switches from white-on-art to the normal label color.
+        .onScrollGeometryChange(for: Bool.self) { g in g.contentOffset.y + g.contentInsets.top > m.heroHeight * 0.6 } action: { _, v in
+            withAnimation(.easeInOut(duration: 0.2)) { pastHero = v }
         }
         .refreshable { await model.loadAll(force: true) }
         .navigationTitle("Home")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
+        .toolbar {
+            // Reference: "Home" at top-left over the hero; teaser mute/captions beside the avatar at top-right.
+            ToolbarItem(placement: .topBarLeading) {
+                Text("Home")
+                    .font(.system(.title, weight: .bold))
+                    .foregroundStyle(pastHero ? Color.primary : Color.white)
+                    .shadow(color: .black.opacity(pastHero ? 0 : 0.35), radius: 6)
+                    .accessibilityAddTraits(.isHeader)
+                    .fixedSize()
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) { TeaserToolbarControls() }
+        }
         .task(id: "\(model.currentId)|\(model.movies.count)|\(model.seriesList.count)") { await feed.refresh(model) }
     }
 }

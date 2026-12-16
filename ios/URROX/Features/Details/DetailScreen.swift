@@ -23,7 +23,8 @@ struct DetailScreen: View {
     private var owner: String { "detail:\(detail.key)" }
     private var portrait: Bool { m.width < m.height && !m.isWide }
     private var headerHeight: CGFloat {
-        if m.isWide { return min(max(m.height * 0.62, 420), 680) }
+        // Wide (iPad): a true 16:9 header, so a teaser fills it at native size (no crop, no visible boundaries).
+        if m.isWide { return min((m.width * 9 / 16).rounded(), m.height * 0.8) }
         return portrait ? min(m.width * 1.3, m.height * 0.68) : m.height * 0.85
     }
 
@@ -75,6 +76,7 @@ struct DetailScreen: View {
         .navigationTitle(pastHeader ? detail.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { TeaserToolbarControls() }
             ToolbarItem(placement: .topBarTrailing) {
                 ShareLink(item: detail.title) { Image(systemName: "square.and.arrow.up") }
                     .accessibilityLabel(Text("Share"))
@@ -108,17 +110,15 @@ struct DetailScreen: View {
                 .frame(width: m.width, height: h)
                 .overlay {
                     if let id = bgTrailer, media.mayPlay(owner) {
-                        ZStack {
-                            Color.black.opacity(bgPlaying ? 0.5 : 0)
-                            YouTubeTrailerView(videoID: id, muted: media.trailerMuted,
-                                               onPlaying: { withAnimation(.easeInOut(duration: 0.8)) { bgPlaying = true } },
-                                               onEnded: stopBackgroundTrailer, onError: stopBackgroundTrailer)
-                                .aspectRatio(16 / 9, contentMode: .fit)
-                                .frame(width: m.width)
-                                .offset(y: portrait ? -h * 0.12 : 0)
-                        }
-                        .opacity(bgPlaying ? 1 : 0)
-                        .allowsHitTesting(false)
+                        YouTubeTrailerView(videoID: id, muted: media.trailerMuted, captions: media.captionsOn,
+                                           onPlaying: { withAnimation(.smooth(duration: 0.6)) { bgPlaying = true }; media.teaserPlaying = true },
+                                           onEnded: stopBackgroundTrailer,
+                                           onError: { media.markFailed(id); Task { await nextTrailer(after: id) } })
+                            .id(id)
+                            .frame(width: m.width, height: h)
+                            .opacity(bgPlaying ? 1 : 0)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
                 .mask {
@@ -137,16 +137,10 @@ struct DetailScreen: View {
         .frame(width: m.width, height: h)
         .offset(y: -overscroll)
         .padding(.bottom, -overscroll)
-        .overlay(alignment: .topTrailing) {
-            if bgPlaying {
-                GlassIconButton(systemImage: media.trailerMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                                label: media.trailerMuted ? "Unmute" : "Mute") { media.trailerMuted.toggle() }
-                    .padding(.trailing, m.margin)
-                    .padding(.top, headerHeight * 0.5)
-                    .transition(.opacity)
-            }
-        }
     }
+
+    /// Teaser only where the header is a true 16:9 frame (iPad); iPhone keeps the artwork.
+    private var headerFitsTeaser: Bool { m.isWide && abs(m.width / max(headerHeight, 1) - 16.0 / 9.0) < 0.06 }
 
     private var titleBlock: some View {
         VStack(alignment: m.isWide ? .leading : .center, spacing: 10) {
@@ -273,11 +267,19 @@ struct DetailScreen: View {
 
     private func backgroundTrailer() async {
         stopBackgroundTrailer()
-        guard visible, phase == .active, media.heroTrailersEnabled, let id = detail.trailers.first else { return }
-        try? await Task.sleep(for: .seconds(2.5))
+        guard visible, phase == .active, media.heroTrailersEnabled, headerFitsTeaser,
+              let id = detail.trailers.first(where: { !media.failed.contains($0) }) else { return }
+        try? await Task.sleep(for: .seconds(1.2))
         guard !Task.isCancelled, !media.playerOpen else { return }
         media.claim(owner)
         bgTrailer = id
+    }
+
+    /// That video refused embedding: the next permitted candidate, else the artwork stays.
+    private func nextTrailer(after id: String) async {
+        guard let next = detail.trailers.first(where: { $0 != id && !media.failed.contains($0) }) else { stopBackgroundTrailer(); return }
+        bgPlaying = false
+        bgTrailer = next
     }
 
     private func stopBackgroundTrailer() {

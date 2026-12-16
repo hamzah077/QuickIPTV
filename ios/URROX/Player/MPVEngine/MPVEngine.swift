@@ -235,6 +235,8 @@ final class MPVEngine {
     func setSpeed(_ r: Float) { set("speed", String(format: "%.2f", r)) }
     /// Aspect fill (crop to screen) vs fit.
     func setFill(_ on: Bool) { set("panscan", on ? "1.0" : "0.0") }
+    /// Player-level mute (not the system volume).
+    func setMute(_ on: Bool) { set("mute", on ? "yes" : "no") }
 
     /// الحالة (آخر قيم وصلت من MPV — بدون انتظار)
     nonisolated let state = MPVState()

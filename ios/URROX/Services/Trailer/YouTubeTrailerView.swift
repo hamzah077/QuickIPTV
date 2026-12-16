@@ -7,6 +7,7 @@ struct YouTubeTrailerView: UIViewRepresentable {
     let videoID: String
     var muted: Bool = true
     var controls: Bool = false
+    var captions: Bool = true
     var onPlaying: () -> Void = {}
     var onEnded: () -> Void = {}
     var onError: () -> Void = {}
@@ -27,7 +28,8 @@ struct YouTubeTrailerView: UIViewRepresentable {
         web.isUserInteractionEnabled = controls
         context.coordinator.web = web
         context.coordinator.muted = muted
-        web.loadHTMLString(Self.html(videoID, controls: controls), baseURL: URL(string: "https://urrox.app/"))
+        context.coordinator.captions = captions
+        web.loadHTMLString(Self.html(videoID, controls: controls, captions: captions), baseURL: URL(string: "https://urrox.app/"))
         return web
     }
 
@@ -36,6 +38,10 @@ struct YouTubeTrailerView: UIViewRepresentable {
         if context.coordinator.muted != muted {
             context.coordinator.muted = muted
             context.coordinator.applyMute()
+        }
+        if context.coordinator.captions != captions {
+            context.coordinator.captions = captions
+            context.coordinator.applyCaptions()
         }
     }
 
@@ -49,6 +55,7 @@ struct YouTubeTrailerView: UIViewRepresentable {
         var parent: YouTubeTrailerView
         weak var web: WKWebView?
         var muted = true
+        var captions = true
         private var finished = false
         init(_ p: YouTubeTrailerView) { parent = p }
 
@@ -56,10 +63,18 @@ struct YouTubeTrailerView: UIViewRepresentable {
             web?.evaluateJavaScript(muted ? "try{player.mute()}catch(e){}" : "try{player.unMute();player.setVolume(100)}catch(e){}")
         }
 
+        /// IFrame API caption module (supported player API; no DOM changes).
+        func applyCaptions() {
+            let lang = AppLang.isArabic ? "ar" : "en"
+            web?.evaluateJavaScript(captions
+                ? "try{player.loadModule('captions');player.setOption('captions','track',{'languageCode':'\(lang)'})}catch(e){}"
+                : "try{player.unloadModule('captions')}catch(e){}")
+        }
+
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let s = message.body as? String, !finished else { return }
             switch s {
-            case "playing": applyMute(); parent.onPlaying()
+            case "playing": applyMute(); applyCaptions(); parent.onPlaying()
             case "ended": finished = true; parent.onEnded()
             case "error": finished = true; parent.onError()
             default: break
@@ -67,7 +82,7 @@ struct YouTubeTrailerView: UIViewRepresentable {
         }
     }
 
-    static func html(_ id: String, controls: Bool) -> String {
+    static func html(_ id: String, controls: Bool, captions: Bool = true) -> String {
         let lang = AppLang.isArabic ? "ar" : "en"
         let safeID = id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
         return """
@@ -80,7 +95,7 @@ struct YouTubeTrailerView: UIViewRepresentable {
         function onYouTubeIframeAPIReady(){
           player=new YT.Player('p',{videoId:'\(safeID)',width:'100%',height:'100%',
             playerVars:{autoplay:1,mute:1,controls:\(controls ? 1 : 0),playsinline:1,rel:0,iv_load_policy:3,
-                        cc_load_policy:1,cc_lang_pref:'\(lang)',hl:'\(lang)',origin:'https://urrox.app'},
+                        cc_load_policy:\(captions ? 1 : 0),cc_lang_pref:'\(lang)',hl:'\(lang)',origin:'https://urrox.app'},
             events:{
               onReady:function(e){e.target.mute();e.target.playVideo();},
               onStateChange:function(e){if(e.data==1)post('playing');else if(e.data==0)post('ended');},

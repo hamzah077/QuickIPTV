@@ -3,30 +3,92 @@ import AVKit
 
 enum PlayerPanel: Equatable { case episodes, channels, options }
 
-/// Glass playback controls: close + route/PiP/options on top, transport in the middle, title, scrubber and
-/// context actions (episodes, next episode, channels, back to live, skip intro) at the bottom.
+/// Glass playback controls (layout from the reference recording):
+/// top — close · [PiP | AirPlay | Share] glass group · mute; centre — −10 · play/pause · +10;
+/// bottom — episode line, bold title ›, "…" options, thin scrubber with times, context chips.
+/// Continue Watching: portrait → picture + transport move up and a list rises (same player);
+/// landscape → a horizontal shelf above the chips.
 struct PlayerChrome: View {
     @Binding var panel: PlayerPanel?
+    @Binding var trayOpen: Bool
     var onClose: () -> Void
     var onInteraction: () -> Void
+    var onPick: (HistoryItem) -> Void
+    var onDetails: (HistoryItem) -> Void
+    var onOpenDetails: () -> Void
     @Environment(PlayerController.self) private var pc
     @Environment(\.verticalSizeClass) private var vsize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var ns
+    @State private var area: CGSize = .zero
+    @State private var insets = EdgeInsets()
+
+    private var fullHeight: CGFloat { area.height + insets.top + insets.bottom }
+    private var portrait: Bool { area.height > area.width }
+    private var trayPortrait: Bool { trayOpen && portrait }
+    private var trayLandscape: Bool { trayOpen && !portrait }
+    private var hPad: CGFloat { vsize == .compact ? 28 : 18 }
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            VStack(spacing: 0) {
-                topBar
-                Spacer(minLength: 0)
-                bottom
+        ZStack(alignment: .top) {
+            background
+            if trayPortrait {
+                VStack(alignment: .leading, spacing: 10) {
+                    chips.matchedGeometryEffect(id: "chips", in: ns).padding(.horizontal, hPad)
+                    ContinueWatchingList(onPick: onPick, onDetails: onDetails)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                .padding(.top, max(0, PlayerCWLayout.chipsTop * fullHeight - insets.top))
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Spacer(minLength: 0)
+                    if trayLandscape {
+                        ContinueWatchingShelf(height: PlayerCWLayout.shelfHeight * fullHeight, onPick: onPick)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    } else {
+                        HStack(alignment: .bottom) {
+                            titleBlock
+                            Spacer(minLength: 12)
+                            skipButtons
+                            GlassIconButton(systemImage: "ellipsis", label: "Playback Options", size: 40) { panel = .options }
+                                .accessibilityIdentifier("player.options")
+                        }
+                        .transition(.opacity)
+                        Group {
+                            if pc.isLive { LiveProgramLine() } else { PlayerScrubber(onInteraction: onInteraction) }
+                        }
+                        .transition(.opacity)
+                    }
+                    chips.matchedGeometryEffect(id: "chips", in: ns)
+                }
+                .padding(.horizontal, hPad)
+                .padding(.bottom, 10)
             }
-            .padding(.horizontal, vsize == .compact ? 28 : 18)
-            .padding(.vertical, 10)
+            topBar
+                .padding(.horizontal, hPad)
+                .padding(.top, 10)
             transport
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .offset(y: trayPortrait ? PlayerCWLayout.videoCenter * fullHeight - (insets.top + area.height / 2) : 0)
+                .opacity(trayLandscape ? 0 : 1)
+                .allowsHitTesting(!trayLandscape)
         }
         .foregroundStyle(.white)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { area = $0 }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+    }
+
+    private var background: some View {
+        ZStack {
+            LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
+                .opacity(trayPortrait ? 0 : 1)
+            // Landscape shelf: the lower part darkens so the thumbnails read over the picture.
+            LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.85), location: 0.62)],
+                           startPoint: .top, endPoint: .bottom)
+                .opacity(trayLandscape ? 1 : 0)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     // MARK: Top
@@ -36,38 +98,48 @@ struct PlayerChrome: View {
             GlassIconButton(systemImage: "xmark", label: "Close", action: onClose)
                 .accessibilityIdentifier("player.close")
             Spacer()
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
+            GlassEffectContainer(spacing: 0) {
+                HStack(spacing: 0) {
                     if PiP.shared.available && (pc.engine == .av || pc.canPipHandoff) {
-                        GlassIconButton(systemImage: "pip.enter", label: "Picture in Picture") {
-                            let handoff = pc.engine == .mpv
-                            pc.pipButton()
-                            // Hide the full-screen player only once the PiP window is really up (the layer must be on screen to start).
-                            Task { @MainActor in
-                                for _ in 0..<(handoff ? 100 : 30) {
-                                    try? await Task.sleep(for: .milliseconds(100))
-                                    if PiP.shared.active { pc.fullscreen = false; return }
-                                }
-                            }
-                        }
+                        groupButton("pip.enter", label: "Picture in Picture") { startPiP() }
                     }
                     AirPlayButton()
                         .frame(width: 44, height: 44)
-                        .glassEffect(.regular.interactive(), in: .circle)
                         .accessibilityLabel(Text("AirPlay"))
-                    if pc.isLive && pc.channels.count > 1 {
-                        GlassIconButton(systemImage: "list.bullet", label: "Channels") { panel = .channels }
+                    if let r = pc.req, !pc.isLive {
+                        ShareLink(item: VodMeta.cleanTitle(r.title)) {
+                            Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel(Text("Share"))
                     }
-                    optionsMenu
                 }
+                .padding(.horizontal, 4)
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
+            GlassIconButton(systemImage: pc.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                            label: pc.muted ? "Unmute" : "Mute") { pc.muted.toggle(); onInteraction() }
+                .accessibilityIdentifier("player.mute")
         }
     }
 
-    /// Options open in a glass side panel (a Menu was dismissed by the controls' auto-hide).
-    private var optionsMenu: some View {
-        GlassIconButton(systemImage: "ellipsis", label: "Playback Options") { panel = .options }
-            .accessibilityIdentifier("player.options")
+    private func groupButton(_ sym: String, label: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: sym).font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+    }
+
+    private func startPiP() {
+        let handoff = pc.engine == .mpv
+        pc.pipButton()
+        // Hide the full-screen player only once the PiP window is really up (the layer must be on screen to start).
+        Task { @MainActor in
+            for _ in 0..<(handoff ? 100 : 30) {
+                try? await Task.sleep(for: .milliseconds(100))
+                if PiP.shared.active { pc.fullscreen = false; return }
+            }
+        }
     }
 
     // MARK: Transport
@@ -81,12 +153,12 @@ struct PlayerChrome: View {
             }
             Button { pc.togglePlay(); onInteraction() } label: {
                 Image(systemName: pc.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.system(size: 40, weight: .bold))
                     .frame(width: 84, height: 84)
+                    .contentShape(.circle)
                     .contentTransition(.symbolEffect(.replace))
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
+            .buttonStyle(.plain)
             .accessibilityLabel(pc.isPlaying ? Text("Pause") : Text("Play"))
             .accessibilityIdentifier("player.playPause")
             if pc.isLive && !pc.liveSeekable {
@@ -95,13 +167,14 @@ struct PlayerChrome: View {
                 transportButton("goforward.10", label: "Forward 10 Seconds", size: 52) { seek(10) }
             }
         }
+        .shadow(color: .black.opacity(0.35), radius: 8)
         .environment(\.layoutDirection, .leftToRight)
         .opacity(pc.buffering && !pc.isPlaying ? 0 : 1)
     }
 
     private func transportButton(_ sym: String, label: LocalizedStringKey, size: CGFloat, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
         Button { action(); onInteraction() } label: {
-            Image(systemName: sym).font(.system(size: size * 0.46, weight: .semibold)).frame(width: size, height: size)
+            Image(systemName: sym).font(.system(size: size * 0.5, weight: .semibold)).frame(width: size, height: size).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -124,31 +197,26 @@ struct PlayerChrome: View {
 
     // MARK: Bottom
 
-    private var bottom: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom) {
-                titleBlock
-                Spacer(minLength: 12)
-                skipButtons
-            }
-            if pc.isLive {
-                LiveProgramLine()
-            } else {
-                PlayerScrubber(onInteraction: onInteraction)
-            }
-            actionChips
-        }
-    }
-
+    /// Episode line small, show title bold with "›" (opens its details).
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let sub = pc.req?.sub ?? ""
+        return VStack(alignment: .leading, spacing: 2) {
             if pc.isLive { LiveBadgeView() }
-            Text(VodMeta.cleanTitle(pc.req?.title ?? "")).font(.headline).lineLimit(1)
-            if let s = pc.req?.sub, !s.isEmpty {
-                Text(s).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+            if !sub.isEmpty {
+                Text(sub).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
             }
+            Button(action: onOpenDetails) {
+                HStack(spacing: 4) {
+                    Text(VodMeta.cleanTitle(pc.req?.title ?? "")).font(.title3.weight(.bold)).lineLimit(1)
+                    if !pc.isLive {
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(pc.isLive)
+            .accessibilityHint(pc.isLive ? Text("") : Text("Opens details"))
         }
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var skipButtons: some View {
@@ -171,29 +239,44 @@ struct PlayerChrome: View {
         }
     }
 
-    private var actionChips: some View {
-        HStack(spacing: 8) {
-            if let q = pc.queue, q.list.count > 1 {
-                chip("Episodes", "rectangle.stack") { panel = .episodes }
+    private var chips: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                if !pc.isLive {
+                    chip("Continue Watching", selected: trayOpen, id: "player.chip.cw") {
+                        withAnimation(reduceMotion ? Motion.fade : Motion.playerTray) { trayOpen.toggle() }
+                    }
+                }
+                if let q = pc.queue, q.list.count > 1 {
+                    chip("Episodes", id: "player.chip.episodes") { panel = .episodes }
+                }
+                if pc.hasNext && !pc.showNextUp {
+                    chip("Next Episode", id: "player.chip.next") { pc.learnManualNext(); pc.next() }
+                }
+                if pc.isLive && pc.channels.count > 1 {
+                    chip("Channels", id: "player.chip.channels") { panel = .channels }
+                }
+                if pc.isLive && pc.liveSeekable && pc.liveBehind {
+                    chip("Back to Live", id: "player.chip.live") { pc.goLive() }
+                }
+                chip("Info", id: "player.chip.info") { panel = .options }
             }
-            if pc.hasNext && !pc.showNextUp {
-                chip("Next Episode", "forward.end") { pc.learnManualNext(); pc.next() }
-            }
-            if pc.isLive && pc.channels.count > 1 {
-                chip("Channels", "list.bullet") { panel = .channels }
-            }
-            if pc.isLive && pc.liveSeekable && pc.liveBehind {
-                chip("Back to Live", "dot.radiowaves.left.and.right") { pc.goLive() }
-            }
-            Spacer(minLength: 0)
         }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
     }
 
-    private func chip(_ title: LocalizedStringKey, _ icon: String, _ action: @escaping () -> Void) -> some View {
+    private func chip(_ title: LocalizedStringKey, selected: Bool = false, id: String, _ action: @escaping () -> Void) -> some View {
         Button { action(); onInteraction() } label: {
-            Label(title, systemImage: icon).font(.footnote.weight(.semibold)).padding(.horizontal, 4)
+            Text(title).font(.footnote.weight(.semibold))
+                .foregroundStyle(selected ? Color.black : Color.white)
+                .padding(.horizontal, 14).frame(height: 34)
+                .background { if selected { Capsule().fill(.white) } }
+                .glassEffect(selected ? .identity : .regular.interactive(), in: .capsule)
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(id)
     }
 }
 

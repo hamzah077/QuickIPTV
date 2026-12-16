@@ -7,6 +7,22 @@ enum Motion {
     static let hero = Animation.smooth(duration: 0.6)
     static let fade = Animation.easeInOut(duration: 0.25)
 
+    // Measured from the reference recording (120 fps) — see ios/MOTION_REFERENCE.md.
+    /// Player cover slides up from the bottom (≈0.22 s) / down on close.
+    static let playerPresent = Animation.spring(duration: 0.32, bounce: 0)
+    static let playerDismiss = Animation.spring(duration: 0.28, bounce: 0)
+    /// Continue Watching expansion inside the player (video + controls move up, list rises): ≈0.25–0.3 s.
+    static let playerTray = Animation.spring(duration: 0.3, bounce: 0.06)
+    /// Player controls fade in/out.
+    static let chrome = Animation.smooth(duration: 0.25)
+    /// Hero: teaser reveal only once playing / fade back to art.
+    static let teaserReveal = Animation.smooth(duration: 0.6)
+    static let teaserHide = Animation.smooth(duration: 0.45)
+    /// Hero shading cross-fade while a teaser plays (legacy HeroShade 1.2 s).
+    static let heroShade = Animation.easeInOut(duration: 1.2)
+    /// Details content fades in once loaded (reference: ≈0.25 s after the zoom settles).
+    static let contentReveal = Animation.easeOut(duration: 0.25)
+
     @MainActor static var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
     /// Use for `withAnimation` from non-view code.
     @MainActor static func pick(_ a: Animation) -> Animation { reduceMotion ? fade : a }

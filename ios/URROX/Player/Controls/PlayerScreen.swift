@@ -23,14 +23,24 @@ struct PlayerScreen: View {
     @State private var hudTask: Task<Void, Never>?
     @State private var savedBrightness: CGFloat?
     @State private var size: CGSize = .zero
+    @State private var full: CGSize = .zero
+    // Continue Watching tray (same player, picture moves up)
+    @State private var trayOpen = false
+    @State private var fillBeforeTray = false
+    @Environment(AppModel.self) private var model
+
+    private var trayPortrait: Bool { trayOpen && full.height > full.width }
 
     enum DragKind { case volume, brightness, dismiss }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { full = $0 }
+            // One surface for every state: the tray only translates it, so the picture never reloads or flashes.
             VideoSurface(active: true)
                 .ignoresSafeArea()
+                .offset(y: trayPortrait ? (PlayerCWLayout.videoCenter - 0.5) * full.height : 0)
                 .scaleEffect(1 - min(dismissY, 400) / 1600)
                 .offset(y: dismissY)
                 .accessibilityHidden(true)
@@ -44,8 +54,9 @@ struct PlayerScreen: View {
                     .accessibilityLabel(Text("Loading"))
             }
 
-            if chrome && pc.failed == nil {
-                PlayerChrome(panel: $panel, onClose: close, onInteraction: scheduleHide)
+            if (chrome || trayOpen) && pc.failed == nil {
+                PlayerChrome(panel: $panel, trayOpen: $trayOpen, onClose: close, onInteraction: scheduleHide,
+                             onPick: pickFromTray, onDetails: detailsFromTray, onOpenDetails: openCurrentDetails)
                     .transition(.opacity)
             }
 
@@ -62,9 +73,16 @@ struct PlayerScreen: View {
         }
         .environment(\.colorScheme, .dark)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-        .statusBarHidden(!chrome)
-        .persistentSystemOverlays(chrome ? .automatic : .hidden)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: chrome)
+        .statusBarHidden(!(chrome || trayOpen))
+        .persistentSystemOverlays(chrome || trayOpen ? .automatic : .hidden)
+        .animation(reduceMotion ? nil : Motion.chrome, value: chrome)
+        .animation(reduceMotion ? Motion.fade : Motion.playerTray, value: trayOpen)
+        .onChange(of: trayOpen) { _, open in
+            // The list needs the whole picture visible above it: fit while open, restore after.
+            if open { fillBeforeTray = pc.fillsScreen; if pc.fillsScreen { pc.fillsScreen = false } }
+            else { if fillBeforeTray { pc.fillsScreen = true }; scheduleHide() }
+        }
+        .onChange(of: pc.req?.key) { _, k in if k == nil { trayOpen = false } }
         .animation(.smooth(duration: 0.3), value: panel)
         .onAppear {
             Orientation.unlock()
@@ -107,11 +125,13 @@ struct PlayerScreen: View {
     }
 
     private func toggleChrome() {
+        if trayOpen { withAnimation(reduceMotion ? Motion.fade : Motion.playerTray) { trayOpen = false }; return }
         withAnimation { chrome.toggle() }
         if chrome { scheduleHide() }
     }
 
     private func doubleTap(at x: CGFloat) {
+        if trayOpen { return }
         // Live: double tap shows / hides the controls (seeking is on the buttons), same as before.
         if pc.isLive { toggleChrome(); return }
         let side = x < size.width / 2 ? -1 : 1
@@ -130,6 +150,7 @@ struct PlayerScreen: View {
     }
 
     private func dragChanged(_ v: DragGesture.Value) {
+        if trayOpen { return }
         if drag == nil {
             let vertical = abs(v.translation.height) > abs(v.translation.width)
             guard vertical else { return }
@@ -174,16 +195,42 @@ struct PlayerScreen: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(4.5))
-            guard !Task.isCancelled, pc.isPlaying, panel == nil, !UIAccessibility.isVoiceOverRunning else { return }
+            guard !Task.isCancelled, pc.isPlaying, panel == nil, !trayOpen, !UIAccessibility.isVoiceOverRunning else { return }
             withAnimation { chrome = false }
         }
     }
 
     private func close() {
-        withAnimation(.smooth(duration: 0.3)) {
+        trayOpen = false
+        withAnimation(reduceMotion ? Motion.fade : Motion.playerDismiss) {
             pc.stop()
         }
         dismissY = 0
+    }
+
+    // MARK: Continue Watching
+
+    /// Another title in the same player: the tray folds back while the new item loads (no restart of the surface).
+    private func pickFromTray(_ h: HistoryItem) {
+        withAnimation(reduceMotion ? Motion.fade : Motion.playerTray) { trayOpen = false }
+        PlaybackLauncher.resume(h)
+    }
+
+    private func detailsFromTray(_ h: HistoryItem) {
+        close()
+        AppRouter.shared.push(.vod(PlaybackLauncher.vod(for: h)))
+    }
+
+    /// Title "›": the details of what's playing (closes the player, like the reference).
+    private func openCurrentDetails() {
+        guard let r = pc.req, !pc.isLive else { return }
+        let vod: Vod?
+        if !r.seriesId.isEmpty { vod = model.seriesList.first { $0.id == r.seriesId } }
+        else if r.key.hasPrefix("movie:") { let id = String(r.key.dropFirst(6)); vod = model.movies.first { $0.id == id } }
+        else { vod = nil }
+        guard let v = vod else { return }
+        close()
+        AppRouter.shared.push(.vod(v))
     }
 
     static var windowScene: UIWindowScene? {

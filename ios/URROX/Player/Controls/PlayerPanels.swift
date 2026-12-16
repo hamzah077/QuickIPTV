@@ -155,8 +155,6 @@ private struct OptionsPanel: View {
     @Environment(\.verticalSizeClass) private var vsize
     @State private var audioPick = ""
     @State private var subPick = "off"
-    @State private var muted = false
-    @State private var savedVolume: Float = 0.5
 
     var body: some View {
         let audio = pc.tracks(audio: true), subs = pc.tracks(audio: false)
@@ -181,7 +179,7 @@ private struct OptionsPanel: View {
                     }
                     VStack(spacing: 2) {
                         Toggle(isOn: Binding(get: { pc.fillsScreen }, set: { pc.fillsScreen = $0 })) { Label("Fill Screen", systemImage: "arrow.up.left.and.arrow.down.right") }
-                        Toggle(isOn: Binding(get: { muted }, set: { setMuted($0) })) { Label("Mute", systemImage: "speaker.slash") }
+                        Toggle(isOn: Binding(get: { pc.muted }, set: { pc.muted = $0 })) { Label("Mute", systemImage: "speaker.slash") }
                     }
                     .tint(Palette.brand)
                     HStack(spacing: 10) {
@@ -223,13 +221,6 @@ private struct OptionsPanel: View {
             }
             .scrollIndicators(.hidden)
         }
-    }
-
-    private func setMuted(_ on: Bool) {
-        let session = AVAudioSession.sharedInstance()
-        if on { savedVolume = max(session.outputVolume, 0.1); SystemVolume.shared.set(0) }
-        else { SystemVolume.shared.set(max(savedVolume, 0.1)) }
-        muted = on
     }
 
     /// Portrait ↔ landscape on iPhone; stays until the device is turned to that orientation (legacy rule).

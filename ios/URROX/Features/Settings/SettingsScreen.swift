@@ -97,6 +97,9 @@ struct SettingsScreen: View {
                 Toggle(isOn: Binding(get: { media.heroTrailersEnabled }, set: { media.heroTrailersEnabled = $0 })) {
                     row("Play Trailers Automatically", "film.fill", .pink)
                 }
+                Toggle(isOn: Binding(get: { media.captionsOn }, set: { media.captionsOn = $0 })) {
+                    row("Trailer Captions", "captions.bubble.fill", .indigo)
+                }
             }
 
             Section("Appearance & Language") {

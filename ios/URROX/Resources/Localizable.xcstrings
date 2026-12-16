@@ -781,6 +781,17 @@
       },
       "extractionState": "manual"
     },
+    "Continue": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متابعة"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Continue Watching": {
       "localizations": {
         "ar": {
@@ -1309,6 +1320,17 @@
       },
       "extractionState": "manual"
     },
+    "Hide Captions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء الترجمة"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Hide Password": {
       "localizations": {
         "ar": {
@@ -1732,6 +1754,17 @@
       },
       "extractionState": "manual"
     },
+    "Next": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التالي"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Next %@ · %@": {
       "localizations": {
         "ar": {
@@ -1963,6 +1996,17 @@
       },
       "extractionState": "manual"
     },
+    "Nothing else to continue": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد شيء آخر للمتابعة"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Notifications Are Off": {
       "localizations": {
         "ar": {
@@ -2035,6 +2079,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "فتح الإعدادات"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Opens details": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يفتح التفاصيل"
           }
         }
       },
@@ -2178,6 +2233,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "موضع التشغيل"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Plays in this player": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُشغَّل في هذا المشغل"
           }
         }
       },
@@ -2744,6 +2810,17 @@
       },
       "extractionState": "manual"
     },
+    "Show Captions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار الترجمة"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Show Password": {
       "localizations": {
         "ar": {
@@ -2997,6 +3074,17 @@
       },
       "extractionState": "manual"
     },
+    "Titles you start appear here.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العناوين التي تبدأها تظهر هنا."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "Today": {
       "localizations": {
         "ar": {
@@ -3014,6 +3102,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "الإعلان"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Trailer Captions": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ترجمة الإعلانات"
           }
         }
       },

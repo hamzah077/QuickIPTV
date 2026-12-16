@@ -5,6 +5,8 @@ struct AppRoot: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var pc
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rootHeight: CGFloat = 1000
 
     var body: some View {
         Group {
@@ -28,11 +30,15 @@ struct AppRoot: View {
         }
         .overlay {
             if pc.req != nil && pc.fullscreen {
+                // Reference: a black cover slides up from the bottom edge (≈0.22 s) and back down on close.
+                // Offset by the whole screen (+ margin): .move(edge:) moves only the view's own height and
+                // left the parts drawn past the safe area visible as a strip (legacy note).
                 PlayerScreen()
-                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    .transition(reduceMotion ? .opacity : .offset(y: rootHeight + 80))
             }
         }
-        .animation(.smooth(duration: 0.35), value: pc.req != nil && pc.fullscreen)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rootHeight = $0 }
+        .animation(reduceMotion ? Motion.fade : Motion.playerPresent, value: pc.req != nil && pc.fullscreen)
         .onChange(of: phase) { _, p in
             MediaCoordinator.shared.appActive = p == .active
             if p != .active { MediaCoordinator.shared.stopTrailers() }
