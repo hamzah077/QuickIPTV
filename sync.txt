@@ -1,0 +1,1 @@
+SYNC|put1=200|put2=200|merged_pos=500 (newest=500)|fav_kept=True|PASS
