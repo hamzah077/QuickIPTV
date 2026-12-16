@@ -1621,10 +1621,10 @@ struct FullscreenPlayer: View {
             if pc.fsDrag != nil { shown = true; settled = true }
             else {
                 // نابض هادي بدون ارتداد (أنعم): يبدأ سريع ويهدى بالتدريج
-                withAnimation(.calm(.spring(duration: 0.48, bounce: 0))) { shown = true }
+                withAnimation(.calm(.spring(duration: 0.32, bounce: 0))) { shown = true }
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(380))
-                    withAnimation(.calm(.smooth(duration: 0.4))) { settled = true }
+                    try? await Task.sleep(for: .milliseconds(260))
+                    withAnimation(.calm(.smooth(duration: 0.25))) { settled = true }
                 }
             }
         }
@@ -1648,8 +1648,8 @@ struct FullscreenPlayer: View {
             if wasLandscape { Orientation.set(.portrait) }
             Task { @MainActor in
                 if wasLandscape { try? await Task.sleep(for: .milliseconds(420)) }
-                withAnimation(.calm(.spring(duration: 0.55, bounce: 0))) { shown = false }
-                try? await Task.sleep(for: .milliseconds(400))
+                withAnimation(.calm(.spring(duration: 0.28, bounce: 0))) { shown = false }
+                try? await Task.sleep(for: .milliseconds(320))
                 pc.stop()
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { pc.fullscreen = false }
@@ -1675,10 +1675,10 @@ struct FullscreenPlayer: View {
     private func shrink() {
         // أسلوب Apple TV: ✕ يقفل التشغيل ويرجعك للصفحة (الفيلم من صفحته، والمباشر كذلك) — بدون مشغل صغير
         let apple = pc.appleFull
-        withAnimation(.calm(.spring(duration: 0.52, bounce: 0.04))) { shown = false }
+        withAnimation(.calm(.spring(duration: 0.28, bounce: 0))) { shown = false }
         // الإنهاء بعد مدة الحركة (مو على «انتهت الحركة»: لو انقطعت الحركة ما كان ينقفل = ✕ ما يسوي شي)
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(380))
+            try? await Task.sleep(for: .milliseconds(320))
             guard pc.fullscreen else { exiting = false; return }
             pc.fullscreen = false
             pc.autoFullscreen = false

@@ -2922,13 +2922,13 @@ struct HistoryDestination: View {
         shared.atTop = true
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
         // من الإعلان الكبير: انزلاق من الجنب (دفع صفحة عادي زي Apple TV)
-        let a: Animation = heroImage != nil ? .smooth(duration: 0.42) : (source != nil ? .spring(duration: 0.55, bounce: 0.05) : .smooth(duration: 0.5))
+        let a: Animation = (heroImage != nil || source != nil) ? .spring(duration: 0.32, bounce: 0) : .smooth(duration: 0.35)
         withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
     }
     @MainActor static func close(animated: Bool = true) {
         let toPoster = shared.item?.source != nil
         let slide = shared.item?.heroImage != nil
-        if animated { withAnimation(.calm(slide ? .smooth(duration: 0.4) : (toPoster ? .spring(duration: 0.38, bounce: 0) : .easeIn(duration: 0.2)))) { shared.item = nil } }
+        if animated { withAnimation(.calm(slide || toPoster ? .spring(duration: 0.28, bounce: 0) : .easeIn(duration: 0.2))) { shared.item = nil } }
         else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { shared.item = nil } }
     }
 }
@@ -3035,8 +3035,8 @@ struct ZoomIn: ViewModifier, Animatable {
         set { p = newValue }
     }
     /// المدة كاملة، ونصيب التكبير منها
-    static let duration = 0.6
-    static let split = 0.33
+    static let duration = 0.55
+    static let split = 0.47
 
     func body(content: Content) -> some View {
         let W = max(screen.width, 1), H = max(screen.height, 1)
@@ -3277,9 +3277,9 @@ struct DetailsOverlay: View {
         guard !flying, !faded else { return }
         // من الإعلان الكبير: الصفحة ما تصغر ولا تتحرك — تذوب بمكانها وتكشف الإعلان تحتها (نفس مبدأ الفتح)
         if item.heroImage != nil { DetailsNav.close(); return }
-        withAnimation(.calm(.smooth(duration: 0.55))) { flying = true }
+        withAnimation(.calm(.spring(duration: 0.3, bounce: 0))) { flying = true }
         // تذوب بآخر الطريق (فوق البوستر نفسه) — وأول ما تختفي تنشال
-        withAnimation(.calm(.easeIn(duration: 0.16).delay(0.2))) { faded = true } completion: {
+        withAnimation(.calm(.easeIn(duration: 0.14).delay(0.14))) { faded = true } completion: {
             DetailsNav.close(animated: false)
         }
     }

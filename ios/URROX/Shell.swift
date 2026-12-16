@@ -83,8 +83,8 @@ struct PhoneShell: View {
         // فتحت فيلم بالرئيسية ورحت للأفلام وضغطت فيلم = ينفتح بالرئيسية المخفية وكأنه ما فتح)
         .onChange(of: tab, initial: true) { _, t in DetailsNav.currentTab = t }
         .sensoryFeedback(.selection, trigger: tab)
-        .animation(PanelHost.spring, value: pc.watchVod?.id)
-        .animation(PanelHost.spring, value: pc.watchLive == nil)
+        .animation(pc.watchVod == nil ? PanelHost.dismiss : PanelHost.spring, value: pc.watchVod?.id)
+        .animation(pc.watchLive == nil ? PanelHost.dismiss : PanelHost.spring, value: pc.watchLive == nil)
         // لفيت الجوال أفقي وصفحة التشغيل مفتوحة = ملء الشاشة (زي يوتيوب) — رجعته عمودي = يطلع من ملء الشاشة
         .onChange(of: vsize) { _, v in
             if v == .compact { landscapeFullscreen() }
@@ -133,9 +133,17 @@ struct PhoneShell: View {
         return AppLang.direction == .rightToLeft ? k : -k
     }
 
+    /// نفس الجديد: ضغطة على التبويب اللي أنت فيه ترجعك لأوله (تقفل صفحة الفيلم المفتوحة)
+    private var tabSelection: Binding<AppSection> {
+        Binding(get: { tab }, set: { t in
+            if t == tab, nav.item != nil { DetailsNav.close() }
+            tab = t
+        })
+    }
+
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
-            TabView(selection: $tab) {
+            TabView(selection: tabSelection) {
                 Tab(AppSection.home.title, systemImage: AppSection.home.icon, value: AppSection.home) { NavigationStack { HomeView() }.offset(x: parallaxX(.home)).overlay { details(.home) } }
                 Tab(AppSection.live.title, systemImage: AppSection.live.icon, value: AppSection.live) { NavigationStack { LiveView() }.offset(x: parallaxX(.live)).overlay { details(.live) } }
                 // الأفلام والمسلسلات بنفس تصميم الرئيسية (إعلان كبير + صفوف)
@@ -145,7 +153,7 @@ struct PhoneShell: View {
                 Tab(AppSection.search.title, systemImage: AppSection.search.icon, value: AppSection.search) { NavigationStack { SearchView() }.offset(x: parallaxX(.search)).overlay { details(.search) } }
             }
         } else {
-            TabView(selection: $tab) {
+            TabView(selection: tabSelection) {
                 ForEach([AppSection.home, .live, .movies, .series, .search], id: \.self) { s in
                     NavigationStack {
                         if s == .movies { KindHome(kind: .movies) } else if s == .series { KindHome(kind: .series) } else { s.screen }
@@ -187,7 +195,9 @@ struct PanelHost: View {
     /// نابض ناعم: يبدأ بسرعة إصبعك ويهدى بدون ارتداد مزعج
     /// "تقليل الحركة" مفعل في الجهاز: تلاشي قصير هادي بدل النابض والانزلاق
     static var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
-    static var spring: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.6) }
+    static var spring: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.32, bounce: 0) }
+    /// نزول صفحة التشغيل: أسرع شوي من الطلوع (مقاس تسجيل المرجع)
+    static var dismiss: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.28, bounce: 0) }
     /// نفس منحنى الأندرويد بالضبط: يبدأ بسرعة ويهدى بالتدريج، والمدة حسب المسافة الباقية
     static func ease(_ dist: CGFloat) -> Animation {
         reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.5 + 0.15 * Double(min(1, abs(dist))))
