@@ -67,7 +67,7 @@ final class LibraryStore {
         defer { connecting = false }
         let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         var next = Account(name: name.isEmpty ? user : name, server: first, username: user, password: password, alts: Array(servers.dropFirst()))
-        if let old = accounts.first(where: { $0.username == user && !$0.servers.filter(servers.contains).isEmpty }) { next.id = old.id }
+        if let old = accounts.first(where: { $0.username == user && $0.servers.contains(where: { servers.contains($0) }) }) { next.id = old.id }
         let client = Xtream(next)
         do {
             _ = try await client.login()
@@ -128,7 +128,7 @@ final class LibraryStore {
 
     private func activate(_ next: Account?) {
         generation = UUID()
-        api = next.map(Xtream.init)
+        api = next.map { Xtream($0) }
         account = next; catalog = CatalogSnapshot(); catalogRevision = UUID()
         favorites = []; history = []; favoriteTimes = [:]; historyRemoved = [:]; error = nil
         if let next { loadFavorites(next.id) }
@@ -243,7 +243,7 @@ final class LibraryStore {
         let values = Dictionary(uniqueKeysWithValues: keys.map { key in
             (key, SyncFavorite(on: favorites.contains(key), ts: favoriteTimes[key] ?? 0))
         })
-        let rows = history.prefix(200).map(SyncHistory.init)
+        let rows = history.prefix(200).map { SyncHistory($0) }
         return SyncPayload(history: rows, favs: values, removed: historyRemoved)
     }
 

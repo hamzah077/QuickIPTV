@@ -32,6 +32,27 @@ struct SyncHistory: Codable {
         season = entry.season; ep = entry.episode; format = entry.format
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case key, type, title, sub, image, url, seriesId, pos, dur, ts, season, ep, format
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        type = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        sub = try c.decodeIfPresent(String.self, forKey: .sub) ?? ""
+        image = try c.decodeIfPresent(String.self, forKey: .image) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        seriesId = try c.decodeIfPresent(String.self, forKey: .seriesId) ?? ""
+        pos = try c.decodeIfPresent(Double.self, forKey: .pos) ?? 0
+        dur = try c.decodeIfPresent(Double.self, forKey: .dur) ?? 0
+        ts = try c.decodeIfPresent(Int64.self, forKey: .ts) ?? 0
+        season = try c.decodeIfPresent(Int.self, forKey: .season) ?? 0
+        ep = try c.decodeIfPresent(Int.self, forKey: .ep) ?? 0
+        format = try c.decodeIfPresent(String.self, forKey: .format)
+    }
+
     func entry() -> ResumeEntry {
         let legacy = HistoryItem(key: key, type: type, title: title, sub: sub, image: image,
             url: "", seriesId: seriesId, pos: pos, dur: dur,
@@ -50,6 +71,7 @@ struct SyncPayload: Codable {
 final class LibrarySync {
     static let shared = LibrarySync()
     private(set) var busy = false
+    private var preferenceRevision = 0
     private(set) var message: String?
     @ObservationIgnored private var pending: Task<Void, Never>?
     nonisolated static func milliseconds(_ date: Date = Date()) -> Int64 {
@@ -65,12 +87,14 @@ final class LibrarySync {
     }
 
     func enabled(for id: String?) -> Bool {
+        _ = preferenceRevision
         guard let id else { return false }
         return UserDefaults.standard.bool(forKey: "gpt-sync:" + id)
     }
     func setEnabled(_ enabled: Bool, store: LibraryStore) {
         guard let id = store.account?.id else { return }
         UserDefaults.standard.set(enabled, forKey: "gpt-sync:" + id)
+        preferenceRevision &+= 1
         if enabled { schedule(store) }
         else { pending?.cancel(); message = nil }
     }
