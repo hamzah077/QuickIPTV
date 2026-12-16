@@ -644,6 +644,10 @@ struct PlayerOverlay: View {
 
     /// لوح Info / Continue Watching: الشرائح فوق ومحتواها تحتها (الفيديو يكمل وراه)
     @ViewBuilder private var vodPanel: some View {
+        if vsize != .regular && vtab == .recent { landscapeShelf } else { vodPanelStack }
+    }
+
+    @ViewBuilder private var vodPanelStack: some View {
         VStack(alignment: .leading, spacing: 14) {
             if vsize == .regular {
                 // عمودي (زي Apple TV): أزرار التشغيل تبقى فوق والقائمة تطلع من تحت
@@ -742,7 +746,8 @@ struct PlayerOverlay: View {
     /// صف «Continue Watching»: الحلقة التالية (للمسلسل) ثم اللي توقفت فيه من سجلك
     private struct RecentRow: Identifiable {
         let id: String; let title: String; let sub: String; let image: String
-        let play: () -> Void; let history: HistoryItem?
+        let progress: Double
+        let play: () -> Void; let details: () -> Void; let history: HistoryItem?
     }
 
     private func leftText(_ left: Double) -> String {
@@ -754,7 +759,8 @@ struct PlayerOverlay: View {
         var rows: [RecentRow] = []
         if let r = pc.req, r.type == "episode", pc.hasNext {
             rows.append(RecentRow(id: "next", title: r.title, sub: String(localized: "التالية · م\(r.season)، ح\(r.epNum + 1)"), image: r.image,
-                                  play: { vtab = nil; pc.learnManualNext(); pc.next() }, history: nil))
+                                  progress: 0, play: { vtab = nil; pc.learnManualNext(); pc.next() },
+                                  details: { openDetails(curVod) }, history: nil))
         }
         let cur = pc.req?.key
         for h in AppModel.shared.history.filter({ $0.type != "live" && $0.key != cur && $0.meaningful && !$0.finished }).sorted(by: { $0.ts > $1.ts }).prefix(12) {
@@ -762,84 +768,140 @@ struct PlayerOverlay: View {
             let sub = h.type == "episode"
                 ? String(localized: "متابعة · م\(h.season)، ح\(h.epNum) · باقي \(left)")
                 : String(localized: "متابعة · باقي \(left)")
-            rows.append(RecentRow(id: h.key, title: h.title, sub: sub, image: h.image, play: {
+            rows.append(RecentRow(id: h.key, title: h.title, sub: sub, image: h.image,
+                                  progress: h.dur > 0 ? min(h.pos / h.dur, 1) : 0, play: {
                 guard let u = URL(string: h.url) else { return }
                 vtab = nil
                 pc.play(PlayRequest(url: u, key: h.key, title: h.title, sub: h.sub, type: h.type, image: h.image,
                                     seriesId: h.seriesId, season: h.season, epNum: h.epNum, start: h.pos))
-            }, history: h))
+            }, details: { openDetails(vodFor(h)) }, history: h))
         }
         return rows
     }
 
+    private func vodFor(_ h: HistoryItem) -> Vod {
+        h.type == "episode"
+            ? Vod(id: h.seriesId, name: h.title, icon: h.image, categoryId: "", ext: "", rating: "", isSeries: true, added: 0)
+            : Vod(id: String(h.key.dropFirst(6)), name: h.title, icon: h.image, categoryId: "",
+                  ext: (h.url as NSString).pathExtension, rating: "", isSeries: false, added: 0)
+    }
+
+    /// «إلى صفحة العمل» من صف المتابعة: يقفل المشغل ويفتح صفحة الفلم/المسلسل
+    private func openDetails(_ v: Vod?) {
+        guard let v else { return }
+        vtab = nil
+        onFullscreen()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { DetailsNav.open(v) }
+    }
+
     private func rowMenu(_ r: RecentRow) -> some View {
         Menu {
-            Button { r.play() } label: { Label("تشغيل", systemImage: "play.fill") }
+            Button { r.play() } label: { Label(String(localized: "تشغيل"), systemImage: "play.fill") }
+            Button { r.details() } label: { Label(String(localized: "إلى صفحة العمل"), systemImage: "info.circle") }
             if let h = r.history {
-                Button(role: .destructive) { AppModel.shared.removeHistory(h); vtab = .recent } label: { Label(String(localized: "إزالة من المتابعة"), systemImage: "minus.circle") }
+                Button(role: .destructive) { AppModel.shared.removeHistory(h); vtab = .recent } label: { Label(String(localized: "إزالة من المتابعة"), systemImage: "xmark.circle") }
             }
-        } label: { Image(systemName: "ellipsis").font(.body.weight(.bold)).frame(width: 40, height: 40).contentShape(Rectangle()) }
+        } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).frame(width: 36, height: 36).contentShape(Rectangle()) }
+    }
+
+    private func cwBar(_ v: Double) -> some View {
+        Capsule().fill(.white.opacity(0.35)).frame(height: 3)
+            .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * v) } }
     }
 
     @ViewBuilder private var recentContent: some View {
         let rows = recentRows
         if rows.isEmpty {
             Text(String(localized: "ما فيه شي تكمله")).font(.footnote).foregroundStyle(.white.opacity(0.7))
-        } else if vsize == .regular {
-            // عمودي (زي Apple TV): قائمة صفوف — صورة صغيرة، الاسم، «متابعة · …»، «···»، وخط بين الصفوف
+        } else {
+            // عمودي (نفس المشغل الجديد): صورة ١٢٤×٧٠ بشريط تقدم، الاسم (سطرين)، «متابعة · …»، «···» (تشغيل / صفحة العمل / إزالة)
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                        Button { r.play() } label: {
-                            HStack(spacing: 12) {
-                                Poster(url: r.image, radius: 6).frame(width: 96, height: 54)
-                                    .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(.white.opacity(0.15), lineWidth: 0.5) }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(verbatim: r.title).font(.system(size: 15)).lineLimit(1)
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.white)
-                                            .frame(width: 20, height: 20).background(.white.opacity(0.2), in: Circle())
-                                        Text(verbatim: r.sub).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.62)).lineLimit(1)
+                        HStack(spacing: 12) {
+                            Button { r.play() } label: {
+                                HStack(spacing: 14) {
+                                    Poster(url: r.image, radius: 10).frame(width: 124, height: 70)
+                                        .overlay(alignment: .bottom) {
+                                            if r.progress > 0 { cwBar(r.progress).padding(.horizontal, 8).padding(.bottom, 6) }
+                                        }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(verbatim: r.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                        Text(verbatim: r.sub).font(.footnote).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                                     }
+                                    Spacer(minLength: 0)
                                 }
-                                Spacer(minLength: 6)
-                                rowMenu(r)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, 9).contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            rowMenu(r)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.vertical, 10)
                         .opacity(rowsIn ? 1 : 0).offset(y: rowsIn ? 0 : 22)
                         .animation(.calm(.smooth(duration: 0.45).delay(min(Double(i), 9) * 0.04)), value: rowsIn)
-                        Rectangle().fill(.white.opacity(0.16)).frame(height: 0.5).padding(.leading, 108)
+                        Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 138)
                     }
                 }
+                .padding(.bottom, 24)
             }
             .modifier(AtTopReader(atTop: $listAtTop))
             .contentMargins(.top, 54, for: .scrollContent)
             .scrollBounceBehavior(.basedOnSize)
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07)], startPoint: .top, endPoint: .bottom))
-        } else {
-            // أفقي: صف بطاقات ١٦:٩ (الصورة والاسم تحتها وسطر الحالة)
+        }
+    }
+
+    /// أفقي (نفس المشغل الجديد): الأزرار الوسط تختفي، والخلفية تغمق من تحت، ورف بطاقات ١٦:٩ (ارتفاعه ٠٫٣٦ من الشاشة) فوق الشرائح
+    private var landscapeShelf: some View {
+        let rows = recentRows
+        let shelfH = 0.36 * UIScreen.main.bounds.height
+        let thumbH = max(80, shelfH - 56)
+        let pad = max(28, max(Self.safe.left, Self.safe.right) + 8)
+        return VStack(alignment: .leading, spacing: 10) {
+            Spacer(minLength: 0)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    if rows.isEmpty {
+                        Text(String(localized: "ما فيه شي تكمله")).font(.subheadline.weight(.semibold)).frame(height: thumbH)
+                    }
                     ForEach(rows) { r in
                         Button { r.play() } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                Poster(url: r.image, radius: 10).frame(width: 210, height: 150)
+                                Poster(url: r.image, radius: 12).frame(width: thumbH * 16 / 9, height: thumbH)
                                     .overlay(alignment: .bottom) {
-                                        if let h = r.history, h.dur > 0 { ProgressView(value: min(h.pos / h.dur, 1)).tint(.white).padding(8) }
+                                        if r.progress > 0 { cwBar(r.progress).padding(.horizontal, 10).padding(.bottom, 8) }
                                     }
-                                Text(verbatim: r.title).font(.footnote.weight(.semibold)).lineLimit(1).frame(width: 210, alignment: .leading)
-                                Text(verbatim: r.sub).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1).frame(width: 210, alignment: .leading)
+                                Text(verbatim: r.title).font(.footnote.weight(.semibold)).lineLimit(1)
+                                Text(verbatim: r.sub).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                             }
+                            .frame(width: thumbH * 16 / 9, alignment: .leading)
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button { r.details() } label: { Label(String(localized: "إلى صفحة العمل"), systemImage: "info.circle") }
+                            if let h = r.history {
+                                Button(role: .destructive) { AppModel.shared.removeHistory(h) } label: { Label(String(localized: "إزالة من المتابعة"), systemImage: "xmark.circle") }
+                            }
+                        }
                     }
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
-            .padding(.top, 54)
+            .frame(height: shelfH)
+            HStack(spacing: 8) {
+                vodChip("Info", .info)
+                vodChip("Continue Watching", .recent)
+                Spacer(minLength: 0)
+            }
+            .glassGroup(spacing: 8)
         }
+        .foregroundStyle(.white)
+        .padding(.horizontal, pad).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .background(LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.85), location: 0.62)],
+                                   startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .onAppear { rowsIn = false; DispatchQueue.main.async { rowsIn = true } }
     }
 
     /// زر الصوت فوق يمين (زي Apple TV): دائرة زجاج — مكتوم/شغال
