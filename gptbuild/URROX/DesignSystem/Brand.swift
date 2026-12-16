@@ -8,20 +8,11 @@ enum Brand {
 
 struct CinemaArt: View {
     let source: String
+    var mode: ContentMode = .fill
     var body: some View {
         GeometryReader { g in
-            AsyncImage(url: URL(string: source)) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        Color.gray.opacity(0.18)
-                        Image(systemName: "film").font(.title2).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .frame(width: g.size.width, height: g.size.height)
-            .clipped()
+            CachedImage(url: source, size: g.size, contentMode: mode, placeholder: mode == .fill)
+                .clipped()
         }
         .accessibilityHidden(true)
     }
@@ -32,7 +23,7 @@ struct PosterTile: View {
     var width: CGFloat = 120
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            CinemaArt(source: vod.icon)
+            CinemaArt(source: TMDB.cachedPoster(vod) ?? vod.icon)
                 .frame(width: width, height: width * 1.5)
                 .clipShape(.rect(cornerRadius: Brand.corner))
             Text(vod.name).font(.caption.weight(.medium)).lineLimit(2)

@@ -46,11 +46,27 @@ targets:
           NSAllowsArbitraryLoads: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  URROXGPTUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: URROXUITests
+    dependencies:
+      - target: URROXGPT
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.urrox.gptbuild.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: URROXGPT
 schemes:
   URROXGPT:
     build:
       targets:
         URROXGPT: all
+        URROXGPTUITests: [test]
     run:
       config: Release
       enableGPUValidationMode: false
+    test:
+      targets:
+        - URROXGPTUITests

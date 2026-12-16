@@ -88,6 +88,16 @@ struct PlayerScreen: View {
         }
         .background(.black)
         .preferredColorScheme(.dark)
+        #if DEBUG
+        .overlay(alignment: .topLeading) {
+            if QAConfiguration.enabled {
+                Text("position=\(Int(session.position));engine=\(session.activeEngine.rawValue);id=\(session.sessionID.uuidString);tray=\(tray ? 1 : 0);failed=\(session.failure == nil ? 0 : 1);closing=\(session.closing ? 1 : 0)")
+                    .font(.system(size: 8)).foregroundStyle(.white)
+                    .padding(3).background(.black)
+                    .accessibilityIdentifier("qa.player.status").allowsHitTesting(false)
+            }
+        }
+        #endif
         .onAppear { scheduleHide() }
         .onDisappear { hideTask?.cancel() }
         .onChange(of: session.playing) { _, _ in scheduleHide() }
@@ -123,7 +133,7 @@ struct PlayerScreen: View {
     private var topBar: some View {
         ZStack(alignment: .topTrailing) {
             HStack {
-                GlassAction(symbol: "xmark", label: "Close Player") { close() }
+                GlassAction(symbol: "xmark", label: "Close Player") { close() }.accessibilityIdentifier("player.close")
                 Spacer()
                 if session.activeEngine == .avplayer {
                     RoutePicker().frame(width: 44, height: 44)
@@ -132,14 +142,14 @@ struct PlayerScreen: View {
                 GlassAction(symbol: session.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: "Volume") {
                     withAnimation(Brand.motion) { volumeOpen.toggle() }
                     scheduleHide()
-                }
+                }.accessibilityIdentifier("player.volume")
             }
             if volumeOpen {
                 HStack(spacing: 10) {
                     Button { session.toggleMute() } label: {
                         Image(systemName: session.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                             .frame(width: 36, height: 44)
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).accessibilityIdentifier("player.mute")
                     OutputVolume().frame(width: 138, height: 44)
                 }
                 .padding(.horizontal, 12)
@@ -185,8 +195,16 @@ struct PlayerScreen: View {
             } label: { Text("Continue Watching").font(.subheadline.weight(.medium)) }
                 .buttonStyle(.glass)
                 .tint(tray ? Color.white : Color.gray)
+                .accessibilityIdentifier("player.continue")
             if !session.isLive {
                 Menu {
+                    Menu("Audio") {
+                        ForEach(session.trackChoices(audio: true)) { track in Button(track.title) { session.selectTrack(track.id, audio: true) } }
+                    }
+                    Menu("Subtitles") {
+                        Button("Off") { session.selectTrack(nil, audio: false) }
+                        ForEach(session.trackChoices(audio: false)) { track in Button(track.title) { session.selectTrack(track.id, audio: false) } }
+                    }
                     ForEach([Float(0.5), 1, 1.25, 1.5, 2], id: \.self) { value in
                         Button(String(format: "%gx", value)) { session.setRate(value); scheduleHide() }
                     }
@@ -240,6 +258,9 @@ struct PlayerScreen: View {
     }
     private func scheduleHide() {
         hideTask?.cancel()
+        #if DEBUG
+        if QAConfiguration.enabled { return }
+        #endif
         guard session.playing, !tray, !volumeOpen, scrub == nil else { return }
         hideTask = Task {
             do { try await Task.sleep(for: .seconds(4)) } catch { return }

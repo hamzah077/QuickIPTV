@@ -13,10 +13,13 @@ struct HomeScreen: View {
         GeometryReader { g in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
+                    #if DEBUG
+                    if QAConfiguration.enabled { QALaunchPanel() }
+                    #endif
                     if !featured.isEmpty {
                         TabView(selection: $selection) {
                             ForEach(Array(featured.enumerated()), id: \.offset) { idx, vod in
-                                HeroCard(vod: vod).tag(idx)
+                                HeroCard(vod: vod, selected: selection == idx).tag(idx)
                             }
                         }
                         .tabViewStyle(.page(indexDisplayMode: .always))
@@ -67,13 +70,19 @@ struct HomeScreen: View {
 
 struct HeroCard: View {
     let vod: Vod
+    var selected = true
     @Environment(LibraryStore.self) private var store
+    @Environment(PlaybackSession.self) private var playback
+    @State private var backdrop = ""
+    @State private var logo = ""
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            CinemaArt(source: vod.icon)
+            CinemaArt(source: backdrop.isEmpty ? vod.icon : backdrop)
             LinearGradient(stops: [.init(color: .clear, location: 0.25), .init(color: .black.opacity(0.8), location: 0.78), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 12) {
-                Text(vod.name).font(.system(.largeTitle, design: .default, weight: .bold)).lineLimit(3)
+                if !logo.isEmpty {
+                    CinemaArt(source: logo, mode: .fit).frame(maxWidth: 300).frame(height: 100)
+                } else { Text(vod.name).font(.largeTitle.bold()).lineLimit(3) }
                 Text(vod.isSeries ? "TV Show" : "Movie").font(.subheadline).foregroundStyle(.white.opacity(0.75))
                 HStack(spacing: 10) {
                     ContentLink(vod: vod, origin: "hero") {
@@ -88,6 +97,13 @@ struct HeroCard: View {
                 }
             }.foregroundStyle(.white).padding(24).padding(.bottom, 30)
         }.clipped()
+        .task(id: selected) {
+            guard selected else { return }
+            let image = await TMDB.backdrop(vod)
+            if !Task.isCancelled, let image { withAnimation(.easeInOut(duration: 0.3)) { backdrop = image } }
+            let title = await TMDB.logo(vod)
+            if !Task.isCancelled, let title { logo = title }
+        }
     }
 }
 

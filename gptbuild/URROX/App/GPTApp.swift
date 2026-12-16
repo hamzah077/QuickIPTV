@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct GPTApp: App {
+    init() { MPVEngine.recoverFromCrash() }
     @State private var library = LibraryStore()
     @State private var playback = PlaybackSession()
     @AppStorage("language") private var language = "en"
@@ -38,5 +39,11 @@ struct RootView: View {
         }
         .animation(.spring(duration: 0.32, bounce: 0), value: playback.request != nil)
         .task(id: store.account?.id) { await store.restoreCatalog() }
+        #if DEBUG
+        .task {
+            guard QAConfiguration.enabled, store.account == nil else { return }
+            await store.signIn(server: QAConfiguration.code, user: QAConfiguration.user, password: QAConfiguration.password)
+        }
+        #endif
     }
 }

@@ -18,6 +18,7 @@ enum PlaybackEngine: String, CaseIterable, Identifiable {
 final class PlaybackSession {
     let av = AVPlayer()
     private(set) var request: PlayRequest?
+    private(set) var sessionID = UUID()
     private(set) var activeEngine: PlaybackEngine = .avplayer
     private(set) var position = 0.0
     private(set) var duration = 0.0
@@ -36,16 +37,16 @@ final class PlaybackSession {
     var isLive: Bool { request?.type == "live" }
     var hasVideo: Bool { request != nil }
 
-    func start(_ next: PlayRequest, store: LibraryStore) {
-        guard request == nil, !closing, ConnGate.streamIdle, !PersistentStream.rejected else { return }
+    func start(_ next: PlayRequest, store: LibraryStore, preferredEngine: PlaybackEngine? = nil) {
+        guard request == nil, !closing, !store.loading, ConnGate.streamIdle, !PersistentStream.rejected else { return }
         self.store = store
-        let preference = PlaybackEngine(rawValue: UserDefaults.standard.string(forKey: "enginePref") ?? "") ?? .automatic
+        let preference = preferredEngine ?? PlaybackEngine(rawValue: UserDefaults.standard.string(forKey: "enginePref") ?? "") ?? .automatic
         if preference == .automatic {
             let format = next.url.pathExtension.lowercased()
             activeEngine = ["m3u8", "mp4", "mov", "m4v"].contains(format) ? .avplayer : .mpv
         } else { activeEngine = preference }
         // Avoid speculative engine races: one chosen engine, no automatic retry/failover.
-        request = next; position = next.start; duration = 0; failure = nil
+        sessionID = UUID(); request = next; position = next.start; duration = 0; failure = nil
         buffering = true; playing = true; muted = false; rate = 1; reachedEnd = false
         sessionStarted = Date()
         UIApplication.shared.isIdleTimerDisabled = true
@@ -103,7 +104,7 @@ final class PlaybackSession {
             buffering = failure == nil && av.timeControlStatus == .waitingToPlayAtSpecifiedRate
             playing = av.timeControlStatus == .playing || buffering
         }
-        if buffering && Date().timeIntervalSince(sessionStarted) > 35 && position <= (request?.start ?? 0) {
+        if failure == nil && buffering && Date().timeIntervalSince(sessionStarted) > 35 && position <= (request?.start ?? 0) {
             failure = String(localized: "Playback is taking too long. Close the player before retrying.")
             buffering = false
             if activeEngine == .mpv { MPVEngine.shared.pause(true) } else { av.pause() }
@@ -133,6 +134,25 @@ final class PlaybackSession {
         if activeEngine == .mpv { MPVEngine.shared.setSpeed(value) }
         else if playing { av.rate = value }
     }
+    struct TrackChoice: Identifiable {
+        let id: String
+        let title: String
+    }
+    func trackChoices(audio: Bool) -> [TrackChoice] {
+        if activeEngine == .mpv {
+            return MPVEngine.shared.tracks().filter { $0.audio == audio }.map { TrackChoice(id: $0.id, title: $0.name) }
+        }
+        guard let group = av.currentItem?.asset.mediaSelectionGroup(forMediaCharacteristic: audio ? .audible : .legible) else { return [] }
+        return group.options.enumerated().map { TrackChoice(id: String($0.offset), title: $0.element.displayName) }
+    }
+    func selectTrack(_ id: String?, audio: Bool) {
+        if activeEngine == .mpv { MPVEngine.shared.select(id, audio: audio); return }
+        guard let item = av.currentItem,
+              let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: audio ? .audible : .legible) else { return }
+        if let id, let index = Int(id), group.options.indices.contains(index) { item.select(group.options[index], in: group) }
+        else if group.allowsEmptySelection { item.select(nil, in: group) }
+    }
+
     func save() {
         if let request { store?.record(request, position: position, duration: duration) }
     }
