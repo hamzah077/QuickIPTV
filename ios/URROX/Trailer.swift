@@ -82,7 +82,7 @@ private struct TrailerWeb: UIViewRepresentable {
     }
 
     static func html(_ id: String) -> String { """
-<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%}</style></head>
 <body><div id="p"></div>
@@ -327,7 +327,7 @@ struct HeroTrailer: UIViewRepresentable {
 
     /// الفيديو ١٦:٩ يتعبى بمكان الصورة (أطول ٢٠٪ = عنوان يوتيوب فوق وشعاره تحت برا) وبالنص
     static func html(_ id: String, cc: Bool = false) -> String { """
-<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="preconnect" href="https://www.youtube.com"><link rel="preconnect" href="https://i.ytimg.com"><link rel="preconnect" href="https://www.google.com">
 <style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
