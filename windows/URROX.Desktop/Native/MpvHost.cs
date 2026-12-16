@@ -19,7 +19,7 @@ public sealed class MpvHost : HwndHost
 
     protected override HandleRef BuildWindowCore(HandleRef parent)
     {
-        hwnd = CreateWindowEx(0, "static", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+        hwnd = CreateWindowEx(0, "static", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | 0x4 /* SS_BLACKRECT */,
             0, 0, 100, 100, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         SetClassBlack(hwnd);
         Player = new MpvPlayer(hwnd, live);

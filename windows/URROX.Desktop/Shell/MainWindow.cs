@@ -493,7 +493,7 @@ public class MainWindow : Window
             root.Margin = new Thickness(0);
             var m = MonitorRect();
             var from = new Rect(Left, Top, ActualWidth, ActualHeight);
-            var smooth = WindowState == WindowState.Normal && !Motion.Reduced;
+            var smooth = false;
             WindowState = WindowState.Normal;
             Topmost = true;
             if (smooth) AnimateBounds(from, m); else { Left = m.Left; Top = m.Top; Width = m.Width; Height = m.Height; }
@@ -501,7 +501,7 @@ public class MainWindow : Window
         else
         {
             var from = new Rect(Left, Top, ActualWidth, ActualHeight);
-            var smooth = restoreState == WindowState.Normal && !Motion.Reduced;
+            var smooth = false;
             titleBar.Visibility = Visibility.Visible;
             body.Visibility = Visibility.Visible;
             if (smooth)

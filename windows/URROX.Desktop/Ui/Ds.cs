@@ -249,6 +249,13 @@ public static class Ds
         var m = Menu(items);
         m.PlacementTarget = anchor;
         m.Placement = PlacementMode.Bottom;
+        m.MinWidth = 210;
+        try
+        {
+            var win = Window.GetWindow(anchor);
+            if (win != null && anchor.TranslatePoint(new Point(0, 0), win).X > win.ActualWidth * 0.6) m.HorizontalOffset = anchor.ActualWidth - 210;
+        }
+        catch { }
         m.IsOpen = true;
     }
 

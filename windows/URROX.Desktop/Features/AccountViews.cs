@@ -187,10 +187,14 @@ public class AccountView : View
         void Row(string k, string v, string brush = "Text")
         {
             var g = new Grid { Height = 46 };
-            g.Children.Add(Ds.T(k, 14.5, "Text2"));
-            var t = Ds.T(v, 14.5, brush, FontWeights.SemiBold); t.HorizontalAlignment = HorizontalAlignment.Right;
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 150 });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            var lbl = Ds.T(k, 14.5, "Text2"); lbl.VerticalAlignment = VerticalAlignment.Center;
+            g.Children.Add(lbl);
+            var t = Ds.T(v, 14.5, brush, FontWeights.SemiBold); t.HorizontalAlignment = HorizontalAlignment.Right; t.VerticalAlignment = VerticalAlignment.Center;
+            t.Margin = new Thickness(24, 0, 0, 0);
+            Grid.SetColumn(t, 1);
             g.Children.Add(t);
-            ((TextBlock)g.Children[0]).VerticalAlignment = t.VerticalAlignment = VerticalAlignment.Center;
             if (rows.Children.Count > 0) rows.Children.Add(Ds.Divider(0));
             rows.Children.Add(g);
         }
@@ -206,7 +210,7 @@ public class AccountView : View
         var hosts = acc.Hosts;
         if (hosts.Count > 1) Row(Loc.T("Server address or code"), $"{hosts.Count} ×");
         var card = Ds.Card(rows, 14, new Thickness(18, 6, 18, 6));
-        card.Margin = new Thickness(pad, 0, pad, 18); card.MaxWidth = 720; card.HorizontalAlignment = HorizontalAlignment.Left;
+        card.Margin = new Thickness(pad, 0, pad, 18); card.MinWidth = 480; card.MaxWidth = 720; card.HorizontalAlignment = HorizontalAlignment.Left;
         col.Children.Add(card);
         var acts = new WrapPanel { Margin = new Thickness(pad, 0, pad, 40) };
         void A(string glyph, string t, Action a, string style = "Soft") { var b = Ds.Btn(Ds.IconText(glyph, Loc.T(t), 13.5), style, a); b.Margin = new Thickness(0, 0, 10, 10); acts.Children.Add(b); }
