@@ -38,6 +38,8 @@ final class PlayerController {
     private(set) var buffering = false
     private(set) var failed: String?
     var fullscreen = false
+    /// لوح Info / Continue Watching مفتوح (عمودي): الصورة تطلع لفوق وتفسح للقائمة (نفس الجديد)
+    var cwTray = false
     /// ملء الشاشة: سحب الإغلاق لتحت — الفيديو يتبع إصبعك (نقاط)
     var dismissDy: CGFloat = 0
     /// المشغل الصغير تحت (الجوال): سحبت الصفحة لتحت أو طلعت من المباشر وهو شغال

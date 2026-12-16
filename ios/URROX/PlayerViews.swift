@@ -297,6 +297,10 @@ struct PlayerOverlay: View {
         .animation(.calm(.smooth(duration: 0.4)), value: toast)
         .onAppear { scheduleHide() }
         .onChange(of: visible) { _, v in if !v { vtab = nil } }
+        .onChange(of: vtab) { _, t in
+            withAnimation(.calm(.spring(duration: 0.3, bounce: 0.06))) { pc.cwTray = t != nil && vsize == .regular && !compact }
+        }
+        .onDisappear { pc.cwTray = false }
         // ملء الشاشة: القائمة داخل المشغل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
         .overlay {
             if menu == .main && !compact { optionsPanel.transition(.opacity) }          // لوح زجاج: الصوت والترجمة والسرعة كبسولات
@@ -602,7 +606,7 @@ struct PlayerOverlay: View {
         let on = vtab == tab
         return Button {
             hideTask?.cancel()
-            withAnimation(.calm(.smooth(duration: 0.45))) { vtab = on ? nil : tab }
+            withAnimation(.calm(.spring(duration: 0.3, bounce: 0.06))) { vtab = on ? nil : tab }
             if on { scheduleHide() }
         } label: {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
@@ -629,6 +633,15 @@ struct PlayerOverlay: View {
         }
     }
 
+    /// مواضع لوح المتابعة عمودي (نسب من طول الشاشة، مقاسة من تسجيل المرجع): مركز الصورة والأزرار ٠٫٢٧، وأول الشرائح ٠٫٤٤
+    private var trayPads: (top: CGFloat, bottom: CGFloat) {
+        let H = UIScreen.main.bounds.height
+        let start = Self.safe.top + 6 + 46 + 14            // تحت الشريط العلوي + حشوة اللوح
+        let top = max(16, 0.27 * H - start - 36)           // نص ارتفاع الأزرار (٧٢)
+        let bottom = max(14, 0.44 * H - start - top - 72 - 14)
+        return (top, bottom)
+    }
+
     /// لوح Info / Continue Watching: الشرائح فوق ومحتواها تحتها (الفيديو يكمل وراه)
     @ViewBuilder private var vodPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -641,7 +654,7 @@ struct PlayerOverlay: View {
                 }
                 .glassGroup(spacing: 30)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 36).padding(.bottom, 22)
+                .padding(.top, trayPads.top).padding(.bottom, trayPads.bottom)
                 .environment(\.layoutDirection, .leftToRight)
             }
             // الأزرار مثبتة فوق، والقائمة تتمرر من تحتها (زي Apple TV)
@@ -676,7 +689,7 @@ struct PlayerOverlay: View {
             .onEnded { d in
                 let close = panelDrag > 80 || (panelDrag > 20 && d.predictedEndTranslation.height > 260)
                 if close {
-                    withAnimation(.calm(.smooth(duration: 0.45))) { vtab = nil; panelDrag = 0 }
+                    withAnimation(.calm(.spring(duration: 0.3, bounce: 0.06))) { vtab = nil; panelDrag = 0 }
                     scheduleHide()
                 } else {
                     withAnimation(.calm(.smooth(duration: 0.45))) { panelDrag = 0 }
@@ -1568,6 +1581,7 @@ struct FullscreenPlayer: View {
                 ZStack {
                     Color.black
                     VideoSurface(active: true)
+                        .offset(y: pc.cwTray ? -0.23 * H : 0)          // لوح المتابعة مفتوح: الصورة تطلع لـ ٠٫٢٧ من الشاشة
                     // الأزرار بعد ما يخلص التكبير (قبل: تنرتب من جديد مع كل فريم وهو يكبر = تقطيع)
                     if shown && settled && pc.fsDrag == nil {
                         // المباشر من صفحة القناة: السحب لتحت يرجعك للصفحة بحركة وحدة (✕ يقفل)
