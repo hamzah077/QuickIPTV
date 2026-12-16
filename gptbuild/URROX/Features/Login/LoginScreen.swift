@@ -33,6 +33,16 @@ struct LoginScreen: View {
                     }
                     .buttonStyle(.glassProminent)
                     .disabled(store.connecting)
+                    if !store.accounts.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Saved Accounts").font(.headline)
+                            ForEach(store.accounts) { account in
+                                Button { store.selectAccount(account.id) } label: {
+                                    Label(account.name, systemImage: "person.crop.circle").frame(maxWidth: .infinity, alignment: .leading)
+                                }.buttonStyle(.glass).disabled(store.connecting)
+                            }
+                        }
+                    }
                 }
                 .padding(30).frame(maxWidth: 440).frame(maxWidth: .infinity)
                 .frame(minHeight: g.size.height)

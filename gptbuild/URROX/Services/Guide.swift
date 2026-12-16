@@ -10,25 +10,28 @@ final class Guide {
     static let shared = Guide()
 
     private nonisolated static let ttl: TimeInterval = 12 * 3600
-    private static let urlsKey = "epgUrls"
+    private var accountID: String?
+    private var scopeVersion = UUID()
+    private var urlsKey: String { "epgUrls:" + (accountID ?? "none") }
+    private var mapKey: String { "epgMap:" + (accountID ?? "none") }
 
     /// روابط الأدلة (تنضاف يدوي من الإعدادات ← دليل البرامج)
-    var urls: [String] = UserDefaults.standard.stringArray(forKey: Guide.urlsKey) ?? [] {
-        didSet { UserDefaults.standard.set(urls, forKey: Guide.urlsKey) }
+    var urls: [String] = [] {
+        didSet { if accountID != nil { UserDefaults.standard.set(urls, forKey: urlsKey) } }
     }
     /// وقت آخر تعديل على الروابط (للمزامنة: الأحدث يفوز) — روابط قديمة بدون وقت = 1، ولا شي = 0
     var urlsTs: Int64 {
-        let t = (UserDefaults.standard.object(forKey: "epgUrlsTs") as? NSNumber)?.int64Value ?? 0
+        let t = (UserDefaults.standard.object(forKey: ("epgUrlsTs:" + (accountID ?? "none"))) as? NSNumber)?.int64Value ?? 0
         return t > 0 ? t : (urls.isEmpty ? 0 : 1)
     }
     private func touchUrls() {
-        UserDefaults.standard.set(NSNumber(value: Int64(Date().timeIntervalSince1970 * 1000)), forKey: "epgUrlsTs")
+        UserDefaults.standard.set(NSNumber(value: Int64(Date().timeIntervalSince1970 * 1000)), forKey: ("epgUrlsTs:" + (accountID ?? "none")))
     }
     /// المزامنة: روابط من جهاز ثاني (بوقتها) — والدليل ينعاد تحميله
     func applySynced(_ list: [String], ts: Int64) {
-        guard list != urls else { UserDefaults.standard.set(NSNumber(value: ts), forKey: "epgUrlsTs"); return }
+        guard list != urls else { UserDefaults.standard.set(NSNumber(value: ts), forKey: ("epgUrlsTs:" + (accountID ?? "none"))); return }
         urls = list
-        UserDefaults.standard.set(NSNumber(value: ts), forKey: "epgUrlsTs")
+        UserDefaults.standard.set(NSNumber(value: ts), forKey: ("epgUrlsTs:" + (accountID ?? "none")))
         Task { await load(force: true) }
     }
     /// حالة الدليل للإعدادات
@@ -59,10 +62,18 @@ final class Guide {
     @ObservationIgnored private var loading = false
 
     /// الربط اليدوي: stream_id → قناة الدليل ("" = بدون دليل) — الضغط المطول على القناة
-    private(set) var manual: [String: String] = (UserDefaults.standard.dictionary(forKey: "epgMap") as? [String: String]) ?? [:]
+    private(set) var manual: [String: String] = [:]
+
+    func selectAccount(_ id: String?) {
+        guard accountID != id else { return }
+        accountID = id; scopeVersion = UUID()
+        urls = id == nil ? [] : (UserDefaults.standard.stringArray(forKey: urlsKey) ?? [])
+        manual = id == nil ? [:] : (UserDefaults.standard.dictionary(forKey: mapKey) as? [String: String] ?? [:])
+        data = GuideData(); cache = [:]; status = ""; version += 1
+    }
     func link(_ ch: Channel, to cid: String?) {
         if let cid { manual[ch.id] = cid } else { manual.removeValue(forKey: ch.id) }
-        UserDefaults.standard.set(manual, forKey: "epgMap")
+        UserDefaults.standard.set(manual, forKey: mapKey)
         version += 1
     }
     /// قنوات الدليل (للربط اليدوي): المعرف والاسم
@@ -88,13 +99,14 @@ final class Guide {
 
     /// يحمل الدليل: المحفوظ بالجهاز أول (لو جديد)، وإلا من النت — كله بالخلفية
     func load(force: Bool = false) async {
-        guard !loading else { return }
+        guard !loading, let accountID else { return }
+        let token = scopeVersion
         loading = true; busy = true
         defer { loading = false; busy = false }
         let list = urls
         let parsed = await Task.detached(priority: .utility) { () -> (GuideData, Int) in
             let fm = FileManager.default
-            guard let dir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("guide", isDirectory: true) else { return (GuideData(), 0) }
+            guard let dir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("guide", isDirectory: true).appendingPathComponent(accountID, isDirectory: true) else { return (GuideData(), 0) }
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let files = list.map { u in (u, dir.appendingPathComponent(Guide.fileName(u))) }
             // ملفات الأدلة اللي انحذفت روابطها (والقديمة كلها): تنمسح
@@ -118,6 +130,7 @@ final class Guide {
             }
             return (GuideData.parse(datas), errors)
         }.value
+        guard token == scopeVersion else { return }
         data = parsed.0
         cache = [:]
         version += 1

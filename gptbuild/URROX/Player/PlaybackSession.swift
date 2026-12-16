@@ -34,11 +34,14 @@ final class PlaybackSession {
     @ObservationIgnored private var sessionStarted = Date.distantPast
     @ObservationIgnored private var reachedEnd = false
 
+    @ObservationIgnored private var engineOpened = false
+
     var isLive: Bool { request?.type == "live" }
     var hasVideo: Bool { request != nil }
 
     func start(_ next: PlayRequest, store: LibraryStore, preferredEngine: PlaybackEngine? = nil) {
-        guard request == nil, !closing, !store.loading, ConnGate.streamIdle, !PersistentStream.rejected else { return }
+        guard request == nil, !closing, ConnGate.streamIdle,
+              (next.url.isFileURL || !PersistentStream.rejected), store.beginMedia() else { return }
         self.store = store
         let preference = preferredEngine ?? PlaybackEngine(rawValue: UserDefaults.standard.string(forKey: "enginePref") ?? "") ?? .automatic
         if preference == .automatic {
@@ -48,7 +51,7 @@ final class PlaybackSession {
         // Avoid speculative engine races: one chosen engine, no automatic retry/failover.
         sessionID = UUID(); request = next; position = next.start; duration = 0; failure = nil
         buffering = true; playing = true; muted = false; rate = 1; reachedEnd = false
-        sessionStarted = Date()
+        sessionStarted = Date(); engineOpened = false
         UIApplication.shared.isIdleTimerDisabled = true
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -59,10 +62,11 @@ final class PlaybackSession {
                 self.playing = false; self.buffering = false; self.reachedEnd = !failed
                 if failed { self.failure = String(localized: "Playback stopped. Check your connection or engine settings.") }
             }
-            let progressive = next.type != "live" && ["mp4","mkv","avi","mov","m4v","webm"].contains(next.url.pathExtension.lowercased())
+            let progressive = !next.url.isFileURL && next.type != "live" && ["mp4","mkv","avi","mov","m4v","webm"].contains(next.url.pathExtension.lowercased())
             guard engine.load(next.url, start: next.start, parallel: progressive) else {
                 failure = String(localized: "Could not initialize MPV."); buffering = false; playing = false; return
             }
+            engineOpened = true
             engine.mute(false); engine.setSpeed(1)
         } else {
             av.isMuted = false
@@ -161,7 +165,7 @@ final class PlaybackSession {
         guard request != nil, !closing else { return }
         closing = true; ticker?.cancel(); ticker = nil
         save()
-        if activeEngine == .mpv {
+        if activeEngine == .mpv && engineOpened {
             let engine = MPVEngine.shared
             engine.onEnd = nil
             idleAcknowledged = false
@@ -188,6 +192,7 @@ final class PlaybackSession {
             try? await Task.sleep(for: .seconds(1))
         }
         playing = false; buffering = false; request = nil; closing = false
+        store?.endMedia()
         UIApplication.shared.isIdleTimerDisabled = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

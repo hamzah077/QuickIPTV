@@ -134,9 +134,10 @@ struct SettingsScreen: View {
         Form {
             Section("Account") {
                 if let account = store.account { Text(account.name) }
-                Button("Refresh Library") { Task { await store.refresh() } }.disabled(store.loading)
+                NavigationLink("Manage Accounts") { AccountsScreen() }
+                Button("Refresh Library") { Task { await store.refresh() } }.disabled(store.loading || store.mediaBusy)
                 if store.loading { ProgressView(store.phase) }
-                Button("Sign out", role: .destructive) { store.signOut() }.disabled(store.loading)
+                Button("Sign out", role: .destructive) { store.signOut() }.disabled(store.loading || store.mediaBusy)
             }
             Section("Appearance") {
                 Picker("Language", selection: $language) {
@@ -152,6 +153,7 @@ struct SettingsScreen: View {
                 }
             }
             Section("Library") {
+                NavigationLink("Downloads") { DownloadsScreen() }
                 NavigationLink("History") { HistoryScreen() }
                 NavigationLink("Favorites") { FavoritesScreen() }
                 NavigationLink("Program Guide") { GuideSettingsScreen() }

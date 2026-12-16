@@ -30,6 +30,8 @@ actor CatalogDisk {
 @MainActor @Observable
 final class LibraryStore {
     private(set) var account: Account?
+    private(set) var accounts: [Account] = []
+    private(set) var mediaBusy = false
     private(set) var catalog = CatalogSnapshot()
     private(set) var loading = false
     private(set) var connecting = false
@@ -42,12 +44,15 @@ final class LibraryStore {
     @ObservationIgnored private var generation = UUID()
 
     init() {
-        account = CredentialVault.load()
+        let saved = CredentialVault.load()
+        accounts = saved.accounts
+        account = accounts.first { $0.id == saved.selectedID }
         if let account { api = Xtream(account); loadFavorites(account.id) }
+        Guide.shared.selectAccount(account?.id)
     }
 
-    func signIn(server: String, user: String, password: String) async {
-        guard !connecting else { return }
+    func signIn(server: String, user: String, password: String, displayName: String = "") async {
+        guard !connecting, !loading, !mediaBusy else { return }
         error = nil
         let servers = ServerCodes.resolve(server).filter {
             guard let url = URL(string: $0), let host = url.host, !host.isEmpty else { return false }
@@ -58,16 +63,19 @@ final class LibraryStore {
         }
         connecting = true
         defer { connecting = false }
-        var next = Account(name: user, server: first, username: user, password: password, alts: Array(servers.dropFirst()))
+        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var next = Account(name: name.isEmpty ? user : name, server: first, username: user, password: password, alts: Array(servers.dropFirst()))
+        if let old = accounts.first(where: { $0.username == user && !$0.servers.filter(servers.contains).isEmpty }) { next.id = old.id }
         let client = Xtream(next)
         do {
             _ = try await client.login()
             next.server = client.base
             next.alts = servers.filter { $0 != client.base }
-            try CredentialVault.save(next)
-            generation = UUID()
-            api = client; account = next; catalog = CatalogSnapshot()
-            loadFavorites(next.id)
+            var updated = accounts.filter { $0.id != next.id }
+            updated.append(next)
+            try CredentialVault.save(AccountCollection(accounts: updated, selectedID: next.id))
+            accounts = updated
+            activate(next)
         } catch {
             self.error = String(localized: "Sign-in failed. Check your subscription or server connection.")
         }
@@ -84,7 +92,7 @@ final class LibraryStore {
     }
 
     func refresh() async {
-        guard let api, let account, !loading else { return }
+        guard let api, let account, !loading, !connecting, !mediaBusy else { return }
         let token = generation
         loading = true; error = nil
         defer { if generation == token { loading = false; phase = "" } }
@@ -115,11 +123,50 @@ final class LibraryStore {
         }
     }
 
-    func signOut() {
-        guard !loading, !connecting else { return }
-        generation = UUID(); CredentialVault.clear()
-        account = nil; api = nil; catalog = CatalogSnapshot(); catalogRevision = UUID(); favorites = []; history = []; error = nil
+    private func activate(_ next: Account?) {
+        generation = UUID()
+        api = next.map(Xtream.init)
+        account = next; catalog = CatalogSnapshot(); catalogRevision = UUID()
+        favorites = []; history = []; error = nil
+        if let next { loadFavorites(next.id) }
+        Guide.shared.selectAccount(next?.id)
     }
+
+    func selectAccount(_ id: String) {
+        guard !loading, !connecting, !mediaBusy, let next = accounts.first(where: { $0.id == id }), next.id != account?.id else { return }
+        do {
+            try CredentialVault.save(AccountCollection(accounts: accounts, selectedID: id))
+            activate(next)
+        } catch { self.error = String(localized: "Could not securely save account.") }
+    }
+
+    func removeAccount(_ id: String) {
+        guard !loading, !connecting, !mediaBusy else { return }
+        let updated = accounts.filter { $0.id != id }
+        let selected = account?.id == id ? nil : account?.id
+        do {
+            try CredentialVault.save(AccountCollection(accounts: updated, selectedID: selected))
+            accounts = updated
+            if selected == nil { activate(nil) }
+        } catch { self.error = String(localized: "Could not securely save account.") }
+    }
+
+    func signOut() {
+        guard !loading, !connecting, !mediaBusy else { return }
+        do {
+            try CredentialVault.save(AccountCollection(accounts: accounts, selectedID: nil))
+            activate(nil)
+        } catch { self.error = String(localized: "Could not securely save account.") }
+    }
+
+    // Main-actor lease covers AVPlayer, MPV and foreground downloads, including teardown.
+    // An engine-specific HTTP gate remains responsible for individual MPV requests.
+    func beginMedia() -> Bool {
+        guard account != nil, !mediaBusy, !loading, !connecting else { return false }
+        mediaBusy = true
+        return true
+    }
+    func endMedia() { mediaBusy = false }
 
     static func key(_ vod: Vod) -> String { (vod.isSeries ? "series:" : "movie:") + vod.id }
     func toggle(_ vod: Vod) {

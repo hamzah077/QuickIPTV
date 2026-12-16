@@ -43,6 +43,8 @@ struct DetailScreen: View {
                         } label: { Label("Play First Episode", systemImage: "play.fill").frame(maxWidth: .infinity).padding(.vertical, 6) }
                             .buttonStyle(.glassProminent).accessibilityIdentifier("detail.play")
                     }
+                    if let request = store.movieRequest(vod) { OfflineAction(request: request) }
+                    if let message = DownloadCenter.shared.message { Text(message).font(.caption).foregroundStyle(.secondary) }
                     if let key = teaserKeys.first, let url = URL(string: "https://www.youtube.com/watch?v=" + key) {
                         Link(destination: url) { Label("Watch Teaser", systemImage: "film") }.buttonStyle(.glass)
                     }
@@ -59,6 +61,9 @@ struct DetailScreen: View {
                                         Text(episode.duration).font(.caption).foregroundStyle(.secondary)
                                     }.frame(width: 200, alignment: .leading)
                                     }.buttonStyle(.plain)
+                                    .contextMenu {
+                                        if let request = store.episodeRequest(episode, series: vod) { OfflineAction(request: request) }
+                                    }
                                 }
                             }
                         }.scrollIndicators(.hidden)
@@ -99,7 +104,7 @@ struct DetailScreen: View {
                 } else { info = try await api.vodInfo(vod.id) }
                 guard !Task.isCancelled else { return }
                 plot = info.str("plot")
-                backdrop = (info["backdrop_path"] as? [String])?.first ?? ""
+                if backdrop.isEmpty, let image = (info["backdrop_path"] as? [String])?.first { backdrop = image }
             } catch { if !Task.isCancelled { failed = true } }
             loading = false
         }

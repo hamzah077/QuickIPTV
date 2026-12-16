@@ -14,6 +14,10 @@ struct MainNavigation: View {
             Tab("Series", systemImage: "tv") { SectionStack { BrowseScreen(series: true) } }
             Tab("Favorites", systemImage: "heart") { SectionStack { FavoritesScreen() } }
                 .tabPlacement(.sidebarOnly)
+            Tab("Downloads", systemImage: "arrow.down.circle") { SectionStack { DownloadsScreen() } }
+                .tabPlacement(.sidebarOnly)
+            Tab("History", systemImage: "clock") { SectionStack { HistoryScreen() } }
+                .tabPlacement(.sidebarOnly)
             Tab("Settings", systemImage: "gearshape") { SectionStack { SettingsScreen() } }
                 .tabPlacement(.sidebarOnly)
             Tab(role: .search) { SectionStack { SearchScreen() } }

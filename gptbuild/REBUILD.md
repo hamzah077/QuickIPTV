@@ -61,3 +61,8 @@ The owner revoked simulator/account testing authorization. The workflow now runs
 - Added history page and credential-free local JSON backup/merge of history and favorites; cross-platform restore of playback URLs and full settings/sync compatibility still need verification.
 - Hardened API credential path encoding, cache policy, cancellation checks and malformed catalog handling. Disabled loading/saving persistent media edge-cache records until redirect credential persistence can be redesigned.
 - No account/simulator testing. Static syntax review only; no claim of SDK compilation, visual equivalence, or complete parity. Downloads, multiple accounts, full Cloudflare sync, integrated teaser, PiP and complete localization remain pending.
+
+## Fifth pass — accounts and offline media (static only)
+- Keychain account collection with migration of the initial single-account record, saved-account switching, addition, sign-out and confirmed removal. Catalog, history, favorites and search history stay account scoped; XMLTV sources and mapping now scoped to account too.
+- Added one main-actor media lease shared by playback and downloads, retained through stop/cancellation. New download center uses one foreground transfer, explicit cancellation, response and size checks, protected local files, account-scoped listing and offline playback. No automatic retry or IPTV request is made by the build workflow. Background transfers, pause/resume byte recovery, and provider restrictions are not yet validated or implemented; only single-file VOD is accepted.
+- Added downloads UI, movie/episode actions and sidebar navigation. Existing account data remains in the independent bundle. Static source review is not an SDK type-check or functional test.
