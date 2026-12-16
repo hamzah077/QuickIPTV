@@ -82,7 +82,7 @@ public class LoginView : View
         box.Resources["StrokeStrong"] = new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)); box.Resources["FieldFocus"] = new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF));
         box.Resources["Hover"] = Dk.Hover; box.Resources["Pressed"] = Dk.Hover;
         Children.Add(new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        if (MainWindow.Current?.Top != null && Store.Current != null)
+        if (MainWindow.Current?.TopView != null && Store.Current != null)
         {
             var back = Ds.Glass(Loc.Arabic ? G.Forward : G.Back, Loc.T("Back"), () => MainWindow.Current.GoBack(), 44, 15);
             back.HorizontalAlignment = HorizontalAlignment.Left; back.VerticalAlignment = VerticalAlignment.Top; back.Margin = new Thickness(24);

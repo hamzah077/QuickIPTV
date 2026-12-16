@@ -88,12 +88,12 @@ public class PlayerView : Grid
             w.PlayerLayer.Visibility = Visibility.Visible;
             w.PlayerLayer.Opacity = 0;
             Motion.Fade(w.PlayerLayer, 1, Motion.Base);
-            Current.Top?.OnHidden();
+            Current.TopView?.OnHidden();
         }
         Current.Start(r);
     }
 
-    View Top => MainWindow.Current.Top;
+    View TopView => MainWindow.Current.TopView;
 
     void Start(PlayRequest r)
     {
@@ -190,7 +190,7 @@ public class PlayerView : Grid
             w.PlayerLayer.Children.Remove(this);
             if (Current == null) w.PlayerLayer.Visibility = Visibility.Collapsed;
         });
-        w.Top?.OnShown();
+        w.TopView?.OnShown();
         Sync.Kick(500);
     }
 

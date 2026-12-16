@@ -343,7 +343,7 @@ public class MainWindow : Window
 
     // ───────── navigation
 
-    public View Top => stacks.TryGetValue(Section, out var s) && s.Count > 0 ? s[^1] : null;
+    public View TopView => stacks.TryGetValue(Section, out var s) && s.Count > 0 ? s[^1] : null;
 
     public void Navigate(string section)
     {
@@ -414,7 +414,7 @@ public class MainWindow : Window
     void PopToRoot()
     {
         while (stacks.TryGetValue(Section, out var s) && s.Count > 1) { var t = s[^1]; s.RemoveAt(s.Count - 1); content.Children.Remove(t); t.OnHidden(); t.OnClosed(); }
-        if (Top is View v) { v.Visibility = Visibility.Visible; v.Opacity = 1; v.OnShown(); }
+        if (TopView is View v) { v.Visibility = Visibility.Visible; v.Opacity = 1; v.OnShown(); }
     }
 
     /// <summary>Search: Ctrl+K / Ctrl+F or the hero's search button</summary>
@@ -422,7 +422,7 @@ public class MainWindow : Window
     {
         Navigate("search");
         PopToRoot();
-        (Top as SearchView)?.Activate();
+        (TopView as SearchView)?.Activate();
     }
 
     // ───────── keyboard
@@ -432,7 +432,7 @@ public class MainWindow : Window
         var typing = Keyboard.FocusedElement is TextBox or PasswordBox;
         if (PlayerView.Current != null && PlayerView.Current.HandleKey(e, typing)) { e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Control && (e.Key == Key.K || e.Key == Key.F)) { e.Handled = true; OpenSearch(); return; }
-        if (Top?.HandleKey(e) == true) { e.Handled = true; return; }
+        if (TopView?.HandleKey(e) == true) { e.Handled = true; return; }
         if (e.Key == Key.Escape || (e.Key == Key.Back && !typing) || (e.Key == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt))
         {
             if (GoBack()) e.Handled = true;
