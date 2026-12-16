@@ -123,9 +123,13 @@ struct HeroMediaButtons: View {
     var body: some View {
         HStack(spacing: 0) {
             Button { cc.on.toggle() } label: {
+                // أبيض دايم مثل أيقونة الصوت: شغالة = فقاعة ممتلئة، مطفية = فقاعة بخط مائل
                 Image(systemName: cc.on ? "captions.bubble.fill" : "captions.bubble")
                     .font(.system(size: size * 0.4, weight: .semibold))
-                    .foregroundStyle(cc.on ? Color.yellow : Color.white)
+                    .foregroundStyle(.white)
+                    .overlay {
+                        if !cc.on { Capsule().fill(.white).frame(width: 2, height: size * 0.5).rotationEffect(.degrees(-45)) }
+                    }
                     .frame(width: size, height: size).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

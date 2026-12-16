@@ -83,7 +83,7 @@ object HeroTeaser {
         ccButtons.forEach { r -> r.get()?.let { paintCC(it) } }
     }
     private fun paintCC(b: android.widget.FrameLayout) {
-        (b.getChildAt(0) as? android.widget.TextView)?.setTextColor(if (Store.heroCC) 0xFFFFD60A.toInt() else -0x1)
+        (b.getChildAt(0) as? android.widget.ImageView)?.setImageResource(if (Store.heroCC) R.drawable.ic_hero_cc_on else R.drawable.ic_hero_cc_off)
         b.contentDescription = if (Store.heroCC) "إيقاف الترجمة" else "تشغيل الترجمة"
     }
     /** زر الترجمة CC (دائرة زجاج غامقة جنب زر الصوت) — مخفي لين يشتغل التيزر */
@@ -93,9 +93,9 @@ object HeroTeaser {
             shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x8C1C1C1E.toInt()); setStroke((d).toInt(), 0x33FFFFFF)
         }
         isClickable = true; isFocusable = true; visibility = View.GONE; alpha = 0f
-        addView(android.widget.TextView(ctx).apply {
-            text = "CC"; textSize = 12f; typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = android.view.Gravity.CENTER
-        }, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        // أبيض مثل أيقونة الصوت: شغالة = فقاعة ممتلئة، مطفية = فقاعة بخط مائل
+        addView(android.widget.ImageView(ctx).apply { imageTintList = android.content.res.ColorStateList.valueOf(-0x1) },
+            android.widget.FrameLayout.LayoutParams((20 * d).toInt(), (20 * d).toInt(), android.view.Gravity.CENTER))
         ccButtons += java.lang.ref.WeakReference(this)
         paintCC(this)
         setOnClickListener { toggleCC(); performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK) }
