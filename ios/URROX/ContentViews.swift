@@ -1289,7 +1289,7 @@ struct DetailsView: View {
             guard heroTrailerOn, pc.req == nil else { return }
             // القائمة تتجهز من لحظة الضغط (DetailsNav.open) — هنا ننتظر بس لين تخلص حركة الفتح تقريباً (قبل: ٠٫٨ث + بعدها يبدأ الطلب)
             let t0 = Date()
-            let ids = await TMDB.trailerList(vod, info: nil, server: trailer, teaserFirst: true)
+            let ids = await TMDB.trailerList(vod, info: nil, server: trailer, teaserFirst: true, vertical: true)
             let left = 0.35 - Date().timeIntervalSince(t0)
             if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             if Task.isCancelled || ids.isEmpty || pc.req != nil { return }
@@ -1399,7 +1399,7 @@ struct DetailsView: View {
             guard heroTrailerOn, pc.req == nil else { return }
             // القائمة تتجهز من لحظة الضغط (DetailsNav.open) — هنا ننتظر بس لين تخلص حركة الفتح تقريباً (قبل: ٠٫٨ث + بعدها يبدأ الطلب)
             let t0 = Date()
-            let ids = await TMDB.trailerList(vod, info: nil, server: trailer, teaserFirst: true)
+            let ids = await TMDB.trailerList(vod, info: nil, server: trailer, teaserFirst: true, vertical: true)
             let left = 0.35 - Date().timeIntervalSince(t0)
             if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             if Task.isCancelled || ids.isEmpty || pc.req != nil { return }

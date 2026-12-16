@@ -182,11 +182,59 @@ enum TMDB {
     }
 
     /// قائمة التريلرات للعرض: TMDB أول، وبعدها تريلر السيرفر (لو مو مكرر) — أكواد مفصولة بفاصلة
-    static func trailerList(_ vod: Vod, info: [String: Any]?, server: String, teaserFirst: Bool = false) async -> String {
+    /// vertical: يدور تيزر طولي (يوتيوب شورتس) ويحطه أول — يطلع بعلامة «v:» قبل الكود (الباقي بعده احتياط)
+    static func trailerList(_ vod: Vod, info: [String: Any]?, server: String, teaserFirst: Bool = false, vertical: Bool = false) async -> String {
         var ids = await trailers(vod, info: info, teaserFirst: teaserFirst)
         let s = ytID(server)
         if !s.isEmpty && !ids.contains(s) { ids.append(s) }
+        if vertical, let v = await verticalTeaser(vod) { ids.insert("v:" + v, at: 0) }
         return ids.joined(separator: ",")
+    }
+
+    /// تيزر/تريلر طولي رسمي من يوتيوب شورتس: بحث بالاسم والسنة، وكل نتيجة نتأكد من عنوانها (oEmbed: فيها اسم الفيلم
+    /// وكلمة تريلر/تيزر، ويوتيوب يسمح بتضمينها). nil = ما لقينا (يتحفظ «-»)؛ فشل النت ما يتحفظ
+    static func verticalTeaser(_ vod: Vod) async -> String? {
+        let k = "yv:" + (vod.isSeries ? "series:" : "movie:") + vod.id
+        if let c = cached(k) { return c == "-" ? nil : c }
+        let (name, year) = clean(vod.name)
+        func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let nq = norm(name)
+        guard nq.count >= 2 else { return nil }
+        let q = [name, year ?? "", "official trailer #shorts"].filter { !$0.isEmpty }.joined(separator: " ")
+        var c = URLComponents(string: "https://www.youtube.com/results")
+        c?.queryItems = [URLQueryItem(name: "search_query", value: q)]
+        guard let u = c?.url else { return nil }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 8
+        req.setValue(HeroTrailer.desktopUA, forHTTPHeaderField: "User-Agent")
+        req.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        req.setValue("CONSENT=YES+1; SOCS=CAI", forHTTPHeaderField: "Cookie")
+        guard let (data, res) = try? await URLSession.shared.data(for: req), (res as? HTTPURLResponse)?.statusCode == 200,
+              let html = String(data: data, encoding: .utf8) else { return nil }
+        var seen = Set<String>(), cands: [String] = []
+        let ns = html as NSString
+        if let re = try? NSRegularExpression(pattern: #"/shorts/([A-Za-z0-9_-]{11})"#) {
+            for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+                let id = ns.substring(with: m.range(at: 1))
+                if seen.insert(id).inserted { cands.append(id) }
+                if cands.count >= 8 { break }
+            }
+        }
+        let good = ["trailer", "teaser", "تريلر", "تيزر", "إعلان", "اعلان", "official"]
+        let bad = ["reaction", "review", "explained", "ending", "ردة فعل", "تحليل", "مراجعة"]
+        for id in cands {
+            guard let ou = URL(string: "https://www.youtube.com/oembed?format=json&url=" + "https://www.youtube.com/shorts/" + id),
+                  let (d, r) = try? await URLSession.shared.data(from: ou), (r as? HTTPURLResponse)?.statusCode == 200,
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let title = o["title"] as? String else { continue }
+            let t = title.lowercased()
+            if norm(title).contains(nq), good.contains(where: { t.contains($0) }), !bad.contains(where: { t.contains($0) }) {
+                save(k, id)
+                return id
+            }
+        }
+        save(k, "-")
+        return nil
     }
 
     /// أحسن نتيجة: الاسم مطابق والسنة مطابقة ← الاسم مطابق ← اسم قريب (فيه الاسم) — غير كذا ولا شي

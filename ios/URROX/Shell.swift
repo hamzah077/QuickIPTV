@@ -1561,7 +1561,7 @@ struct PhoneHomeTV: View {
                 info = i; raw = i.str("youtube_trailer").isEmpty ? i.str("trailer") : i.str("youtube_trailer")
             }
         }
-        let id = await TMDB.trailerList(v, info: info, server: raw, teaserFirst: true)      // ورا البوستر الكبير: التيزر أول
+        let id = await TMDB.trailerList(v, info: info, server: raw, teaserFirst: true, vertical: true)      // ورا البوستر الكبير: التيزر أول
         Self.trailerIDs[k] = id
         return id
     }

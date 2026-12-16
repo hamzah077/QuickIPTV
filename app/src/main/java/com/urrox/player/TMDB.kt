@@ -275,11 +275,49 @@ object TMDB {
     }
 
     /** قائمة التريلرات: TMDB أول، وبعدها تريلر السيرفر (لو مو مكرر) — أكواد مفصولة بفاصلة */
-    fun trailerList(id: String, series: Boolean, name: String, info: JSONObject?, teaserFirst: Boolean = false): String {
+    fun trailerList(id: String, series: Boolean, name: String, info: JSONObject?, teaserFirst: Boolean = false, vertical: Boolean = false): String {
         val ids = runCatching { trailers(id, series, name, info, teaserFirst) }.getOrDefault(emptyList()).toMutableList()
         val s = DetailsExtra.youtubeId(info?.optString("youtube_trailer")?.ifEmpty { info.optString("trailer") }.orEmpty())
         if (s.isNotEmpty() && s != "null" && s !in ids) ids += s
+        // تيزر طولي (شورتس) أول، بعلامة «v:» قبل الكود (الباقي بعده احتياط)
+        if (vertical) runCatching { verticalTeaser(id, series, name) }.getOrNull()?.let { ids.add(0, "v:$it") }
         return ids.joinToString(",")
+    }
+
+    private fun httpText(u: String, ua: String): String? = runCatching {
+        val c = URL(u).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        c.setRequestProperty("User-Agent", ua)
+        c.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+        c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI")
+        try { if (c.responseCode != 200) null else c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
+    }.getOrNull()
+
+    /**
+     * تيزر/تريلر طولي رسمي من يوتيوب شورتس: بحث بالاسم والسنة، وكل نتيجة نتأكد من عنوانها (oEmbed: فيها اسم الفيلم
+     * وكلمة تريلر/تيزر، ويوتيوب يسمح بتضمينها). null = ما لقينا (يتحفظ «-»)؛ فشل النت ما يتحفظ — من خيط خلفي
+     */
+    fun verticalTeaser(id: String, series: Boolean, name: String): String? {
+        val k = "yv:" + vk(id, series)
+        synchronized(this) { (mem[k] ?: prefs?.getString(k, null)) }?.let { c -> mem[k] = c; return if (c == "-") null else c }
+        val (nm, year) = clean(name)
+        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val nq = norm(nm)
+        if (nq.length < 2) return null
+        val q = listOf(nm, year.orEmpty(), "official trailer #shorts").filter { it.isNotEmpty() }.joinToString(" ")
+        val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+        val html = httpText("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8"), ua) ?: return null
+        val cands = Regex("/shorts/([A-Za-z0-9_-]{11})").findAll(html).map { it.groupValues[1] }.distinct().take(8).toList()
+        val good = listOf("trailer", "teaser", "تريلر", "تيزر", "إعلان", "اعلان", "official")
+        val bad = listOf("reaction", "review", "explained", "ending", "ردة فعل", "تحليل", "مراجعة")
+        for (c in cands) {
+            val o = httpText("https://www.youtube.com/oembed?format=json&url=" + URLEncoder.encode("https://www.youtube.com/shorts/$c", "UTF-8"), ua)
+                ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: continue
+            val title = o.optString("title"); val t = title.lowercase()
+            if (norm(title).contains(nq) && good.any { t.contains(it) } && bad.none { t.contains(it) }) { save(k, c); return c }
+        }
+        save(k, "-")
+        return null
     }
 
     @Synchronized private fun save(k: String, v: String) { mem[k] = v; prefs?.edit()?.putString(k, v)?.apply() }

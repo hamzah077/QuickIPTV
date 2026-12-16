@@ -332,12 +332,26 @@ struct HeroTrailer: UIViewRepresentable {
 <body><div id="w"><div id="p"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-(function(){var w=window.innerWidth,h=window.innerHeight,cw=Math.max(h*2.134,w*1.2),p=document.getElementById('p');p.style.width=cw+'px';p.style.height=(cw*0.5625)+'px';})();
 var player, started=false, shown=false, timer=null, guard=null;
 // أكثر من تريلر (الرسمي أول): لو يوتيوب منع تضمين واحد أو فشل، يجرب اللي بعده
-var ids='\(id)'.split(','), ix=0;
+// «v:» قبل الكود = تيزر طولي (شورتس): يتعبى بالمكان بنسبة ٩:١٦، ويتخطى لو المكان عريض (ما يصير يتقص)
+var ids='\(id)'.split(','), vert=ids.map(function(s){return s.indexOf('v:')===0;}), ix=0;
+ids=ids.map(function(s){return s.indexOf('v:')===0?s.slice(2):s;});
+function usable(i){ return !vert[i] || window.innerWidth/window.innerHeight<=0.9; }
+function lay(){
+  var w=window.innerWidth,h=window.innerHeight,p=document.getElementById('p');
+  if(vert[ix]){var s=Math.max(w/9,h/16);p.style.width=(9*s)+'px';p.style.height=(16*s)+'px';}
+  else{var cw=Math.max(h*2.134,w*1.2);p.style.width=cw+'px';p.style.height=(cw*0.5625)+'px';}
+}
+while(ix<ids.length-1&&!usable(ix))ix++;
+lay();
 function arm(){ if(guard)clearTimeout(guard); guard=setTimeout(function(){if(!started){if(next())return;post('failed');}},ix+1<ids.length?5000:12000); }
-function next(){ if(started||!player||!player.loadVideoById||ix+1>=ids.length)return false; ix++; if(timer){clearInterval(timer);timer=null;} player.loadVideoById(ids[ix]); arm(); return true; }
+function next(){
+  if(started||!player||!player.loadVideoById)return false;
+  var j=ix+1; while(j<ids.length&&!usable(j))j++;
+  if(j>=ids.length)return false;
+  ix=j; if(timer){clearInterval(timer);timer=null;} lay(); player.loadVideoById(ids[ix]); arm(); return true;
+}
 // (أزرار يوتيوب مخفية من داخل المشغل نفسه — playerCSS — فالبوستر يختفي أول ما يمشي الفيديو)
 var HOLD=0.25, ccOn=false, ccPicked=false;
 // الترجمة: عربي لو موجودة، وإلا إنجليزي
@@ -350,16 +364,30 @@ function ccTry(n){
     var l=player.getOption('captions','tracklist')||[];
     if(n%3===0)post('diag:cc try '+n+' tracks='+l.map(function(t){return t.languageCode}).join('/'));
     if(l.length){
-      // عربي لو موجود، وإلا إنجليزي، وإلا أول مسار
-      var pick=null; for(var i=0;i<l.length&&!pick;i++){if(l[i].languageCode==='ar')pick=l[i];}
-      for(var j=0;j<l.length&&!pick;j++){if((l[j].languageCode||'').indexOf('en')===0)pick=l[j];}
-      if(!pick)pick=l[0];
-      player.setOption('captions','track',{languageCode:pick.languageCode});
+      // عربي لو موجود، وإلا نترجمه عربي من يوتيوب، وإلا نشغل ترجمته الأصلية (إنجليزي أول، وإلا أول مسار)
+      var base=null; for(var i=0;i<l.length&&!base;i++){if(l[i].languageCode==='ar')base=l[i];}
+      for(var j=0;j<l.length&&!base;j++){if((l[j].languageCode||'').indexOf('en')===0)base=l[j];}
+      if(!base)base=l[0];
+      ccApply(base);
       return;
     }
   }catch(e){}
   if(n===14)post('diag:cc no tracks');
   setTimeout(function(){ccTry(n+1);},700);
+}
+function ccApply(base){
+  try{player.setOption('captions','track',{languageCode:base.languageCode});}catch(e){}
+  if(base.languageCode==='ar')return;
+  var tries=[{languageCode:base.languageCode,translationLanguage:{languageCode:'ar',languageName:'Arabic'}},
+             {languageCode:base.languageCode,translationLanguage:'ar'}], k=0;
+  function isAr(){try{var t=player.getOption('captions','track')||{},tl=t.translationLanguage;return !!tl&&((tl.languageCode||tl)==='ar');}catch(e){return false;}}
+  function step(){
+    if(isAr()){post('diag:cc translated ar');return;}
+    if(k>=tries.length){try{player.setOption('captions','track',{languageCode:base.languageCode});}catch(e){} post('diag:cc original '+base.languageCode);return;}
+    try{player.setOption('captions','track',tries[k]);}catch(e){}
+    k++; setTimeout(step,900);
+  }
+  step();
 }
 function post(s){window.webkit.messageHandlers.urrox.postMessage(s);}
 function want(){
@@ -371,7 +399,7 @@ function want(){
   },80);
 }
 function onYouTubeIframeAPIReady(){
-  player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube.com',
+  player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[ix],host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:1,cc_lang_pref:'ar',hl:'ar',origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){

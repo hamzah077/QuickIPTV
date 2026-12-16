@@ -974,7 +974,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                         val info = if (x.tSeries) api.seriesInfo(x.tId).first else api.vodInfo(x.tId)
                         // التريلرات الرسمية من TMDB أول، وتريلر السيرفر آخر واحد (الممنوع تضمينه يتخطاه للي بعده)
                         TMDB.init(a)
-                        TMDB.trailerList(x.tId, x.tSeries, x.title, info, teaserFirst = true)
+                        TMDB.trailerList(x.tId, x.tSeries, x.title, info, teaserFirst = true, vertical = true)
                     }.getOrDefault("")
                 }.also { v -> trailerIds[key] = v }
                 if (yt.isEmpty() || !ok() || cur() != i || trailerWeb != null) return@launch

@@ -219,7 +219,7 @@ class DetailsActivity : Activity() {
             }
             // التيزر ورا البوستر الكبير: بعد ما تستقر الصفحة
             delay(800)
-            teaserIds = withContext(Bg.io) { runCatching { TMDB.trailerList(id, series, name, null, teaserFirst = true) }.getOrNull() }.orEmpty()
+            teaserIds = withContext(Bg.io) { runCatching { TMDB.trailerList(id, series, name, null, teaserFirst = true, vertical = true) }.getOrNull() }.orEmpty()
             startTeaser()
         }
         scope.launch {
