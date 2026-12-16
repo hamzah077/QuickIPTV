@@ -87,7 +87,9 @@ public class PlayerView : Grid
             w.PlayerLayer.Children.Add(Current);
             w.PlayerLayer.Visibility = Visibility.Visible;
             w.PlayerLayer.Opacity = 0;
-            Motion.Fade(w.PlayerLayer, 1, Motion.Base);
+            // the native video surface always draws above WPF, so it is attached only after the black curtain has faded in
+            var pv = Current;
+            Motion.Fade(w.PlayerLayer, 1, Motion.Base, () => { pv.ready = true; if (pv.pending) { pv.pending = false; pv.Attach(); } });
             Current.TopView?.OnHidden();
         }
         Current.Start(r);
@@ -112,9 +114,21 @@ public class PlayerView : Grid
         endedHandled = false;
         failovers = 0;
         Connections.BeginPlayback(it.Local);
+        if (ready) Attach(); else pending = true;
+        chrome.SetItem(it);
+        NowChanged?.Invoke();
+        if (it.Live) Store.Record(new HistoryItem { Key = it.Key, Type = "live", Title = it.Title, Image = it.Image, Url = it.Url });
+    }
+
+    bool ready, pending;
+
+    /// <summary>Create the video surface (first start, or live ⇄ on-demand switch: different buffering profile) or reuse it</summary>
+    void Attach()
+    {
+        var it = Item;
+        if (it == null || closed) return;
         if (host == null || liveHost != it.Live)
         {
-            // first start, or switching between live and on-demand (different buffering profile)
             if (host != null) { videoBox.Children.Remove(host); host.Dispose(); }
             liveHost = it.Live;
             host = new MpvHost(it.Live) { FlowDirection = FlowDirection.LeftToRight };
@@ -122,9 +136,6 @@ public class PlayerView : Grid
             videoBox.Children.Add(host);
         }
         else Load();
-        chrome.SetItem(it);
-        NowChanged?.Invoke();
-        if (it.Live) Store.Record(new HistoryItem { Key = it.Key, Type = "live", Title = it.Title, Image = it.Image, Url = it.Url });
     }
 
     void OnMpv()
@@ -184,9 +195,10 @@ public class PlayerView : Grid
         var h = host; host = null;
         Current = null;
         NowChanged?.Invoke();
-        Motion.Fade(w.PlayerLayer, 0, Motion.Base, () =>
+        // the video surface goes first (it cannot fade), then the black curtain fades out over the page
+        if (h != null) { videoBox.Children.Remove(h); h.Dispose(); }
+        Motion.Fade(w.PlayerLayer, 0, Motion.Slow, () =>
         {
-            if (h != null) { videoBox.Children.Remove(h); h.Dispose(); }
             w.PlayerLayer.Children.Remove(this);
             if (Current == null) w.PlayerLayer.Visibility = Visibility.Collapsed;
         });

@@ -118,6 +118,9 @@ public class MainWindow : Window
             var b = new Button { Width = 46, Height = 36, Style = Ds.S("Plain"), Content = CapIcon(glyph), ToolTip = tip };
             Ds.AutomationName(b, tip);
             b.Template = CaptionTemplate(close);
+            b.Background = new SolidColorBrush(Colors.Transparent);
+            b.MouseEnter += (_, _) => CapHover(b, true, close);
+            b.MouseLeave += (_, _) => CapHover(b, false, close);
             WindowChrome.SetIsHitTestVisibleInChrome(b, true);
             b.Click += (_, _) => a();
             if (close)
@@ -154,6 +157,16 @@ public class MainWindow : Window
         return p;
     }
 
+    /// <summary>Caption button hover: the fill fades in/out instead of snapping</summary>
+    static void CapHover(Button b, bool on, bool close)
+    {
+        if (b.Background is not SolidColorBrush br || br.IsFrozen) { br = new SolidColorBrush(Colors.Transparent); b.Background = br; }
+        var hot = close ? Color.FromRgb(0xC4, 0x2B, 0x1C) : Color.FromArgb(0x30, 0x80, 0x80, 0x80);
+        var cold = Color.FromArgb(0, hot.R, hot.G, hot.B);
+        br.BeginAnimation(SolidColorBrush.ColorProperty, new System.Windows.Media.Animation.ColorAnimation(on ? hot : cold, TimeSpan.FromMilliseconds(on ? 120 : 220)) { EasingFunction = Motion.Out });
+    }
+
+    bool maxHot;
     static ControlTemplate CaptionTemplate(bool close)
     {
         var t = new ControlTemplate(typeof(Button));
@@ -164,10 +177,6 @@ public class MainWindow : Window
         cp.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
         b.AppendChild(cp);
         t.VisualTree = b;
-        var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
-        hover.Setters.Add(close ? new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)), "b")
-                                : new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x22, 0x80, 0x80, 0x80)), "b"));
-        t.Triggers.Add(hover);
         return t;
     }
 
@@ -199,10 +208,10 @@ public class MainWindow : Window
                 if (p.X >= 0 && p.Y >= 0 && p.X < maxBtn.ActualWidth && p.Y < maxBtn.ActualHeight)
                 {
                     handled = true;
-                    maxBtn.Background = new SolidColorBrush(Color.FromArgb(0x22, 0x80, 0x80, 0x80));
+                    if (!maxHot) { maxHot = true; CapHover(maxBtn, true, false); }
                     return new IntPtr(HTMAXBUTTON);
                 }
-                maxBtn.ClearValue(BackgroundProperty);
+                if (maxHot) { maxHot = false; CapHover(maxBtn, false, false); }
             }
             catch { }
         }
@@ -483,19 +492,42 @@ public class MainWindow : Window
             body.Visibility = Visibility.Hidden;
             root.Margin = new Thickness(0);
             var m = MonitorRect();
+            var from = new Rect(Left, Top, ActualWidth, ActualHeight);
+            var smooth = WindowState == WindowState.Normal && !Motion.Reduced;
             WindowState = WindowState.Normal;
-            Left = m.Left; Top = m.Top; Width = m.Width; Height = m.Height;
             Topmost = true;
+            if (smooth) AnimateBounds(from, m); else { Left = m.Left; Top = m.Top; Width = m.Width; Height = m.Height; }
         }
         else
         {
-            Topmost = false;
+            var from = new Rect(Left, Top, ActualWidth, ActualHeight);
+            var smooth = restoreState == WindowState.Normal && !Motion.Reduced;
             titleBar.Visibility = Visibility.Visible;
             body.Visibility = Visibility.Visible;
-            Left = restoreBounds.Left; Top = restoreBounds.Top; Width = restoreBounds.Width; Height = restoreBounds.Height;
-            WindowState = restoreState;
-            OnStateChanged();
+            if (smooth)
+            {
+                AnimateBounds(from, restoreBounds, () => { Topmost = false; OnStateChanged(); });
+            }
+            else
+            {
+                Topmost = false;
+                Left = restoreBounds.Left; Top = restoreBounds.Top; Width = restoreBounds.Width; Height = restoreBounds.Height;
+                WindowState = restoreState;
+                OnStateChanged();
+            }
         }
+    }
+
+    Motion.Tween boundsTween;
+    /// <summary>Window grows/shrinks to the target rectangle (device-independent units) with an eased tween</summary>
+    void AnimateBounds(Rect from, Rect to, Action done = null)
+    {
+        boundsTween?.Cancel();
+        boundsTween = new Motion.Tween(TimeSpan.FromMilliseconds(320), t =>
+        {
+            var r = Motion.Lerp(from, to, t);
+            Left = r.X; Top = r.Y; Width = r.Width; Height = r.Height;
+        }, done, Motion.Decel);
     }
 
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
