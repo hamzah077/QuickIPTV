@@ -1,0 +1,336 @@
+import Foundation
+
+/// اتصال سيرفر Xtream Codes (نفس طلبات نسخة الأندرويد)
+final class Xtream: @unchecked Sendable {
+    let acc: Account
+    /// كل عناوين الخادم: الأساسي أول، والباقي بدائل تنجرّب تلقائياً لو الحالي ما اشتغل
+    let hosts: [String]
+    private let lock = NSLock()
+    nonisolated(unsafe) private var _base: String
+    /// العنوان اللي شغال الحين (يتبدل لما يفشل)
+    var base: String { lock.lock(); defer { lock.unlock() }; return _base }
+    private let session: URLSession
+
+    /// «+» بالاسم أو كلمة المرور: URLComponents يخليها زي ما هي والسيرفر يقراها مسافة = دخول غلط. نرمزها %2B (زي الأندرويد)
+    static func plusSafe(_ q: String?) -> String? { q?.replacingOccurrences(of: "+", with: "%2B") }
+
+    static func normalize(_ s: String) -> String {
+        var b = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if b.isEmpty { return "" }
+        if !b.lowercased().hasPrefix("http") { b = "http://" + b }
+        while b.hasSuffix("/") { b.removeLast() }
+        return b
+    }
+
+    init(_ acc: Account) {
+        self.acc = acc
+        let hs = acc.servers.isEmpty ? [Xtream.normalize(acc.server)] : acc.servers
+        hosts = hs
+        _base = hs[0]
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 45                  // قوائم الأفلام كبيرة على بعض السيرفرات
+        cfg.httpMaximumConnectionsPerHost = 1
+        cfg.httpAdditionalHeaders = ["User-Agent": "IPTVSmartersPro"]
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: cfg)
+    }
+
+    private var up: String {
+        let u = acc.username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? acc.username
+        let p = acc.password.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? acc.password
+        return "\(u)/\(p)"
+    }
+
+    /// المشغل فشل (الخادم خرب): نبدل لعنوان بديل. يرجع الرابط بالعنوان الجديد أو nil لو ما فيه بديل
+    func switchHost(from url: URL) -> URL? {
+        let s = url.absoluteString
+        let cur = hosts.first { s.hasPrefix($0) } ?? base
+        guard hosts.count > 1, let i = hosts.firstIndex(of: cur) else { return nil }
+        let next = hosts[(i + 1) % hosts.count]
+        guard next != cur else { return nil }
+        lock.lock(); _base = next; lock.unlock()
+        return URL(string: next + s.dropFirst(cur.count))
+    }
+
+    /// جرّب العنوان الحالي، ولو فشل بسبب اتصال/خطأ خادم (5xx) جرّب الباقي، والناجح يصير الحالي. أخطاء الدخول ما تنتقل.
+    private func failover<T>(_ run: (String) async throws -> T) async throws -> T {
+        var last: Error?
+        let cur = base
+        for h in [cur] + hosts.filter({ $0 != cur }) {
+            do {
+                let r = try await run(h)
+                lock.lock(); _base = h; lock.unlock()
+                return r
+            } catch {
+                if error is CancellationError { throw error }
+                if let xe = error as? XError {
+                    if case .http(let c) = xe, c >= 500 { last = error; continue }
+                    throw error          // دخول غلط / خطأ عادي: ما نبدل العنوان
+                }
+                last = error
+            }
+        }
+        throw last ?? XError.badServer
+    }
+
+    // MARK: روابط التشغيل
+    func liveURL(_ id: String, fmt: String = "m3u8") -> URL? { URL(string: "\(base)/live/\(up)/\(id).\(fmt)") }
+    func vodURL(_ id: String, ext: String) -> URL? { URL(string: "\(base)/movie/\(up)/\(id).\(ext)") }
+    func episodeURL(_ id: String, ext: String) -> URL? { URL(string: "\(base)/series/\(up)/\(id).\(ext)") }
+
+    // MARK: الطلبات
+    /// عداد التحديث: كم نزل من القائمة (0…1، أو سالب = الحجم مو معروف وهذا كم بايت نزل)
+    typealias Progress = @Sendable (Double) -> Void
+
+    private func api(_ action: String?, _ extra: [String: String] = [:], progress: Progress? = nil) async throws -> Any {
+        // تفاصيل فيلم/مسلسل: نخزنها بالجهاز ٢٤ ساعة (الإعلان والتريلر والصفحة كلهم يطلبون نفس الشي) + ما نكرر الطلب لو فشل قبل شوي
+        let cacheable = progress == nil && (action == "get_vod_info" || action == "get_series_info")
+        let key = "\(acc.id)|\(action ?? "")|\(extra.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&"))"
+        if cacheable {
+            if let c = InfoCache.read(key) { return c }
+            if InfoCache.recentlyFailed(key) { throw XError.badServer }
+        }
+        // كل الطلبات تمر من بوابة: أقصى طلبين بنفس الوقت وبينها فاصل صغير — بعض السيرفرات تحظر الحساب لو كثرت الطلبات
+        await RequestGate.shared.enter()
+        defer { Task { await RequestGate.shared.leave() } }
+        do {
+            let r = try await failover { h in try await apiOnce(h, action, extra, progress: progress) }
+            if cacheable { InfoCache.write(key, r) }
+            return r
+        } catch {
+            if cacheable, !(error is CancellationError) { InfoCache.markFailed(key) }
+            throw error
+        }
+    }
+
+    private func apiOnce(_ host: String, _ action: String?, _ extra: [String: String], progress: Progress?) async throws -> Any {
+        guard var c = URLComponents(string: "\(host)/player_api.php") else { throw XError.badServer }
+        var q = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
+        if let action { q.append(URLQueryItem(name: "action", value: action)) }
+        for (k, v) in extra { q.append(URLQueryItem(name: k, value: v)) }
+        c.queryItems = q
+        c.percentEncodedQuery = Xtream.plusSafe(c.percentEncodedQuery)
+        guard let url = c.url else { throw XError.badServer }
+        // الطلبات العادية (تسجيل الدخول وغيره): طلب عادي بدون أي إضافات — العداد بس لقوائم التحديث
+        guard let progress else {
+            var req = URLRequest(url: url)
+            if action == nil { req.timeoutInterval = 8 }
+            let (data, resp) = try await session.data(for: req)
+            if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
+            return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        }
+        let grab = TaskGrab()
+        let poll: Task<Void, Never>? = Optional(progress).map { p in
+            Task {
+                while !Task.isCancelled {
+                    if let t = grab.task {
+                        let got = t.countOfBytesReceived, all = t.countOfBytesExpectedToReceive
+                        if got > 0 { p(all > 0 ? Double(got) / Double(all) : -Double(got)) }
+                    }
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+            }
+        }
+        defer { poll?.cancel() }
+        let (data, resp) = try await session.data(from: url, delegate: grab)
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
+        return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+    }
+
+    private func list(_ action: String, _ extra: [String: String] = [:], progress: Progress? = nil) async throws -> [[String: Any]] {
+        (try await api(action, extra, progress: progress) as? [[String: Any]]) ?? []
+    }
+
+    /// تسجيل الدخول: يرجع معلومات الاشتراك
+    /// كل العناوين تنجرّب مع بعض بنفس الوقت (مو وحدة ورا الثانية): أول سيرفر يرد بدخول صحيح يصير الحالي.
+    /// كل سيرفر له ١٥ ثانية (مثل الأندرويد تقريباً) — السيرفرات البطيئة كانت تاخذ أكثر من ٥ ثواني = «انتهت مهلة الطلب»
+    func login() async throws -> [String: Any] {
+        for host in hosts {
+            try Task.checkCancellation()
+            do {
+                let data = try await loginData(host)
+                guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let info = object["user_info"] as? [String: Any],
+                      info.str("auth") == "1",
+                      info.str("status").lowercased() == "active" else { throw XError.badLogin }
+                lock.lock(); _base = host; lock.unlock()
+                return info
+            } catch let error as XError {
+                if case .http(let status) = error, status >= 500 { continue }
+                throw error
+            } catch {
+                try Task.checkCancellation()
+                if error is URLError { continue }
+                throw error
+            }
+        }
+        throw XError.unreachable
+    }
+
+    /// رد سيرفر واحد لتسجيل الدخول (يرمي خطأ لو ما رد، أو رد بشي مو حساب Xtream)
+    private func loginData(_ host: String) async throws -> Data {
+        guard var c = URLComponents(string: "\(host)/player_api.php") else { throw XError.badServer }
+        c.queryItems = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
+        c.percentEncodedQuery = Xtream.plusSafe(c.percentEncodedQuery)
+        guard let url = c.url else { throw XError.badServer }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        let (data, resp) = try await session.data(for: req)
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
+        guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],
+              o["user_info"] is [String: Any] else { throw XError.badServer }
+        return data
+    }
+
+    func liveCategories() async throws -> [Category] {
+        try await list("get_live_categories").map { Category(id: $0.str("category_id"), name: $0.str("category_name")) }.uniqued()
+    }
+    func liveStreams(progress: Progress? = nil) async throws -> [Channel] {
+        try await list("get_live_streams", progress: progress).map {
+            Channel(id: $0.str("stream_id"), num: $0.int("num"), name: $0.str("name"), icon: $0.str("stream_icon"),
+                    categoryId: $0.str("category_id"), epgId: $0.str("epg_channel_id"))
+        }.uniqued()
+    }
+    func vodCategories(series: Bool) async throws -> [Category] {
+        try await list(series ? "get_series_categories" : "get_vod_categories").map { Category(id: $0.str("category_id"), name: $0.str("category_name")) }.uniqued()
+    }
+    func movies(progress: Progress? = nil) async throws -> [Vod] {
+        try await list("get_vod_streams", progress: progress).map {
+            Vod(id: $0.str("stream_id"), name: $0.str("name"), icon: $0.str("stream_icon"), categoryId: $0.str("category_id"),
+                ext: $0.str("container_extension").isEmpty ? "mp4" : $0.str("container_extension"), rating: $0.str("rating"),
+                isSeries: false, added: $0.int("added"), genre: $0.str("genre").isEmpty ? nil : $0.str("genre"))
+        }.uniqued()
+    }
+    func series(progress: Progress? = nil) async throws -> [Vod] {
+        try await list("get_series", progress: progress).map {
+            Vod(id: $0.str("series_id"), name: $0.str("name"), icon: $0.str("cover"), categoryId: $0.str("category_id"),
+                ext: "", rating: $0.str("rating"), isSeries: true, added: $0.int("last_modified"),
+                genre: $0.str("genre").isEmpty ? nil : $0.str("genre"))
+        }.uniqued()
+    }
+
+    // تفاصيل الفيلم/المسلسل: تنحفظ بالذاكرة (الإعلان بالرئيسية وتريلره وصفحة الفيلم يستخدمون نفس الرد —
+    // قبل: كل واحد يطلبها لحاله = طلبات زيادة على السيرفر، ولو رفض واحد منها تختفي القصة بصفحة الفيلم)
+    private static let infoLock = NSLock()
+    nonisolated(unsafe) private static var vodCache: [String: [String: Any]] = [:]
+    nonisolated(unsafe) private static var seriesCache: [String: (info: [String: Any], seasons: [Int: [Episode]])] = [:]
+    private func cacheKey(_ id: String) -> String { "\(hosts[0])|\(acc.username)|\(id)" }
+
+    /// معلومات المسلسل + الحلقات مرتبة حسب الموسم
+    func seriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
+        let k = cacheKey(id)
+        Self.infoLock.lock(); let hit = Self.seriesCache[k]; Self.infoLock.unlock()
+        if let hit { return hit }
+        let r = try await fetchSeriesInfo(id)
+        if !r.info.isEmpty || !r.seasons.isEmpty { Self.infoLock.lock(); Self.seriesCache[k] = r; Self.infoLock.unlock() }
+        return r
+    }
+
+    private func fetchSeriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
+        guard let o = try await api("get_series_info", ["series_id": id]) as? [String: Any] else { return ([:], [:]) }
+        let info = o["info"] as? [String: Any] ?? [:]
+        var out: [Int: [Episode]] = [:]
+        func add(_ season: Int, _ arr: [[String: Any]]) {
+            for e in arr {
+                let inf = e["info"] as? [String: Any] ?? [:]
+                let s = e.int("season") > 0 ? e.int("season") : season
+                out[s, default: []].append(Episode(
+                    id: e.str("id"), season: s, num: e.int("episode_num"), title: e.str("title"),
+                    ext: e.str("container_extension").isEmpty ? "mp4" : e.str("container_extension"),
+                    plot: inf.str("plot"), image: inf.str("movie_image"), duration: inf.str("duration")))
+            }
+        }
+        if let eps = o["episodes"] as? [String: Any] {
+            for (k, v) in eps { add(Int(k) ?? 1, v as? [[String: Any]] ?? []) }
+        } else if let eps = o["episodes"] as? [[[String: Any]]] {
+            for (i, arr) in eps.enumerated() { add(i + 1, arr) }
+        }
+        for k in out.keys { out[k] = out[k]?.uniqued().sorted { $0.num < $1.num } }
+        return (info, out)
+    }
+
+    func vodInfo(_ id: String) async throws -> [String: Any] {
+        let k = cacheKey(id)
+        Self.infoLock.lock(); let hit = Self.vodCache[k]; Self.infoLock.unlock()
+        if let hit { return hit }
+        let r = try await fetchVodInfo(id)
+        if !r.isEmpty { Self.infoLock.lock(); Self.vodCache[k] = r; Self.infoLock.unlock() }
+        return r
+    }
+
+    private func fetchVodInfo(_ id: String) async throws -> [String: Any] {
+        guard let o = try await api("get_vod_info", ["vod_id": id]) as? [String: Any] else { return [:] }
+        return o["info"] as? [String: Any] ?? [:]
+    }
+}
+
+enum XError: LocalizedError {
+    case badServer, badLogin, http(Int), unreachable
+    var errorDescription: String? {
+        switch self {
+        case .badServer: return String(localized: "عنوان الخادم غير صحيح")
+        case .badLogin: return String(localized: "اسم المستخدم أو كلمة المرور غير صحيحة")
+        case .http(let c): return String(localized: "رد الخادم بخطأ (\(c))")
+        case .unreachable: return String(localized: "ما رد أي سيرفر — تأكد من الاتصال أو جرّب بعد شوي")
+        }
+    }
+}
+
+
+/// يمسك طلب التنزيل نفسه (عشان نقرا كم نزل منه للعداد)
+final class TaskGrab: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var t: URLSessionTask?
+    var task: URLSessionTask? { lock.lock(); defer { lock.unlock() }; return t }
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) { lock.lock(); t = task; lock.unlock() }
+}
+
+
+/// بوابة الطلبات للسيرفر: أقصى طلبين بنفس الوقت، وبين كل بداية طلب وثانية ٢٠٠ ملي ثانية
+actor RequestGate {
+    static let shared = RequestGate()
+    private var running = 0
+    private var last = Date.distantPast
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    func enter() async {
+        if running >= 1 { await withCheckedContinuation { waiters.append($0) } } else { running += 1 }
+        let wait = 0.2 - Date().timeIntervalSince(last)
+        last = Date().addingTimeInterval(max(wait, 0))
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+    }
+    func leave() {
+        if waiters.isEmpty { running -= 1 } else { waiters.removeFirst().resume() }
+    }
+}
+
+/// تخزين تفاصيل الأفلام/المسلسلات بالجهاز (٢٤ ساعة)
+enum InfoCache {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var failed: [String: Date] = [:]
+    private static var dir: URL {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("xinfo", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    private static func file(_ key: String) -> URL {
+        var h: UInt64 = 1469598103934665603
+        for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return dir.appendingPathComponent("\(h).json")
+    }
+    static func read(_ key: String) -> Any? {
+        let f = file(key)
+        guard let m = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+              Date().timeIntervalSince(m) < 86_400, let d = try? Data(contentsOf: f) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])
+    }
+    static func write(_ key: String, _ v: Any) {
+        guard JSONSerialization.isValidJSONObject(v), let d = try? JSONSerialization.data(withJSONObject: v) else { return }
+        try? d.write(to: file(key), options: .atomic)
+    }
+    static func markFailed(_ key: String) { lock.lock(); failed[key] = Date(); lock.unlock() }
+    static func recentlyFailed(_ key: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let t = failed[key] else { return false }
+        return Date().timeIntervalSince(t) < 600
+    }
+}

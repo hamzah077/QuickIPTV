@@ -1,0 +1,94 @@
+import SwiftUI
+
+struct HomeScreen: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selection = 0
+    private var featured: [Vod] {
+        Array(store.catalog.movies.filter { !$0.icon.isEmpty }.prefix(5)) +
+        Array(store.catalog.series.filter { !$0.icon.isEmpty }.prefix(3))
+    }
+    var body: some View {
+        GeometryReader { g in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 28) {
+                    if !featured.isEmpty {
+                        TabView(selection: $selection) {
+                            ForEach(Array(featured.enumerated()), id: \.offset) { idx, vod in
+                                HeroCard(vod: vod).tag(idx)
+                            }
+                        }
+                        .tabViewStyle(.page(indexDisplayMode: .always))
+                        .frame(height: g.size.width > 700 ? min(g.size.width * 0.57, 540) : g.size.height * 0.72)
+                        .task(id: featured.map(LibraryStore.key)) {
+                            selection = 0
+                            guard !reduceMotion, featured.count > 1 else { return }
+                            while !Task.isCancelled {
+                                do { try await Task.sleep(for: .seconds(7)) } catch { return }
+                                withAnimation(Brand.motion) { selection = (selection + 1) % max(1, featured.count) }
+                            }
+                        }
+                    }
+                    if store.loading { ProgressView(store.phase).padding(.horizontal) }
+                    if let error = store.error { Text(error).font(.footnote).foregroundStyle(.secondary).padding(.horizontal) }
+                    if featured.isEmpty && !store.loading {
+                        ContentUnavailableView("Your library", systemImage: "film.stack", description: Text("Refresh to load your content."))
+                    }
+                    PosterShelf(title: "Latest Movies", items: Array(store.catalog.movies.prefix(24)), origin: "home.movies")
+                    PosterShelf(title: "Latest Series", items: Array(store.catalog.series.prefix(24)), origin: "home.series")
+                    PosterShelf(title: "Favorites", items: Array((store.catalog.movies + store.catalog.series).filter { store.isFavorite($0) }.prefix(24)), origin: "home.favorites")
+                }.padding(.bottom, 24)
+            }
+            .scrollIndicators(.hidden)
+            .refreshable { await store.refresh() }
+        }
+        .navigationTitle("Home")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { NavigationLink { SettingsScreen() } label: { Image(systemName: "person.crop.circle") } }
+        }
+    }
+}
+
+struct HeroCard: View {
+    let vod: Vod
+    @Environment(LibraryStore.self) private var store
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            CinemaArt(source: vod.icon)
+            LinearGradient(stops: [.init(color: .clear, location: 0.25), .init(color: .black.opacity(0.8), location: 0.78), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(vod.name).font(.system(.largeTitle, design: .default, weight: .bold)).lineLimit(3)
+                Text(vod.isSeries ? "TV Show" : "Movie").font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                HStack(spacing: 10) {
+                    ContentLink(vod: vod, origin: "hero") {
+                        Label("Details", systemImage: "info.circle").font(.headline)
+                            .padding(.horizontal, 30).padding(.vertical, 13)
+                            .foregroundStyle(.black).background(.white, in: .capsule)
+                    }
+                    GlassAction(symbol: store.isFavorite(vod) ? "heart.fill" : "heart", label: "Favorite") { store.toggle(vod) }
+                }
+            }.foregroundStyle(.white).padding(24).padding(.bottom, 30)
+        }.clipped()
+    }
+}
+
+struct PosterShelf: View {
+    let title: LocalizedStringKey
+    let items: [Vod]
+    let origin: String
+    var body: some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.title2.bold()).padding(.horizontal, 18)
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(items, id: \.self) { vod in
+                            ContentLink(vod: vod, origin: origin) { PosterTile(vod: vod) }
+                        }
+                    }.padding(.horizontal, 18)
+                }.scrollIndicators(.hidden)
+            }
+        }
+    }
+}

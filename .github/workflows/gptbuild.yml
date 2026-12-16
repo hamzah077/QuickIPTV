@@ -1,0 +1,33 @@
+name: GPTBuild iOS compile
+on:
+  push:
+    branches: [gptbuild]
+    paths:
+      - 'gptbuild/**'
+      - '.github/workflows/gptbuild.yml'
+permissions:
+  contents: read
+concurrency:
+  group: gptbuild-compile
+  cancel-in-progress: true
+jobs:
+  compile:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26+
+        run: |
+          X=$(find /Applications -maxdepth 1 -name 'Xcode_2[6-9]*.app' | sort -V | tail -1)
+          test -n "$X"
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+      - name: Generate
+        run: |
+          command -v xcodegen || brew install xcodegen
+          cd gptbuild && xcodegen
+      - name: Compile only (unsigned simulator SDK)
+        run: |
+          set -o pipefail
+          cd gptbuild
+          xcodebuild -project URROXGPT.xcodeproj -scheme URROXGPT -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -120

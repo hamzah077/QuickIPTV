@@ -1,0 +1,42 @@
+# URROX GPT — independent iOS/iPadOS rebuild
+
+Baseline: main commit 95850ef3bfa7e35fa3586d5d23e347f73ac43863 (not ios-rebuild).
+Destination: branch gptbuild, folder gptbuild/. Independent bundle com.urrox.gptbuild.
+No changes to main, ios-rebuild, original ios, Android or Windows.
+No publishing, IPA, screenshots, recordings or live IPTV testing.
+
+## Source audit and architecture
+Original source contains 24 Swift files in ios/URROX plus TourTests. The biggest UI files are
+ContentViews, PlayerViews and Shell. Models and Xtream are separated service contracts; Store
+manages catalog, accounts, progress and favorites. MPVStream now implements PersistentStream
+and ConnGate; it is not the old 1 MB request implementation. PlayerController, MPVEngine and
+MPVOptions implement native AVPlayer and MPV. The new UI must not depend on the old monolithic
+views. Reuse reliable backend contracts where appropriate and isolate platform side effects.
+
+## Feature parity ledger (implementation is not runtime verification)
+| Area | Original source | GPT status |
+|---|---|---|
+| Account sign-in, server code 111 | Models, Xtream, App, Store | Initial single-account UI, serial login and Keychain |
+| Multi-account, account details, imports | AccountDetails, ContentViews, Store | Pending |
+| Catalog, categories, local cache | Xtream, Store, CategoryBrowser | Initial serial refresh and account-scoped disk cache |
+| Home and hero | Shell, Theme | Initial independent artwork hero and shelves; actual backdrop/logo and teaser pending |
+| Movies, series, seasons, details | ContentViews, TMDB | Initial independent details with server metadata and episode cards |
+| Search, newest category poster | Shell, ContentViews | Initial local index, movie/series results and category cards; channel search and recent search pending |
+| Navigation | App, Shell | Native adaptive tabs and poster zoom; scroll and gesture runtime validation pending |
+| Favorites | Store, ContentViews | Initial local favorites |
+| History, resume, Continue Watching | Store, WatchPanel | Pending |
+| Live TV, EPG, reminders | LiveViews, Epg, ChannelLogos | Initial list only; playback, EPG and mapping pending |
+| AVPlayer, MPV, automatic, persistent stream | PlayerController, MPVEngine, MPVOptions, MPVStream | MPVKit exact pin configured; playback integration pending |
+| Player controls, PiP, AirPlay, seek, tracks, speed, inline iPad | PlayerViews, PlayerController | Pending |
+| Player Continue Watching geometry and top speaker slider | user requirements | Pending |
+| Teaser lifecycle, captions, prewarm, visual behavior | Trailer, Shell, TMDB | Pending; provider-compliant playback required |
+| Downloads, offline | Downloads | Pending |
+| Sync, backup, restore | Sync, Backup, Store | Pending |
+| Localization, appearance, accessibility | App, Theme, Localizable.xcstrings | Basic language/appearance settings; full translations and accessibility audit pending |
+| Update management | Update, Store | Pending |
+
+## Verification
+This first implementation is a foundation and initial browsing experience, not a complete IPTV player.
+Compile workflow: .github/workflows/gptbuild.yml, branch gptbuild only, unsigned generic simulator build.
+No device launch, no live account access, no UI QA or visual artifacts authorized.
+Compile result must be read from Actions before claiming success.
