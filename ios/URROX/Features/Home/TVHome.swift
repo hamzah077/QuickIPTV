@@ -449,11 +449,11 @@ private struct TVHeroPage: View {
     private let media = MediaCoordinator.shared
 
     /// Wide hero (iPad) is a true 16:9 frame → the teaser fills it at its native size.
-    /// Tall hero (iPhone) → the teaser shows at its native 16:9 size across the full width, right under the header,
+    /// Tall hero (iPhone) → the teaser shows at its native 16:9 size across the full width, from the very top edge (header buttons float over it),
     /// over the art (no cropping: YouTube's player is never cut or covered).
     private var teaserFrame: (h: CGFloat, top: CGFloat) {
         if m.isWide { return (height, 0) }
-        return (m.width * 9 / 16, safeTop + 56)
+        return (m.width * 9 / 16, 0)
     }
 
     var body: some View {
