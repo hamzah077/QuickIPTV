@@ -191,11 +191,10 @@ enum TMDB {
         var out: [String] = [], seen = Set<String>()
         func add(_ x: String, vert: Bool = false) { if !x.isEmpty, seen.insert(x).inserted { out.append(vert ? "v:" + x : x) } }
         let vt = vertical ? await verticalTeasers(vod) : (nil, nil)
+        // رسمي فقط: طولي رسمي ثم تريلر/تيزر رسمي من TMDB. غير الرسمي وتريلر السيرفر ما يطلع نهائياً
+        _ = s
         if let o = vt.0 { add(o, vert: true) }
         for i in ids where off.contains(i) { add(i) }
-        if let a = vt.1 { add(a, vert: true) }
-        for i in ids { add(i) }
-        add(s)
         return out.joined(separator: ",")
     }
 

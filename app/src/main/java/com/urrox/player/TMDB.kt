@@ -277,7 +277,6 @@ object TMDB {
     /** قائمة التريلرات: TMDB أول، وبعدها تريلر السيرفر (لو مو مكرر) — أكواد مفصولة بفاصلة */
     fun trailerList(id: String, series: Boolean, name: String, info: JSONObject?, teaserFirst: Boolean = false, vertical: Boolean = false): String {
         val ids = runCatching { trailers(id, series, name, info, teaserFirst) }.getOrDefault(emptyList())
-        val s = DetailsExtra.youtubeId(info?.optString("youtube_trailer")?.ifEmpty { info.optString("trailer") }.orEmpty()).takeIf { it != "null" }.orEmpty()
         // ترتيب البحث: ١) طولي رسمي ٢) رسمي عادي (TMDB) ٣) طولي من يوتيوب ٤) أفقي من يوتيوب (غير الرسمي + تريلر السيرفر)
         val k = "yt2:" + (if (series) "series:" else "movie:") + id
         val off = (synchronized(this) { mem[k] ?: prefs?.getString(k, null) } ?: "").split(',').mapNotNull { e ->
@@ -288,9 +287,7 @@ object TMDB {
         val vt = if (vertical) runCatching { verticalTeasers(id, series, name) }.getOrNull() else null
         vt?.first?.let { add(it, true) }
         ids.filter { it in off }.forEach { add(it) }
-        vt?.second?.let { add(it, true) }
-        ids.forEach { add(it) }
-        add(s)
+        // رسمي فقط: غير الرسمي وتريلر السيرفر ما يطلع نهائياً
         return out.joinToString(",")
     }
 
