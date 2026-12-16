@@ -238,7 +238,7 @@ public static class Ds
         return m;
     }
 
-    public static void ShowMenu(FrameworkElement anchor, IEnumerable<MenuEntry> items)
+    public static void ShowMenu(FrameworkElement anchor, List<MenuEntry> items)
     {
         var m = Menu(items);
         m.PlacementTarget = anchor;

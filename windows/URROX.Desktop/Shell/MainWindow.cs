@@ -37,7 +37,7 @@ public class MainWindow : Window
     readonly Dictionary<string, List<View>> stacks = new();
     readonly Dictionary<string, RadioButton> navButtons = new();
     public string Section { get; private set; } = "home";
-    bool compact, autoCompact;
+    bool compact;
     bool fullscreen;
     Rect restoreBounds; WindowState restoreState;
 
@@ -318,7 +318,7 @@ public class MainWindow : Window
 
     void ToggleCompact()
     {
-        compact = !compact; autoCompact = false;
+        compact = !compact;
         Store.Data.SidebarCompact = compact; Store.Save();
         ApplySidebarWidth(true);
     }
@@ -349,7 +349,7 @@ public class MainWindow : Window
     {
         if (Store.Current == null) return;
         if (fullscreen) return;
-        var prev = Top;
+        var prev = TopView;
         Section = section;
         if (!stacks.TryGetValue(section, out var stack) || stack.Count == 0)
         {

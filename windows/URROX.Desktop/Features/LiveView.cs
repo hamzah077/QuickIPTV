@@ -114,9 +114,9 @@ public class LiveView : View
         var hov = new Trigger { Property = IsMouseOverProperty, Value = true };
         hov.Setters.Add(new Setter(Border.BackgroundProperty, Theme.B("Hover"), "b"));
         t.Triggers.Add(hov); t.Triggers.Add(sel);
-        s.Setters.Add(new Setter(TemplateProperty, t));
+        s.Setters.Add(new Setter(Control.TemplateProperty, t));
         s.Setters.Add(new Setter(FocusVisualStyleProperty, null));
-        s.Setters.Add(new Setter(ForegroundProperty, Theme.B("Text")));
+        s.Setters.Add(new Setter(Control.ForegroundProperty, Theme.B("Text")));
         return s;
     }
 
