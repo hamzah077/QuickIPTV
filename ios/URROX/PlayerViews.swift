@@ -132,7 +132,7 @@ struct PlayerOverlay: View {
     @State private var menu: PMenu?
     @State private var showChannels = false
     /// أسلوب Apple TV (أفلام وحلقات): شريحتا Info و Continue Watching تحت الاسم
-    enum VTab: Hashable { case info, recent }
+    enum VTab: Hashable { case info, recent, episodes }
     @State private var vtab: VTab?
     @State private var panelDrag: CGFloat = 0
     @State private var rowsIn = false
@@ -494,7 +494,7 @@ struct PlayerOverlay: View {
                     vodChip("Continue Watching", .recent)
                 }
                 if pc.queue != nil {
-                    applePill(String(localized: "الحلقات")) { epSeason = pc.req?.season ?? 0; showEpisodes = true; visible = false }
+                    vodChip(String(localized: "الحلقات"), .episodes)
                     if pc.hasNext { applePill(String(localized: "الحلقة التالية")) { pc.learnManualNext(); pc.next() } }
                 }
                 if !isVod { applePill(String(localized: "الصوت والترجمة")) { menu = .main } }
@@ -647,7 +647,7 @@ struct PlayerOverlay: View {
 
     /// لوح Info / Continue Watching: الشرائح فوق ومحتواها تحتها (الفيديو يكمل وراه)
     @ViewBuilder private var vodPanel: some View {
-        if vsize != .regular && vtab == .recent { landscapeShelf } else { vodPanelStack }
+        if vsize != .regular && (vtab == .recent || vtab == .episodes) { landscapeShelf } else { vodPanelStack }
     }
 
     @ViewBuilder private var vodPanelStack: some View {
@@ -673,6 +673,8 @@ struct PlayerOverlay: View {
                 HStack(spacing: 8) {
                     vodChip("Info", .info)
                     vodChip("Continue Watching", .recent)
+                    if pc.queue != nil { vodChip(String(localized: "الحلقات"), .episodes) }
+                    if vtab == .episodes { seasonMenu }
                     Spacer(minLength: 0)
                 }
                 .glassGroup(spacing: 8)
@@ -758,6 +760,54 @@ struct PlayerOverlay: View {
         return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(max(m, 1))m"
     }
 
+    private func openEpisodes() {
+        epSeason = pc.req?.season ?? 0
+        hideTask?.cancel()
+        withAnimation(.calm(.spring(duration: 0.3, bounce: 0.06))) { vtab = .episodes }
+    }
+
+    private var epSeasons: [Int] { Array(Set((pc.queue?.list ?? []).map(\.season))).sorted() }
+    private var epSeasonNow: Int { epSeasons.contains(epSeason) ? epSeason : (epSeasons.first ?? 0) }
+
+    /// زر الموسم (لو فيه أكثر من موسم) جنب تبويب الحلقات
+    @ViewBuilder private var seasonMenu: some View {
+        if epSeasons.count > 1 {
+            Menu {
+                ForEach(epSeasons, id: \.self) { n in
+                    Button { epSeason = n } label: { Text(verbatim: "\(String(localized: "الموسم")) \(n)") }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(verbatim: "\(String(localized: "الموسم")) \(epSeasonNow)").font(.subheadline.weight(.semibold))
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
+                }
+                .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 40).contentShape(Capsule())
+            }
+            .buttonStyle(GlassPress(radius: 20, clear: true))
+        }
+    }
+
+    /// حلقات الموسم بنفس شكل صفوف Continue Watching (الصورة + شريط التقدم + الاسم + «م، ح · المدة»)
+    private var episodeRows: [RecentRow] {
+        guard let q = pc.queue else { return [] }
+        let curKey = pc.req?.key
+        let hist = AppModel.shared.history
+        return q.list.indices.filter { q.list[$0].season == epSeasonNow }.map { i in
+            let e = q.list[i]
+            let key = "ep:\(e.id)"
+            let h = hist.first { $0.key == key }
+            let isCur = key == curKey
+            let name = e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : "\(String(localized: "الحلقة")) \(e.num) · \(e.title)"
+            var sub = "م\(e.season)، ح\(e.num)"
+            if !e.duration.isEmpty { sub += " · \(e.duration)" }
+            if isCur { sub += " · " + String(localized: "تعرض الآن") }
+            return RecentRow(id: key, title: name, sub: sub, image: e.image.isEmpty ? q.image : e.image,
+                             progress: isCur ? 0 : (h.map { $0.dur > 0 && $0.pos > 30 ? min($0.pos / $0.dur, 1) : 0 } ?? 0),
+                             play: { vtab = nil; pc.playEpisode(at: i) },
+                             details: { openDetails(curVod) }, history: nil)
+        }
+    }
+
     private var recentRows: [RecentRow] {
         var rows: [RecentRow] = []
         if let r = pc.req, r.type == "episode", pc.hasNext {
@@ -813,7 +863,7 @@ struct PlayerOverlay: View {
     }
 
     @ViewBuilder private var recentContent: some View {
-        let rows = recentRows
+        let rows = vtab == .episodes ? episodeRows : recentRows
         if rows.isEmpty {
             Text(String(localized: "ما فيه شي تكمله")).font(.footnote).foregroundStyle(.white.opacity(0.7))
         } else {
@@ -856,7 +906,7 @@ struct PlayerOverlay: View {
 
     /// أفقي (نفس المشغل الجديد): الأزرار الوسط تختفي، والخلفية تغمق من تحت، ورف بطاقات ١٦:٩ (ارتفاعه ٠٫٣٦ من الشاشة) فوق الشرائح
     private var landscapeShelf: some View {
-        let rows = recentRows
+        let rows = vtab == .episodes ? episodeRows : recentRows
         let shelfH = 0.36 * UIScreen.main.bounds.height
         let thumbH = max(80, shelfH - 56)
         let pad = max(28, max(Self.safe.left, Self.safe.right) + 8)
@@ -894,6 +944,8 @@ struct PlayerOverlay: View {
             HStack(spacing: 8) {
                 vodChip("Info", .info)
                 vodChip("Continue Watching", .recent)
+                if pc.queue != nil { vodChip(String(localized: "الحلقات"), .episodes) }
+                if vtab == .episodes { seasonMenu }
                 Spacer(minLength: 0)
             }
             .glassGroup(spacing: 8)
@@ -1031,7 +1083,7 @@ struct PlayerOverlay: View {
             // (الشريط من اليسار لليمين: الأزرار يسار والاسم يمين)
             HStack(spacing: 8) {
                 if pc.queue != nil {
-                    Button { epSeason = pc.req?.season ?? 0; showEpisodes = true; visible = false } label: {
+                    Button { openEpisodes() } label: {
                         Label("الحلقات", systemImage: "list.bullet").font(.caption.weight(.bold))
                             .padding(.horizontal, 10).frame(height: 34)
                     }
