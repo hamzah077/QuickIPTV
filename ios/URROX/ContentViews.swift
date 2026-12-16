@@ -2470,96 +2470,422 @@ struct DetailsExtra {
     }
 }
 
-// MARK: - البحث
+// MARK: - البحث (أسلوب Apple TV)
 
-struct SearchView: View {
-    @State private var q = ""
-    @State private var fq = ""
-    /// آخر عمليات البحث (أسلوب Apple TV)
-    @AppStorage("recentSearches") private var recentRaw = ""
+/// نتايج البحث الجاهزة (تنحسب بالخلفية من القوائم المحفوظة — بدون أي طلب للسيرفر)
+struct SearchHits: Sendable, Equatable {
+    var q = ""
+    var vods: [Vod] = []
+    var ch: [Channel] = []
+    var suggestions: [String] = []
+}
 
-    private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
-
-    var body: some View {
-        Group {
-            if SearchNorm.tokens(fq).isEmpty { SearchHome(recent: recent, pick: { q = $0; fq = $0 }, clear: { recentRaw = "" }) }
-            else { SearchResults(q: fq) }
+/// محرك البحث: ترتيب بالصلة (مطابق تماما ← بداية العنوان ← بداية كلمة ← عبارة ← جزء ← تصحيح خطأ إملائي)
+enum SearchEngine {
+    nonisolated static func run(q: String, movies: [Vod], series: [Vod], channels: [Channel], cats: [String], recent: [String]) -> SearchHits {
+        let toks = SearchNorm.tokens(q)
+        guard !toks.isEmpty else { return SearchHits(q: q) }
+        let qn = toks.joined()
+        func rank(_ name: String) -> Int? {
+            let n = SearchNorm.cache.get(name)
+            guard toks.allSatisfy({ n.contains($0) }) else { return nil }
+            if n == qn { return 0 }
+            if n.hasPrefix(qn) { return 1 }
+            let words = SearchNorm.tokens(name)
+            if toks.allSatisfy({ t in words.contains { $0.hasPrefix(t) } }) { return 2 }
+            if n.contains(qn) { return 3 }
+            return 4
         }
-        .searchable(text: $q, prompt: "أفلام، مسلسلات، قنوات")
-        .onSubmit(of: .search) { remember(q) }
-        .debounced(q, into: $fq)
-        .navigationTitle("بحث")
+        var vs: [(Int, Vod)] = []
+        for v in movies { if let r = rank(v.name) { vs.append((r, v)) } }
+        for v in series { if let r = rank(v.name) { vs.append((r, v)) } }
+        // نفس الرتبة: الأحدث إضافة أول، وبعده الاسم (ترتيب ثابت)
+        vs.sort { ($0.0, -$0.1.added, $0.1.name) < ($1.0, -$1.1.added, $1.1.name) }
+        var vods = vs.prefix(80).map(\.1)
+        var chs = channels.filter { c in toks.allSatisfy { SearchNorm.cache.get(c.name).contains($0) } }.prefix(30).map { $0 }
+        if let n = Int(q.trimmingCharacters(in: .whitespaces)), let hit = channels.first(where: { $0.num == n }), !chs.contains(hit) { chs.insert(hit, at: 0) }
+        // ما لقينا شي: تصحيح خطأ إملائي بسيط (حرف واحد) على كلمات العناوين
+        if vods.isEmpty, chs.isEmpty, qn.count >= 4 {
+            var near: [Vod] = []
+            for v in movies + series {
+                let words = SearchNorm.tokens(v.name)
+                if words.contains(where: { w in abs(w.count - qn.count) <= 1 && editDistanceAtMostOne(w, qn) }) { near.append(v); if near.count >= 40 { break } }
+            }
+            vods = near
+        }
+        // الاقتراحات: عناوين فعلية + قنوات + تصنيفات + عمليات بحث سابقة (بدون تكرار)
+        var sug: [String] = [], seen = Set<String>()
+        func add(_ s: String) {
+            let t = s.trimmingCharacters(in: .whitespaces)
+            let k = SearchNorm.norm(t)
+            guard !t.isEmpty, k.contains(qn), seen.insert(k).inserted, sug.count < 5 else { return }
+            sug.append(t)
+        }
+        for r in recent { add(r) }
+        for v in vods.prefix(12) { add(TMDB.clean(v.name).0.lowercased()) }
+        for c in chs.prefix(2) { add(c.name.lowercased()) }
+        for c in cats where SearchNorm.norm(c).hasPrefix(qn) { add(c.lowercased()) }
+        return SearchHits(q: q, vods: Array(vods), ch: Array(chs), suggestions: sug)
     }
 
-    private func remember(_ t: String) {
-        let t = t.trimmingCharacters(in: .whitespaces)
-        guard t.count >= 2 else { return }
-        recentRaw = ([t] + recent.filter { $0 != t }).prefix(8).joined(separator: "\n")
+    nonisolated private static func editDistanceAtMostOne(_ a: String, _ b: String) -> Bool {
+        let x = Array(a), y = Array(b)
+        if x == y { return true }
+        if abs(x.count - y.count) > 1 { return false }
+        var i = 0, j = 0, diff = 0
+        while i < x.count, j < y.count {
+            if x[i] == y[j] { i += 1; j += 1; continue }
+            diff += 1; if diff > 1 { return false }
+            if x.count > y.count { i += 1 } else if x.count < y.count { j += 1 } else { i += 1; j += 1 }
+        }
+        return diff + (x.count - i) + (y.count - j) <= 1
     }
 }
 
-/// البحث قبل الكتابة: آخر عمليات البحث، وبطاقات ملونة لتصنيفات الأفلام والمسلسلات
-private struct SearchHome: View {
+struct SearchView: View {
     @Environment(AppModel.self) private var model
-    let recent: [String]
-    let pick: (String) -> Void
-    let clear: () -> Void
-
-    /// بطاقات الأقسام: بوستر أحدث عنصر انضاف للقسم (بتاريخ الإضافة بمكتبة IPTV) — يتحسب مرة بالخلفية من البيانات المحفوظة
+    @State private var q = ""
+    @State private var hits = SearchHits()
+    @State private var active = false
+    @State private var submitted = false
+    @State private var recent: [String] = []
     @State private var movieTiles: [CatTile] = []
     @State private var seriesTiles: [CatTile] = []
-    /// بصمة المكتبة: تتغير بس لما ينضاف/يتبدل محتوى = الأغلفة ثابتة بين التحديثات
+    @State private var catNames: [String: String] = [:]
+    @FocusState private var focused: Bool
+
+    private var accountKey: String { "recentSearches:\(model.current?.id ?? "")" }
+    private var hasQuery: Bool { !SearchNorm.tokens(q).isEmpty }
+    /// بصمة المكتبة: تتغير بس لما ينضاف/يتبدل محتوى أو يتغير الحساب = الأغلفة ثابتة بين التحديثات
     private var signature: String {
-        "\(model.movies.count)|\(model.movies.first?.id ?? "")|\(model.movies.last?.id ?? "")|\(model.movieCats.count)|"
+        "\(model.current?.id ?? "")|\(model.movies.count)|\(model.movies.first?.id ?? "")|\(model.movies.last?.id ?? "")|\(model.movieCats.count)|"
         + "\(model.seriesList.count)|\(model.seriesList.first?.id ?? "")|\(model.seriesList.last?.id ?? "")|\(model.seriesCats.count)"
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if !recent.isEmpty {
-                    HStack {
-                        Text("عمليات البحث الأخيرة").font(.headline)
-                        Spacer()
-                        Button("مسح", action: clear).font(.subheadline).buttonStyle(.plain).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(recent, id: \.self) { t in
-                                Button { pick(t) } label: {
-                                    Label(t, systemImage: "clock.arrow.circlepath").font(.subheadline)
-                                        .padding(.horizontal, 12).frame(height: 34)
-                                        .background(Theme.surface, in: Capsule()).contentShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                    }
-                }
-                tiles(String(localized: "الأفلام"), movieTiles, series: false)
-                tiles(String(localized: "المسلسلات"), seriesTiles, series: true)
-            }
-            .padding(.bottom, 24)
+        Group {
+            if isPad { padBody } else { phoneBody }
         }
-        .scrollDismissesKeyboard(.interactively)
-        .task(id: signature) { await buildTiles() }
+        .task(id: signature) { await buildTiles(); loadRecent() }
+        .task(id: q) { await runSearch() }
+    }
+
+    // MARK: آيفون — عنوان كبير + كبسولة؛ وقت الكتابة: الكبسولة تطلع وينفتح زر إغلاق دائري، والشريط السفلي يختفي
+
+    private var phoneBody: some View {
+        VStack(spacing: 0) {
+            if !active {
+                Text("بحث").font(.largeTitle.weight(.bold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 10)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            HStack(spacing: 10) {
+                capsule
+                if active {
+                    Button { closeSearch() } label: {
+                        Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44).glass(22)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "إغلاق"))
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .padding(.horizontal, 18).padding(.top, active ? 6 : 0).padding(.bottom, 10)
+            ScrollViewReader { _ in
+                ScrollView {
+                    content
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+        }
+        .background(Color(.systemBackground))
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(active ? .hidden : .visible, for: .tabBar)
+        .animation(.calm(.smooth(duration: 0.4)), value: active)
+        .onChange(of: focused) { _, f in if f, !active { withAnimation(.calm(.smooth(duration: 0.4))) { active = true; submitted = false } } }
+    }
+
+    private var capsule: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.body.weight(.medium)).foregroundStyle(.secondary)
+            TextField("أفلام، مسلسلات، قنوات", text: $q)
+                .focused($focused)
+                .submitLabel(.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .onSubmit { submit() }
+                .onChange(of: q) { _, _ in submitted = false }
+            if !q.isEmpty {
+                // يمسح الكلمة ويبقي الكيبورد والتركيز
+                Button { q = ""; focused = true } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain).accessibilityLabel(String(localized: "مسح"))
+            } else if !active {
+                // الإملاء: زر الميكروفون اللي بالكيبورد (آبل ما تسمح بتشغيله برمجياً) — هنا يفتح الحقل
+                Button { focused = true } label: { Image(systemName: "mic.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).accessibilityLabel(String(localized: "إملاء"))
+            }
+        }
+        .padding(.horizontal, 14).frame(height: 44)
+        .glass(22)
+        .contentShape(Capsule())
+        .onTapGesture { focused = true }
+    }
+
+    private func closeSearch() {
+        focused = false
+        Keyboard.hide()
+        withAnimation(.calm(.smooth(duration: 0.4))) { active = false; submitted = false }
+        q = ""
+    }
+
+    private func submit() {
+        remember(q)
+        submitted = true
+        focused = false
+    }
+
+    // MARK: آيباد — نفس المحتوى مع شريط البحث الأصلي للنظام (حتى ما ينكسر شريط التبويبات العلوي)
+
+    private var padBody: some View {
+        ScrollView { content }
+            .scrollDismissesKeyboard(.interactively)
+            .searchable(text: $q, prompt: "أفلام، مسلسلات، قنوات")
+            .onSubmit(of: .search) { remember(q); submitted = true }
+            .onChange(of: q) { _, _ in submitted = false }
+            .navigationTitle("بحث")
+    }
+
+    // MARK: المحتوى
+
+    @ViewBuilder private var content: some View {
+        if !hasQuery {
+            if active || (isPad && focusedPad) { recentList } else { discovery }
+        } else {
+            resultsList
+        }
+    }
+    private var focusedPad: Bool { false }
+
+    private var discovery: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            tiles(String(localized: "الأفلام"), movieTiles, series: false)
+            tiles(String(localized: "المسلسلات"), seriesTiles, series: true)
+        }
+        .padding(.bottom, 24)
+    }
+
+    /// بحث فاضي والبحث شغال: عمليات البحث الأخيرة (نقدر نحذف وحدة أو نمسح الكل)
+    private var recentList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("عمليات البحث الأخيرة").font(.headline)
+                Spacer()
+                if !recent.isEmpty { Button("مسح") { recent = []; saveRecent() }.font(.subheadline) }
+            }
+            .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 6)
+            if recent.isEmpty {
+                Text("ما فيه عمليات بحث سابقة").font(.subheadline).foregroundStyle(.secondary)
+                    .padding(.horizontal, 18).padding(.top, 20)
+            }
+            ForEach(Array(recent.enumerated()), id: \.element) { i, t in
+                HStack(spacing: 12) {
+                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary).frame(width: 24)
+                    Text(t).frame(maxWidth: .infinity, alignment: .leading)
+                    Button { recent.remove(at: i); saveRecent() } label: { Image(systemName: "xmark").font(.footnote).foregroundStyle(.secondary).frame(width: 32, height: 32) }
+                        .buttonStyle(.plain).accessibilityLabel(String(localized: "حذف"))
+                }
+                .padding(.horizontal, 18).frame(height: 46)
+                .contentShape(Rectangle())
+                .onTapGesture { q = t; submit() }
+                Divider().padding(.leading, 54)
+            }
+        }
+    }
+
+    private var resultsList: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if !submitted {
+                ForEach(hits.suggestions, id: \.self) { s in
+                    Button { q = s; submit() } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(Color.accentColor).frame(width: 24)
+                            Self.emphasized(s, q).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, 18).frame(height: 46).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, 54)
+                }
+            }
+            if hits.q == q, hits.vods.isEmpty, hits.ch.isEmpty {
+                ContentUnavailableView.search(text: q).padding(.top, 50)
+            }
+            ForEach(hits.vods) { v in SearchRow(vod: v, genre: catNames[v.categoryId] ?? "") }
+            if !hits.ch.isEmpty {
+                Text("القنوات").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 4)
+                ForEach(hits.ch) { c in
+                    NavigationLink { LiveView(start: c) } label: {
+                        HStack(spacing: 12) {
+                            Poster(url: c.icon, radius: 8, contentMode: .fit).frame(width: 44, height: 44).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(c.name).lineLimit(1)
+                                Text("قناة \(c.num)").font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 18).padding(.vertical, 8).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, 74)
+                }
+            }
+        }
+        .padding(.bottom, 24)
+    }
+
+    /// الجزء المكتوب أبيض، والباقي رمادي (زي Apple TV)
+    private static func emphasized(_ s: String, _ q: String) -> Text {
+        let n = SearchNorm.tokens(q).joined()
+        let low = s.lowercased()
+        if let r = low.range(of: q.trimmingCharacters(in: .whitespaces).lowercased()), !q.trimmingCharacters(in: .whitespaces).isEmpty {
+            let a = String(s[s.startIndex..<r.lowerBound]), b = String(s[r]), c = String(s[r.upperBound...])
+            return Text(a).foregroundStyle(.secondary) + Text(b).foregroundStyle(.primary) + Text(c).foregroundStyle(.secondary)
+        }
+        _ = n
+        return Text(s).foregroundStyle(.secondary)
+    }
+
+    // MARK: البطاقات
+
+    @ViewBuilder private func tiles(_ title: String, _ items: [CatTile], series: Bool) -> some View {
+        if !items.isEmpty {
+            Text(title).font(.headline).padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 10)
+            // آيفون: ٣ أعمدة ثابتة — آيباد/أفقي: أعمدة تتكيف مع العرض
+            LazyVGrid(columns: isPad ? [GridItem(.adaptive(minimum: 170), spacing: 12)] : Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
+                      spacing: isPad ? 12 : 10) {
+                ForEach(items) { t in
+                    // الضغط يفتح القسم كامل (مو الفيلم اللي عليه الغلاف)
+                    NavigationLink { VodGridView(series: series, startCat: t.id) } label: { CatTileView(tile: t) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18)
+        }
     }
 
     /// لكل قسم فيه محتوى: أحدث عنصر (بتاريخ الإضافة مو سنة الفيلم) عنده بوستر صالح — TMDB المحفوظ، وإلا بوستر السيرفر.
-    /// ما فيه أي طلب: كله من القائمة والكاش اللي بالجهاز
+    /// كله من القائمة والكاش اللي بالجهاز: صفر طلبات للسيرفر
     private func buildTiles() async {
         let (mv, sr, mc, sc) = (model.movies, model.seriesList, model.movieCats, model.seriesCats)
-        let (m, s) = await Task.detached(priority: .utility) { (Self.tiles(mv, mc), Self.tiles(sr, sc)) }.value
+        catNames = Dictionary((mc + sc).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let (m, s) = await Task.detached(priority: .utility) { (CatTile.build(mv, mc), CatTile.build(sr, sc)) }.value
         guard !Task.isCancelled else { return }
-        // نبدل بس البطاقات اللي تغير غلافها (باقي الشبكة ما تنبني من جديد)
+        // نبدل بس لما يتغير شي (باقي الشبكة ما تنبني من جديد) — وبحركة تلاشي ناعمة للغلاف
         if m != movieTiles || s != seriesTiles {
             withAnimation(.calm(.smooth(duration: 0.6))) { movieTiles = m; seriesTiles = s }
         }
     }
 
-    nonisolated private static func tiles(_ list: [Vod], _ cats: [Category]) -> [CatTile] {
+    // MARK: البحث
+
+    private func runSearch() async {
+        let cur = q
+        guard !SearchNorm.tokens(cur).isEmpty else { hits = SearchHits(); return }
+        try? await Task.sleep(for: .milliseconds(140))           // انتظار قصير (الكتابة المتتابعة تلغي اللي قبلها)
+        guard !Task.isCancelled else { return }
+        let (mv, sr, ch) = (model.movies, model.seriesList, model.channels)
+        let names = (model.movieCats + model.seriesCats + model.liveCats).map(\.name)
+        let rec = recent
+        let res = await Task.detached(priority: .userInitiated) {
+            SearchEngine.run(q: cur, movies: mv, series: sr, channels: ch, cats: names, recent: rec)
+        }.value
+        // نتيجة قديمة ما تغطي على الأحدث
+        if !Task.isCancelled, cur == q { hits = res }
+    }
+
+    // MARK: آخر عمليات البحث (لكل حساب)
+
+    private func loadRecent() {
+        let d = UserDefaults.standard
+        if let a = d.stringArray(forKey: accountKey) { recent = a; return }
+        // قديم: كان مخزن بقيمة وحدة للكل — ننقله للحساب الحالي مرة وحدة
+        let legacy = (d.string(forKey: "recentSearches") ?? "").split(separator: "\n").map(String.init)
+        recent = legacy; if !legacy.isEmpty { d.set(legacy, forKey: accountKey) }
+    }
+    private func saveRecent() { UserDefaults.standard.set(recent, forKey: accountKey) }
+    private func remember(_ t: String) {
+        let t = t.trimmingCharacters(in: .whitespaces)
+        guard t.count >= 2 else { return }
+        recent = ([t] + recent.filter { $0 != t }).prefix(8).map { $0 }
+        saveRecent()
+    }
+}
+
+/// صف نتيجة: ملصق ٢:٣ (٤٤×٦٦) + العنوان + سطر (النوع · التصنيف · السنة) + قائمة ⋯ — بدون بطاقات ولا ظلال
+private struct SearchRow: View {
+    @Environment(AppModel.self) private var model
+    let vod: Vod
+    let genre: String
+
+    private var key: String { (vod.isSeries ? "series:" : "movie:") + vod.id }
+    private var meta: String {
+        let year = TMDB.clean(vod.name).1
+        return [vod.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), genre, year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            DetailsLink(vod: vod) {
+                HStack(spacing: 12) {
+                    VodPoster(vod: vod, radius: 6).frame(width: 44, height: 66)
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(TMDB.clean(vod.name).0).font(.body).lineLimit(1)
+                        Text(meta).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            // القائمة منفصلة عن زر الفتح: الضغط عليها ما يفتح الصفحة
+            Menu {
+                DetailsOpenButton(vod: vod)
+                Button { model.toggleFav(key) } label: {
+                    Label(model.isFav(key) ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"),
+                          systemImage: model.isFav(key) ? "heart.slash" : "heart")
+                }
+                ShareLink(item: vod.name) { Label(String(localized: "مشاركة"), systemImage: "square.and.arrow.up") }
+            } label: {
+                Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary)
+                    .frame(width: 36, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(String(localized: "المزيد"))
+        }
+        .padding(.horizontal, 18).padding(.vertical, 7)
+        .overlay(alignment: .bottom) { Divider().padding(.leading, 74) }
+    }
+}
+
+private struct DetailsOpenButton: View {
+    let vod: Vod
+    var body: some View {
+        Button { DetailsNav.open(vod) } label: { Label(String(localized: "عرض التفاصيل"), systemImage: "info.circle") }
+    }
+}
+
+struct CatTile: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let url: String?
+
+    /// الأقسام اللي فيها محتوى بس (الفاضي مخفي). الغلاف = بوستر أحدث عنصر (تاريخ الإضافة) عنده بوستر صالح؛
+    /// ما فيه بوستر صالح بأحدث عنصر → اللي بعده. الترتيب ثابت بترتيب السيرفر
+    nonisolated static func build(_ list: [Vod], _ cats: [Category]) -> [CatTile] {
         var best: [String: (added: Int, url: String)] = [:]
         var has = Set<String>()
         for v in list {
@@ -2571,31 +2897,9 @@ private struct SearchHome: View {
         }
         return cats.filter { has.contains($0.id) }.map { CatTile(id: $0.id, name: $0.name, url: best[$0.id]?.url) }
     }
-
-    @ViewBuilder private func tiles(_ title: String, _ items: [CatTile], series: Bool) -> some View {
-        if !items.isEmpty {
-            Text(title).font(.headline).padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
-            // آيفون: ٣ أعمدة ثابتة — آيباد: أعمدة تتكيف مع العرض
-            LazyVGrid(columns: isPad ? [GridItem(.adaptive(minimum: 170), spacing: 12)] : Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
-                      spacing: isPad ? 12 : 10) {
-                ForEach(items) { t in
-                    // الضغط يفتح القسم كامل (مو الفيلم اللي عليه الغلاف)
-                    NavigationLink { VodGridView(series: series, startCat: t.id) } label: { CatTileView(tile: t) }
-                        .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-    }
 }
 
-struct CatTile: Identifiable, Equatable {
-    let id: String
-    let name: String
-    let url: String?
-}
-
-/// بطاقة قسم (أسلوب Apple TV): بوستر طولي ٢:٣، واسم القسم أسفل البداية فوق تدرج غامق خفيف
+/// بطاقة قسم (أسلوب Apple TV): بوستر طولي ٢:٣ كامل، واسم القسم أسفل البداية فوق تدرج غامق خفيف
 private struct CatTileView: View {
     let tile: CatTile
     var body: some View {
@@ -2606,12 +2910,13 @@ private struct CatTileView: View {
             }
             LinearGradient(stops: [.init(color: .black.opacity(0.72), location: 0), .init(color: .black.opacity(0.28), location: 0.4),
                                    .init(color: .clear, location: 0.65)], startPoint: .bottom, endPoint: .top)
-            Text(tile.name).font(.footnote.weight(.bold)).foregroundStyle(.white)
+            Text(tile.name).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                 .lineLimit(2).multilineTextAlignment(.leading)
-                .padding(8)
+                .padding(9)
         }
         .aspectRatio(2.0 / 3.0, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 0.5))
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .animation(.calm(.smooth(duration: 0.6)), value: tile.url)
         .accessibilityElement(children: .ignore)
