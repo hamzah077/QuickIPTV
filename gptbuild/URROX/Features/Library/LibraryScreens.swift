@@ -158,6 +158,7 @@ struct SettingsScreen: View {
                 NavigationLink("Favorites") { FavoritesScreen() }
                 NavigationLink("Program Guide") { GuideSettingsScreen() }
                 NavigationLink("Backup & Restore") { BackupScreen() }
+                NavigationLink("Synchronization") { SyncScreen() }
             }
             Section("About") { Text("URROX GPT — development build") }
         }.navigationTitle("Settings")

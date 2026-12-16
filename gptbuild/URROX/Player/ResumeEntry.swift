@@ -28,10 +28,11 @@ struct ResumeEntry: Codable, Identifiable, Hashable {
         updated = Date()
     }
 
-    init(legacy: HistoryItem) {
+    init(legacy: HistoryItem, formatHint: String? = nil) {
         key = legacy.key; title = legacy.title; subtitle = legacy.sub; type = legacy.type
         artwork = legacy.image; seriesID = legacy.seriesId; season = legacy.season; episode = legacy.epNum
-        format = URL(string: legacy.url)?.pathExtension.isEmpty == false ? (URL(string: legacy.url)?.pathExtension ?? "mp4") : "mp4"
+        let candidate = (formatHint ?? URL(string: legacy.url)?.pathExtension ?? "").lowercased()
+        format = ["mp4", "mkv", "mov", "m4v", "avi", "webm", "ts"].contains(candidate) ? candidate : "mp4"
         position = legacy.pos.isFinite ? max(0, legacy.pos) : 0
         duration = legacy.dur.isFinite ? max(0, legacy.dur) : 0
         updated = legacy.ts

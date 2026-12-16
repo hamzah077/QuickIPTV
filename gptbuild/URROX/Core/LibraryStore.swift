@@ -39,6 +39,8 @@ final class LibraryStore {
     private(set) var phase = ""
     private(set) var favorites: Set<String> = []
     private(set) var history: [ResumeEntry] = []
+    @ObservationIgnored private var favoriteTimes: [String: Int64] = [:]
+    @ObservationIgnored private var historyRemoved: [String: Int64] = [:]
     private(set) var catalogRevision = UUID()
     @ObservationIgnored private(set) var api: Xtream?
     @ObservationIgnored private var generation = UUID()
@@ -89,6 +91,7 @@ final class LibraryStore {
         } else if token == generation {
             await refresh()
         }
+        if token == generation { LibrarySync.shared.schedule(self) }
     }
 
     func refresh() async {
@@ -127,7 +130,7 @@ final class LibraryStore {
         generation = UUID()
         api = next.map(Xtream.init)
         account = next; catalog = CatalogSnapshot(); catalogRevision = UUID()
-        favorites = []; history = []; error = nil
+        favorites = []; history = []; favoriteTimes = [:]; historyRemoved = [:]; error = nil
         if let next { loadFavorites(next.id) }
         Guide.shared.selectAccount(next?.id)
     }
@@ -166,18 +169,22 @@ final class LibraryStore {
         mediaBusy = true
         return true
     }
-    func endMedia() { mediaBusy = false }
+    func endMedia() { mediaBusy = false; LibrarySync.shared.schedule(self) }
 
     static func key(_ vod: Vod) -> String { (vod.isSeries ? "series:" : "movie:") + vod.id }
     func toggle(_ vod: Vod) {
         let k = Self.key(vod)
         if favorites.contains(k) { favorites.remove(k) } else { favorites.insert(k) }
-        if let account { UserDefaults.standard.set(Array(favorites), forKey: "favs:\(account.id)") }
+        favoriteTimes[k] = LibrarySync.milliseconds()
+        persistSyncMetadata()
+        LibrarySync.shared.schedule(self)
     }
     func isFavorite(_ vod: Vod) -> Bool { favorites.contains(Self.key(vod)) }
     private func loadFavorites(_ id: String) {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "favs:\(id)") ?? [])
         history = (try? JSONDecoder().decode([ResumeEntry].self, from: UserDefaults.standard.data(forKey: "gpt-history:\(id)") ?? Data())) ?? []
+        favoriteTimes = (try? JSONDecoder().decode([String: Int64].self, from: UserDefaults.standard.data(forKey: "gpt-fav-times:\(id)") ?? Data())) ?? [:]
+        historyRemoved = (try? JSONDecoder().decode([String: Int64].self, from: UserDefaults.standard.data(forKey: "gpt-history-removed:\(id)") ?? Data())) ?? [:]
     }
     func exportBackup() throws -> Data {
         let backup = HistoryBackup(version: 2, created: Date(), account: account?.name ?? "",
@@ -195,9 +202,12 @@ final class LibraryStore {
             if merged[item.key].map({ $0.updated >= incoming.updated }) != true { merged[item.key] = incoming }
         }
         history = Array(merged.values.sorted { $0.updated > $1.updated }.prefix(500))
-        favorites.formUnion(backup.favs ?? [])
+        for key in backup.favs ?? [] where !favorites.contains(key) {
+            favorites.insert(key); favoriteTimes[key] = LibrarySync.milliseconds()
+        }
         persistHistory(account.id)
-        UserDefaults.standard.set(Array(favorites), forKey: "favs:\(account.id)")
+        persistSyncMetadata()
+        LibrarySync.shared.schedule(self)
         return backup.history.count
     }
 
@@ -211,13 +221,54 @@ final class LibraryStore {
     }
     func removeHistory(_ entry: ResumeEntry) {
         history.removeAll { $0.key == entry.key }
+        historyRemoved[entry.key] = LibrarySync.milliseconds()
         if let account { persistHistory(account.id) }
+        persistSyncMetadata()
+        LibrarySync.shared.schedule(self)
     }
     private func persistHistory(_ id: String) {
         if let data = try? JSONEncoder().encode(history) {
             UserDefaults.standard.set(data, forKey: "gpt-history:\(id)")
         }
     }
+    private func persistSyncMetadata() {
+        guard let account else { return }
+        UserDefaults.standard.set(Array(favorites), forKey: "favs:\(account.id)")
+        UserDefaults.standard.set(try? JSONEncoder().encode(favoriteTimes), forKey: "gpt-fav-times:\(account.id)")
+        UserDefaults.standard.set(try? JSONEncoder().encode(historyRemoved), forKey: "gpt-history-removed:\(account.id)")
+    }
+
+    func syncPayload() -> SyncPayload {
+        let keys = Set(favoriteTimes.keys).union(favorites)
+        let values = Dictionary(uniqueKeysWithValues: keys.map { key in
+            (key, SyncFavorite(on: favorites.contains(key), ts: favoriteTimes[key] ?? 0))
+        })
+        let rows = history.prefix(200).map(SyncHistory.init)
+        return SyncPayload(history: rows, favs: values, removed: historyRemoved)
+    }
+
+    func mergeSync(_ payload: SyncPayload) {
+        guard let account else { return }
+        for (key, stamp) in payload.removed {
+            historyRemoved[key] = max(historyRemoved[key] ?? 0, stamp)
+        }
+        var merged: [String: ResumeEntry] = [:]
+        for item in history { merged[item.key] = item }
+        for row in payload.history where row.type == "movie" || row.type == "episode" {
+            let incoming = row.entry()
+            if merged[incoming.key].map({ $0.updated >= incoming.updated }) != true { merged[incoming.key] = incoming }
+        }
+        history = Array(merged.values.filter {
+            LibrarySync.milliseconds($0.updated) > (historyRemoved[$0.key] ?? -1)
+        }.sorted { $0.updated > $1.updated }.prefix(500))
+        for (key, remote) in payload.favs where remote.ts >= (favoriteTimes[key] ?? 0) {
+            favoriteTimes[key] = remote.ts
+            if remote.on { favorites.insert(key) } else { favorites.remove(key) }
+        }
+        persistHistory(account.id)
+        persistSyncMetadata()
+    }
+
     func resumePoint(_ key: String) -> Double {
         history.first { $0.key == key && !$0.finished }?.position ?? 0
     }
