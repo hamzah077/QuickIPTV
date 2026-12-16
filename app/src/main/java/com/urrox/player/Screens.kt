@@ -1661,7 +1661,6 @@ class SearchScreen(private val a: MainActivity) : Screen {
     private var recentRow: LinearLayout? = null
     private var recentBox: View? = null
     private val phoneSecs = ArrayList<View>()
-    private val tints = intArrayOf(0xFF7C2D3A.toInt(), 0xFF2C4B6E.toInt(), 0xFF4E6B3A.toInt(), 0xFF6C4BB0.toInt(), 0xFF3B8F8A.toInt(), 0xFFC9772A.toInt())
 
     init {
         if (glass) { initGlass(); view = glassRoot!! } else if (a.tv) {
@@ -1768,9 +1767,16 @@ class SearchScreen(private val a: MainActivity) : Screen {
         // بطاقات التصنيفات (من قوائمك)
         a.scope.launch {
             val api = Session.api ?: return@launch
-            val (mc, sc2) = withContext(Bg.io) { runCatching { api.vodCategories() }.getOrDefault(emptyList()) to runCatching { api.seriesCategories() }.getOrDefault(emptyList()) }
-            addTiles(tiles, "الأفلام", mc, false)
-            addTiles(tiles, "المسلسلات", sc2, true)
+            // من الكاش المحلي (نفس اللي يبني فهرس البحث)
+            val d = withContext(Bg.io) {
+                listOf(runCatching { api.vodCategories() }.getOrDefault(emptyList()), runCatching { api.seriesCategories() }.getOrDefault(emptyList()),
+                    runCatching { api.vods(false) }.getOrDefault(emptyList()), runCatching { api.vods(true) }.getOrDefault(emptyList()))
+            }
+            @Suppress("UNCHECKED_CAST")
+            run {
+                addTiles(tiles, "الأفلام", d[0] as List<Category>, d[2] as List<Vod>, false)
+                addTiles(tiles, "المسلسلات", d[1] as List<Category>, d[3] as List<Vod>, true)
+            }
         }
         return col
     }
@@ -1796,26 +1802,54 @@ class SearchScreen(private val a: MainActivity) : Screen {
     }
 
 
-    private fun addTiles(box: LinearLayout, title: String, cats: List<Category>, series: Boolean) {
-        if (cats.isEmpty()) return
+    /** بطاقات الأقسام (أسلوب Apple TV): بوستر طولي ٢:٣ لأحدث عنصر مضاف بالقسم + اسم القسم أسفل البداية.
+     *  كله من القوائم المحفوظة بالجهاز (نفس كاش الفهرس) — بدون أي طلب زيادة للسيرفر. الضغط يفتح القسم كامل. */
+    private fun addTiles(box: LinearLayout, title: String, cats: List<Category>, vods: List<Vod>, series: Boolean) {
+        val newest = HashMap<String, Vod>()
+        for (v in vods) {
+            if (v.icon.isBlank()) continue
+            val cur = newest[v.categoryId]
+            if (cur == null || v.added > cur.added) newest[v.categoryId] = v
+        }
+        val has = vods.mapTo(HashSet()) { it.categoryId }
+        val list = cats.filter { it.id in has }
+        if (list.isEmpty()) return
         box.addView(a.text(title, 16f, C.TEXT, bold = true).apply { setPadding(a.dp(2), a.dp(18), 0, a.dp(8)) })
-        val list = cats.take(12)
         var row: LinearLayout? = null
         list.forEachIndexed { i, c ->
-            if (i % 2 == 0) { row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }; box.addView(row, lp(MATCH, WRAP).apply { bottomMargin = a.dp(10) }) }
-            val col = tints[(i + if (series) 3 else 0) % tints.size]
-            val tile = a.text(c.name, 14f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
-                gravity = Gravity.BOTTOM or Gravity.START
-                setPadding(a.dp(10), a.dp(10), a.dp(10), a.dp(10)); minHeight = a.dp(84)
-                val dark = android.graphics.Color.rgb(android.graphics.Color.red(col) * 2 / 5, android.graphics.Color.green(col) * 2 / 5, android.graphics.Color.blue(col) * 2 / 5)
-                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(col, dark))
-                    .apply { cornerRadius = a.dpf(12f) }
+            if (i % 3 == 0) { row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }; box.addView(row, lp(MATCH, WRAP).apply { bottomMargin = a.dp(10) }) }
+            val tile = android.widget.FrameLayout(a).apply {
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF1C1C1F.toInt()); cornerRadius = a.dpf(12f) }
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, a.dpf(12f)) }
+                }
                 isClickable = true; pressScale(0.97f)
                 setOnClickListener { a.openCategory(series, c.id) }
             }
-            row!!.addView(tile, lp(0, WRAP, 1f).apply { if (i % 2 == 0) marginEnd = a.dp(10) })
+            newest[c.id]?.icon?.takeIf { it.isNotBlank() }?.let { u ->
+                tile.addView(ImageView(a).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(TMDB.cachedPoster(newest[c.id]!!.id, series) ?: u) { size(300, 450) } },
+                    android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+            }
+            tile.addView(View(a).apply {
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                    intArrayOf(0xB8000000.toInt(), 0x47000000, 0x00000000))
+            }, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+            tile.addView(a.text(c.name, 13f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
+                gravity = Gravity.BOTTOM or Gravity.START; setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(8))
+            }, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+            // نسبة ٢:٣ ثابتة
+            val holder = object : android.widget.FrameLayout(a) {
+                override fun onMeasure(w: Int, h: Int) {
+                    val ww = MeasureSpec.getSize(w)
+                    super.onMeasure(MeasureSpec.makeMeasureSpec(ww, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ww * 3 / 2, MeasureSpec.EXACTLY))
+                }
+            }
+            holder.addView(tile, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+            row!!.addView(holder, lp(0, WRAP, 1f).apply { if (i % 3 != 2) marginEnd = a.dp(10) })
         }
-        if (list.size % 2 == 1) row?.addView(View(a), lp(0, 1, 1f))
+        val rem = list.size % 3
+        if (rem != 0) repeat(3 - rem) { row?.addView(View(a), lp(0, 1, 1f).apply { marginStart = a.dp(10) }) }
     }
 
     /** الجوال: قبل الكتابة = آخر البحث والتصنيفات، بعدها = النتائج */
