@@ -28,9 +28,10 @@ respecting the video provider's rules.
 - Because the video may not be cropped, it is shown **only where the hero is a true 16:9 frame** — iPad / wide windows,
   where the hero and the detail header are now sized 16:9 — so the player fills the frame at its native size with no
   visible boundary.
-- **iPhone portrait** has a tall poster-shaped hero. Showing a 16:9 player there would leave a floating rectangle,
-  which the spec rules out. There the artwork + Ken Burns carry the cinematic feel, and the full trailer stays one tap
-  away on Details (Trailer button → full-screen YouTube player with its normal controls).
+- **iPhone portrait** (Dec 16, owner request: teasers on every page): the hero keeps the original tall key-art design;
+  the teaser plays at its native 16:9 size across the full width right under the page header, over the art, with the
+  original grey shading below it. Nothing is cropped or covered.
+- Home, Movies and Series now use the original design (`Features/Home/TVHome.swift`), so the teaser runs on all three.
 - Provider restrictions (embedding disabled, region blocks) are honoured: such a video is skipped, never worked around.
 
 ## Files
