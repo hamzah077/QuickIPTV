@@ -42,10 +42,42 @@ object Sync {
         listOf("live", "movie", "series").joinToString { Store.favs(it).joinToString(",") }
 
     /** مزامنة بالخلفية بعد مهلة قصيرة (التغييرات المتتالية = مزامنة وحدة) */
-    fun kick(delayMs: Long = 2000) {
+    fun kick(delayMs: Long = 400) {
         if (!ready) return
         main.removeCallbacks(job)
+        queued = true
         main.postDelayed(job, delayMs)
+    }
+    /** أثناء المشاهدة: يرفع التقدم كل فترة (ما يتأجل للأبد زي kick) */
+    fun kickThrottled(delayMs: Long = 8000) { if (!queued) kick(delayMs) }
+    @Volatile private var queued = false
+
+    // ── المزامنة المباشرة ──
+    /** آخر نسخة للخادم عرفناها (وقتها بالميلي ثانية) — الاستعلام الخفيف يقارن فيها */
+    @Volatile private var serverUpdated = 0L
+    private var polling = false
+    private val pollTick = object : Runnable {
+        override fun run() {
+            if (!polling) return
+            if (ready && !busy && !queued) Thread { pollOnce() }.start()
+            main.postDelayed(this, 6000)
+        }
+    }
+    /** والتطبيق مفتوح: كل كم ثانية نسأل الخادم "تغير شي؟" (طلب خفيف). تغير = نسحب وندمج على طول. */
+    fun startPolling() { if (polling) return; polling = true; main.postDelayed(pollTick, 3000) }
+    fun stopPolling() { polling = false; main.removeCallbacks(pollTick) }
+    private fun pollOnce() {
+        val acc = Store.current ?: return
+        val base = Store.syncUrl.trim().trimEnd('/')
+        try {
+            val c = URL("$base/v1/sync/${syncId(acc)}?since=$serverUpdated").openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 8000
+            c.setRequestProperty("X-URROX-Key", APP_KEY)
+            if (c.responseCode !in 200..299) return
+            val o = JSONObject(c.inputStream.bufferedReader().readText())
+            if (o.optBoolean("unchanged")) return
+        } catch (e: Exception) { return }
+        job.run()          // تغير شي بجهاز ثاني: ندمج ونحدث الصفحة
     }
 
     /** يرفع اللي عندنا ويسحب المدموج (بالخلفية فقط). يرجع true لو نجح. */
@@ -54,6 +86,7 @@ object Sync {
         val base = Store.syncUrl.trim().trimEnd('/')
         if (!Store.syncOn || base.isEmpty()) return false
         if (!running.compareAndSet(false, true)) return false      // مزامنة وحدة بنفس الوقت (التلقائية + "المزامنة الآن")
+        queued = false
         return try {
             val body = local().toString().toByteArray()
             val c = URL("$base/v1/sync/${syncId(acc)}").openConnection() as HttpURLConnection
@@ -67,6 +100,7 @@ object Sync {
             val out = JSONObject(c.inputStream.bufferedReader().readText())
             if (Store.current?.id != acc.id) return false        // غيرت الحساب بالنص
             apply(out)
+            serverUpdated = out.optLong("updated", serverUpdated)
             Store.lastSync = System.currentTimeMillis()
             true
         } catch (e: Exception) { false } finally { running.set(false) }

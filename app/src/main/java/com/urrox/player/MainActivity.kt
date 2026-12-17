@@ -1632,6 +1632,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Sync.startPolling()          // مزامنة مباشرة وهو مفتوح
         tvTrailer?.rearm()          // رجعت من صفحة الفيلم/المشغل: يرجع يعد للعمل اللي واقف عليه
         if (clock?.visibility == View.VISIBLE) clockTick.run()       // رجع من النوم: الوقت يتحدث على طول
         window.decorView.post(reminderTick)
@@ -1670,6 +1671,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        Sync.stopPolling()
         tvTrailer?.stop(now = true)
         // فتحت فيديو/قناة/فيلم من البحث: الكيبورد ينزل (ما يبقى فوق الصفحة الجديدة ولا لما ترجع)
         currentFocus?.let { v ->

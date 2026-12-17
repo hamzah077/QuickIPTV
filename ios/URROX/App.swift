@@ -20,10 +20,11 @@ struct URROXApp: App {
                 .tint(Color.primary)
                 .scrollIndicators(.hidden)          // بدون شريط التمرير الرفيع على جنب (بكل الصفحات)
                 .task { await Guide.shared.load() }          // دليل البرامج (بالخلفية — يتحدث كل 12 ساعة)
-                .task { SyncService.shared.model = model; SyncService.shared.kick(after: 1) }      // المزامنة: أول ما يفتح
+                .task { SyncService.shared.model = model; SyncService.shared.startPolling(); SyncService.shared.kick(after: 0.5) }      // المزامنة: أول ما يفتح + مباشرة
         }
         // طلعت من التطبيق: السجل ينحفظ على طول (الحفظ العادي مؤجل ثانية)
         .onChange(of: phase) { _, p in
+            SyncService.shared.foreground = (p == .active)
             if p != .active { model.flushHistory(); SyncService.shared.kick(after: 0) }    // وين وقفت يوصل للأجهزة الثانية
             else { SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
         }

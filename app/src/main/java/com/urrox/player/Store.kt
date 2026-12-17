@@ -379,6 +379,7 @@ object Store {
     fun saveProgress(key: String, pos: Long, dur: Long) = synchronized(histLock) {
         val list = history().map { if (it.key == key) it.copy(pos = pos, dur = dur, ts = System.currentTimeMillis()) else it }
         writeHistory(list.sortedByDescending { it.ts })
+        Sync.kickThrottled()          // وهو يشتغل: التقدم يوصل للأجهزة الثانية مباشرة
     }
 
     /**

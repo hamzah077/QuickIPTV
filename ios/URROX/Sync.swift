@@ -43,14 +43,48 @@ final class SyncService {
     func touchFav(_ key: String) { var t = favTimes; t[key] = Int64(Date().timeIntervalSince1970 * 1000); favTimes = t }
 
     /// مزامنة بعد مهلة قصيرة (التغييرات المتتالية = مزامنة وحدة)
-    func kick(after: Double = 2) {
+    func kick(after: Double = 0.4) {
         guard ready else { return }
         pending?.cancel()
+        queued = true
         pending = Task { [weak self] in
             try? await Task.sleep(for: .seconds(after))
             guard !Task.isCancelled else { return }
+            self?.queued = false
             await self?.run()
         }
+    }
+    /// أثناء المشاهدة: يرفع التقدم كل فترة (ما يتأجل للأبد زي kick)
+    func kickThrottled(after: Double = 8) { if queued { return }; kick(after: after) }
+    @ObservationIgnored private var queued = false
+
+    // MARK: المزامنة المباشرة
+    /// آخر نسخة للخادم عرفناها (وقتها بالميلي ثانية) — الاستعلام الخفيف يقارن فيها
+    @ObservationIgnored private var serverUpdated: Int64 = UserDefaults.standard.object(forKey: "syncServerTs") as? Int64 ?? 0
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+    var foreground = true
+
+    /// والتطبيق مفتوح: كل كم ثانية نسأل الخادم "تغير شي؟" (طلب خفيف). تغير = نسحب وندمج على طول.
+    func startPolling() {
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(6))
+                guard let self, self.foreground, self.ready, !self.busy, !self.queued else { continue }
+                await self.pollOnce()
+            }
+        }
+    }
+    private func pollOnce() async {
+        guard let m = model, let acc = m.current else { return }
+        let base = url.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let u = URL(string: "\(base)/v1/sync/\(Self.syncId(server: acc.server, username: acc.username, password: acc.password))?since=\(serverUpdated)") else { return }
+        var req = URLRequest(url: u, timeoutInterval: 8)
+        req.setValue(Self.appKey, forHTTPHeaderField: "X-URROX-Key")
+        guard let res = try? await URLSession.shared.data(for: req), ((res.1 as? HTTPURLResponse)?.statusCode ?? 0) < 300,
+              let o = (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any] else { return }
+        if o["unchanged"] as? Bool == true { return }
+        await run()                                   // تغير شي بجهاز ثاني: ندمج
     }
 
     @discardableResult
@@ -119,6 +153,7 @@ final class SyncService {
             if ts > g.urlsTs { g.applySynced(list, ts: ts) }
         }
         favTimes = newTimes
+        if let up = (o["updated"] as? NSNumber)?.int64Value { serverUpdated = up; UserDefaults.standard.set(up, forKey: "syncServerTs") }
         lastSync = Date(); failed = false
         UserDefaults.standard.set(lastSync, forKey: "syncLast")
         return true

@@ -12,8 +12,14 @@ export default {
     if (!m) return json({ error: "not found" }, 404);
     if (req.headers.get("X-URROX-Key") !== APP_KEY) return json({ error: "forbidden" }, 403);
     const id = m[1];
-    const cur = (await env.SYNC.get(id, "json")) || { history: [], favs: {}, removed: {}, updated: 0 };
-    if (req.method === "GET") return json(cur);
+    if (!env.DB && !env.SYNC) return json({ error: "no storage bound (DB or SYNC)" }, 500);
+    if (req.method === "GET") {
+      const { cur } = await load(env, id);
+      // استعلام خفيف للمزامنة المباشرة: لو ما تغير شي من آخر مرة يرجع unchanged بدون البيانات
+      const since = Number(url.searchParams.get("since") || 0);
+      if (since && cur.updated && since >= cur.updated) return json({ unchanged: true, updated: cur.updated });
+      return json(cur);
+    }
     if (req.method !== "PUT") return json({ error: "method" }, 405);
     const len = Number(req.headers.get("content-length") || 0);
     if (len > MAX_BODY) return json({ error: "too large" }, 413);
@@ -21,13 +27,43 @@ export default {
     if (text.length > MAX_BODY) return json({ error: "too large" }, 413);
     let inc;
     try { inc = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
-    const out = merge(cur, inc);
-    // نكتب بـ KV بس لو تغيّر شي (الخطة المجانية فيها حد يومي للكتابة — وأغلب الطلبات ما فيها جديد)
-    if (same(cur, out)) return json(cur);
-    await env.SYNC.put(id, JSON.stringify(out));
-    return json(out);
+    for (let i = 0; i < 4; i++) {
+      const { cur, exists, fromKv } = await load(env, id);
+      const out = merge(cur, inc);
+      // نكتب بس لو تغيّر شي (أغلب الطلبات ما فيها جديد)
+      if (same(cur, out) && !fromKv) return json(cur);
+      out.updated = Math.max(Date.now(), (cur.updated || 0) + 1);
+      if (!env.DB) { await env.SYNC.put(id, JSON.stringify(out)); return json(out); }
+      // كتابة مشروطة: لو جهاز ثاني كتب بنفس اللحظة نعيد الدمج على نسخته
+      const data = JSON.stringify(out);
+      const r = exists
+        ? await env.DB.prepare("UPDATE sync SET data=?1, updated=?2 WHERE id=?3 AND updated=?4").bind(data, out.updated, id, cur.updated || 0).run()
+        : await env.DB.prepare("INSERT OR IGNORE INTO sync (id, data, updated) VALUES (?1, ?2, ?3)").bind(id, data, out.updated).run();
+      if ((r.meta && r.meta.changes) > 0) return json(out);
+    }
+    return json({ error: "busy" }, 503);
   },
 };
+
+let ready = false;
+async function load(env, id) {
+  const empty = { history: [], favs: {}, removed: {}, updated: 0 };
+  if (env.DB) {
+    if (!ready) {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS sync (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL)").run();
+      ready = true;
+    }
+    const row = await env.DB.prepare("SELECT data, updated FROM sync WHERE id=?1").bind(id).first();
+    if (row) { const cur = JSON.parse(row.data); cur.updated = row.updated; return { cur, exists: true, fromKv: false }; }
+    // أول مرة بعد الانتقال من KV: ننقل اللي عندك
+    if (env.SYNC) {
+      const old = await env.SYNC.get(id, "json");
+      if (old) return { cur: { ...empty, ...old, updated: 0 }, exists: false, fromKv: true };
+    }
+    return { cur: empty, exists: false, fromKv: false };
+  }
+  return { cur: (await env.SYNC.get(id, "json")) || empty, exists: true, fromKv: false };
+}
 
 function merge(a, b) {
   const removed = { ...(a.removed || {}) };
@@ -51,7 +87,7 @@ function merge(a, b) {
   const eb = b.epg && typeof b.epg.ts === "number" && Array.isArray(b.epg.urls) ? b.epg : null;
   let epg = ea;
   if (eb && (!ea || eb.ts > ea.ts)) epg = { urls: eb.urls.filter(u => typeof u === "string" && /^https?:\/\//.test(u)).slice(0, 20), ts: eb.ts };
-  const out = { history, favs, removed, updated: Date.now() };
+  const out = { history, favs, removed, updated: a.updated || 0 };
   if (epg) out.epg = epg;
   return out;
 }

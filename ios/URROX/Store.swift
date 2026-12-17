@@ -410,7 +410,7 @@ final class AppModel {
         h.pos = pos; h.dur = dur; h.ts = Date()
         if i == 0 { history[0] = h } else { history.remove(at: i); history.insert(h, at: 0) }
         saveHistory()
-        SyncService.shared.kick(after: 8)          // يتأجل وهو يشتغل، ويتزامن بعد ما توقف
+        SyncService.shared.kickThrottled(after: 8)          // وهو يشتغل: يرفع التقدم كل ~8 ثواني (الأجهزة الثانية تشوفه مباشرة)
     }
 
     func resumePoint(_ key: String) -> Double {
