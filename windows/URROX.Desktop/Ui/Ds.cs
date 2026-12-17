@@ -259,11 +259,11 @@ public static class Ds
         m.Opened += (_, _) =>
         {
             if (Motion.Reduced) return;
-            var tt = new TranslateTransform(0, -12);
+            var tt = new TranslateTransform(0, -8);
             m.RenderTransform = tt;
             m.Opacity = 0;
-            Motion.Fade(m, 1, Motion.Fast);
-            Motion.Animate(tt, TranslateTransform.YProperty, 0, Motion.Base, Motion.StrongOut);
+            Motion.Fade(m, 1, Motion.Time.Menu);
+            Motion.Animate(tt, TranslateTransform.YProperty, 0, Motion.Time.Menu, Motion.StrongOut);
         };
         m.IsOpen = true;
     }

@@ -151,13 +151,13 @@ public class SearchView : View
         if (on)
         {
             activeScroll.Visibility = Visibility.Visible; activeScroll.Opacity = 0;
-            Motion.Fade(activeScroll, 1, Motion.Base); Motion.Fade(browse, 0, Motion.Fast, () => browse.Visibility = Visibility.Hidden);
+            Motion.Fade(activeScroll, 1, Motion.Time.Page); Motion.Fade(browse, 0, Motion.Time.Button, () => browse.Visibility = Visibility.Hidden);
             Render();
         }
         else
         {
             browse.Visibility = Visibility.Visible;
-            Motion.Fade(browse, 1, Motion.Base); Motion.Fade(activeScroll, 0, Motion.Fast, () => activeScroll.Visibility = Visibility.Collapsed);
+            Motion.Fade(browse, 1, Motion.Time.Page); Motion.Fade(activeScroll, 0, Motion.Time.Button, () => activeScroll.Visibility = Visibility.Collapsed);
         }
     }
 

@@ -51,6 +51,49 @@ public static class Motion
     /// <summary>Soft spring-like curve without bounce (expo out)</summary>
     public static readonly IEasingFunction Spring = StrongOut;
 
+    /// <summary>The motion spec of the whole app (Windows 11 / Fluent): every screen takes its timings from here</summary>
+    public static class Time
+    {
+        public static readonly TimeSpan Page = TimeSpan.FromMilliseconds(230);       // page navigation: fade + subtle slide
+        public static readonly TimeSpan Back = TimeSpan.FromMilliseconds(200);       // back navigation: reverse
+        public static readonly TimeSpan Hover = TimeSpan.FromMilliseconds(140);      // poster / card hover
+        public static readonly TimeSpan Button = TimeSpan.FromMilliseconds(120);     // button feedback
+        public static readonly TimeSpan Dialog = TimeSpan.FromMilliseconds(200);     // dialog: fade + subtle scale
+        public static readonly TimeSpan Sidebar = TimeSpan.FromMilliseconds(230);    // sidebar width
+        public static readonly TimeSpan Menu = TimeSpan.FromMilliseconds(150);       // menus / flyouts: fade + subtle slide
+        public static readonly TimeSpan Player = TimeSpan.FromMilliseconds(340);     // player panels: coordinated resize + reveal
+    }
+
+    /// <summary>
+    /// Call once at startup: honours the Windows "Animation effects" switch for every storyboard in the app
+    /// (timelines run ~instantly), and lets timelines run at the display rate where WPF allows (120 Hz panels).
+    /// </summary>
+    public static void Init()
+    {
+        try
+        {
+            if (Reduced) Timeline.SpeedRatioProperty.OverrideMetadata(typeof(Timeline), new FrameworkPropertyMetadata(1000.0));
+            Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline), new FrameworkPropertyMetadata(120));
+        }
+        catch { }
+    }
+
+    /// <summary>A page arrives: fade + a subtle slide up (Windows entrance transition)</summary>
+    public static void PageIn(UIElement e, double dy = 24, TimeSpan? d = null) => Reveal(e, dy, 0, d ?? Time.Page);
+
+    /// <summary>A page leaves (back navigation): fade + a subtle slide down, then done()</summary>
+    public static void PageOut(UIElement e, Action done, double dy = 18, TimeSpan? d = null)
+    {
+        var dur = d ?? Time.Back;
+        if (Reduced) { e.Opacity = 0; done?.Invoke(); return; }
+        var tt = new TranslateTransform(0, 0);
+        e.RenderTransform = tt;
+        var fade = new DoubleAnimation(0, dur) { EasingFunction = Standard };
+        fade.Completed += (_, _) => done?.Invoke();
+        e.BeginAnimation(UIElement.OpacityProperty, fade);
+        tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(dy, dur) { EasingFunction = Standard });
+    }
+
     static TimeSpan D(TimeSpan t) => Reduced ? TimeSpan.Zero : t;
 
     public static void Fade(UIElement e, double to, TimeSpan? d = null, Action done = null)
@@ -70,7 +113,7 @@ public static class Motion
     /// <summary>Soft deceleration (expo out) — the default for things that arrive</summary>
     public static readonly IEasingFunction Decel = StrongOut;
     /// <summary>Quick press response</summary>
-    public static readonly TimeSpan Press = TimeSpan.FromMilliseconds(90);
+    public static readonly TimeSpan Press = Time.Button;
 
     /// <summary>
     /// Hover lift + press squeeze on the element's own RenderTransform (neighbors never move):
@@ -86,11 +129,11 @@ public static class Motion
             Animate(st, ScaleTransform.ScaleXProperty, s, d, Decel);
             Animate(st, ScaleTransform.ScaleYProperty, s, d, Decel);
         }
-        e.MouseEnter += (_, _) => To(scale, Fast);
-        e.MouseLeave += (_, _) => To(1, Base);
+        e.MouseEnter += (_, _) => To(scale, Time.Hover);
+        e.MouseLeave += (_, _) => To(1, Time.Hover);
         e.PreviewMouseLeftButtonDown += (_, _) => To(press, Press);
-        e.PreviewMouseLeftButtonUp += (_, _) => To(e.IsMouseOver ? scale : 1, TimeSpan.FromMilliseconds(260));
-        e.LostMouseCapture += (_, _) => { if (!e.IsMouseOver) To(1, TimeSpan.FromMilliseconds(260)); };
+        e.PreviewMouseLeftButtonUp += (_, _) => To(e.IsMouseOver ? scale : 1, Time.Button);
+        e.LostMouseCapture += (_, _) => { if (!e.IsMouseOver) To(1, Time.Hover); };
     }
 
     /// <summary>Fade + small rise for something that just appeared (staggered when delay is given)</summary>

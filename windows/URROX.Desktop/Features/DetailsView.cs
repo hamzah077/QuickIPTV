@@ -87,7 +87,15 @@ public class DetailsView : View
         Load();
     }
 
-    public override FrameworkElement TransitionTarget => hero;
+    /// <summary>Connected entrance: the backdrop settles first, then title/logo, metadata, actions and the content below follow</summary>
+    public override void AnimateIn()
+    {
+        Motion.Reveal(backdrop, 0, 0, TimeSpan.FromMilliseconds(420));
+        Motion.Reveal(titleSlot, 14, 50, TimeSpan.FromMilliseconds(320));
+        Motion.Reveal(metaLine, 14, 100, TimeSpan.FromMilliseconds(320));
+        Motion.Reveal(actions, 14, 150, TimeSpan.FromMilliseconds(320));
+        Motion.Reveal(below, 18, 200, TimeSpan.FromMilliseconds(340));
+    }
 
     async void Load()
     {

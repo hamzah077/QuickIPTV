@@ -23,7 +23,7 @@ public class App : Application
         DispatcherUnhandledException += OnError;
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/URROX;component/Ui/Styles.xaml") });
         Store.Load();
-        Diag.Begin();
+        Diag.Begin(); Ui.Motion.Init();
         Ui.Theme.Apply();
         Tmdb.Load();
         Ui.Img.Trim();

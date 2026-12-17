@@ -376,7 +376,7 @@ public class MainWindow : Window
         BuildSidebar();
         if (!animate || Motion.Reduced) { sideCol.Width = new GridLength(to); return; }
         var from = sideCol.Width.Value;
-        _ = new Motion.Tween(Motion.Base, v => sideCol.Width = new GridLength(Motion.Lerp(from, to, v)));
+        _ = new Motion.Tween(Motion.Time.Sidebar, v => sideCol.Width = new GridLength(Motion.Lerp(from, to, v)));
     }
 
     // ───────── navigation
@@ -400,7 +400,7 @@ public class MainWindow : Window
         if (prev != null && prev != top) prev.OnHidden();
         top.Visibility = Visibility.Visible;
         top.OnShown();
-        if (prev != top) Motion.Reveal(top, 28, 0, Motion.Slow);
+        if (prev != top) Motion.PageIn(top, 24, Motion.Time.Page);
         else top.Opacity = 1;
         if (navButtons.TryGetValue(section, out var b) && b.IsChecked != true) b.IsChecked = true;
     }
@@ -425,11 +425,6 @@ public class MainWindow : Window
         var under = stack[^1];
         stack.Add(v);
         content.Children.Add(v);
-        v.OriginElement = origin;
-        if (origin != null && origin.IsVisible)
-        {
-            try { v.Origin = new Rect(origin.TranslatePoint(new Point(0, 0), content), origin.RenderSize); } catch { }
-        }
         under.OnHidden();
         Transitions.Open(this, content, under, v);
         v.OnShown();
@@ -535,7 +530,7 @@ public class MainWindow : Window
     void AnimateBounds(Rect from, Rect to, Action done = null)
     {
         boundsTween?.Cancel();
-        boundsTween = new Motion.Tween(TimeSpan.FromMilliseconds(320), t =>
+        boundsTween = new Motion.Tween(Motion.Time.Player, t =>
         {
             var r = Motion.Lerp(from, to, t);
             Left = r.X; Top = r.Y; Width = r.Width; Height = r.Height;

@@ -32,7 +32,6 @@ public class HomeView : View
         Load();
     }
 
-    public override FrameworkElement TransitionTarget => heroView;
 
     async void Load()
     {

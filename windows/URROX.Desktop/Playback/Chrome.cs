@@ -541,7 +541,7 @@ public class Chrome : Window
         p.Children.Add(shelf);
         panelArea.Children.Add(p);
         panelArea.Visibility = Visibility.Visible;
-        Motion.Fade(panelArea, 1, Motion.Slow);
+        Motion.Fade(panelArea, 1, Motion.Time.Player);
         Poke();
     }
 }

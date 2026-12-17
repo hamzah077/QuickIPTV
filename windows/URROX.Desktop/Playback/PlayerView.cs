@@ -305,7 +305,7 @@ public class PlayerView : Grid
         // interruptible + reversible: a new request continues from wherever the previous one was
         panelTween?.Cancel();
         long last = 0, worst = 0, sum = 0; int frames = 0;
-        panelTween = new Motion.Tween(TimeSpan.FromMilliseconds(340), v =>
+        panelTween = new Motion.Tween(Motion.Time.Player, v =>
         {
             var now = System.Diagnostics.Stopwatch.GetTimestamp();
             if (last != 0) { var dt = now - last; sum += dt; frames++; if (dt > worst) worst = dt; }
