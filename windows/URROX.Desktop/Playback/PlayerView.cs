@@ -108,6 +108,8 @@ public class PlayerView : Grid
 
     void Play(PlayItem it)
     {
+        // repeated clicks on the same item while it is still connecting never start a second session
+        if (Item != null && Item.Key == it.Key && P != null && P.Starting) return;
         var wasLocal = Item?.Local ?? true;
         if (Item != null) Connections.EndPlayback();
         Item = it;
@@ -361,6 +363,8 @@ public class PlayerView : Grid
         Store.Data.Volume = v;
         chrome.ShowVolume();
     }
+
+    public void RelayoutChrome() => chrome.Relayout();
 
     public void ToggleFullscreen()
     {

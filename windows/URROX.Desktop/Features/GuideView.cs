@@ -62,14 +62,14 @@ public class GuideView : View
         nav.Children.Add(Ds.Btn(Ds.I(Loc.Arabic ? G.ChevronL : G.ChevronR, 13), "Soft", () => { start += span; Build(); }, Loc.T("Next")));
         top.Children.Add(nav);
         p.Children.Add(top);
-        var day = Ds.T(start.ToString("dddd, d MMMM"), 13, "Muted"); day.Margin = new Thickness(0, 4, 0, 14);
+        var day = Ds.T(start.ToString("dddd, d MMMM", Loc.Culture), 13, "Muted"); day.Margin = new Thickness(0, 4, 0, 14);
         p.Children.Add(day);
         // ruler
         var ruler = new Canvas { Height = 22, Margin = new Thickness(ChanW, 0, 0, 0), Width = TimelineW, HorizontalAlignment = HorizontalAlignment.Left, FlowDirection = FlowDirection.LeftToRight };
         for (var t = start; t < start + span; t = t.AddMinutes(30))
         {
             var x = X(t);
-            var tb = Ds.T(t.ToString("HH:mm"), 12, "Text2");
+            var tb = Ds.T(t.ToString("HH:mm", Loc.Culture), 12, "Text2");
             Canvas.SetLeft(tb, x); ruler.Children.Add(tb);
         }
         p.Children.Add(ruler);

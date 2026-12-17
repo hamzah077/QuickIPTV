@@ -62,6 +62,9 @@ internal struct MpvEventEndFile
 /// مشغل mpv واحد. يرسم داخل نافذة ([wid]). الأحداث تجي من خيط بالخلفية وتنرسل للواجهة.
 /// إعدادات البث السريع: تخزين قليل قبل البداية، وفك الفيديو بكرت الشاشة.
 /// </summary>
+/// <summary>What the engine is really doing (never optimistic): the UI reflects this, not assumptions</summary>
+public enum PlayState { Idle, Connecting, Opening, Buffering, Playing, Paused, Seeking, Ended, Failed, Closing }
+
 public sealed class MpvPlayer : IDisposable
 {
     IntPtr ctx;
@@ -78,13 +81,37 @@ public sealed class MpvPlayer : IDisposable
     public bool Ready => ctx != IntPtr.Zero;
     public string Error { get; private set; }
 
+    // ---- real engine state + startup timings (no URLs or credentials are ever logged)
+    volatile bool loadSent, started, loaded, restarted, seeking, ended, closing;
+    long tReq, tStart, tLoaded, tFrame, tMoving;
+    bool timed;
+    static double Ms(long a, long b) => (b - a) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+    public PlayState State
+    {
+        get
+        {
+            if (closing) return PlayState.Closing;
+            if (Error != null) return PlayState.Failed;
+            if (ended) return PlayState.Ended;
+            if (!loadSent) return PlayState.Idle;
+            if (!started) return PlayState.Connecting;
+            if (!loaded) return PlayState.Opening;
+            if (!restarted || Buffering) return PlayState.Buffering;
+            if (seeking) return PlayState.Seeking;
+            return Paused ? PlayState.Paused : PlayState.Playing;
+        }
+    }
+    /// <summary>true while we are still waiting for the very first picture</summary>
+    public bool Starting => loadSent && !restarted && Error == null && !ended;
+    string kind = "vod";
+
     public event Action Changed;          // الوقت/الإيقاف/التحميل تغير
     public event Action FileLoaded;       // بدأ يعرض
     public event Action<bool> Ended;      // true = خلص لآخره، false = خطأ
     public event Action TracksChanged;
 
     const int FMT_FLAG = 3, FMT_DOUBLE = 5, FMT_STRING = 1;
-    const int EV_SHUTDOWN = 1, EV_END_FILE = 7, EV_FILE_LOADED = 8, EV_PROPERTY_CHANGE = 22;
+    const int EV_SHUTDOWN = 1, EV_START_FILE = 6, EV_END_FILE = 7, EV_FILE_LOADED = 8, EV_SEEK = 20, EV_PLAYBACK_RESTART = 21, EV_PROPERTY_CHANGE = 22;
 
     public MpvPlayer(IntPtr wid, bool live = false)
     {
@@ -105,6 +132,15 @@ public sealed class MpvPlayer : IDisposable
         Opt("osc", "no");
         Opt("osd-level", "0");
         Opt("ytdl", "no");
+        // compiled GPU shaders are kept between runs: the first frame of a new session does not pay for shader compilation again
+        try
+        {
+            var sc = System.IO.Path.Combine(Services.Store.Dir, "shader-cache");
+            System.IO.Directory.CreateDirectory(sc);
+            Opt("gpu-shader-cache-dir", sc);
+        }
+        catch { }
+        kind = live ? "live" : "vod";
         Opt("user-agent", "URROX/1.0 (Windows)");
         // بداية سريعة: يبدأ يعرض أول ما يكفي، والباقي يتعبى وهو شغال
         Opt("cache", "yes");
@@ -174,6 +210,8 @@ public sealed class MpvPlayer : IDisposable
     public void Load(string url, double start = 0)
     {
         Error = null; Position = 0; Duration = 0;
+        started = loaded = restarted = seeking = ended = false; loadSent = true; timed = false;
+        tReq = System.Diagnostics.Stopwatch.GetTimestamp(); tStart = tLoaded = tFrame = tMoving = 0;
         if (start > 5) Command("loadfile", url, "replace", "-1", "start=" + ((int)start).ToString());
         else Command("loadfile", url, "replace");
         Set("pause", "no");
@@ -239,14 +277,32 @@ public sealed class MpvPlayer : IDisposable
             if (ev.event_id == EV_SHUTDOWN) return;
             switch (ev.event_id)
             {
+                case EV_START_FILE:
+                    tStart = System.Diagnostics.Stopwatch.GetTimestamp(); started = true;
+                    Post(() => Changed?.Invoke());
+                    break;
+                case EV_SEEK:
+                    seeking = true;
+                    Post(() => Changed?.Invoke());
+                    break;
+                case EV_PLAYBACK_RESTART:
+                    // first picture is ready (after a seek: the picture after the seek)
+                    seeking = false;
+                    if (!restarted)
+                    {
+                        restarted = true; tFrame = System.Diagnostics.Stopwatch.GetTimestamp();
+                    }
+                    Post(() => Changed?.Invoke());
+                    break;
                 case EV_FILE_LOADED:
-                    Post(() => FileLoaded?.Invoke());
+                    tLoaded = System.Diagnostics.Stopwatch.GetTimestamp(); loaded = true;
+                    Post(() => { FileLoaded?.Invoke(); Changed?.Invoke(); });
                     break;
                 case EV_END_FILE:
                     var ef = Marshal.PtrToStructure<MpvEventEndFile>(ev.data);
                     // 0 = خلص لآخره، 4 = خطأ (2 = stop/loadfile جديد = نتجاهله)
-                    if (ef.reason == 0) Post(() => Ended?.Invoke(true));
-                    else if (ef.reason == 4) { Error = "load"; Post(() => Ended?.Invoke(false)); }
+                    if (ef.reason == 0) { ended = true; Post(() => { Changed?.Invoke(); Ended?.Invoke(true); }); }
+                    else if (ef.reason == 4) { Error = "load"; Post(() => { Changed?.Invoke(); Ended?.Invoke(false); }); }
                     break;
                 case EV_PROPERTY_CHANGE:
                     var pr = Marshal.PtrToStructure<MpvEventProperty>(ev.data);
@@ -255,7 +311,15 @@ public sealed class MpvPlayer : IDisposable
                     if (pr.format == FMT_DOUBLE)
                     {
                         var d = Marshal.PtrToStructure<double>(pr.data);
-                        if (name == "time-pos") Position = d;
+                        if (name == "time-pos")
+                        {
+                            Position = d;
+                            if (!timed && restarted && d > 0.05)
+                            {
+                                timed = true; tMoving = System.Diagnostics.Stopwatch.GetTimestamp();
+                                Services.Diag.Step($"play[{kind}] connect+open {Ms(tReq, tStart):0} ms · metadata {Ms(tReq, tLoaded):0} ms · first frame {Ms(tReq, tFrame):0} ms · moving {Ms(tReq, tMoving):0} ms");
+                            }
+                        }
                         else if (name == "duration") Duration = d;
                         else if (name == "volume") VolumeNow = d;
                         else if (name == "track-list/count") { Post(() => TracksChanged?.Invoke()); break; }
@@ -281,6 +345,7 @@ public sealed class MpvPlayer : IDisposable
     public void Dispose()
     {
         if (ctx == IntPtr.Zero) return;
+        closing = true;
         alive = false;
         var c = ctx; ctx = IntPtr.Zero;
         try { Services.Store.Data.Volume = VolumeOf(c); Services.Store.Save(); } catch { }

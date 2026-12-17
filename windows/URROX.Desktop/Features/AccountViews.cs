@@ -173,45 +173,125 @@ public class AccountView : View
         try { await new Xtream(acc).Info(); Build(); } catch { }
     }
 
+    bool wide;
+
+    public override void OnShown()
+    {
+        base.OnShown();
+        SizeChanged -= OnResize; SizeChanged += OnResize;
+    }
+    void OnResize(object s, SizeChangedEventArgs e)
+    {
+        var w = e.NewSize.Width >= 900;
+        if (w != wide) Build();
+    }
+
+    static Border Badge(string text, Color c)
+    {
+        var b = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Color.FromArgb(0x2A, c.R, c.G, c.B)) };
+        var t = new TextBlock { Text = text, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(c), FontFamily = Ds.UiFont };
+        b.Child = t;
+        return b;
+    }
+
+    /// <summary>A titled card of label / value rows (two real columns: nothing can overlap, long values wrap)</summary>
+    static Border Section(string title, params (string k, UIElement v)[] rows)
+    {
+        var st = new StackPanel();
+        var h = Ds.T(title, 13, "Muted", FontWeights.SemiBold); h.Margin = new Thickness(0, 12, 0, 6);
+        st.Children.Add(h);
+        for (var n = 0; n < rows.Length; n++)
+        {
+            var g = new Grid { MinHeight = 48 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            var l = Ds.T(rows[n].k, 14, "Text2"); l.VerticalAlignment = VerticalAlignment.Center; l.TextTrimming = TextTrimming.None; l.TextWrapping = TextWrapping.Wrap;
+            g.Children.Add(l);
+            if (rows[n].v is FrameworkElement fe) { fe.VerticalAlignment = VerticalAlignment.Center; fe.Margin = new Thickness(16, 6, 0, 6); }
+            Grid.SetColumn(rows[n].v, 1); g.Children.Add(rows[n].v);
+            if (n > 0) st.Children.Add(Ds.Divider(0));
+            st.Children.Add(g);
+        }
+        return Ds.Card(st, 14, new Thickness(20, 0, 20, 8));
+    }
+
+    static TextBlock Val(string v, string brush = "Text")
+    {
+        var t = Ds.T(v, 14.5, brush, FontWeights.SemiBold);
+        t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; t.HorizontalAlignment = HorizontalAlignment.Right; t.TextAlignment = TextAlignment.Right;
+        return t;
+    }
+
     void Build()
     {
         col.Children.Clear();
         if (acc == null) return;
-        var pad = 44;
+        wide = ActualWidth >= 900;
+        var pad = PageHead.Pad(ActualWidth);
         var back = Ds.Btn(Ds.IconText(Loc.Arabic ? G.Forward : G.Back, Loc.T("Back"), 13.5), "Ghost", () => MainWindow.Current.GoBack());
         back.HorizontalAlignment = HorizontalAlignment.Left; back.Margin = new Thickness(pad - 12, 20, 0, 0);
         col.Children.Add(back);
-        col.Children.Add(PageHead.Make(string.IsNullOrWhiteSpace(acc.Name) ? acc.Username : acc.Name, acc.Server, pad));
-        Store.Data.AccInfo.TryGetValue(acc.Id, out var i);
-        var rows = new StackPanel();
-        void Row(string k, string v, string brush = "Text")
+        var refresh = Ds.Btn(Ds.IconText(G.Refresh, Loc.T("Refresh"), 13.5), "Soft", async () =>
         {
-            var g = new Grid { Height = 46 };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 150 });
-            g.ColumnDefinitions.Add(new ColumnDefinition());
-            var lbl = Ds.T(k, 14.5, "Text2"); lbl.VerticalAlignment = VerticalAlignment.Center;
-            g.Children.Add(lbl);
-            var t = Ds.T(v, 14.5, brush, FontWeights.SemiBold); t.HorizontalAlignment = HorizontalAlignment.Right; t.VerticalAlignment = VerticalAlignment.Center;
-            t.Margin = new Thickness(24, 0, 0, 0);
-            Grid.SetColumn(t, 1);
-            g.Children.Add(t);
-            if (rows.Children.Count > 0) rows.Children.Add(Ds.Divider(0));
-            rows.Children.Add(g);
-        }
+            try { await new Xtream(acc).Info(); Build(); } catch (AuthException e) { MainWindow.Current.Toast(e.Message, G.Warning); } catch { MainWindow.Current.Toast(Loc.T("Could not reach the server."), G.Warning); }
+        });
+        col.Children.Add(PageHead.Make(string.IsNullOrWhiteSpace(acc.Name) ? acc.Username : acc.Name, acc.Server, pad, refresh));
+
+        Store.Data.AccInfo.TryGetValue(acc.Id, out var i);
+        var c = Loc.Culture;
+        var green = Color.FromRgb(0x30, 0xD1, 0x58); var red = Color.FromRgb(0xE5, 0x48, 0x4D); var amber = Color.FromRgb(0xFF, 0x9F, 0x0A); var gray = Color.FromRgb(0x8E, 0x8E, 0x93);
+
+        var sub = new List<(string, UIElement)>();
         if (i != null)
         {
-            Row(Loc.T("Status"), Loc.T(i.Active ? "Active" : "Expired"), i.Active ? "Text" : "Accent");
-            Row(Loc.T("Expires"), i.Exp > 0 ? DateTimeOffset.FromUnixTimeSeconds(i.Exp).LocalDateTime.ToString("d MMM yyyy") : Loc.T("Never"));
-            if (i.DaysLeft is int d) Row(Loc.T("Days left"), d.ToString());
-            Row(Loc.T("Connections"), Loc.F("{0} of {1} in use", i.ActiveCons, i.MaxCons));
-            if (i.Trial) Row(Loc.T("Trial"), "✓");
+            // status badge: only what the server returned
+            var disabled = i.Status.Equals("disabled", StringComparison.OrdinalIgnoreCase) || i.Status.Equals("banned", StringComparison.OrdinalIgnoreCase);
+            var badge = i.Expired ? Badge(Loc.T("Expired"), red) : disabled ? Badge(Loc.T("Disabled"), red) : i.Active ? Badge(Loc.T("Active"), green) : Badge(Loc.T("Unknown"), gray);
+            sub.Add((Loc.T("Status"), badge));
+            sub.Add((Loc.T("Expires"), Val(i.Exp > 0 ? DateTimeOffset.FromUnixTimeSeconds(i.Exp).LocalDateTime.ToString("d MMMM yyyy", c) : Loc.T("Never"),
+                i.Expired ? "Accent" : (i.DaysLeft is int dl && dl <= 7 ? "Warning" : "Text"))));
+            if (i.DaysLeft is int d) sub.Add((Loc.T("Days left"), Val(d.ToString("N0", c), i.Expired ? "Accent" : d <= 7 ? "Warning" : "Text")));
+            sub.Add((Loc.T("Subscription type"), Val(Loc.T(i.Trial ? "Trial" : "Standard"))));
+            if (i.MaxCons > 0)
+            {
+                var cons = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                var cv = Val(Loc.F("{0} of {1} in use", i.ActiveCons.ToString("N0", c), i.MaxCons.ToString("N0", c)));
+                cons.Children.Add(cv);
+                var bar = Ds.Progress(Math.Clamp(i.ActiveCons / (double)i.MaxCons, 0, 1), 4, false); bar.Width = 140; bar.Margin = new Thickness(0, 6, 0, 0); bar.HorizontalAlignment = HorizontalAlignment.Right;
+                cons.Children.Add(bar);
+                sub.Add((Loc.T("Connections"), cons));
+            }
         }
-        Row(Loc.T("Username"), acc.Username);
-        var hosts = acc.Hosts;
-        if (hosts.Count > 1) Row(Loc.T("Server address or code"), $"{hosts.Count} ×");
-        var card = Ds.Card(rows, 14, new Thickness(18, 6, 18, 6));
-        card.Margin = new Thickness(pad, 0, pad, 18); card.MinWidth = 480; card.MaxWidth = 720; card.HorizontalAlignment = HorizontalAlignment.Left;
-        col.Children.Add(card);
+        var srv = new List<(string, UIElement)>
+        {
+            (Loc.T("Username"), Val(acc.Username)),
+            (Loc.T("Server address or code"), Val(acc.Server)),
+        };
+        if (acc.Hosts.Count > 1) srv.Add((Loc.T("Server addresses"), Val(acc.Hosts.Count.ToString("N0", c))));
+
+        var grid = new Grid { Margin = new Thickness(pad, 0, pad, 18), MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Left };
+        UIElement left = sub.Count > 0 ? Section(Loc.T("Subscription"), sub.ToArray()) : null;
+        UIElement right = Section(Loc.T("Server"), srv.ToArray());
+        if (wide)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) }); grid.ColumnDefinitions.Add(new ColumnDefinition());
+            if (left != null) Grid.SetColumn(left, 0);
+            Grid.SetColumn(right, left != null ? 2 : 0);
+            if (left != null) grid.Children.Add(left);
+            grid.Children.Add(right);
+            grid.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+        else
+        {
+            var stack = new StackPanel();
+            if (left != null) { ((FrameworkElement)left).Margin = new Thickness(0, 0, 0, 14); stack.Children.Add(left); }
+            stack.Children.Add(right);
+            grid.Children.Add(stack);
+            grid.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+        col.Children.Add(grid);
+
         var acts = new WrapPanel { Margin = new Thickness(pad, 0, pad, 40) };
         void A(string glyph, string t, Action a, string style = "Soft") { var b = Ds.Btn(Ds.IconText(glyph, Loc.T(t), 13.5), style, a); b.Margin = new Thickness(0, 0, 10, 10); acts.Children.Add(b); }
         A(G.Edit, "Edit account", () => MainWindow.Current.Push(new LoginView(acc)));

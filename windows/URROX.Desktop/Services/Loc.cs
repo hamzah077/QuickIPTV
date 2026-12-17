@@ -9,6 +9,9 @@ namespace Urrox.Services;
 public static class Loc
 {
     public static bool Arabic => Store.Data.Language == "ar";
+    /// <summary>Dates and numbers follow the app language (never the Windows regional setting), Gregorian calendar either way</summary>
+    public static System.Globalization.CultureInfo Culture => Arabic ? ArCulture : EnCulture;
+    static readonly System.Globalization.CultureInfo ArCulture = new("ar-AE"), EnCulture = new("en-US");
     public static FlowDirection Flow => Arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
     public static event Action Changed;
 
@@ -67,7 +70,7 @@ public static class Loc
         ["Trying another server address…"] = "نجرب عنوان سيرفر ثاني…", ["Playback info"] = "معلومات التشغيل",
         ["libmpv-2.dll is missing next to URROX.exe."] = "ملف libmpv-2.dll ناقص جنب URROX.exe.",
         // library
-        ["Clear history"] = "مسح السجل", ["Remove"] = "حذف", ["Pause"] = "إيقاف مؤقت", ["Retry"] = "إعادة المحاولة",
+        ["Clear history"] = "مسح السجل", ["Connecting…"] = "جارٍ الاتصال…", ["Refresh"] = "تحديث", ["Disabled"] = "معطّل", ["Unknown"] = "غير معروف", ["Subscription type"] = "نوع الاشتراك", ["Standard"] = "عادي", ["Subscription"] = "الاشتراك", ["Server"] = "السيرفر", ["Server addresses"] = "عناوين السيرفر", ["Opening…"] = "جارٍ فتح البث…", ["Buffering…"] = "جارٍ التحميل…", ["Remove"] = "حذف", ["Pause"] = "إيقاف مؤقت", ["Retry"] = "إعادة المحاولة",
         ["Delete"] = "حذف", ["Queued"] = "بالانتظار", ["Paused"] = "متوقف", ["Failed"] = "فشل", ["Done"] = "خلص",
         ["{0} free on {1}"] = "{0} فاضي في {1}", ["Waiting: playback is using the connection"] = "ينتظر: التشغيل ماسك الاتصال",
         ["Open folder"] = "افتح المجلد", ["Movies & Series"] = "أفلام ومسلسلات",

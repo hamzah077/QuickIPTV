@@ -491,12 +491,9 @@ public class MainWindow : Window
             titleBar.Visibility = Visibility.Collapsed;
             body.Visibility = Visibility.Hidden;
             root.Margin = new Thickness(0);
-            var m = MonitorRect();
-            var from = new Rect(Left, Top, ActualWidth, ActualHeight);
-            var smooth = false;
             WindowState = WindowState.Normal;
             Topmost = true;
-            if (smooth) AnimateBounds(from, m); else { Left = m.Left; Top = m.Top; Width = m.Width; Height = m.Height; }
+            CoverMonitor();
         }
         else
         {
@@ -517,6 +514,19 @@ public class MainWindow : Window
             }
         }
     }
+
+    /// <summary>Fullscreen covers exactly the monitor the window is on, positioned in device pixels (any DPI, any resolution)</summary>
+    void CoverMonitor()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var mi = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        var h = MonitorFromWindow(hwnd, 2);
+        if (hwnd == IntPtr.Zero || !GetMonitorInfo(h, ref mi)) { var m = MonitorRect(); Left = m.Left; Top = m.Top; Width = m.Width; Height = m.Height; return; }
+        SetWindowPos(hwnd, new IntPtr(-1) /*TOPMOST*/, mi.Monitor.L, mi.Monitor.T, mi.Monitor.Rr - mi.Monitor.L, mi.Monitor.B - mi.Monitor.T, 0x0020 /*FRAMECHANGED*/ | 0x0010 /*NOACTIVATE*/);
+        // the player layout settles on the next pass; controls follow it
+        Dispatcher.BeginInvoke(new Action(() => PlayerView.Current?.RelayoutChrome()), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
 
     Motion.Tween boundsTween;
     /// <summary>Window grows/shrinks to the target rectangle (device-independent units) with an eased tween</summary>

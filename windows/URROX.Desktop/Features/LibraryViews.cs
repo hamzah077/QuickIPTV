@@ -129,7 +129,7 @@ public class HistoryView : View
         string lastDay = null;
         foreach (var h in list)
         {
-            var day = DateTimeOffset.FromUnixTimeMilliseconds(h.Ts).LocalDateTime.ToString("dddd, d MMMM");
+            var day = DateTimeOffset.FromUnixTimeMilliseconds(h.Ts).LocalDateTime.ToString("dddd, d MMMM", Loc.Culture);
             if (day != lastDay) { lastDay = day; var d = day; blocks.Add(new(_ => { var t = Ds.T(d, 14, "Text2", FontWeights.SemiBold); t.Margin = new Thickness(pad, 18, pad, 8); return t; })); }
             var hh = h;
             blocks.Add(new(_ => Row(hh, pad)));
@@ -163,7 +163,7 @@ public class HistoryView : View
             _ => Loc.T("Movie") + (h.Finished ? "" : h.Dur > 0 ? " · " + Ds.Left(h.Pos, h.Dur) : ""),
         };
         col.Children.Add(Ds.T(meta, 13, "Text2"));
-        col.Children.Add(Ds.T(DateTimeOffset.FromUnixTimeMilliseconds(h.Ts).LocalDateTime.ToString("HH:mm"), 12, "Muted"));
+        col.Children.Add(Ds.T(DateTimeOffset.FromUnixTimeMilliseconds(h.Ts).LocalDateTime.ToString("HH:mm", Loc.Culture), 12, "Muted"));
         Grid.SetColumn(col, 1); g.Children.Add(col);
         var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var play = Ds.Btn(Ds.I(G.PlaySmall, 14), "Soft", () => Play.History(h), Loc.T(h.Type == "live" ? "Watch" : "Resume"));

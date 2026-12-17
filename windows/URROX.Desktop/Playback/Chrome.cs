@@ -32,6 +32,7 @@ public class Chrome : Window
     readonly Button playBtn, backBtn, fwdBtn, fullBtn, speakerBtn, info;
     readonly StackPanel actions = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
     readonly FrameworkElement spinner = Ds.Spinner(46, Dk.White);
+    readonly TextBlock status = Ds.TF("", 14, Dk.Text2);
     readonly Border notice = new() { CornerRadius = new CornerRadius(10), Background = Dk.GlassStrong, Padding = new Thickness(14, 9, 14, 9), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 80, 0, 0), Opacity = 0, IsHitTestVisible = false };
     readonly Border errorCard = new() { CornerRadius = new CornerRadius(14), Background = Dk.GlassStrong, Padding = new Thickness(22, 18, 22, 18), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     readonly Border upNext = new() { CornerRadius = new CornerRadius(14), Background = Dk.GlassStrong, BorderBrush = Dk.GlassStroke, BorderThickness = new Thickness(1), Padding = new Thickness(18, 14, 18, 14), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 32, 170), Visibility = Visibility.Collapsed };
@@ -112,6 +113,9 @@ public class Chrome : Window
         frame.Children.Add(spinner);
         spinner.HorizontalAlignment = HorizontalAlignment.Center; spinner.VerticalAlignment = VerticalAlignment.Center;
         spinner.IsHitTestVisible = false;
+        status.HorizontalAlignment = HorizontalAlignment.Center; status.VerticalAlignment = VerticalAlignment.Center;
+        status.Margin = new Thickness(0, 96, 0, 0); status.IsHitTestVisible = false;
+        frame.Children.Add(status);
         notice.Child = Ds.TF("", 14, Dk.White);
         frame.Children.Add(notice);
         frame.Children.Add(errorCard);
@@ -144,6 +148,7 @@ public class Chrome : Window
             SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000000 /*WS_EX_NOACTIVATE*/ | 0x80 /*WS_EX_TOOLWINDOW*/);
         };
         Loaded += (_, _) => Relayout();
+        DpiChanged += (_, _) => Relayout();
         pv.Loaded += (_, _) => { if (!IsVisible) Show(); Relayout(); tick.Start(); Poke(); };
         Theme.Changed += () => { };
     }
@@ -175,9 +180,13 @@ public class Chrome : Window
         catch { }
         var r = pv.VideoRect;
         if (r.IsEmpty) return;
-        frame.Margin = new Thickness(r.X, r.Y, 0, 0);
-        frame.Width = r.Width; frame.Height = r.Height;
-        panelArea.Margin = new Thickness(0, r.Bottom + 18, 0, 0);
+        // the video rectangle is in the player's DIPs; this window may be on a different DPI: convert so nothing ever overflows
+        double k = 1;
+        try { k = VisualTreeHelper.GetDpi(pv).DpiScaleX / VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { }
+        if (k <= 0) k = 1;
+        frame.Margin = new Thickness(r.X * k, r.Y * k, 0, 0);
+        frame.Width = r.Width * k; frame.Height = r.Height * k;
+        panelArea.Margin = new Thickness(0, (r.Bottom + 18) * k, 0, 0);
     }
 
     public void CloseChrome()
@@ -220,20 +229,21 @@ public class Chrome : Window
         backBtn.Visibility = fwdBtn.Visibility = it.Live ? Visibility.Hidden : Visibility.Visible;
         seek.Visibility = elapsed.Visibility = remaining.Visibility = it.Live ? Visibility.Collapsed : Visibility.Visible;
         spinner.Visibility = Visibility.Visible;
+        status.Text = Loc.T("Connecting…");
+        playBtn.Opacity = 0; playBtn.IsHitTestVisible = false;
         BuildActions();
         Poke();
     }
 
     public void OnLoaded()
     {
-        spinner.Visibility = Visibility.Collapsed;
         BuildActions();
         Tick();
     }
 
     public void Error(string msg)
     {
-        spinner.Visibility = Visibility.Collapsed;
+        spinner.Visibility = Visibility.Collapsed; status.Visibility = Visibility.Collapsed;
         var p = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
         var ic = Ds.IF(G.Warning, 26, Dk.White); ic.Margin = new Thickness(0, 0, 0, 10);
         p.Children.Add(ic);
@@ -241,7 +251,7 @@ public class Chrome : Window
         p.Children.Add(t);
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
         if (pv.Item?.Live == true && pv.Channels?.Count > 1) row.Children.Add(Pill(G.List, Loc.T("Channels"), () => pv.SetPanel("channels")));
-        row.Children.Add(Pill(G.Refresh, Loc.T("Retry"), () => { errorCard.Visibility = Visibility.Collapsed; spinner.Visibility = Visibility.Visible; pv.Reload(); }));
+        row.Children.Add(Pill(G.Refresh, Loc.T("Retry"), () => { errorCard.Visibility = Visibility.Collapsed; spinner.Visibility = Visibility.Visible; status.Text = Loc.T("Connecting…"); status.Visibility = Visibility.Visible; pv.Reload(); }));
         row.Children.Add(Pill(G.Close, Loc.T("Close"), () => pv.Close()));
         p.Children.Add(row);
         errorCard.Child = p;
@@ -262,10 +272,17 @@ public class Chrome : Window
     {
         var P = pv.P;
         if (P == null || pv.Item == null) return;
-        playBtn.Content = Ds.IF(P.Paused ? G.Play : G.Pause, 34, Dk.White);
+        var st = P.State;
+        var waiting = st is Native.PlayState.Connecting or Native.PlayState.Opening or Native.PlayState.Buffering;
+        // the transport shows Pause only once playback has really started
+        playBtn.Opacity = waiting && st != Native.PlayState.Buffering ? 0 : 1;
+        playBtn.IsHitTestVisible = playBtn.Opacity > 0;
+        playBtn.Content = Ds.IF(P.Paused && !waiting ? G.Play : G.Pause, 34, Dk.White);
         playBtn.ToolTip = Loc.T(P.Paused ? "Play" : "Pause");
         if (P.Paused && !shown) Poke();
-        spinner.Visibility = (P.Buffering || P.Duration <= 0 && !pv.Item.Live && errorCard.Visibility != Visibility.Visible && P.Position <= 0) ? Visibility.Visible : Visibility.Collapsed;
+        spinner.Visibility = waiting && errorCard.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        status.Visibility = spinner.Visibility;
+        status.Text = st switch { Native.PlayState.Connecting => Loc.T("Connecting…"), Native.PlayState.Opening => Loc.T("Opening…"), _ => Loc.T("Buffering…") };
         if (!pv.Item.Live && P.Duration > 0)
         {
             if (!seek.Dragging) { seek.Value = P.Position; elapsed.Text = Ds.Clock(P.Position); }

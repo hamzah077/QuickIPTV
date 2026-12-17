@@ -42,7 +42,7 @@ public class SettingsView : View
             var cur = acc.Id == a?.Id;
             var label = string.IsNullOrWhiteSpace(acc.Name) ? acc.Username : acc.Name;
             Store.Data.AccInfo.TryGetValue(acc.Id, out var inf);
-            var sub = acc.Username + (inf?.Exp > 0 ? "  ·  " + Loc.T("Expires") + " " + DateTimeOffset.FromUnixTimeSeconds(inf.Exp).LocalDateTime.ToString("d MMM yyyy") : "");
+            var sub = acc.Username + (inf?.Exp > 0 ? "  ·  " + Loc.T("Expires") + " " + DateTimeOffset.FromUnixTimeSeconds(inf.Exp).LocalDateTime.ToString("d MMM yyyy", Loc.Culture) : "");
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
             if (cur) { var t = Ds.T(Loc.T("Current"), 12.5, "Accent", FontWeights.SemiBold); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(0, 0, 12, 0); actions.Children.Add(t); }
             else actions.Children.Add(Ds.Btn(Ds.T(Loc.T("Switch account"), 13), "Soft", () => { Store.Data.CurrentId = acc.Id; Store.Save(); SearchIndex.Reset(); MainWindow.Current.AccountChanged(); }));
