@@ -13,15 +13,43 @@ public static class Motion
 {
     public static bool Reduced => !SystemParameters.ClientAreaAnimation;
 
-    public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(160);
-    public static readonly TimeSpan Base = TimeSpan.FromMilliseconds(280);
-    public static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(460);
+    // Windows 11 (Fluent) motion durations: fast 167, normal 250, slow 333
+    public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(167);
+    public static readonly TimeSpan Base = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(333);
     public static readonly TimeSpan Hero = TimeSpan.FromMilliseconds(700);
 
-    public static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut };
+    /// <summary>CSS-style cubic-bezier(x1,y1,x2,y2) easing — the curve family Windows 11 uses for its motion</summary>
+    public sealed class Bezier : IEasingFunction
+    {
+        readonly double x1, y1, x2, y2;
+        public Bezier(double x1, double y1, double x2, double y2) { this.x1 = x1; this.y1 = y1; this.x2 = x2; this.y2 = y2; }
+        static double At(double a, double b, double t) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
+        public double Ease(double x)
+        {
+            if (x <= 0) return 0; if (x >= 1) return 1;
+            double t = x;
+            for (var i = 0; i < 8; i++)
+            {
+                var cx = At(x1, x2, t) - x;
+                var dx = 3 * x1 * (1 - t) * (1 - t) + 6 * (x2 - x1) * (1 - t) * t + 3 * (1 - x2) * t * t;
+                if (Math.Abs(cx) < 1e-5 || Math.Abs(dx) < 1e-6) break;
+                t -= cx / dx;
+            }
+            return At(y1, y2, Math.Clamp(t, 0, 1));
+        }
+    }
+    /// <summary>Windows "decelerate" (fast invoke): things that respond to a click</summary>
+    public static readonly IEasingFunction FastInvoke = new Bezier(0, 0, 0, 1);
+    /// <summary>Windows "strong ease out": pages and flyouts arriving</summary>
+    public static readonly IEasingFunction StrongOut = new Bezier(0.1, 0.9, 0.2, 1);
+    /// <summary>Windows "standard": things that move from one place to another</summary>
+    public static readonly IEasingFunction Standard = new Bezier(0.8, 0, 0.2, 1);
+
+    public static readonly IEasingFunction Out = FastInvoke;
     public static readonly IEasingFunction InOut = new CubicEase { EasingMode = EasingMode.EaseInOut };
     /// <summary>Soft spring-like curve without bounce (expo out)</summary>
-    public static readonly IEasingFunction Spring = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5 };
+    public static readonly IEasingFunction Spring = StrongOut;
 
     static TimeSpan D(TimeSpan t) => Reduced ? TimeSpan.Zero : t;
 
@@ -40,7 +68,7 @@ public static class Motion
     }
 
     /// <summary>Soft deceleration (expo out) — the default for things that arrive</summary>
-    public static readonly IEasingFunction Decel = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 6 };
+    public static readonly IEasingFunction Decel = StrongOut;
     /// <summary>Quick press response</summary>
     public static readonly TimeSpan Press = TimeSpan.FromMilliseconds(90);
 
@@ -58,8 +86,8 @@ public static class Motion
             Animate(st, ScaleTransform.ScaleXProperty, s, d, Decel);
             Animate(st, ScaleTransform.ScaleYProperty, s, d, Decel);
         }
-        e.MouseEnter += (_, _) => To(scale, TimeSpan.FromMilliseconds(220));
-        e.MouseLeave += (_, _) => To(1, TimeSpan.FromMilliseconds(260));
+        e.MouseEnter += (_, _) => To(scale, Fast);
+        e.MouseLeave += (_, _) => To(1, Base);
         e.PreviewMouseLeftButtonDown += (_, _) => To(press, Press);
         e.PreviewMouseLeftButtonUp += (_, _) => To(e.IsMouseOver ? scale : 1, TimeSpan.FromMilliseconds(260));
         e.LostMouseCapture += (_, _) => { if (!e.IsMouseOver) To(1, TimeSpan.FromMilliseconds(260)); };

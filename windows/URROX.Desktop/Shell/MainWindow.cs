@@ -398,7 +398,7 @@ public class MainWindow : Window
         if (prev != null && prev != top) prev.OnHidden();
         top.Visibility = Visibility.Visible;
         top.OnShown();
-        if (prev != top) Motion.Reveal(top, 10, 0, TimeSpan.FromMilliseconds(340));
+        if (prev != top) Motion.Reveal(top, 28, 0, Motion.Slow);
         else top.Opacity = 1;
         if (navButtons.TryGetValue(section, out var b) && b.IsChecked != true) b.IsChecked = true;
     }

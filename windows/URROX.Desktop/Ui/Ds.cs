@@ -256,6 +256,15 @@ public static class Ds
             if (win != null && anchor.TranslatePoint(new Point(0, 0), win).X > win.ActualWidth * 0.6) m.HorizontalOffset = anchor.ActualWidth - 210;
         }
         catch { }
+        m.Opened += (_, _) =>
+        {
+            if (Motion.Reduced) return;
+            var tt = new TranslateTransform(0, -12);
+            m.RenderTransform = tt;
+            m.Opacity = 0;
+            Motion.Fade(m, 1, Motion.Fast);
+            Motion.Animate(tt, TranslateTransform.YProperty, 0, Motion.Base, Motion.StrongOut);
+        };
         m.IsOpen = true;
     }
 

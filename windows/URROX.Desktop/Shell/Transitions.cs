@@ -88,12 +88,15 @@ public static class Transitions
 
     static void Simple(View top, View under, bool open)
     {
-        var tt = new TranslateTransform(0, 18);
-        top.RenderTransform = tt;
+        // Windows "drill in": the new page scales up from 94% while fading in, the old one fades out
+        var st = new ScaleTransform(0.94, 0.94);
+        top.RenderTransformOrigin = new Point(0.5, 0.4);
+        top.RenderTransform = st;
         top.Opacity = 0;
         Motion.Fade(top, 1, Motion.Slow, () => { under.Visibility = Visibility.Collapsed; top.RenderTransform = Transform.Identity; });
-        Motion.Animate(tt, TranslateTransform.YProperty, 0, Motion.Slow, Motion.Decel);
-        Motion.Fade(under, 0.4, Motion.Base);
+        Motion.Animate(st, ScaleTransform.ScaleXProperty, 1, Motion.Slow, Motion.StrongOut);
+        Motion.Animate(st, ScaleTransform.ScaleYProperty, 1, Motion.Slow, Motion.StrongOut);
+        Motion.Fade(under, 0, Motion.Fast);
     }
 
     static Rect TargetRect(View top, Visual layer, Grid content)
