@@ -321,7 +321,7 @@ public class PlayerView : Grid
         }, PanelEase);
     }
 
-    static readonly IEasingFunction PanelEase = new Motion.Bezier(0.45, 0, 0.15, 1);   // ease-in-out, critically damped feel, no overshoot
+    static readonly System.Windows.Media.Animation.IEasingFunction PanelEase = new Motion.Bezier(0.45, 0, 0.15, 1);   // ease-in-out, critically damped feel, no overshoot
     Motion.Tween panelTween;
     double aspect = 16.0 / 9;
     bool panscanOff;
