@@ -19,6 +19,12 @@ struct URROXApp: App {
                 .environment(\.layoutDirection, AppLang.direction)       // عربي = يمين لليسار، إنجليزي = يسار لليمين
                 .tint(Color.primary)
                 .scrollIndicators(.hidden)          // بدون شريط التمرير الرفيع على جنب (بكل الصفحات)
+                .alert("مزامنة مباشرة", isPresented: Bindable(SyncService.shared).showIntro) {
+                    Button("زامن الآن") { SyncService.shared.introSyncNow() }
+                    Button("لاحقا", role: .cancel) {}
+                } message: {
+                    Text("صارت المزامنة مباشرة بين كل أجهزتك: أي حذف أو إضافة أو مشاهدة ينتقل فورا. زامن الآن عشان ينتقل سجل المشاهدة القديم للنظام الجديد.")
+                }
                 .task { await Guide.shared.load() }          // دليل البرامج (بالخلفية — يتحدث كل 12 ساعة)
                 .task { SyncService.shared.model = model; SyncService.shared.startPolling(); SyncService.shared.kick(after: 0.5) }      // المزامنة: أول ما يفتح + مباشرة
         }

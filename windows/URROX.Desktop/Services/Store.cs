@@ -51,6 +51,8 @@ public class AppData
     public List<string> RecentSearches { get; set; } = new();
     public double Volume { get; set; } = 100;
     public bool SyncOn { get; set; } = true;
+    /// <summary>نافذة تعريف المزامنة المباشرة: مرة وحدة بس بعد هذا التحديث</summary>
+    public bool SyncIntroShown { get; set; }
     public string SyncUrl { get; set; } = Sync.DefaultUrl;
     public bool HeroTrailer { get; set; } = true;
     public bool AutoNext { get; set; } = true;
@@ -144,6 +146,15 @@ public static class Store
         Data.History.RemoveAll(x => x.Key == key);
         Data.Removed[key] = Now;
         Save(); Changed?.Invoke(); Sync.Kick();
+    }
+
+    /// <summary>حذف السجل كامل (ويروح للمزامنة عشان ينحذف من باقي الأجهزة والخادم)</summary>
+    public static void ClearHistory()
+    {
+        var now = Now;
+        foreach (var h in Data.History) Data.Removed[h.Key] = now;
+        Data.History.Clear();
+        Save(); Changed?.Invoke(); Sync.Kick(300);
     }
 
     /// <summary>متابعة المشاهدة: آخر حلقة لكل مسلسل + الأفلام اللي ما خلصت</summary>

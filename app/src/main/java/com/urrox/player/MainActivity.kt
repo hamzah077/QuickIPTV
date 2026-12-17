@@ -1633,6 +1633,14 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Sync.startPolling()          // مزامنة مباشرة وهو مفتوح
+        if (!Store.syncIntroShown && Store.current != null && !isFinishing) {
+            Store.syncIntroShown = true
+            android.app.AlertDialog.Builder(this, dialogTheme)
+                .setTitle("مزامنة مباشرة")
+                .setMessage("صارت المزامنة مباشرة بين كل أجهزتك: أي حذف أو إضافة أو مشاهدة ينتقل فورا.\nزامن الآن عشان ينتقل سجل المشاهدة القديم للنظام الجديد.")
+                .setPositiveButton("زامن الآن") { _, _ -> Store.syncOn = true; Sync.kick(0) }
+                .setNegativeButton("لاحقا", null).show()
+        }
         tvTrailer?.rearm()          // رجعت من صفحة الفيلم/المشغل: يرجع يعد للعمل اللي واقف عليه
         if (clock?.visibility == View.VISIBLE) clockTick.run()       // رجع من النوم: الوقت يتحدث على طول
         window.decorView.post(reminderTick)

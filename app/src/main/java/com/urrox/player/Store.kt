@@ -300,6 +300,10 @@ object Store {
     var syncUrl: String
         get() = p.getString("syncUrl", null) ?: Sync.DEFAULT_URL
         set(v) = p.edit().putString("syncUrl", v).apply()
+    /** نافذة تعريف المزامنة المباشرة: مرة وحدة بس بعد هذا التحديث */
+    var syncIntroShown: Boolean
+        get() = p.getBoolean("syncIntroShown2026", false)
+        set(v) { p.edit().putBoolean("syncIntroShown2026", v).apply() }
     var syncOn: Boolean
         get() = p.getBoolean("syncOn", true)
         set(v) = p.edit().putBoolean("syncOn", v).apply()

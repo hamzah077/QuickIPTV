@@ -164,6 +164,11 @@ public class SettingsPage : View
             {
                 var ok = await Sync.Run();
                 MessageBox.Show(Window.GetWindow(this), ok ? "تمت المزامنة" : "ما قدر يزامن — تأكد من النت", "URROX");
+            }),
+            Rows.Line(Rows.Icon("", "#FFFF3B30"), "حذف سجل المشاهدة", "من هذا الجهاز ومن المزامنة (باقي الأجهزة)", null, () =>
+            {
+                if (MessageBox.Show(Window.GetWindow(this), "حذف سجل المشاهدة كامل؟\nما يمكن التراجع، وينحذف من المزامنة أيضاً.", "URROX", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                    Store.ClearHistory();
             })));
 
         body.Children.Add(Rows.Group("التشغيل",

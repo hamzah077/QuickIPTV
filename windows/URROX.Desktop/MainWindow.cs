@@ -282,6 +282,16 @@ public class MainWindow : Window
         search.IsEnabled = true;
         Grid.SetColumn(hostGrid, 1); Grid.SetColumnSpan(hostGrid, 1);
         Sync.Kick(800);
+        Sync.StartPolling();
+        if (!Store.Data.SyncIntroShown)
+        {
+            Store.Data.SyncIntroShown = true; Store.Save();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (MessageBox.Show(this, "صارت المزامنة مباشرة بين كل أجهزتك: أي حذف أو إضافة أو مشاهدة ينتقل فوراً.\nتزامن الحين عشان ينتقل سجل المشاهدة القديم للنظام الجديد؟", "مزامنة مباشرة", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                { Store.Data.SyncOn = true; Sync.Kick(0); }
+            }), DispatcherPriority.Background);
+        }
         // نسخن القوائم بالخلفية عشان الأقسام تفتح فوراً
         _ = Catalog.Live(); _ = Catalog.Movies(); _ = Catalog.Series();
         section = "";

@@ -64,10 +64,21 @@ final class SyncService {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     var foreground = true
 
+    /// نافذة تعريف المزامنة المباشرة: مرة وحدة بس بعد هذا التحديث
+    var showIntro = false
+    func maybeShowIntro() {
+        guard !UserDefaults.standard.bool(forKey: "syncIntroShown2026"), model?.current != nil else { return }
+        UserDefaults.standard.set(true, forKey: "syncIntroShown2026")
+        showIntro = true
+    }
+    func introSyncNow() { on = true; Task { await run() } }
+
     /// والتطبيق مفتوح: كل كم ثانية نسأل الخادم "تغير شي؟" (طلب خفيف). تغير = نسحب وندمج على طول.
     func startPolling() {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            self?.maybeShowIntro()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(6))
                 guard let self, self.foreground, self.ready, !self.busy, !self.queued else { continue }

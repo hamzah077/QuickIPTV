@@ -21,22 +21,48 @@ public static class Sync
 
     public static string SyncId(Account a)
     {
-        var server = a.Server.Trim().ToLowerInvariant();
-        if (server.StartsWith("http://")) server = server[7..];
-        else if (server.StartsWith("https://")) server = server[8..];
-        server = server.TrimEnd('/');
-        var raw = $"v2|{server}|{a.Username.Trim().ToLowerInvariant()}|{a.Password}|{Secret}";
+        // v3: اسم المستخدم + كلمة المرور فقط (بدون الخادم) — نفس معرّف الآيفون والأندرويد
+        var raw = $"v3|{a.Username.Trim().ToLowerInvariant()}|{a.Password}|{Secret}";
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(raw))).ToLowerInvariant();
     }
 
     static bool Ready => Store.Data.SyncOn && !string.IsNullOrWhiteSpace(Store.Data.SyncUrl) && Store.Current != null;
 
     /// <summary>مزامنة بعد مهلة قصيرة (التغييرات المتتالية = مزامنة وحدة)</summary>
-    public static void Kick(int delayMs = 2000)
+    public static void Kick(int delayMs = 400)
     {
         if (!Ready) return;
         timer?.Dispose();
-        timer = new System.Threading.Timer(_ => _ = Run(), null, delayMs, Timeout.Infinite);
+        queued = true;
+        timer = new System.Threading.Timer(_ => { queued = false; _ = Run(); }, null, delayMs, Timeout.Infinite);
+    }
+
+    // ── المزامنة المباشرة ──
+    static volatile bool queued;
+    static long serverUpdated;
+    static System.Threading.Timer poll;
+
+    /// <summary>والتطبيق مفتوح: كل 6 ثواني نسأل الخادم "تغير شي؟" (طلب خفيف). تغير = نسحب وندمج.</summary>
+    public static void StartPolling()
+    {
+        if (poll != null) return;
+        poll = new System.Threading.Timer(async _ =>
+        {
+            try
+            {
+                var acc = Store.Current;
+                if (acc == null || !Ready || queued || Volatile.Read(ref running) == 1) return;
+                var url = Store.Data.SyncUrl.Trim().TrimEnd('/') + "/v1/sync/" + SyncId(acc) + "?since=" + serverUpdated;
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.Add("X-URROX-Key", AppKey);
+                using var r = await http.SendAsync(req);
+                if (!r.IsSuccessStatusCode) return;
+                var o = JsonNode.Parse(await r.Content.ReadAsStringAsync());
+                if (o?["unchanged"]?.GetValue<bool>() == true) return;
+                await Run();
+            }
+            catch { }
+        }, null, 3000, 6000);
     }
 
     public static async Task<bool> Run()
@@ -55,6 +81,7 @@ public static class Sync
             if (!r.IsSuccessStatusCode) return false;
             var o = JsonNode.Parse(await r.Content.ReadAsStringAsync());
             if (Store.Current?.Id != acc.Id) return false;
+            try { serverUpdated = o?["updated"]?.GetValue<long>() ?? serverUpdated; } catch { }
             System.Windows.Application.Current?.Dispatcher.Invoke(() =>
             {
                 Apply(o);
