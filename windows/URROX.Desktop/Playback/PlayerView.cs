@@ -414,13 +414,13 @@ public class PlayerView : Grid
         chrome.ShowVolume();
     }
 
-    public void RelayoutChrome() => chrome.Relayout();
+    public void RelayoutChrome() => chrome.RequestRelayout();
 
     public void ToggleFullscreen()
     {
         var w = MainWindow.Current;
         w.SetFullscreen(!w.Fullscreen);
         chrome.SetFullscreen(w.Fullscreen);
-        Dispatcher.BeginInvoke(new Action(chrome.Relayout), System.Windows.Threading.DispatcherPriority.Loaded);
+        chrome.RequestRelayout();
     }
 }

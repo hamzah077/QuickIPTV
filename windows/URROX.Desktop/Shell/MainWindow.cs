@@ -39,7 +39,6 @@ public class MainWindow : Window
     public string Section { get; private set; } = "home";
     bool compact;
     bool fullscreen;
-    Rect restoreBounds; WindowState restoreState;
 
     public MainWindow()
     {
@@ -199,7 +198,9 @@ public class MainWindow : Window
     // Snap Layouts: Windows shows the layout flyout only when the maximize button reports HTMAXBUTTON
     IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        const int WM_NCHITTEST = 0x84, WM_NCLBUTTONDOWN = 0xA1, WM_NCLBUTTONUP = 0xA2, HTMAXBUTTON = 9;
+        const int WM_NCHITTEST = 0x84, WM_NCLBUTTONDOWN = 0xA1, WM_NCLBUTTONUP = 0xA2, HTMAXBUTTON = 9, WM_GETMINMAXINFO = 0x24, WM_WINDOWPOSCHANGED = 0x47;
+        if (msg == WM_GETMINMAXINFO && fullscreen) { FillMinMax(hwnd, lParam); handled = true; return IntPtr.Zero; }
+        if (msg == WM_WINDOWPOSCHANGED) nativeSizeEvents++;
         if (fullscreen || maxBtn == null || !maxBtn.IsVisible) return IntPtr.Zero;
         if (msg == WM_NCHITTEST)
         {
@@ -477,65 +478,94 @@ public class MainWindow : Window
 
     public bool Fullscreen => fullscreen;
 
+    // The old implementation changed the window geometry 3–5 times per toggle (restore from maximized, move, size, size, topmost, state),
+    // each one a visible step with its own layout pass, GPU swap-chain resize and controls relayout. Now it is ONE native change:
+    //  • normal window → WindowState.Maximized, with WM_GETMINMAXINFO reporting the whole monitor: Windows (DWM) animates that
+    //    itself, composited on the GPU, independent of the UI thread and of the video child window (airspace);
+    //  • already-maximized window (or "Animation effects" off) → one SetWindowPos to the monitor / work-area rectangle.
+    // The video window, mpv session and IPTV connection are untouched; controls follow through one coalesced relayout.
+    bool wasMaximized, usedCover;
+    RECT savedRect;
+    int nativeSizeEvents;
+    long fsStamp;
+
     public void SetFullscreen(bool on)
     {
         if (on == fullscreen) return;
-        fullscreen = on;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        nativeSizeEvents = 0; fsStamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        Chrome.ResetCounters();
         if (on)
         {
-            restoreState = WindowState;
-            restoreBounds = RestoreBounds.IsEmpty ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            wasMaximized = WindowState == WindowState.Maximized;
+            GetWindowRect(hwnd, out savedRect);
+            fullscreen = true;                                   // makes WM_GETMINMAXINFO report the full monitor
             titleBar.Visibility = Visibility.Collapsed;
             body.Visibility = Visibility.Hidden;
             root.Margin = new Thickness(0);
-            WindowState = WindowState.Normal;
-            Topmost = true;
-            CoverMonitor();
+            Dwm.Corners(this, false);                            // no rounded corners on a screen-sized window
+            SetWindowPos(hwnd, new IntPtr(-1) /*TOPMOST*/, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010 /*NOMOVE|NOSIZE|NOACTIVATE*/);
+            usedCover = wasMaximized || Motion.Reduced;
+            if (usedCover) CoverMonitor(hwnd, false);
+            else WindowState = WindowState.Maximized;
         }
         else
         {
-            var from = new Rect(Left, Top, ActualWidth, ActualHeight);
-            var smooth = false;
+            fullscreen = false;
             titleBar.Visibility = Visibility.Visible;
             body.Visibility = Visibility.Visible;
-            if (smooth)
+            Dwm.Corners(this, true);
+            if (usedCover)
             {
-                AnimateBounds(from, restoreBounds, () => { Topmost = false; OnStateChanged(); });
+                if (wasMaximized) CoverMonitor(hwnd, true);
+                else SetWindowPos(hwnd, new IntPtr(-2) /*NOTOPMOST*/, savedRect.L, savedRect.T, savedRect.Rr - savedRect.L, savedRect.B - savedRect.T, 0x0010);
             }
             else
             {
-                Topmost = false;
-                Left = restoreBounds.Left; Top = restoreBounds.Top; Width = restoreBounds.Width; Height = restoreBounds.Height;
-                WindowState = restoreState;
-                OnStateChanged();
+                SetWindowPos(hwnd, new IntPtr(-2) /*NOTOPMOST*/, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010);
+                WindowState = WindowState.Normal;                // DWM animates the restore too
             }
         }
+        OnStateChanged();
+        // measurement: how many native size changes / controls relayouts one toggle really costs (target: 1 / 1)
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            Diag.Step($"fullscreen {(fullscreen ? "on" : "off")} ({(usedCover ? "single SetWindowPos" : "DWM maximize/restore")}): native size changes {nativeSizeEvents} · controls relayouts {Chrome.Relayouts} · controls window moves {Chrome.WindowMoves}");
+        };
+        t.Start();
     }
 
-    /// <summary>Fullscreen covers exactly the monitor the window is on, positioned in device pixels (any DPI, any resolution)</summary>
-    void CoverMonitor()
+    /// <summary>One native move+resize to the monitor (fullscreen) or to its work area (back to maximized), in device pixels</summary>
+    void CoverMonitor(IntPtr hwnd, bool workArea)
     {
-        var hwnd = new WindowInteropHelper(this).Handle;
         var mi = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         var h = MonitorFromWindow(hwnd, 2);
-        if (hwnd == IntPtr.Zero || !GetMonitorInfo(h, ref mi)) { var m = MonitorRect(); Left = m.Left; Top = m.Top; Width = m.Width; Height = m.Height; return; }
-        SetWindowPos(hwnd, new IntPtr(-1) /*TOPMOST*/, mi.Monitor.L, mi.Monitor.T, mi.Monitor.Rr - mi.Monitor.L, mi.Monitor.B - mi.Monitor.T, 0x0020 /*FRAMECHANGED*/ | 0x0010 /*NOACTIVATE*/);
-        // the player layout settles on the next pass; controls follow it
-        Dispatcher.BeginInvoke(new Action(() => PlayerView.Current?.RelayoutChrome()), System.Windows.Threading.DispatcherPriority.Loaded);
+        if (!GetMonitorInfo(h, ref mi)) return;
+        var r = workArea ? mi.Work : mi.Monitor;
+        // a maximized window overhangs the work area by its frame (the shell compensates with root.Margin)
+        int ov = workArea ? Dwm.MaximizedOverhang : 0;
+        SetWindowPos(hwnd, workArea ? new IntPtr(-2) : new IntPtr(-1), r.L - ov, r.T - ov, r.Rr - r.L + 2 * ov, r.B - r.T + 2 * ov, 0x0010 /*NOACTIVATE*/);
     }
-    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
 
-    Motion.Tween boundsTween;
-    /// <summary>Window grows/shrinks to the target rectangle (device-independent units) with an eased tween</summary>
-    void AnimateBounds(Rect from, Rect to, Action done = null)
+    void FillMinMax(IntPtr hwnd, IntPtr lParam)
     {
-        boundsTween?.Cancel();
-        boundsTween = new Motion.Tween(Motion.Time.Player, t =>
-        {
-            var r = Motion.Lerp(from, to, t);
-            Left = r.X; Top = r.Y; Width = r.Width; Height = r.Height;
-        }, done, Motion.Decel);
+        var mi = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref mi)) return;
+        var mm = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+        mm.ptMaxPosition = new PT { X = mi.Monitor.L - mi.Monitor.L, Y = 0 };       // relative to the monitor's own origin
+        mm.ptMaxSize = new PT { X = mi.Monitor.Rr - mi.Monitor.L, Y = mi.Monitor.B - mi.Monitor.T };
+        mm.ptMaxTrackSize = mm.ptMaxSize;
+        Marshal.StructureToPtr(mm, lParam, false);
     }
+
+    [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct MINMAXINFO { public PT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize; }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, Rr, B; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
 
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr m, ref MonitorInfo mi);

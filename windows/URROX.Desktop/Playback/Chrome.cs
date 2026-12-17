@@ -148,7 +148,7 @@ public class Chrome : Window
             SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000000 /*WS_EX_NOACTIVATE*/ | 0x80 /*WS_EX_TOOLWINDOW*/);
         };
         Loaded += (_, _) => Relayout();
-        DpiChanged += (_, _) => Relayout();
+        DpiChanged += (_, _) => RequestRelayout();
         pv.Loaded += (_, _) => { if (!IsVisible) Show(); Relayout(); tick.Start(); Poke(); };
         Theme.Changed += () => { };
     }
@@ -159,15 +159,33 @@ public class Chrome : Window
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
 
-    void OnHostMoved(object s, EventArgs e) => Relayout();
+    public static int Relayouts, WindowMoves;
+    public static void ResetCounters() { Relayouts = 0; WindowMoves = 0; }
+
+    bool relayoutQueued;
+    int lastX = int.MinValue, lastY, lastW, lastH;
+
+    /// <summary>
+    /// Window moves, size changes, DPI changes and layout events can arrive several times for one transition:
+    /// they are merged into a single relayout on the next render pass instead of one native move per event.
+    /// </summary>
+    public void RequestRelayout()
+    {
+        if (relayoutQueued) return;
+        relayoutQueued = true;
+        Dispatcher.BeginInvoke(new Action(() => { relayoutQueued = false; Relayout(); }), System.Windows.Threading.DispatcherPriority.Render);
+    }
+
+    void OnHostMoved(object s, EventArgs e) => RequestRelayout();
     void OnHostState(object s, EventArgs e)
     {
         if (MainWindow.Current.WindowState == WindowState.Minimized) Hide();
-        else { if (!IsVisible) Show(); Relayout(); }
+        else { if (!IsVisible) Show(); RequestRelayout(); }
     }
 
     public void Relayout()
     {
+        Relayouts++;
         if (!pv.IsLoaded || PresentationSource.FromVisual(pv) == null) return;
         try
         {
@@ -175,7 +193,12 @@ public class Chrome : Window
             var dpi = VisualTreeHelper.GetDpi(pv);
             int w = (int)Math.Round(pv.ActualWidth * dpi.DpiScaleX), h = (int)Math.Round(pv.ActualHeight * dpi.DpiScaleY);
             var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd != IntPtr.Zero) SetWindowPos(hwnd, IntPtr.Zero, (int)p.X, (int)p.Y, w, h, 0x0010 /*NOACTIVATE*/ | 0x0004 /*NOZORDER*/);
+            if (hwnd != IntPtr.Zero && ((int)p.X != lastX || (int)p.Y != lastY || w != lastW || h != lastH))
+            {
+                lastX = (int)p.X; lastY = (int)p.Y; lastW = w; lastH = h;
+                WindowMoves++;
+                SetWindowPos(hwnd, IntPtr.Zero, lastX, lastY, w, h, 0x0010 /*NOACTIVATE*/ | 0x0004 /*NOZORDER*/);
+            }
         }
         catch { }
         LayoutFrame();

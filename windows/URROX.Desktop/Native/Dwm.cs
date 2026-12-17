@@ -14,6 +14,16 @@ public static class Dwm
     [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref Margins m);
     [StructLayout(LayoutKind.Sequential)] struct Margins { public int L, R, T, B; }
 
+    /// <summary>Rounded corners on (normal window) or off (fullscreen)</summary>
+    public static void Corners(Window w, bool round)
+    {
+        if (!Win11) return;
+        var h = new WindowInteropHelper(w).Handle;
+        if (h == IntPtr.Zero) return;
+        int c = round ? DWMWCP_ROUND : 1 /* DWMWCP_DONOTROUND */;
+        try { DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ref c, 4); } catch { }
+    }
+
     /// <summary>Windows 11 22H2+ supports the system backdrop attribute</summary>
     public static bool BackdropSupported => Environment.OSVersion.Version.Build >= 22621;
     public static bool Win11 => Environment.OSVersion.Version.Build >= 22000;
