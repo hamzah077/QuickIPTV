@@ -435,18 +435,22 @@ struct PlayerOverlay: View {
 
                 if isVod, vtab != nil { vodPanel } else {
                 Spacer()
-                HStack(spacing: vsize == .regular ? 36 : 70) {
-                    roundButton("gobackward.10", size: 60) { seekTen(-1) }
-                        .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
-                    roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 90) { pc.togglePlay(); scheduleHide() }
-                    roundButton("goforward.10", size: 60) { seekTen(1) }
-                        .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
-                }
-                .glassGroup(spacing: 30)
-                .environment(\.layoutDirection, .leftToRight)
-                Spacer()
-
                 if pc.isLive { liveBottom } else { appleBottom }
+                }
+            }
+            // أزرار التشغيل بنص الشاشة بالضبط (أفقي وعمودي)، مستقلة عن ارتفاع الشريط العلوي والسفلي
+            .overlay {
+                if !(isVod && vtab != nil) {
+                    HStack(spacing: vsize == .regular ? 36 : 70) {
+                        roundButton("gobackward.10", size: 60) { seekTen(-1) }
+                            .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
+                        roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 90) { pc.togglePlay(); scheduleHide() }
+                        roundButton("goforward.10", size: 60) { seekTen(1) }
+                            .opacity(pc.isLive && !pc.liveSeekable ? 0 : 1).disabled(pc.isLive && !pc.liveSeekable)
+                    }
+                    .glassGroup(spacing: 30)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
             }
             .foregroundStyle(.white)
