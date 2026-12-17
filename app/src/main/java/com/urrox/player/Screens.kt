@@ -1075,7 +1075,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         // تظليل فوق التريلر (زي Apple TV): أسفله رمادي غامق بدل الأسود — يطلع بهدوء مع التريلر ويختفي معه
         slot.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x40000000, 0x00000000, 0x001C1C1E, 0xD91C1C1E.toInt(), 0xFF1C1C1E.toInt()))
+                intArrayOf(0x40000000, 0x00000000, 0x001C1C1E, 0x001C1C1E, 0x991C1C1E.toInt(), 0xFF1C1C1E.toInt()))
             alpha = 0f
             w.animate().setUpdateListener { _ -> alpha = w.alpha }
         }, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1130,7 +1130,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
         f.addView(View(a).apply {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x40000000, 0x00000000, 0x00000000, (C.BG and 0x00FFFFFF) or 0xA6000000.toInt(), C.BG))
+                intArrayOf(0x40000000, 0x00000000, 0x00000000, 0x00000000, (C.BG and 0x00FFFFFF) or 0x6B000000.toInt(), C.BG))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         f.setOnClickListener { x.open() }
     }
@@ -2324,18 +2324,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 .setNegativeButton("إلغاء", null).show()
         }
         nowRow = a.listRow(R.drawable.ic_refresh, "المزامنة الآن", subtitle = last(), chevron = false) { syncNow() }
-        val clearRow = a.listRow(R.drawable.ic_trash, "حذف سجل المشاهدة", subtitle = "من هذا الجهاز ومن المزامنة", chevron = false) {
-            AlertDialog.Builder(a, dialogTheme)
-                .setTitle("حذف سجل المشاهدة كامل؟")
-                .setMessage("ما يمكن التراجع عن الحذف، وينحذف من المزامنة (باقي الأجهزة).")
-                .setPositiveButton("حذف الكل") { _, _ ->
-                    Store.clearHistory()
-                    listOf("home", "history").forEach { a.dropScreen(it) }
-                    a.toast("تم حذف السجل")
-                }
-                .setNegativeButton("إلغاء", null).show()
-        }
-        return listOf(onRow, nowRow, clearRow)       // رابط المزامنة مخفي (يبقى المحفوظ يشتغل)
+        return listOf(onRow, nowRow)       // رابط المزامنة مخفي (يبقى المحفوظ يشتغل)
     }
 
     /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
@@ -2707,6 +2696,20 @@ class HistoryScreen(private val a: MainActivity) : Screen {
             col.addView(a.text("لم تشاهد شيئا بعد.", 14f, C.MUTED).apply { setPadding(a.dp(16), a.dp(20), a.dp(16), 0) })
             return
         }
+        val clearRow = a.listRow(R.drawable.ic_trash, "حذف سجل المشاهدة كامل", subtitle = "من هذا الجهاز ومن المزامنة", chevron = false, danger = true) {
+            android.app.AlertDialog.Builder(a, dialogTheme)
+                .setTitle("حذف سجل المشاهدة كامل؟")
+                .setMessage("ما يمكن التراجع عن الحذف، وينحذف من المزامنة (باقي الأجهزة).")
+                .setPositiveButton("حذف الكل") { _, _ ->
+                    Store.clearHistory()
+                    listOf("home", "history").forEach { a.dropScreen(it) }
+                    a.toast("تم حذف السجل")
+                    onShow()
+                }
+                .setNegativeButton("إلغاء", null).show()
+        }
+        col.addView(clearRow); col.addView(a.divider())
+        first = clearRow
         val api = Session.api
         hist.forEach { h ->
             val sub = when {

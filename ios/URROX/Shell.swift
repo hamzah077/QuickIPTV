@@ -1848,7 +1848,7 @@ struct ParallaxPoster: View {
                 if isPad {
                     // الآيباد: جهة الكتابة غامقة وتذوب للجهة الثانية (زي Apple TV) — ووقت التيزر: رمادي وتحته بلر
                     PadSideShade(playing: trailer != nil && trailerShown).allowsHitTesting(false)
-                } else { TitleBlur(from: 0.5, to: 0.74).allowsHitTesting(false) }
+                } else { TitleBlur(from: 0.58, to: 0.88, strength: 0.75).allowsHitTesting(false) }
             }
             .overlay { HeroShade(gray: !isPad && trailer != nil && trailerShown).allowsHitTesting(false) }   // الآيباد: الرمادي عند العنوان بس
             .modifier(ExtendUnderSidebar())     // الآيباد: الصورة تمتد ورا القائمة الجانبية مغبشة (بدون فراغ أسود)
@@ -1935,12 +1935,12 @@ struct HeroShade: View {
         // ظل أخف: فوق شوي (للعنوان والأزرار)، والصورة واضحة لين قريب الكتابة تحت
         ZStack {
             LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
-                                   .init(color: .clear, location: 0.55), .init(color: end.opacity(0.65), location: 0.82),
+                                   .init(color: .clear, location: 0.62), .init(color: end.opacity(0.42), location: 0.86),
                                    .init(color: end, location: 1)], startPoint: .top, endPoint: .bottom)
                 .opacity(gray ? 0 : 1)
             LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.15),
-                                   .init(color: grayEnd.opacity(0), location: 0.5), .init(color: grayEnd.opacity(0.85), location: 0.72),
-                                   .init(color: grayEnd, location: 0.9)], startPoint: .top, endPoint: .bottom)
+                                   .init(color: grayEnd.opacity(0), location: 0.56), .init(color: grayEnd.opacity(0.6), location: 0.8),
+                                   .init(color: grayEnd, location: 0.97)], startPoint: .top, endPoint: .bottom)
                 .opacity(gray ? 1 : 0)
         }
         .animation(.calm(.easeInOut(duration: 1.2)), value: gray)
@@ -2011,8 +2011,10 @@ extension AnyTransition {
 struct TitleBlur: View {
     var from: CGFloat
     var to: CGFloat
+    var strength: Double = 1
     var body: some View {
         Rectangle().fill(.ultraThinMaterial)
+            .opacity(strength)
             .mask(LinearGradient(stops: [.init(color: .clear, location: from), .init(color: .black, location: to)],
                                  startPoint: .top, endPoint: .bottom))
             .accessibilityHidden(true)
