@@ -69,7 +69,7 @@ final class SyncService {
         for k in m.favs { favs[k] = ["on": true, "ts": times[k] ?? 0] }
         for (k, t) in times where favs[k] == nil { favs[k] = ["on": false, "ts": t] }
         let g = Guide.shared
-        let body: [String: Any] = ["history": hist, "favs": favs, "removed": [String: Int64](),
+        let body: [String: Any] = ["history": hist, "favs": favs, "removed": m.historyTombs.mapValues { Int64($0 * 1000) },
                                    "epg": ["urls": g.urls, "ts": g.urlsTs]]          // روابط الدليل: الأحدث يفوز
         var req = URLRequest(url: u, timeoutInterval: 15)
         req.httpMethod = "PUT"
@@ -104,6 +104,13 @@ final class SyncService {
             if newTimes[k] == nil || lt > newTimes[k]! { newTimes[k] = lt; if m.favs.contains(k) { mergedFavs.insert(k) } }
             else if newFavs.contains(k) { mergedFavs.insert(k) }
         }
+        // المحذوف من أجهزة ثانية: ندمجه عندنا (الأحدث يفوز) وينحذف من سجلنا
+        var tombs = m.historyTombs
+        for (k, v) in o["removed"] as? [String: Any] ?? [:] {
+            let t = num(v) / 1000
+            if t > (tombs[k] ?? 0) { tombs[k] = t }
+        }
+        m.historyTombs = tombs
         m.applySync(history: items, favs: mergedFavs)
         // روابط الدليل: لو اللي بالخادم أحدث (تعدلت بجهاز ثاني) تصير هي اللي عندنا
         if let e = o["epg"] as? [String: Any] {

@@ -3671,6 +3671,7 @@ struct SettingsView: View {
     @AppStorage("enginePref") private var enginePref = "auto"
     /// الإعلان الكبير بالرئيسية: يثبت ٤ ثواني = يشتغل تريلره مكانه (بدون صوت)
     @AppStorage("heroTrailer") private var heroTrailer = true
+    @State private var confirmClearHistory = false
     /// رقم الإصدار من التطبيق نفسه (قبل: "1.0" ثابت)
     static let version: String = {
         let i = Bundle.main.infoDictionary
@@ -3731,6 +3732,16 @@ struct SettingsView: View {
                 } label: { SettingsLabel("التحديث التلقائي للقوائم", "clock.arrow.2.circlepath", .indigo) }
             }
             SyncSettingsSection()
+            SwiftUI.Section {
+                Button(role: .destructive) { confirmClearHistory = true } label: { SettingsLabel("حذف سجل المشاهدة", "trash", .red) }
+                    .disabled(model.history.isEmpty)
+            } footer: {
+                Text("يحذف السجل كامل من هذا الجهاز ومن المزامنة (باقي الأجهزة).")
+            }
+            .confirmationDialog("حذف سجل المشاهدة كامل؟", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+                Button("حذف الكل", role: .destructive) { model.clearHistory() }
+                Button("إلغاء", role: .cancel) {}
+            } message: { Text("ما يمكن التراجع عن الحذف، وينحذف من المزامنة أيضا.") }
             SwiftUI.Section {
                 Toggle(isOn: $heroTrailer) { SettingsLabel("تشغيل الإعلان في الواجهة", "film.fill", .pink) }
                     .tint(.green)

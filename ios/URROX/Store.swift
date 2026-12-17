@@ -281,8 +281,19 @@ final class AppModel {
         saveHistory()
         SyncService.shared.kick()
     }
+    /// حذف السجل كامل (ويروح للمزامنة عشان ينحذف من باقي الأجهزة والخادم)
+    func clearHistory() {
+        guard !history.isEmpty else { return }
+        var t = historyTombs
+        let now = Date().timeIntervalSince1970
+        for g in history { t[g.key] = now }
+        historyTombs = t
+        history.removeAll()
+        flushHistory()
+        SyncService.shared.kick(after: 0.3)
+    }
     /// المحذوف من السجل: المفتاح ← وقت الحذف (لكل حساب)
-    private var historyTombs: [String: Double] {
+    var historyTombs: [String: Double] {
         get { UserDefaults.standard.dictionary(forKey: "histDel:\(current?.id ?? "")") as? [String: Double] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "histDel:\(current?.id ?? "")") }
     }

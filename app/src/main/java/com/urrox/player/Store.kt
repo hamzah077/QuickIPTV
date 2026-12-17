@@ -421,6 +421,14 @@ object Store {
         Sync.kick()
     }
 
+    /** يحذف السجل كامل (ويروح للمزامنة عشان ينحذف من باقي الأجهزة والخادم). */
+    fun clearHistory() = synchronized(histLock) {
+        val now = System.currentTimeMillis()
+        setSyncRemoved(syncRemoved() + history().map { it.key to now })
+        writeHistory(emptyList())
+        Sync.kick()
+    }
+
     /** يبدل مكان مدخل مع مدخل ثاني بالسجل (نقل يمين/يسار) — الترتيب ينحفظ. */
     fun swapHistory(a: HistoryItem, b: HistoryItem) = synchronized(histLock) {
         val all = history()

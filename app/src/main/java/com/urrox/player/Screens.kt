@@ -2324,7 +2324,18 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 .setNegativeButton("إلغاء", null).show()
         }
         nowRow = a.listRow(R.drawable.ic_refresh, "المزامنة الآن", subtitle = last(), chevron = false) { syncNow() }
-        return listOf(onRow, nowRow)       // رابط المزامنة مخفي (يبقى المحفوظ يشتغل)
+        val clearRow = a.listRow(R.drawable.ic_trash, "حذف سجل المشاهدة", subtitle = "من هذا الجهاز ومن المزامنة", chevron = false) {
+            AlertDialog.Builder(a, dialogTheme)
+                .setTitle("حذف سجل المشاهدة كامل؟")
+                .setMessage("ما يمكن التراجع عن الحذف، وينحذف من المزامنة (باقي الأجهزة).")
+                .setPositiveButton("حذف الكل") { _, _ ->
+                    Store.clearHistory()
+                    listOf("home", "history").forEach { a.dropScreen(it) }
+                    a.toast("تم حذف السجل")
+                }
+                .setNegativeButton("إلغاء", null).show()
+        }
+        return listOf(onRow, nowRow, clearRow)       // رابط المزامنة مخفي (يبقى المحفوظ يشتغل)
     }
 
     /** صفوف النسخة الاحتياطية (التلفزيون والجوال) — الضغط يحدث النص بمكانه (ما تنبني الصفحة من جديد = ما تطلع منها) */
