@@ -1,0 +1,3 @@
+D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\Playback\PlayerView.cs(324,21): error CS0246: The type or namespace name 'IEasingFunction' could not be found (are you missing a using directive or an assembly reference?) [D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj]
+D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\Playback\PlayerView.cs(324,21): error CS0246: The type or namespace name 'IEasingFunction' could not be found (are you missing a using directive or an assembly reference?) [D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj]
+    1 Error(s)
