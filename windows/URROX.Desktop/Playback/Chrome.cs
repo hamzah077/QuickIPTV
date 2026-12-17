@@ -178,6 +178,12 @@ public class Chrome : Window
             if (hwnd != IntPtr.Zero) SetWindowPos(hwnd, IntPtr.Zero, (int)p.X, (int)p.Y, w, h, 0x0010 /*NOACTIVATE*/ | 0x0004 /*NOZORDER*/);
         }
         catch { }
+        LayoutFrame();
+    }
+
+    /// <summary>Moves the controls frame to the picture rectangle (no native window changes: safe to call every animation frame)</summary>
+    public void LayoutFrame()
+    {
         var r = pv.VideoRect;
         if (r.IsEmpty) return;
         // the video rectangle is in the player's DIPs; this window may be on a different DPI: convert so nothing ever overflows

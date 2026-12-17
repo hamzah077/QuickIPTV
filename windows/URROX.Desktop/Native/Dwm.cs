@@ -38,6 +38,23 @@ public static class Dwm
         catch { }
     }
 
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+    const int GWL_STYLE = -16, WS_SYSMENU = 0x00080000;
+
+    /// <summary>
+    /// With the window frame extended into the client area (Mica), Windows 11 draws its own minimize / maximize / close
+    /// buttons for any window that has WS_SYSMENU — underneath our custom ones, which showed up as duplicated, misaligned icons.
+    /// The window keeps WS_CAPTION / MINIMIZEBOX / MAXIMIZEBOX (snap, animations, taskbar behaviour); only the system-drawn buttons go.
+    /// </summary>
+    public static void HideSystemCaptionButtons(Window w)
+    {
+        var h = new WindowInteropHelper(w).Handle;
+        if (h == IntPtr.Zero) return;
+        var st = GetWindowLong(h, GWL_STYLE);
+        if ((st & WS_SYSMENU) != 0) SetWindowLong(h, GWL_STYLE, st & ~WS_SYSMENU);
+    }
+
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     /// <summary>How far a maximized borderless window overhangs the monitor (resize frame + padded border), in pixels</summary>
     public static int MaximizedOverhang => GetSystemMetrics(32 /*SM_CXSIZEFRAME*/) + GetSystemMetrics(92 /*SM_CXPADDEDBORDER*/);

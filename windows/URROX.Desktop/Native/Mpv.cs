@@ -217,6 +217,26 @@ public sealed class MpvPlayer : IDisposable
         Set("pause", "no");
     }
 
+    double zoomNow, panXNow, panYNow;
+    /// <summary>
+    /// Places the picture inside the (constant-size) video window without resizing it: video-zoom is log2 of the scale,
+    /// video-pan-x/y are fractions of the scaled picture. Cheap async property changes, so the swap chain is never resized per frame.
+    /// </summary>
+    public void SetZoomPan(double zoom, double panX, double panY)
+    {
+        static string F(double v) => v.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture);
+        if (Math.Abs(zoom - zoomNow) > 1e-5) { zoomNow = zoom; Command("set", "video-zoom", F(zoom)); }
+        if (Math.Abs(panX - panXNow) > 1e-5) { panXNow = panX; Command("set", "video-pan-x", F(panX)); }
+        if (Math.Abs(panY - panYNow) > 1e-5) { panYNow = panY; Command("set", "video-pan-y", F(panY)); }
+    }
+
+    /// <summary>Display aspect of the current picture (0 when unknown yet)</summary>
+    public double VideoAspect()
+    {
+        double.TryParse(Get("video-params/aspect"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var a);
+        return a;
+    }
+
     public void TogglePause() => Command("cycle", "pause");
     public void SetPause(bool p) => Set("pause", p ? "yes" : "no");
     public void SeekRelative(double s) => Command("seek", s.ToString(System.Globalization.CultureInfo.InvariantCulture), "relative");

@@ -44,7 +44,7 @@ public class PlayerView : Grid
     public static event Action NowChanged;
 
     readonly Grid stage = new() { Background = Brushes.Black };
-    readonly Grid videoBox = new() { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center };
+    readonly Grid videoBox = new();   // always fills the player: the native video window keeps one size while panels animate
     MpvHost host;
     readonly Chrome chrome;
     public PlayItem Item { get; private set; }
@@ -145,7 +145,7 @@ public class PlayerView : Grid
         if (P == null) return;
         if (P.Error != null) { chrome.Error(P.Error); return; }
         P.Changed += () => chrome.Tick();
-        P.FileLoaded += () => { chrome.OnLoaded(); saveTimer.Start(); failovers = 0; };
+        P.FileLoaded += () => { chrome.OnLoaded(); if (panelT > 0.0005) { var a = P.VideoAspect(); if (a > 0.2) aspect = a; ApplyVideoTransform(); } saveTimer.Start(); failovers = 0; };
         P.TracksChanged += () => chrome.Tick();
         P.Ended += ok => { if (ok) OnEnded(); else OnFailed(); };
         Load();
@@ -301,7 +301,59 @@ public class PlayerView : Grid
         ActivePanel = name;
         chrome.ShowPanel(name);
         var from = panelT; var to = name == null ? 0 : 1;
-        _ = new Motion.Tween(Motion.Slow, v => { panelT = Motion.Lerp(from, to, v); LayoutVideo(); });
+        if (P != null && to > from) { var a = P.VideoAspect(); if (a > 0.2) aspect = a; }
+        // interruptible + reversible: a new request continues from wherever the previous one was
+        panelTween?.Cancel();
+        long last = 0, worst = 0, sum = 0; int frames = 0;
+        panelTween = new Motion.Tween(TimeSpan.FromMilliseconds(340), v =>
+        {
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (last != 0) { var dt = now - last; sum += dt; frames++; if (dt > worst) worst = dt; }
+            last = now;
+            panelT = Motion.Lerp(from, to, v); LayoutVideo();
+        }, () =>
+        {
+            if (frames > 0)
+            {
+                var f = System.Diagnostics.Stopwatch.Frequency / 1000.0;
+                Diag.Step($"panel animation: {frames} frames · avg {sum / f / frames:0.0} ms · worst {worst / f:0.0} ms · native window resizes 0");
+            }
+        }, PanelEase);
+    }
+
+    static readonly IEasingFunction PanelEase = new Motion.Bezier(0.45, 0, 0.15, 1);   // ease-in-out, critically damped feel, no overshoot
+    Motion.Tween panelTween;
+    double aspect = 16.0 / 9;
+    bool panscanOff;
+
+    static (double w, double h) Fit(double a, double w, double h) => w / h > a ? (h * a, h) : (w, w / a);
+
+    /// <summary>
+    /// The video window never changes size while a panel opens/closes (a native child window cannot be composited,
+    /// and resizing its GPU swap chain on every frame is what made the animation stutter). Instead mpv positions the
+    /// picture inside it: zoom + pan are set per frame, which is a cheap async property change.
+    /// </summary>
+    void ApplyVideoTransform()
+    {
+        var p = P;
+        if (p == null) return;
+        double W = ActualWidth, H = ActualHeight;
+        if (W <= 0 || H <= 0) return;
+        if (panelT <= 0.0005)
+        {
+            p.SetZoomPan(0, 0, 0);
+            if (panscanOff) { panscanOff = false; p.Set("panscan", Store.Data.Aspect == "fill" ? "1.0" : "0.0"); }
+            return;
+        }
+        if (!panscanOff) { panscanOff = true; p.Set("panscan", "0.0"); }
+        var r = VideoRect;
+        var (d0w, _) = Fit(aspect, W, H);
+        var (d1w, d1h) = Fit(aspect, r.Width, r.Height);
+        var zoom = Math.Log2(Math.Max(0.01, d1w / d0w));
+        // centre of the target rectangle relative to the window centre, as a fraction of the scaled picture (positive = right / down)
+        var cx = r.X + r.Width / 2 - W / 2;
+        var cy = r.Y + r.Height / 2 - H / 2;
+        p.SetZoomPan(zoom, cx / d1w, cy / d1h);
     }
 
     /// <summary>Rectangle of the video inside the player (also used by the chrome to place its controls)</summary>
@@ -320,11 +372,9 @@ public class PlayerView : Grid
 
     void LayoutVideo()
     {
-        var r = VideoRect;
-        if (r.IsEmpty) return;
-        videoBox.Margin = new Thickness(0, r.Y, 0, 0);
-        videoBox.Width = r.Width; videoBox.Height = r.Height;
-        chrome.Relayout();
+        if (VideoRect.IsEmpty) return;
+        ApplyVideoTransform();
+        chrome.LayoutFrame();      // controls follow the picture frame by frame (cheap: only margins in the controls window)
     }
 
     // ───────── keyboard (from the main window; text fields keep their keys)

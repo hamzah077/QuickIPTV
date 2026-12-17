@@ -81,8 +81,9 @@ public class MainWindow : Window
         }
         Content = root;
 
-        SourceInitialized += (_, _) => { Dwm.Apply(this, Theme.Dark); HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WndProc); };
-        Theme.Changed += () => { Dwm.Apply(this, Theme.Dark); };
+        SourceInitialized += (_, _) => { Dwm.Apply(this, Theme.Dark); Dwm.HideSystemCaptionButtons(this); HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WndProc); };
+        Theme.Changed += () => { Dwm.Apply(this, Theme.Dark); Dwm.HideSystemCaptionButtons(this); };
+        ContentRendered += (_, _) => Dwm.HideSystemCaptionButtons(this);
         Loc.Changed += Rebuild;
         StateChanged += (_, _) => OnStateChanged();
         SizeChanged += (_, _) => AutoCompact();
@@ -184,6 +185,7 @@ public class MainWindow : Window
 
     void OnStateChanged()
     {
+        Dwm.HideSystemCaptionButtons(this);   // WPF re-applies window styles on state changes
         // a maximized borderless window overhangs the monitor by the frame thickness
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         root.Margin = WindowState == WindowState.Maximized && !fullscreen ? new Thickness(Dwm.MaximizedOverhang / dpi) : new Thickness(0);
