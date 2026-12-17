@@ -19,3 +19,20 @@
 7. Single-connection account: start a download, then play → download pauses and resumes after closing the player.
 8. Arabic: RTL sidebar and pages, mirrored arrows, player stays left-to-right.
 9. Large library (tens of thousands of items): scrolling, search latency, memory.
+
+## Update — bug-fix pass (windows-rebuild)
+
+Compile-verified only (GitHub Actions `windows-check`, Release, win-x64). **Not runtime-verified** — no Windows display here.
+
+| Area | Change | Status |
+|---|---|---|
+| Style/brush key clash ("Field") that threw on every click | brush renamed `FieldBg` | fixed, from a real `errors.log` |
+| White surface before first frame | video surface is a black native rect; attached after the black curtain; removed before it fades out | needs manual check |
+| Player states | `PlayState` (Idle…Closing) from real mpv events (start-file, file-loaded, playback-restart, seek, end-file); Pause shown only once playing; spinner + "Connecting/Opening/Buffering" | needs manual check |
+| Duplicate play requests | same item ignored while it is still connecting | needs manual check |
+| Slow startup | timings written to `%AppData%\URROX\startup.log` (`play[vod] connect+open … metadata … first frame … moving …`, no URLs); GPU shader cache persisted in `%AppData%\URROX\shader-cache` | cause NOT yet confirmed: read the log from a real run |
+| Fullscreen clipping | window covers the monitor via `SetWindowPos` in device pixels; controls converted between the player's and the controls window's DPI; relayout on DPI change | needs manual check at 100–200 % and multi-monitor |
+| Account details | responsive two-column overview, status badge, expiry highlight, connections bar, refresh | needs manual check |
+| Dates/numbers | follow the app language (not Windows regional settings) | needs manual check |
+| Contrast | secondary text colours raised in dark and light themes | needs manual check |
+| Motion | Windows 11 curves/durations, nav pill, fading hovers, flyouts, drill-in pages | needs manual check |
