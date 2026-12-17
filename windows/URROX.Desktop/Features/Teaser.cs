@@ -8,7 +8,7 @@ namespace Urrox.Features;
 
 /// <summary>
 /// Hero teaser: the official YouTube IFrame Player (via WebView2) — no stream extraction, provider controls/branding are
-/// left as YouTube renders them. Only official teasers/trailers from TMDB are used (same rule as iOS).
+/// left as YouTube renders them. Only official LANDSCAPE teasers/trailers from TMDB are used (Tmdb.Trailers verifies the shape; Shorts, portrait and square videos never get here).
 ///
 /// There is exactly ONE web view in the whole app: it moves between heroes, so two teasers can never play together.
 /// WebView2CompositionControl draws into the WPF visual tree, so the hero's shading, title and buttons sit above it.
@@ -39,7 +39,7 @@ public static class Teaser
             File.WriteAllText(Path.Combine(Folder, "teaser.html"), Html);
             var opts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Dir, "webview"), opts);
-            web = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.Black, IsHitTestVisible = false, Focusable = false };
+            web = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.Transparent, IsHitTestVisible = false, Focusable = false };
             // the control must be in a visual tree to initialize
             var tmpHost = host;
             if (tmpHost == null) return false;
@@ -120,10 +120,16 @@ public static class Teaser
     const string Html = """
 <!doctype html><html><head><meta charset="utf-8">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;left:50%;top:50%;border:0;width:max(100vw,177.78vh);height:max(56.25vw,100vh);transform:translate(-50%,-50%) scale(1.04)}</style>
+<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}#p{position:absolute;left:0;top:0;border:0;width:100vw;height:56.25vw}</style>
 </head><body><div id="p"></div>
 <script>
 var q=new URLSearchParams(location.search),player,started=false;
+// Landscape only: the video spans the whole hero width at its own 16:9 shape (never stretched). If the hero is only slightly taller
+// than 16:9 the picture is scaled up evenly (<=12%) to fill it; a taller hero shows the artwork above/below instead of cropping the video.
+function fit(){var e=document.getElementById('p'),W=innerWidth,H=innerHeight,w=W,h=W*9/16;
+  if(h<H&&H/h<=1.12){var k=H/h;w*=k;h*=k;}
+  e.style.width=w+'px';e.style.height=h+'px';e.style.left=((W-w)/2)+'px';e.style.top=((H-h)/2)+'px';}
+addEventListener('resize',fit);fit();
 function post(m){try{chrome.webview.postMessage(m)}catch(e){}}
 function setMuted(m){try{if(m)player.mute();else{player.unMute();player.setVolume(70);}}catch(e){}}
 var tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);

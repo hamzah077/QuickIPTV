@@ -28,7 +28,7 @@ public static class Tmdb
         {
             if (File.Exists(CacheFile))
                 foreach (var kv in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(CacheFile)) ?? new())
-                    cache[kv.Key] = kv.Value;
+                    if (!kv.Key.StartsWith("yt2:") && !kv.Key.StartsWith("yt:")) cache[kv.Key] = kv.Value;   // earlier (iOS-logic) trailer picks are dropped
         }
         catch { }
     }
@@ -119,7 +119,11 @@ public static class Tmdb
         var kind = series ? "tv" : "movie";
         var o = await Get($"/{kind}/{tm}/images", new() { ["include_image_language"] = "null" });
         if (o == null) return null;
-        var path = (o["backdrops"] as JsonArray)?.Where(x => NoLang(x) && FilePath(x).StartsWith("/")).OrderByDescending(Vote).Select(FilePath).FirstOrDefault();
+        // cinematic landscape only (16:9 or wider), then the sharpest of the best-voted
+        static double Ar(JsonNode x) { try { return x["aspect_ratio"]?.GetValue<double>() ?? 0; } catch { return 0; } }
+        static int Wd(JsonNode x) { try { return x["width"]?.GetValue<int>() ?? 0; } catch { return 0; } }
+        var path = (o["backdrops"] as JsonArray)?.Where(x => NoLang(x) && FilePath(x).StartsWith("/") && Ar(x) >= 1.7 && Wd(x) >= 1280)
+            .OrderByDescending(x => Wd(x) >= 1920 ? 1 : 0).ThenByDescending(Vote).Select(FilePath).FirstOrDefault();
         var url = path != null ? "https://image.tmdb.org/t/p/w1280" + path : "";
         Put(k, url);
         return url;
@@ -157,10 +161,64 @@ public static class Tmdb
         return s;
     }
 
-    /// <summary>أكواد يوتيوب للإعلانات (الرسمي أول)</summary>
+    // ───────── landscape-only teasers/trailers (Windows)
+    //
+    // The inherited iOS rule picked the first official teaser/trailer on TMDB, which can be a vertical clip (YouTube Short, 9:16, or a square cut).
+    // Windows now accepts a video only after it passed every check below, and keeps its own cache namespace ("wl1:") so earlier
+    // selections ("yt2:", shared with iOS logic) can never come back. A video whose shape can't be confirmed is NOT used.
+    //   1. metadata: official Teaser/Trailer on YouTube, and the title doesn't announce a Short / vertical / reel
+    //   2. YouTube's own classification: /shorts/<id> answers 200 only for a Short (a normal video redirects to /watch)
+    //   3. the thumbnail itself: a portrait or square picture shows up as black pillars left and right of a centred image
+    // Nothing here touches the IPTV server.
+
+    static readonly HttpClient probe = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(8) };
+    static readonly Regex VerticalName = new(@"#shorts?\b|youtube\s+shorts?|\(vertical\)|vertical\s+(video|trailer|teaser)|\bportrait\s+(video|version)|\btiktok\b|\b9\s*[:x]\s*16\b", RegexOptions.IgnoreCase);
+
+    /// <summary>true = confirmed landscape, false = confirmed vertical/square, null = couldn't tell (not used, not cached)</summary>
+    static async Task<bool?> IsLandscape(string yt)
+    {
+        try
+        {
+            using (var req = new HttpRequestMessage(HttpMethod.Head, "https://www.youtube.com/shorts/" + Uri.EscapeDataString(yt)))
+            using (var r = await probe.SendAsync(req))
+            {
+                var code = (int)r.StatusCode;
+                if (code == 200) return false;                      // YouTube serves the Shorts page → vertical
+                if (code < 300 || code >= 400) return null;          // blocked / error: can't confirm
+            }
+            using var img = await probe.GetAsync($"https://i.ytimg.com/vi/{Uri.EscapeDataString(yt)}/hqdefault.jpg");
+            if (!img.IsSuccessStatusCode) return null;
+            var bytes = await img.Content.ReadAsByteArrayAsync();
+            return !HasPillars(bytes);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Portrait/square video in a 16:9 thumbnail = near-black bars left and right of a lit centre</summary>
+    static bool HasPillars(byte[] jpeg)
+    {
+        try
+        {
+            using var ms = new MemoryStream(jpeg);
+            var dec = System.Windows.Media.Imaging.BitmapDecoder.Create(ms, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            var fr = new System.Windows.Media.Imaging.FormatConvertedBitmap(dec.Frames[0], System.Windows.Media.PixelFormats.Gray8, null, 0);
+            int w = fr.PixelWidth, h = fr.PixelHeight;
+            // hqdefault is 4:3 with its own bars; use the middle band so those are ignored
+            int y0 = h / 4, y1 = h * 3 / 4, hh = y1 - y0;
+            var px = new byte[w * hh];
+            fr.CopyPixels(new System.Windows.Int32Rect(0, y0, w, hh), px, w, 0);
+            double Avg(int x0, int x1) { long sum = 0; int mx = 0; for (int y = 0; y < hh; y++) for (int x = x0; x < x1; x++) { var v = px[y * w + x]; sum += v; if (v > mx) mx = v; } return mx > 40 ? 255 : (double)sum / ((x1 - x0) * hh); }
+            // a 16:9 picture inside a 4:3 frame leaves bars top/bottom only; vertical or square content leaves the outer ~12% each side black
+            var left = Avg(0, (int)(w * 0.12)); var right = Avg((int)(w * 0.88), w); var mid = Avg((int)(w * 0.35), (int)(w * 0.65));
+            return left < 5 && right < 5 && mid > 14;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>YouTube ids of official landscape teasers (first) then trailers, verified. Empty = keep the backdrop artwork.</summary>
     public static async Task<List<string>> Trailers(string id, bool series, string name, string serverTmdb = null)
     {
-        var k = "yt2:" + VK(id, series);
+        var k = "wl1:" + VK(id, series);
         if (cache.TryGetValue(k, out var c)) return c.Length == 0 ? new() : c.Split(',').ToList();
         var tm = await TmdbId(id, series, name, serverTmdb);
         if (tm == null) return new();
@@ -170,14 +228,21 @@ public static class Tmdb
         static int Rank(JsonNode v)
         {
             bool off = false; try { off = v["official"]?.GetValue<bool>() ?? false; } catch { }
-            // official videos only (same rule as iOS): teaser first, then trailer
             if (!off) return 9;
-            return (v["type"]?.ToString()) switch { "Teaser" => 0, "Trailer" => 1, _ => 9 };
+            return (v["type"]?.ToString()) switch { "Teaser" => 0, "Trailer" => 1, _ => 9 };   // Shorts / clips / featurettes are never candidates
         }
-        var ids = (o["results"] as JsonArray)?.Where(v => v?["site"]?.ToString() == "YouTube" && Rank(v) < 9)
-            .OrderBy(Rank).Select(v => v["key"]?.ToString()).Where(x => !string.IsNullOrEmpty(x)).Distinct().Take(6).ToList() ?? new();
-        Put(k, string.Join(",", ids));
-        return ids;
+        var cand = (o["results"] as JsonArray)?.Where(v => v?["site"]?.ToString() == "YouTube" && Rank(v) < 9 && !VerticalName.IsMatch(v["name"]?.ToString() ?? ""))
+            .OrderBy(Rank).ThenByDescending(v => { try { return v["size"]?.GetValue<int>() ?? 0; } catch { return 0; } })
+            .Select(v => v["key"]?.ToString()).Where(x => !string.IsNullOrEmpty(x)).Distinct().Take(4).ToList() ?? new();
+        var ok = new List<string>(); bool unsure = false;
+        foreach (var yt in cand)
+        {
+            var l = await IsLandscape(yt);
+            if (l == true) { ok.Add(yt); if (ok.Count >= 2) break; }
+            else if (l == null) unsure = true;
+        }
+        if (ok.Count > 0 || !unsure) Put(k, string.Join(",", ok));   // "" is a real answer only when every candidate was judged
+        return ok;
     }
 
     /// <summary>الطاقم: المخرج أول وبعده الممثلين بصورهم</summary>
