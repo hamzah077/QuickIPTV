@@ -188,6 +188,8 @@ struct DetailsPage: View {
     let item: DetailsNav.Item
     @Environment(\.colorScheme) private var scheme
     @State private var tint: Color?
+    @State private var pull: CGFloat = 0
+    @State private var pulling = false
 
     var body: some View {
         DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { DetailsNav.close() })
@@ -203,15 +205,29 @@ struct DetailsPage: View {
             .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
             .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .toolbar(.hidden, for: .navigationBar)
-            // سحبة الإغلاق لتحت (صفحة الفيلم/المسلسل): بداية السحبة من البوستر فوق والصفحة بأولها، وسحبة واضحة مستقيمة.
-            // سحبة النظام (zoom) أحيانا ما تشتغل مع الصفحة هذي — هذي تضمنها، ولو النظام سبقها ما تسوي شي (نتأكد الصفحة لسا آخر وحدة)
+            // سحبة الإغلاق: تبدأ من البوستر فوق والصفحة بأولها (مو متمررة) — الصفحة تتبع إصبعك، وتفلتها بعد مسافة = تتسكر
+            .offset(y: pull)
+            .scaleEffect(1 - min(pull / 1400, 0.12), anchor: .top)
             .simultaneousGesture(
-                DragGesture(minimumDistance: 24)
-                    .onEnded { d in
+                DragGesture(minimumDistance: 12)
+                    .onChanged { d in
                         let dy = d.translation.height
-                        guard DetailsNav.shared.atTop, dy > 130, abs(dy) > abs(d.translation.width) * 2,
-                              d.startLocation.y < PhoneHomeTV.screenW * 1.5 - 60 else { return }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { DetailsNav.close(ifLast: item) }
+                        if !pulling {
+                            guard DetailsNav.shared.atTop, dy > 12, abs(dy) > abs(d.translation.width) * 1.5,
+                                  d.startLocation.y < PhoneHomeTV.screenW * 1.5 - 60 else { return }
+                            pulling = true
+                        }
+                        pull = max(0, dy - 12)
+                    }
+                    .onEnded { d in
+                        guard pulling else { return }
+                        pulling = false
+                        if pull > 90 || (pull > 40 && d.predictedEndTranslation.height > 400) {
+                            DetailsNav.close(ifLast: item)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { pull = 0 }
+                        } else {
+                            withAnimation(.calm(.spring(duration: 0.35, bounce: 0.15))) { pull = 0 }
+                        }
                     }
             )
     }
