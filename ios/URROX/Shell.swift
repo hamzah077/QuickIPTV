@@ -190,6 +190,8 @@ struct DetailsPage: View {
     @State private var tint: Color?
     @State private var pull: CGFloat = 0
     @State private var pulling = false
+    @State private var size: CGSize = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { DetailsNav.close() })
@@ -205,31 +207,42 @@ struct DetailsPage: View {
             .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
             .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .toolbar(.hidden, for: .navigationBar)
-            // سحبة الإغلاق: تبدأ من البوستر فوق والصفحة بأولها (مو متمررة) — الصفحة تتبع إصبعك، وتفلتها بعد مسافة = تتسكر
-            .offset(y: pull)
-            .scaleEffect(1 - min(pull / 1400, 0.12), anchor: .top)
+            // سحبة الإغلاق (نفس الحركة القديمة): الصفحة تصغر وتصير بطاقة دائرية الزوايا تتبع إصبعك، وتفلتها بعد مسافة = تتسكر
+            // تبدأ من البوستر فوق والصفحة بأولها بس، وسحبة مستقيمة واضحة
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { if !pulling { size = $0 } }
+            .mask(alignment: .top) {
+                RoundedRectangle(cornerRadius: pull > 0 ? 40 : 0, style: .continuous)
+                    .frame(height: pull > 0 ? max(size.height, 1) : max(size.height, 1) + 2000)
+                    .offset(y: pull > 0 ? 0 : -1000)
+            }
+            .scaleEffect(reduceMotion ? 1 : 1 - min(pull / max(size.height, 1), 1) * 0.4, anchor: .center)
+            .offset(y: reduceMotion ? pull : pull * 0.9)
+            .shadow(color: .black.opacity(pull > 0 ? 0.5 : 0), radius: 30)
             .simultaneousGesture(
-                DragGesture(minimumDistance: 12)
+                DragGesture(minimumDistance: 14)
                     .onChanged { d in
                         let dy = d.translation.height
                         if !pulling {
-                            guard DetailsNav.shared.atTop, dy > 12, abs(dy) > abs(d.translation.width) * 1.5,
+                            guard dy > 30, abs(dy) > abs(d.translation.width) * 2, DetailsNav.shared.atTop,
                                   d.startLocation.y < PhoneHomeTV.screenW * 1.5 - 60 else { return }
                             pulling = true
+                            DetailsNav.shared.closing = true
                         }
-                        pull = max(0, dy - 12)
+                        pull = max(0, dy - 30)
                     }
                     .onEnded { d in
+                        DetailsNav.shared.closing = false
                         guard pulling else { return }
                         pulling = false
-                        if pull > 90 || (pull > 40 && d.predictedEndTranslation.height > 400) {
+                        if pull > 170 || (pull > 70 && d.predictedEndTranslation.height > 520) {
                             DetailsNav.close(ifLast: item)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { pull = 0 }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { pull = 0 }
                         } else {
-                            withAnimation(.calm(.spring(duration: 0.35, bounce: 0.15))) { pull = 0 }
+                            withAnimation(.calm(.spring(duration: 0.45, bounce: 0.2))) { pull = 0 }
                         }
                     }
             )
+            .sensoryFeedback(.impact(weight: .light), trigger: pull > 120)
     }
 }
 
