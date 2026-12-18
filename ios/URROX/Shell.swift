@@ -184,17 +184,39 @@ struct DetailsStack<Root: View>: View {
 }
 
 /// صفحة الفيلم داخل المسار: خلفية بلون البوستر (تذوب للخلفية العادية) والصفحة تمتد فوق وتحت
+/// السحب لتحت والرجوع: نفس حركة الصفحة القديمة بالضبط — الصفحة تصغر لبطاقة تتبع إصبعك، وتفلتها = تطير للبوستر وتذوب فيه
 struct DetailsPage: View {
     let item: DetailsNav.Item
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tint: Color?
+    /// السحب لتحت: الصفحة تنزل مع إصبعك
     @State private var pull: CGFloat = 0
     @State private var pulling = false
-    @State private var size: CGSize = .zero
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// مكان الصفحة على الشاشة (للحساب لين البوستر)
+    @State private var frame: CGRect = .zero
+    /// الرجوع للبوستر: الصفحة تطير من مكانها (حتى لو مسحوبة) لين البوستر بالضبط، وتذوب فيه — بعدها تنشال
+    @State private var flying = false
+    @State private var faded = false
+
+    private static var screen: CGSize {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).size
+    }
 
     var body: some View {
-        DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { DetailsNav.close() })
+        let W = max(frame.width, 1), H = max(frame.height, 1)
+        let src = item.source ?? .zero
+        let fs = min(max(src.width / W, 0.05), 0.95)
+        let srcH = min(src.height, src.width * 1.5)       // البوستر بس (بدون اسم الفيلم تحته)
+        let pullScale = reduceMotion ? 1 : 1 - min(pull / H, 1) * 0.4
+        let scale = flying ? fs : pullScale
+        // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
+        let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
+        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.9)
+        let card = flying || pull > 0
+
+        DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { close() })
             .id(item.id)
             .background {
                 ZStack(alignment: .top) {
@@ -207,24 +229,30 @@ struct DetailsPage: View {
             .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
             .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .toolbar(.hidden, for: .navigationBar)
-            // سحبة الإغلاق (نفس الحركة القديمة): الصفحة تصغر وتصير بطاقة دائرية الزوايا تتبع إصبعك، وتفلتها بعد مسافة = تتسكر
-            // تبدأ من البوستر فوق والصفحة بأولها بس، وسحبة مستقيمة واضحة
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { if !pulling { size = $0 } }
+            // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة
             .mask(alignment: .top) {
-                RoundedRectangle(cornerRadius: pull > 0 ? 40 : 0, style: .continuous)
-                    .frame(height: pull > 0 ? max(size.height, 1) : max(size.height, 1) + 2000)
-                    .offset(y: pull > 0 ? 0 : -1000)
+                RoundedRectangle(cornerRadius: flying ? 12 / fs : (pull > 0 ? 40 : 0), style: .continuous)
+                    .frame(height: flying ? min(srcH / fs, H) : (card ? H : H + 2000))
+                    .offset(y: card ? 0 : -1000)
             }
-            .scaleEffect(reduceMotion ? 1 : 1 - min(pull / max(size.height, 1), 1) * 0.4, anchor: .center)
-            .offset(y: reduceMotion ? pull : pull * 0.9)
-            .shadow(color: .black.opacity(pull > 0 ? 0.5 : 0), radius: 30)
+            .scaleEffect(scale, anchor: .center)
+            .offset(x: dx, y: dy)
+            .opacity(faded ? 0 : 1)
+            .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
+            .allowsHitTesting(!flying && !faded)
+            // مكان الصفحة: بس لما تكون بمقاسها الكامل
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
+                if !flying, abs(r.width - Self.screen.width) < 2, r != frame { frame = r }
+            }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 14)
                     .onChanged { d in
+                        guard !flying else { return }
                         let dy = d.translation.height
                         if !pulling {
-                            guard dy > 30, abs(dy) > abs(d.translation.width) * 2, DetailsNav.shared.atTop,
-                                  d.startLocation.y < PhoneHomeTV.screenW * 1.5 - 60 else { return }
+                            // تبدأ السحبة لتحت من البوستر فوق بس، والصفحة بأولها (مو متمررة)، وسحبة واضحة مستقيمة (٣٠ نقطة)
+                            let header = d.startLocation.y < Self.screen.width * 1.5 - 60
+                            guard dy > 30, abs(dy) > abs(d.translation.width) * 2, header, DetailsNav.shared.atTop else { return }
                             pulling = true
                             DetailsNav.shared.closing = true
                         }
@@ -232,17 +260,28 @@ struct DetailsPage: View {
                     }
                     .onEnded { d in
                         DetailsNav.shared.closing = false
-                        guard pulling else { return }
+                        guard !flying, pulling else { return }
                         pulling = false
+                        // تقفل بس لو سحبت مسافة واضحة، أو سحبة سريعة بعد مسافة معقولة
                         if pull > 170 || (pull > 70 && d.predictedEndTranslation.height > 520) {
-                            DetailsNav.close(ifLast: item)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { pull = 0 }
+                            close()
                         } else {
                             withAnimation(.calm(.spring(duration: 0.45, bounce: 0.2))) { pull = 0 }
                         }
                     }
             )
             .sensoryFeedback(.impact(weight: .light), trigger: pull > 120)
+    }
+
+    /// الرجوع: من بوستر = تطير له وتذوب فيه بحركة محددة الوقت، غير كذا الرجوع العادي
+    private func close() {
+        guard item.source != nil, item.heroImage == nil, !reduceMotion, frame.width > 1 else { DetailsNav.close(ifLast: item); return }
+        guard !flying, !faded else { return }
+        withAnimation(.calm(.spring(duration: 0.3, bounce: 0))) { flying = true }
+        // تذوب بآخر الطريق (فوق البوستر نفسه) — وأول ما تختفي تنشال
+        withAnimation(.calm(.easeIn(duration: 0.14).delay(0.14))) { faded = true } completion: {
+            DetailsNav.close(ifLast: item)
+        }
     }
 }
 
