@@ -171,8 +171,12 @@ struct DetailsStack<Root: View>: View {
         NavigationStack(path: Binding(get: { nav.paths[section] ?? [] }, set: { nav.paths[section] = $0 })) {
             root()
                 .navigationDestination(for: DetailsNav.Item.self) { it in
-                    DetailsPage(item: it)
-                        .navigationTransition(.zoom(sourceID: it.zoomID, in: ns))
+                    if let g = it.grid {
+                        VodGridView(series: g.series, startCat: g.cat)
+                    } else {
+                        DetailsPage(item: it)
+                            .navigationTransition(.zoom(sourceID: it.zoomID, in: ns))
+                    }
                 }
         }
         .environment(\.zoomNS, ns)
@@ -199,6 +203,17 @@ struct DetailsPage: View {
             .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
             .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .toolbar(.hidden, for: .navigationBar)
+            // سحبة الإغلاق لتحت (صفحة الفيلم/المسلسل): بداية السحبة من البوستر فوق والصفحة بأولها، وسحبة واضحة مستقيمة.
+            // سحبة النظام (zoom) أحيانا ما تشتغل مع الصفحة هذي — هذي تضمنها، ولو النظام سبقها ما تسوي شي (نتأكد الصفحة لسا آخر وحدة)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { d in
+                        let dy = d.translation.height
+                        guard DetailsNav.shared.atTop, dy > 130, abs(dy) > abs(d.translation.width) * 2,
+                              d.startLocation.y < PhoneHomeTV.screenW * 1.5 - 60 else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { DetailsNav.close(ifLast: item) }
+                    }
+            )
     }
 }
 
@@ -1499,12 +1514,12 @@ struct PhoneHomeTV: View {
             header(String(localized: "التصنيفات"))
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 8) {
-                    NavigationLink { VodGridView(series: series) } label: {
+                    GridLink(series: series) {
                         catChip(series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام"), main: true)
                     }
                     .buttonStyle(.plain)
                     ForEach(catChips) { c in
-                        NavigationLink { VodGridView(series: series, startCat: c.id) } label: { catChip(c.name, main: false) }
+                        GridLink(series: series, cat: c.id) { catChip(c.name, main: false) }
                             .buttonStyle(.plain)
                     }
                 }
@@ -1512,7 +1527,7 @@ struct PhoneHomeTV: View {
             }
         }
         ForEach(catRows, id: \.cat.id) { row in
-            posterShelf(row.cat.name, row.items) { VodGridView(series: series, startCat: row.cat.id) }
+            posterShelf(row.cat.name, row.items, grid: (series, row.cat.id))
         }
         if model.loading && (series ? model.seriesList : model.movies).isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
@@ -1654,8 +1669,8 @@ struct PhoneHomeTV: View {
             }
             .scrollTargetBehavior(.viewAligned)
         }
-        posterShelf(String(localized: "أفلام جديدة"), Array(model.movies.prefix(15))) { VodGridView(series: false) }
-        posterShelf(String(localized: "مسلسلات جديدة"), Array(model.seriesList.prefix(15))) { VodGridView(series: true) }
+        posterShelf(String(localized: "أفلام جديدة"), Array(model.movies.prefix(15)), grid: (false, ""))
+        posterShelf(String(localized: "مسلسلات جديدة"), Array(model.seriesList.prefix(15)), grid: (true, ""))
         posterShelf(String(localized: "مفضلتك"), model.favoriteVods)
         if !model.loading && model.error == nil && cont.isEmpty && model.movies.isEmpty && model.seriesList.isEmpty && model.channels.isEmpty {
             ContentUnavailableView("لا يوجد محتوى بعد", systemImage: "play.rectangle", description: Text("حدث القوائم من الإعدادات"))
@@ -1706,6 +1721,27 @@ struct PhoneHomeTV: View {
 
     @ViewBuilder private func posterShelf(_ title: String, _ items: [Vod]) -> some View {
         posterShelf(title, items) { EmptyView() }
+    }
+
+    /// صف بوسترات وعنوانه يفتح شبكة تصنيف (داخل مسار التنقل بالآيفون)
+    @ViewBuilder private func posterShelf(_ title: String, _ items: [Vod], grid: (series: Bool, cat: String)) -> some View {
+        if !items.isEmpty {
+            GridLink(series: grid.series, cat: grid.cat) {
+                HStack(spacing: 4) {
+                    Text(title).font(.system(size: 22, weight: .semibold))
+                    Image(systemName: "chevron.forward").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, ShelfSize.margin).padding(.top, 22).padding(.bottom, 10)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: ShelfSize.gap) { ForEach(items) { v in RecentPoster(v: v) } }
+                    .scrollTargetLayout().padding(.horizontal, ShelfSize.margin)
+            }
+            .scrollTargetBehavior(.viewAligned)
+        }
     }
 
     @ViewBuilder private func posterShelf<D: View>(_ title: String, _ items: [Vod], @ViewBuilder more: @escaping () -> D) -> some View {

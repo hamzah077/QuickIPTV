@@ -2770,7 +2770,7 @@ struct SearchView: View {
                       spacing: isPad ? 12 : 10) {
                 ForEach(items) { t in
                     // الضغط يفتح القسم كامل (مو الفيلم اللي عليه الغلاف)
-                    NavigationLink { VodGridView(series: series, startCat: t.id) } label: { CatTileView(tile: t) }
+                    GridLink(series: series, cat: t.id) { CatTileView(tile: t) }
                         .buttonStyle(.plain)
                 }
             }
@@ -3267,8 +3267,14 @@ struct HistoryDestination: View {
 
 @Observable final class DetailsNav {
     static let shared = DetailsNav()
+    /// صفحة شبكة تصنيف (أفلام/مسلسلات) داخل نفس مسار التنقل — عشان الرجوع من الفيلم يرجع لها (مو لأول التبويب)
+    struct GridRoute: Hashable { let series: Bool; let cat: String }
     struct Item: Identifiable, Hashable {
         let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil; var tab: AppSection? = nil; var heroImage: String? = nil
+        var grid: GridRoute? = nil
+        static func grid(series: Bool, cat: String) -> Item {
+            Item(vod: Vod(id: "", name: "", icon: "", categoryId: cat, ext: "", rating: "", isSeries: series, added: 0), autoplayKey: nil, grid: GridRoute(series: series, cat: cat))
+        }
         /// معرّف مصدر الحركة: البوستر اللي ضغطته (أو الإعلان الكبير)
         var zoomID: String { heroImage != nil ? "hero" + vod.id : vod.id }
     }
@@ -3304,6 +3310,11 @@ struct HistoryDestination: View {
         let a: Animation = (heroImage != nil || source != nil) ? .spring(duration: 0.32, bounce: 0) : .smooth(duration: 0.35)
         withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
     }
+    /// يقفل صفحة الفيلم [item] بس لو هي لسا آخر صفحة بالمسار (سحبة الإغلاق: النظام ممكن يكون سبقنا)
+    @MainActor static func close(ifLast item: Item) {
+        guard stackMode, shared.paths[item.tab ?? currentTab ?? .home]?.last?.id == item.id else { return }
+        close()
+    }
     @MainActor static func close(animated: Bool = true) {
         if stackMode {
             let t = currentTab ?? .home
@@ -3314,6 +3325,20 @@ struct HistoryDestination: View {
         let slide = shared.item?.heroImage != nil
         if animated { withAnimation(.calm(slide || toPoster ? .spring(duration: 0.28, bounce: 0) : .easeIn(duration: 0.2))) { shared.item = nil } }
         else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { shared.item = nil } }
+    }
+}
+
+/// رابط شبكة تصنيف: الآيفون = داخل مسار التنقل (الرجوع من الفيلم يرجع للتصنيف)، غيره رابط عادي
+struct GridLink<L: View>: View {
+    let series: Bool
+    var cat: String = ""
+    @ViewBuilder let label: () -> L
+    var body: some View {
+        if DetailsNav.stackMode {
+            NavigationLink(value: DetailsNav.Item.grid(series: series, cat: cat)) { label() }
+        } else {
+            NavigationLink { VodGridView(series: series, startCat: cat) } label: { label() }
+        }
     }
 }
 
