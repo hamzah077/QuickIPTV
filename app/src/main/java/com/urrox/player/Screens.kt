@@ -377,6 +377,13 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     // ---------- سحب الإعلان (الجوال، أسلوب Apple TV) ----------
     private val phonePull get() = !a.tv && !a.nf
     private var heroPager: RecyclerView? = null
+    private var heroJob: kotlinx.coroutines.Job? = null          // تحميل صور الإعلان (يتلغى لما ينبني من جديد)
+    private var heroJob2: kotlinx.coroutines.Job? = null         // تحميل تفاصيل الإعلان
+    private val heroHolders = ArrayList<HeroVH>()
+    /** الإعلان المحدد (يبقى بعد الدوران وإعادة البناء) */
+    private var heroSelKey: String? = null
+    /** صورة وصلت من TMDB: تتبدل بمكانها بالصفحة (حتى لو مخزنة خارج الشاشة) بدون إعادة بناء */
+    private fun heroArtUpdate(i: Int) { for (h in heroHolders) if (h.bindingAdapterPosition == i || h.layoutPosition == i) heroArt(h) }
     private var heroH = 1
     private var pull = 0f
     private var rawPull = 0f
@@ -456,59 +463,95 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         return best
     }
 
-    /** يروح لصفحة الإعلان ويثبت عليها بالضبط (محاذاة البداية) — smoothScrollToPosition العادي أحياناً يوقف بنص الصفحة */
-    private fun heroGo(rv: RecyclerView, pos: Int) {
-        val cur = heroCurOf(rv)
-        if (cur < 0 || pos !in 0 until (rv.adapter?.itemCount ?: 0) || rv.width == 0) return
-        if (pos == cur) { heroSettle(rv, intArrayOf(0)); return }
-        // نمشي بمسافة محسوبة بالضبط (صفحة كاملة) — ما نعتمد على smoothScrollToPosition اللي يوقف بالنص أحياناً
-        val sign = if (rv.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
-        if (pos < cur && cur - pos > 1) {
-            // من الأخير للأول: تلاشي بدل ما يمر على كل الصفحات
-            rv.animate().alpha(0f).setDuration(180).withEndAction {
-                rv.scrollToPosition(pos)
-                rv.post {
-                    rv.smoothScrollBy(sign, 0)          // يطلق حالة التمرير عشان الكتابة والنقاط تتحدث ويثبت بالضبط
-                    rv.animate().alpha(1f).setDuration(260).start()
+    /**
+     * متحكم الإعلان الوحيد: كل التنقل (يدوي، تلقائي، نهاية التريلر) يمر من هنا.
+     * - ما يقاطع حركة شغالة أبدا: لو الإعلان يتحرك (سحب أو انزلاق أو تلاشي) أي طلب انتقال يتجاهل
+     * - التثبيت على الصفحة بالضبط من PagerSnapHelper بس (ما فيه تثبيت يدوي ولا حارس يوقف التمرير)
+     * - يعلن بداية الحركة ونهايتها مرة وحدة لكل انتقال، والكتابة والنقاط والتريلر تتبعه
+     */
+    private inner class HeroCtl(val rv: RecyclerView) {
+        var fading = false
+        private var wasBusy = false
+        val startListeners = ArrayList<() -> Unit>()
+        val settleListeners = ArrayList<(Int) -> Unit>()
+        val busy get() = fading || rv.scrollState != RecyclerView.SCROLL_STATE_IDLE
+        fun cur() = heroCurOf(rv)
+
+        init {
+            rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
+                    if (st != RecyclerView.SCROLL_STATE_IDLE) { begin(); return }
+                    // PagerSnapHelper ممكن يبدأ انزلاق التثبيت داخل نفس الإشعار: نتأكد إن الحالة الحقيقية خاملة
+                    if (rv.scrollState == RecyclerView.SCROLL_STATE_IDLE && wasBusy && !fading) end()
                 }
-            }.start()
-            return
+            })
+            rv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) { reset() }
+            })
         }
-        rv.smoothScrollBy(sign * (pos - cur) * rv.width, 0, android.view.animation.DecelerateInterpolator(1.4f), 520)
-        // حارس: إذا بعد ثانية تقريباً الصفحة ما وصلت أو وقفت بالنص (لأي سبب) نكمل بالقوة ونطلق التحديث (الكتابة والنقاط)
-        rv.postDelayed({
-            if (!rv.isAttachedToWindow || rv.scrollState == RecyclerView.SCROLL_STATE_DRAGGING) return@postDelayed
-            val lm = rv.layoutManager as? LinearLayoutManager ?: return@postDelayed
-            val c = heroCurOf(rv)
-            val v = if (c >= 0) lm.findViewByPosition(c) else null
-            if (c != pos || (v != null && kotlin.math.abs(v.left) > 2)) {
-                rv.stopScroll()
-                if (c != pos) rv.scrollToPosition(pos)
-                rv.post {
-                    val v2 = lm.findViewByPosition(pos)
-                    if (v2 != null && v2.left != 0) rv.scrollBy(v2.left, 0)
-                    rv.smoothScrollBy(sign, 0)          // يطلق حالة التمرير عشان تتحدث الكتابة والنقاط
-                }
+        private fun begin() { if (!wasBusy) { wasBusy = true; startListeners.forEach { it() } } }
+        private fun end() { wasBusy = false; val c = cur(); if (c >= 0) settleListeners.forEach { it(c) } }
+
+        /** يروح لصفحة [pos] (انزلاق صفحة كاملة بالضبط). يرجع false لو فيه حركة شغالة أو الطلب ما ينفع — ما نقاطع أي حركة */
+        fun go(pos: Int): Boolean {
+            val lm = rv.layoutManager as? LinearLayoutManager ?: return false
+            val cur = cur()
+            if (busy || !rv.isAttachedToWindow || rv.width == 0 || cur < 0 || pos == cur || pos !in 0 until (rv.adapter?.itemCount ?: 0)) return false
+            begin()
+            if (pos < cur && cur - pos > 1) {
+                // من الأخير للأول: تلاشي بدل ما يمر على كل الصفحات
+                fading = true
+                rv.animate().alpha(0f).setDuration(180).withEndAction {
+                    rv.scrollToPosition(pos)
+                    rv.post {
+                        rv.animate().alpha(1f).setDuration(260).withEndAction { fading = false; if (rv.scrollState == RecyclerView.SCROLL_STATE_IDLE) end() }.start()
+                    }
+                }.start()
+                return true
             }
-        }, 1100)
+            // المسافة من مكان الصفحة الفعلي (يشمل العربي/الإنجليزي وأي عرض)، وإذا ما انبنت بعد: صفحة كاملة باتجاه اللغة
+            val sign = if (rv.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
+            val dx = lm.findViewByPosition(pos)?.left ?: (sign * (pos - cur) * rv.width)
+            rv.smoothScrollBy(dx, 0, android.view.animation.DecelerateInterpolator(1.4f), 520)
+            return true
+        }
+
+        /** انشال الإعلان/انبنى من جديد: نلغي أي حركة وتلاشي معلق */
+        fun reset() {
+            rv.animate().cancel(); rv.alpha = 1f; fading = false; wasBusy = false
+        }
     }
 
-    /** وقف بين صفحتين؟ يكمل لين تثبت الصفحة (بدون ما يعتمد على مرة وحدة) */
-    private fun heroSettle(rv: RecyclerView, tries: IntArray) {
-        val lm = rv.layoutManager as? LinearLayoutManager ?: return
-        val c = heroCurOf(rv)
-        val v = if (c >= 0) lm.findViewByPosition(c) else null
-        val d = v?.left ?: 0
-        if (v == null || kotlin.math.abs(d) <= 2) { tries[0] = 0; return }
-        if (tries[0]++ >= 4) { tries[0] = 0; rv.scrollBy(d, 0); return }
-        rv.post { if (rv.scrollState == RecyclerView.SCROLL_STATE_IDLE) rv.smoothScrollBy(d, 0) }
+    /** صفحة الإعلان (خلية RecyclerView): نحتفظ بالصورتين عشان الصورة الجاية من TMDB تتبدل بمكانها بدون إعادة بناء الصفحة */
+    private class HeroVH(f: FrameLayout) : RecyclerView.ViewHolder(f) {
+        var img: ImageView? = null; var blur: ImageView? = null; var x: HeroItem? = null; var artKey: String? = null
     }
 
-    /** تحديث صفحة الإعلان بدون ما يصادف التمرير: إذا فيه تمرير ننتظر لين يثبت (إعادة بناء الصفحة وقت الحركة كانت توقف التقليب بالنص) */
-    private fun heroRefresh(pager: RecyclerView, i: Int, tries: Int = 0) {
-        if (!pager.isAttachedToWindow) return
-        if (pager.scrollState != RecyclerView.SCROLL_STATE_IDLE && tries < 20) { pager.postDelayed({ heroRefresh(pager, i, tries + 1) }, 400); return }
-        pager.adapter?.notifyItemChanged(i)
+    /** الصورة الكبيرة المناسبة للصفحة من اللي تحمل لحد الآن (null = لسا ما وصلت، "" = صورة السيرفر) */
+    private fun heroBig(x: HeroItem): String? =
+        if (x.tId.isEmpty()) "" else (if (a.landscape) heroBackdrop else heroPoster)[(if (x.tSeries) "series:" else "movie:") + x.tId]
+
+    /** يحمل الصورة بمكانها (بدون ما يبني الصفحة ولا يعيد حركة التقريب). نفس الصورة مرتين = ما يسوي شي */
+    private fun heroArt(h: HeroVH) {
+        val x = h.x ?: return
+        val img = h.img ?: return; val blur = h.blur ?: return
+        val big = heroBig(x)
+        val k = big ?: "-"
+        if (h.artKey == k) return
+        h.artKey = k
+        val wide = a.landscape
+        when {
+            big == null -> {}
+            big.isNotEmpty() -> {
+                img.load(big) { if (wide) size(1280, 720) else size(1080, 1620); crossfade(250) }       // تلاشي خفيف وسريع
+                blur.load(big) { size(540, 810) }
+            }
+            else -> {
+                img.load(hiRes(x.image).ifEmpty { null }) { size(720, 1080); crossfade(250) }
+                blur.load(hiRes(x.image).ifEmpty { null }) { size(360, 540) }
+            }
+        }
     }
 
     private fun heroFx(f: FrameLayout) {
@@ -706,10 +749,13 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         }
         // بالعرض: تقريبا طول الشاشة (أسلوب Apple TV) — وتبان بداية الصف اللي تحته
         // بالطول: تقريبا ثلاثة أرباع الشاشة (زي تطبيق Apple TV)
-        val h = if (a.landscape) (a.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtMost(a.dp(420))
-            else maxOf(a.dp(460), (a.resources.displayMetrics.heightPixels * 0.74f).toInt())
+        // ارتفاع نافذة التطبيق الفعلية (مو الشاشة كلها): تقسيم الشاشة والتابلت والنوافذ المتغيرة المقاس
+        val winH = a.window.decorView.height.takeIf { it > 0 } ?: a.resources.displayMetrics.heightPixels
+        val h = if (a.landscape) (winH * 0.82f).toInt().coerceAtMost(a.dp(420))
+            else maxOf(a.dp(460), (winH * 0.74f).toInt())
         heroH = h
         heroPager = null
+        heroJob?.cancel()          // إعادة بناء (تدوير/تغير): نوقف تحميل الإعلان القديم
         // ما تقص: صورة الإعلان تكبر لفوق وقت السحب (برا حدود الصفحة)
         val box = FrameLayout(a).apply { clipChildren = false; clipToPadding = false }
         if (items.isEmpty()) {
@@ -721,19 +767,26 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                 overScrollMode = View.OVER_SCROLL_NEVER
                 adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     override fun getItemCount() = items.size
-                    override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int) = object : RecyclerView.ViewHolder(FrameLayout(a).apply {
+                    override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int): RecyclerView.ViewHolder = HeroVH(FrameLayout(a).apply {
                         layoutParams = RecyclerView.LayoutParams(MATCH, MATCH)
                         clipChildren = false
-                    }) {}
+                    }).also { heroHolders += it }
                     override fun onBindViewHolder(vh: RecyclerView.ViewHolder, i: Int) {
                         val f = vh.itemView as FrameLayout
-                        heroPage(f, items[i])
+                        val hv = vh as HeroVH
+                        hv.x = items[i]; hv.artKey = null
+                        heroPage(f, items[i], hv)
                         f.post { heroFx(f) }          // صفحة جديدة: نفس التكبير/الحركة الحالية
                     }
                 }
                 clipChildren = false; clipToPadding = false
             }
             heroPager = pager
+            heroHolders.clear()
+            // الدوران/إعادة البناء: نرجع لنفس الإعلان اللي كنت عليه (مو الأول)
+            val startAt = heroSelKey?.let { k -> items.indexOfFirst { (it.tId.ifEmpty { it.title }) == k } }?.takeIf { it >= 0 } ?: 0
+            if (startAt > 0) (pager.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(startAt, 0)
+            val ctl = HeroCtl(pager)
             // الأفلام/المسلسلات: الإعلان داخل قائمة رأسية — السحب الأفقي لازم يبقى للإعلان (ما تسرقه القائمة)، والرأسي يرجع للقائمة
             if (only != null) pager.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
                 private var dx0 = 0f; private var dy0 = 0f
@@ -751,7 +804,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             // بدون حركة تبديل العناصر: لما توصل الصورة العريضة (notifyItemChanged) كانت الصفحة الأولى بالعرض تتبدل بحركة وتتلخبط مع التقليب
             pager.itemAnimator = null
             // متى بدأت الصفحة الحالية تبان (يتجدد مع كل ثبات وأول ما توصل صورة الصفحة): العد ٧ ثواني منها مو من بناء الصفحة
-            var lastSettle = android.os.SystemClock.uptimeMillis()
+            // التثبيت على الصفحة: PagerSnapHelper وحده (ما فيه آلية ثانية تثبت أو تصحح)
             androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
             box.addView(pager, FrameLayout.LayoutParams(MATCH, h))
             // أسلوب Apple TV (مثل الآيفون): الكتابة والأزرار ثابتة تحت — تبهت وأنت تسحب، وتتبدل بالتلاشي بمكانها
@@ -761,6 +814,13 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             val textLayer = FrameLayout(a)
             box.addView(textLayer, FrameLayout.LayoutParams(MATCH, h))
             var shown = -1
+            // عرض الكتابة بالعرض = نص عرض الإعلان الفعلي (مو الشاشة كلها: الشريط الجانبي وتقسيم الشاشة)
+            fun textW(): Int = ((textLayer.width.takeIf { it > 0 } ?: pager.width.takeIf { it > 0 } ?: a.resources.displayMetrics.widthPixels) * 0.46f).toInt()
+            textLayer.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or2, _ ->
+                if (a.landscape && r - l != or2 - ol) for (k in 0 until textLayer.childCount) textLayer.getChildAt(k).let { c ->
+                    (c.layoutParams as? FrameLayout.LayoutParams)?.let { lpc -> lpc.width = textW(); c.layoutParams = lpc }
+                }
+            }
             fun showText(i: Int, force: Boolean = false) {
                 if ((i == shown && !force) || i !in items.indices) return
                 val same = i == shown
@@ -772,21 +832,23 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                 }
                 val v2 = heroText(items[i]).apply { alpha = 0f; if (!same) translationY = a.dpf(10f) }
                 // العرض: الكتابة بالجهة اليمين (نص الشاشة تقريبا)، بالطول: بعرض الشاشة
-                textLayer.addView(v2, if (a.landscape) FrameLayout.LayoutParams((a.resources.displayMetrics.widthPixels * 0.46f).toInt(), WRAP, Gravity.BOTTOM or Gravity.START)
+                textLayer.addView(v2, if (a.landscape) FrameLayout.LayoutParams(textW(), WRAP, Gravity.BOTTOM or Gravity.START)
                     else FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
                 // إعلان جديد: يطلع بعد ما يختفي القديم ويرتفع شوي. نفس الإعلان (وصلت تفاصيله): تلاشي متداخل هادي
                 v2.animate().alpha(1f).translationY(0f).setStartDelay(if (same) 0 else 180).setDuration(if (same) 450 else 380)
                     .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             }
-            showText(0)
-            heroTrailers(pager, trailerSlot, items, h)
+            showText(startAt)
+            heroTrailers(pager, ctl, trailerSlot, items, h)
             // البوستر الكبير من موقع TMDB مباشرة (ما ينتظر السيرفر ولا يعرض صورته قبل): بالترتيب، الأول أول،
             // والصورة نفسها تتحمل قبل ما تنعرض (لما تقلب تطلع على طول). ما لقى = "" = صورة السيرفر
             // الترتيب: المعروض أول، وبعده الأقرب له (اللي بتقلب له) — كل شي يجهز قبل ما توصله
             fun nearFirst(): List<Int> { val c = shown.coerceAtLeast(0); return items.indices.sortedBy { kotlin.math.abs(it - c) } }
+            // نقاط الصفحات وعد التقليب التلقائي (يتعرفان تحت): الصورة الجاية للصفحة الحالية تعيد العد من جديد
+            var onCurArt: () -> Unit = {}
             // البوستر الكبير وشعار الاسم من TMDB (٣ مع بعض): الرابط وبعده الصورة نفسها بالذاكرة — لما تقلب تطلع على طول
             // ما لقى البوستر = "" = صورة السيرفر
-            a.scope.launch {
+            heroJob = a.scope.launch {
                 TMDB.init(a)
                 val loader = coil.Coil.imageLoader(a)
                 val gate = kotlinx.coroutines.sync.Semaphore(if (Perf.low) 1 else 3)      // الجهاز الضعيف: واحد واحد (ما يثقل التمرير)
@@ -808,14 +870,14 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                                 if (bd.isNotEmpty() && a.landscape) runCatching {
                                     loader.execute(coil.request.ImageRequest.Builder(a).data(bd).size(1280, 720).build())
                                 }
-                                if (heroBackdrop[key].isNullOrEmpty()) { heroBackdrop[key] = bd; if (a.landscape) { heroRefresh(pager, i); if (heroCurOf(pager) == i) lastSettle = android.os.SystemClock.uptimeMillis() } }
+                                if (heroBackdrop[key].isNullOrEmpty()) { heroBackdrop[key] = bd; if (a.landscape) { heroArtUpdate(i); if (ctl.cur() == i) onCurArt() } }
                             }
                             if (heroPoster[key].isNullOrEmpty()) {
                                 val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, null) }.getOrNull() }.orEmpty()
                                 if (tm.isNotEmpty()) runCatching {
                                     loader.execute(coil.request.ImageRequest.Builder(a).data(tm).size(1080, 1620).build())
                                 }
-                                if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; if (!a.landscape) heroRefresh(pager, i) }
+                                if (heroPoster[key].isNullOrEmpty()) { heroPoster[key] = tm; if (!a.landscape) { heroArtUpdate(i); if (ctl.cur() == i) onCurArt() } }
                             }
                             logo.await()
                         } finally { gate.release() }
@@ -824,7 +886,8 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             }
             // القصة والتفاصيل (نفس الآيفون): من السيرفر واحد ورا الثاني (السيرفر يرفض الطلبات الكثيرة مع بعض) — الأقرب أول،
             // واللي معروض يتحدث بتلاشي خفيف أول ما توصل تفاصيله
-            a.scope.launch {
+            heroJob2?.cancel()
+            heroJob2 = a.scope.launch {
                 for (i in nearFirst()) {
                     val x = items[i]
                     if (x.tId.isEmpty() || !pager.isAttachedToWindow) continue
@@ -843,7 +906,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                         TMDB.init(a)
                         val tm = withContext(Bg.io) { runCatching { TMDB.poster(x.tId, x.tSeries, x.title, info) }.getOrNull() }
                         (tm ?: listOf("cover_big", "movie_image", "cover").map { info.optString(it).trim() }.firstOrNull { it.startsWith("http") }?.let { hiRes(it) })?.let { u ->
-                            if (heroPoster[key] == "") { heroPoster[key] = u; heroRefresh(pager, i) }
+                            if (heroPoster[key] == "") { heroPoster[key] = u; if (!a.landscape) { heroArtUpdate(i); if (ctl.cur() == i) onCurArt() } }
                         }
                     }
                     if (i == shown) showText(i, force = true)
@@ -862,17 +925,14 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                     }
                     textLayer.alpha = (1f - off * 2.4f).coerceAtLeast(0.12f)
                 }
-                private val settleTries = intArrayOf(0)
-                override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
-                    if (st == RecyclerView.SCROLL_STATE_DRAGGING) settleTries[0] = 0
-                    if (st != RecyclerView.SCROLL_STATE_IDLE) return
-                    lastSettle = android.os.SystemClock.uptimeMillis()
-                    heroSettle(rv, settleTries)
-                    for (k in 0 until rv.childCount) rv.getChildAt(k).alpha = 1f
-                    textLayer.animate().alpha(1f).setDuration(150).start()
-                    heroCurOf(rv).takeIf { it >= 0 }?.let { showText(it) }
-                }
             })
+            // نهاية كل انتقال (مرة وحدة): الكتابة تظهر، والإعلان الجديد هو المحدد
+            ctl.settleListeners += { c ->
+                for (k in 0 until pager.childCount) pager.getChildAt(k).alpha = 1f
+                textLayer.animate().alpha(1f).setDuration(150).start()
+                heroSelKey = items[c].tId.ifEmpty { items[c].title }
+                showText(c)
+            }
             // نقاط الصفحات
             if (items.size > 1) {
                 val dots = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -885,29 +945,27 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                 }
                 items.indices.forEach { _ -> dots.addView(View(a), lp(a.dp(6), a.dp(6)).apply { marginStart = a.dp(3); marginEnd = a.dp(3) }) }
                 paint(0)
-                // يتقلب لحاله كل ٧ ثواني (تقليب بيدك = العداد يبدأ من جديد)
+                // يتقلب لحاله كل ٧ ثواني من ثبات الصفحة (تقليب بيدك أو تريلر شغال = العد يبدأ من جديد). مؤقت واحد بس
                 val tick = object : Runnable {
                     override fun run() {
-                        // انشالت من الشاشة (مثلا مكتبة الأفلام تمرر لتحت): ما نقتل التقليب، نكمل لما ترجع
-                        if (!pager.isAttachedToWindow) { pager.postDelayed(this, 7000); return }
-                        // الصفحة لسا ما كملت ٧ ثواني ظاهرة (مثلاً أول صفحة تأخرت صورتها): ننتظر الباقي
-                        val left = 7000 - (android.os.SystemClock.uptimeMillis() - lastSettle)
-                        if (left > 400) { pager.postDelayed(this, left); return }
-                        if (trailerWeb == null && pager.scrollState == RecyclerView.SCROLL_STATE_IDLE && a.current == tab && a.hasWindowFocus() && items.size > 1) {
-                            val cur = heroCurOf(pager)
-                            if (cur >= 0) heroGo(pager, (cur + 1) % items.size)
+                        if (!pager.isAttachedToWindow) return
+                        if (trailerWeb == null && !ctl.busy && a.current == tab && a.hasWindowFocus() && items.size > 1) {
+                            val cur = ctl.cur()
+                            if (cur >= 0 && ctl.go((cur + 1) % items.size)) return          // بدأ الانتقال: العد الجاي من ثباته
                         }
                         pager.postDelayed(this, 7000)
                     }
                 }
-                pager.postDelayed(tick, 7000)
-                pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                    override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
-                        if (st == RecyclerView.SCROLL_STATE_DRAGGING) { rv.removeCallbacks(tick); rv.postDelayed(tick, 7000) }
-                        if (st != RecyclerView.SCROLL_STATE_IDLE) return
-                        heroCurOf(rv).takeIf { it >= 0 }?.let { paint(it) }
-                    }
+                fun schedule() { pager.removeCallbacks(tick); if (pager.isAttachedToWindow) pager.postDelayed(tick, 7000) }
+                ctl.startListeners += { pager.removeCallbacks(tick) }
+                ctl.settleListeners += { c -> paint(c); schedule() }
+                onCurArt = { if (!ctl.busy) schedule() }
+                pager.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) { schedule() }
+                    override fun onViewDetachedFromWindow(v: View) { pager.removeCallbacks(tick) }
                 })
+                paint(startAt)
+                schedule()
                 box.addView(dots, FrameLayout.LayoutParams(MATCH, a.dp(6), Gravity.TOP).apply { topMargin = h - a.dp(16) })
             }
         }
@@ -944,11 +1002,12 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     private var trailerWeb: android.webkit.WebView? = null
     private var heroMute: View? = null
 
-    private fun heroTrailers(pager: RecyclerView, slot: FrameLayout, items: List<HeroItem>, h: Int) {
+    private fun heroTrailers(pager: RecyclerView, ctl: HeroCtl, slot: FrameLayout, items: List<HeroItem>, h: Int) {
         if (a.tv) return
         // الصفحة الظاهرة: أكثر وحدة تغطي الشاشة (ما نشترط ظهورها كاملة: بالعرض كانت تقف بالنص والتيزر ما يشتغل)
-        fun cur(): Int = heroCurOf(pager)
-        var snapTried = false
+        fun cur(): Int = ctl.cur()
+        /** رقم الطلب الحالي: أي طلب تريلر قديم (الإعلان تحرك أو تغير) يتجاهل نتيجته */
+        var gen = 0
         fun stop() {
             val w = trailerWeb ?: return
             trailerWeb = null
@@ -958,8 +1017,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
         }
         heroStop = { stop() }          // يبدأ من جديد بس والرئيسية قدامك (ok)
-        fun ok() = Store.heroTrailer && pager.isAttachedToWindow && a.current == tab && a.hasWindowFocus() &&
-            pager.scrollState == RecyclerView.SCROLL_STATE_IDLE
+        fun ok() = Store.heroTrailer && pager.isAttachedToWindow && a.current == tab && a.hasWindowFocus() && !ctl.busy
         lateinit var arm: Runnable
         val start = Runnable {
             if (!ok() || trailerWeb != null) return@Runnable
@@ -967,6 +1025,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             val x = items[i]
             if (x.tId.isEmpty()) return@Runnable
             val key = (if (x.tSeries) "series:" else "movie:") + x.tId
+            val g = ++gen
             a.scope.launch {
                 val yt = trailerIds[key] ?: withContext(Bg.io) {
                     runCatching {
@@ -977,11 +1036,11 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                         TMDB.trailerList(x.tId, x.tSeries, x.title, info, teaserFirst = true, vertical = true)
                     }.getOrDefault("")
                 }.also { v -> trailerIds[key] = v }
-                if (yt.isEmpty() || !ok() || cur() != i || trailerWeb != null) return@launch
+                if (yt.isEmpty() || g != gen || !ok() || cur() != i || trailerWeb != null) return@launch
                 play(slot, yt, h) {
-                    // خلص (أو يوتيوب رفضه): يرجع البوستر ويتقلب للي بعده
+                    // خلص (أو يوتيوب رفضه): يرجع البوستر ويتقلب للي بعده — بس لو لسا على نفس الإعلان وما فيه حركة شغالة
                     stop()
-                    if (items.size > 1 && pager.isAttachedToWindow) heroGo(pager, (cur().coerceAtLeast(0) + 1) % items.size)
+                    if (g == gen && items.size > 1 && pager.isAttachedToWindow && cur() == i) ctl.go((i + 1) % items.size)
                 }
             }
         }
@@ -995,23 +1054,9 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         }
         // يوقف ويعيد العد: تحريك الإعلان، أو تطلع من الرئيسية/تفتح صفحة (تفقد التركيز)
         arm = Runnable { pager.removeCallbacks(start); if (trailerWeb == null) pager.postDelayed(start, 300) }
-        pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
-                if (st == RecyclerView.SCROLL_STATE_DRAGGING) { snapTried = false; pager.removeCallbacks(start); stop() }
-                if (st == RecyclerView.SCROLL_STATE_IDLE) {
-                    // وقف بين صفحتين (نص الصورة): مرة وحدة نكمل لأقرب صفحة، وبعدها نبدأ التيزر عادي
-                    val lm = rv.layoutManager as? LinearLayoutManager
-                    val c = cur()
-                    val v = if (c >= 0) lm?.findViewByPosition(c) else null
-                    if (v != null && kotlin.math.abs(v.left) > 3 && !snapTried) {
-                        snapTried = true
-                        heroGo(rv, c)
-                        return
-                    }
-                    arm.run()
-                }
-            }
-        })
+        // أي حركة (سحب أو تقليب تلقائي): نوقف التريلر ونلغي الطلبات المعلقة. ثبتت الصفحة: نعد من جديد
+        ctl.startListeners += { gen++; pager.removeCallbacks(start); stop() }
+        ctl.settleListeners += { _ -> arm.run() }
         val watch = object : Runnable {
             override fun run() {
                 if (!pager.isAttachedToWindow) { stop(); return }
@@ -1086,32 +1131,20 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     private fun heroHtml(id: String) = HeroTeaser.html(id)
 
     /** صفحة الإعلان: الصورة وتظليلها بس (الكتابة والأزرار ثابتة فوق — أسلوب Apple TV مثل الآيفون) */
-    private fun heroPage(f: FrameLayout, x: HeroItem) {
+    private fun heroPage(f: FrameLayout, x: HeroItem, hv: HeroVH) {
         f.removeAllViews()
         // الضغط على البوستر = صفحة الفيلم/المسلسل
-        f.isClickable = true; f.setOnClickListener { x.details() }
+        f.isClickable = true
         // الصورة داخل حاوية: الحاوية تكبر مع السحب (heroFx)، والصورة نفسها تقرب بهدوء وهي معروضة (زي Apple TV) لين يطلع التريلر
         val wide = a.landscape
-        // العرض: خلفية عريضة بدون كتابة (TMDB) — بالطول: البوستر
-        val big = if (x.tId.isEmpty()) "" else (if (wide) heroBackdrop else heroPoster)[(if (x.tSeries) "series:" else "movie:") + x.tId]
-        val img = ImageView(a).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            // بوستر الموقع (TMDB) — لين يوصل: خلفية غامقة (ما تطلع صورة السيرفر وبعدين تتبدل). ما لقى ("") = صورة السيرفر
-            when {
-                big == null -> {}
-                big.isNotEmpty() -> load(big) { if (wide) size(1280, 720) else size(1080, 1620); crossfade(250) }       // تلاشي خفيف وسريع
-                else -> load(hiRes(x.image).ifEmpty { null }) { size(720, 1080); crossfade(250) }
-            }
-        }
+        val img = ImageView(a).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         // بلر ذايب ورا الاسم (زي Apple TV): نفس الصورة مغبشة من نص الإعلان لتحت — الاسم المكتوب بالبوستر ما يتلخبط مع الشعار
         val blur = BlurFadeImage(a, 0.5f, 0.74f).apply {
             if (wide) visibility = View.GONE          // العرض: التظليل من الجنب بداله
-            when {
-                big == null -> {}
-                big.isNotEmpty() -> load(big) { size(540, 810) }
-                else -> load(hiRes(x.image).ifEmpty { null }) { size(360, 540) }
-            }
         }
+        hv.img = img; hv.blur = blur
+        // بوستر الموقع (TMDB) — لين يوصل: خلفية غامقة. ما لقى ("") = صورة السيرفر. لما توصل تتبدل بمكانها (heroArtUpdate)
+        heroArt(hv)
         f.addView(FrameLayout(a).apply {
             clipChildren = true
             addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
