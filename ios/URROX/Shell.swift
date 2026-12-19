@@ -239,18 +239,6 @@ struct DetailsPage: View {
             .offset(x: dx, y: dy)
             .opacity(faded ? 0 : 1)
             .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
-            // حل الشاشة السودا: وراء البطاقة المصغّرة وقت السحب يظهر بوستر مغبّش غامق (الحركة نفسها ما تغيّرت)
-            .background {
-                if !reduceMotion, !flying, pull > 0 {
-                    ZStack {
-                        Theme.bg
-                        SoftBackdrop(url: item.vod.icon, opaque: true).overlay(Color.black.opacity(0.55))
-                    }
-                    .ignoresSafeArea()
-                    .opacity(min(Double(pull) / 60, 1))
-                    .allowsHitTesting(false)
-                }
-            }
             .allowsHitTesting(!flying && !faded)
             // مكان الصفحة: بس لما تكون بمقاسها الكامل
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
