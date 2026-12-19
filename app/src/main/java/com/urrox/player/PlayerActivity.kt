@@ -296,7 +296,7 @@ class PlayerActivity : Activity() {
         val m = (Store.aspectMode + 1) % aspectNames.size
         Store.aspectMode = m
         applyAspect(m)
-        aspectToast?.let { t ->
+        if (isTv()) aspectToast?.let { t ->
             t.text = "الصورة: ${aspectNames[m]}"
             t.animate().cancel(); t.alpha = 1f
             t.animate().alpha(0f).setStartDelay(1300).setDuration(300).start()
