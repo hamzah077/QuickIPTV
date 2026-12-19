@@ -796,6 +796,7 @@ class DetailsActivity : Activity() {
         root.removeCallbacks(soonRender)
         bigImgs.clear(); blurImgs.clear()
         val focusTag = root.findFocus()?.tag as? String
+        if (phoneCards && episodes.items.isNotEmpty()) epList?.let { rv -> rv.layoutManager?.onSaveInstanceState()?.let { epScroll = it; epScrollSeason = season } }
         epList?.adapter = null          // القائمة القديمة تفك ارتباطها قبل ما نبني الجديدة
         val keep = if (!wide && (miniBox ?: handedBox) != null) topSlot else null
         for (i in root.childCount - 1 downTo 0) if (root.getChildAt(i) !== keep) root.removeViewAt(i)
@@ -867,7 +868,7 @@ class DetailsActivity : Activity() {
             phoneScroll = sc; bindCover(sc)
             if (keepY > 0) sc.post { sc.scrollTo(0, keepY) }
             head.setPadding(0, 0, 0, inB + dp(40))
-            head.addView(seasonPicker(), lp(WRAP, WRAP).apply { setMargins(dp(16) + inL, dp(14), dp(16) + inR, dp(6)) })
+            head.addView(seasonPicker(), lp(MATCH, WRAP).apply { setMargins(dp(16) + inL, dp(14), dp(16) + inR, dp(8)) })
             if (!loaded) head.addView(loadingView())
             episodes.header = null
             head.addView(episodeList().apply {
@@ -977,8 +978,8 @@ class DetailsActivity : Activity() {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 setPadding(dp(44) + maxOf(inL, inR), inT + dp(16), dp(24), dp(6))
             }
-            tinfo.addView(landTitle(logoUrl, dp(460), dp(130), 48f, 16f), lp(WRAP, WRAP))
-            tinfo.addView(actions(compact = true), lp(cw, WRAP).apply { topMargin = dp(10) })
+            tinfo.addView(landTitle(logoUrl, dp(360), dp(110), 40f, 15f), lp(WRAP, WRAP))
+            tinfo.addView(playFavRow(52), lp(WRAP, WRAP).apply { topMargin = dp(12) })
             tinfo.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp(cw, WRAP).apply { topMargin = dp(4) })
             hero.addView(tinfo, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM or Gravity.LEFT))
         } else {
@@ -995,8 +996,8 @@ class DetailsActivity : Activity() {
             background = rounded(0x33FFFFFF, dpf(10f)); clipToOutline = true
         }, lp(dp(if (series) 84 else 96), dp(if (series) 126 else 144)).apply { marginEnd = dp(16) })
         val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT }
-        tcol.addView(landTitle(logoUrl, tw.coerceAtLeast(dp(300)).coerceAtMost(dp(460)), dp(116), 40f, 14f), lp(WRAP, WRAP))
-        tcol.addView(actions(compact = true), lp(tw.coerceAtMost(dp(380)), WRAP).apply { topMargin = dp(10) })
+        tcol.addView(landTitle(logoUrl, dp(240), dp(64), 32f, 13f), lp(WRAP, WRAP))
+        tcol.addView(playFavRow(44), lp(WRAP, WRAP).apply { topMargin = dp(10) })
         head.addView(tcol, lp(WRAP, WRAP))
         info.addView(head, lp(WRAP, WRAP))
         info.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp((W * 0.48f).toInt(), WRAP))
@@ -1004,11 +1005,9 @@ class DetailsActivity : Activity() {
         }
         hero.addView(backButton().apply { background = focusBg(normal = 0x992D3448.toInt(), radius = 24) },
             FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.RIGHT).apply { topMargin = inT + dp(8); rightMargin = dp(12) + maxOf(inL, inR) })
-        // زر الصوت: يطلع لما يشتغل التيزر
-        hero.addView(HeroTeaser.ccButton(this),
-            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) + dp(54) })
-        hero.addView(HeroTeaser.muteButton(this).also { muteBtn(it) },
-            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) })
+        // أزرار الأعلى (مثل الآيفون): زجاج داكن فيه التحميل والمشاركة وصوت/ترجمة التيزر
+        hero.addView(topTools(),
+            FrameLayout.LayoutParams(WRAP, dp(48), Gravity.TOP or Gravity.LEFT).apply { topMargin = inT + dp(8); leftMargin = dp(16) + maxOf(inL, inR) })
         // ترجمة التيزر: بالأعلى تحت صف الأزرار
         hero.addView(HeroTeaser.captionView(this),
             FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { topMargin = inT + dp(64); marginStart = dp(28) + maxOf(inL, inR); marginEnd = dp(28) + maxOf(inL, inR) })
@@ -1016,7 +1015,7 @@ class DetailsActivity : Activity() {
 
         val side = dp(24) + maxOf(inL, inR)
         if (series) {
-            col.addView(seasonPicker(), lp(WRAP, WRAP).apply { setMargins(side, dp(4), side, dp(6)) })
+            col.addView(seasonPicker(), lp(MATCH, WRAP).apply { setMargins(side, dp(4), side, dp(8)) })
             if (!loaded) col.addView(loadingView())
             episodes.header = null
             col.addView(episodeList().apply {
@@ -1119,6 +1118,106 @@ class DetailsActivity : Activity() {
         (getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
     }
 
+
+    private val tabletUi get() = !isTv() && resources.configuration.smallestScreenWidthDp >= 600
+
+    /** كبسولة تشغيل بيضاء (مثل الآيفون): ▶ + (خط تقدم صغير + الوقت المتبقي) أو الاسم */
+    private fun playPill(hDp: Int): View {
+        val r = if (series) seriesResume() else null
+        val key = if (series) r?.first?.let { "ep:${it.id}" } else "movie:$id"
+        val hi = key?.let { k -> Store.history().firstOrNull { it.key == k } }
+        val partial = hi != null && hi.dur > 0 && hi.pos > 30 && hi.pos < hi.dur - 60
+        val mres = if (!series) Store.resumePoint("movie:$id") else 0L
+        val label = if (!series) (if (mres > 0) "متابعة" else "تشغيل") else (r?.second ?: (if (loaded) "لا توجد حلقات" else "تشغيل"))
+        val black = 0xFF000000.toInt()
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(18), 0, dp(20), 0); minimumHeight = dp(hDp); minimumWidth = dp(if (hDp >= 52) 150 else 128)
+            background = focusBg(normal = 0xFFFFFFFF.toInt(), radius = hDp / 2, selected = 0xFFE6E6E6.toInt(), pressed = 0xFFD0D0D0.toInt())
+            isClickable = true; isFocusable = true; tag = "primary"; contentDescription = label
+        }
+        pill.addView(icon(R.drawable.ic_play, black, 20), lp(dp(20), dp(20)))
+        var txt = label
+        if (partial) {
+            val left = (hi!!.dur - hi.pos) / 60
+            val lt = if (left >= 60) "${left / 60}س ${left % 60}د" else "${maxOf(1, left)}د"
+            val bar = FrameLayout(this).apply { background = rounded(0x33000000, dpf(2f)) }
+            bar.addView(View(this).apply { background = rounded(black, dpf(2f)) },
+                FrameLayout.LayoutParams((dp(46) * (hi.pos.toFloat() / hi.dur)).toInt().coerceAtLeast(dp(4)), MATCH))
+            pill.addView(bar, lp(dp(46), dp(4)).apply { marginStart = dp(8) })
+            txt = if (series && r != null) "م${r.first.season} ح${r.first.num} · $lt" else lt
+        }
+        pill.addView(text(txt, if (hDp >= 52) 17f else 16f, black, bold = true).apply { includeFontPadding = false }, lp(WRAP, WRAP).apply { marginStart = dp(8) })
+        pill.setOnClickListener {
+            if (!series) Session.api?.let { api -> play(api.vodUrl(id, ext), "movie:$id", name, "", mres, "movie") }
+            else r?.first?.let { playEpisode(it) }
+        }
+        if (!series && mres > 0) pill.setOnLongClickListener { Session.api?.let { api -> play(api.vodUrl(id, ext), "movie:$id", name, "", 0, "movie") }; true }
+        pill.pressScale(0.97f)
+        return pill
+    }
+
+    /** زر المفضلة: دائرة زجاج، + يتبدل ✓ بنعومة (بدون إعادة بناء الصفحة) */
+    private fun favGlass(hDp: Int): View {
+        val kind = if (series) "series" else "movie"
+        var fav = Store.isFav(kind, id)
+        val box = FrameLayout(this).apply {
+            tag = "fav"; isClickable = true; isFocusable = true
+            background = focusBg(normal = 0x992D3448.toInt(), radius = hDp / 2)
+            contentDescription = if (fav) "إزالة من المفضلة" else "إضافة للمفضلة"
+        }
+        val img = ImageView(this).apply {
+            setImageResource(if (fav) R.drawable.ic_check else R.drawable.ic_plus)
+            imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+        }
+        box.addView(img, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        box.setOnClickListener {
+            Store.toggleFav(kind, id); fav = !fav
+            window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+            box.contentDescription = if (fav) "إزالة من المفضلة" else "إضافة للمفضلة"
+            img.animate().cancel()
+            img.animate().alpha(0f).scaleX(0.5f).scaleY(0.5f).setDuration(100).withEndAction {
+                img.setImageResource(if (fav) R.drawable.ic_check else R.drawable.ic_plus)
+                img.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170).start()
+            }.start()
+        }
+        box.pressScale(0.94f)
+        return box
+    }
+
+    /** [▶ تشغيل/متابعة] [+] — ارتفاع ٤٤ للجوال و٥٢ للتابلت */
+    private fun playFavRow(hDp: Int): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        addView(playPill(hDp), lp(WRAP, dp(hDp)))
+        addView(favGlass(hDp), lp(dp(hDp), dp(hDp)).apply { marginStart = dp(12) })
+    }
+
+    /** أزرار الأعلى (زجاج داكن): تحميل الفيلم + مشاركة + ترجمة وصوت التيزر. تحميل الموسم صار بعنوان الحلقات. */
+    private fun topTools(): LinearLayout {
+        val tools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(0x992D3448.toInt(), dpf(24f)); setPadding(dp(3), 0, dp(3), 0)
+        }
+        if (!series) {
+            val dl = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+                setPadding(dp(11), 0, dp(11), 0); minimumHeight = dp(48)
+                background = focusBg(normal = 0, radius = 24); tag = "dl"
+                addView(icon(R.drawable.ic_download, 0xFFFFFFFF.toInt(), 22))
+                addView(text("", 12f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(dp(4), 0, 0, 0) })
+                setOnClickListener { movieDlClick() }
+                contentDescription = "تحميل"
+            }
+            dlBtn = dl
+            tools.addView(dl, lp(WRAP, dp(48)))
+        }
+        tools.addView(glassCircle(R.drawable.ic_share, "مشاركة", 48) { share() }.apply { background = focusBg(normal = 0, radius = 24); tag = "share" })
+        tools.addView(HeroTeaser.ccButton(this).apply { background = focusBg(normal = 0, radius = 24) }, lp(dp(48), dp(48)))
+        tools.addView(HeroTeaser.muteButton(this).apply { background = focusBg(normal = 0, radius = 24) }.also { muteBtn(it) }, lp(dp(48), dp(48)))
+        if (!series) tools.post { refreshDl() }
+        return tools
+    }
+
     /**
      * نسخة من صفحة الفيلم في تطبيق Apple TV (نفس الآيفون):
      * الصورة بعرض الشاشة فوق (ورا الساعة) وتذوب في نسخة مغبشة غامقة منها تكمل لين آخر سطر المعلومات، بعدها حد مستقيم.
@@ -1168,7 +1267,7 @@ class DetailsActivity : Activity() {
                 adjustViewBounds = true
                 contentDescription = name
                 load(logo) { size(1000, 400); crossfade(250) }
-            }, lp((W * 0.72f).toInt().coerceAtMost(dp(320)), dp(100)))
+            }, lp(if (tabletUi) dp(360) else dp(240), if (tabletUi) dp(110) else dp(64)))
         } else bottom.addView(text(name, 34f, 0xFFFFFFFF.toInt(), bold = true, lines = 2).apply {
             gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -1179,46 +1278,7 @@ class DetailsActivity : Activity() {
         }, lp(MATCH, WRAP))
         val top = listOf(if (series) "مسلسل" else "فيلم", genres).filter { it.isNotEmpty() }.joinToString(" · ")
         bottom.addView(text(top, 15f, 0xE6FFFFFF.toInt()).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val play = if (!series) {
-            val key = "movie:$id"
-            val resume = Store.resumePoint(key)
-            button(if (resume > 0) "متابعة" else "تشغيل", R.drawable.ic_play, primary = true) {
-                Session.api?.let { api -> play(api.vodUrl(id, ext), key, name, "", resume, "movie") }
-            }.apply {
-                tag = "primary"
-                // ضغطة طويلة: من البداية
-                if (resume > 0) setOnLongClickListener { Session.api?.let { api -> play(api.vodUrl(this@DetailsActivity.id, ext), key, name, "", 0, "movie") }; true }
-            }
-        } else {
-            val r = seriesResume()
-            button(r?.second ?: (if (loaded) "لا توجد حلقات" else "تشغيل"), R.drawable.ic_play, primary = true) { r?.first?.let { playEpisode(it) } }
-                .apply { tag = "primary" }
-        }
-        play.minimumHeight = dp(54); play.setPadding(dp(26), dp(12), dp(26), dp(12))
-        (play.getChildAt(play.childCount - 1) as? android.widget.TextView)?.textSize = 17f
-        // وين وصلت (زي Apple TV): ▶ وخط تقدم صغير والوقت الباقي داخل الزر
-        run {
-            val hk = if (series) seriesResume()?.first?.let { "ep:${it.id}" } else "movie:$id"
-            val h = hk?.let { k -> Store.history().firstOrNull { it.key == k } }
-            if (h != null && h.dur > 0 && h.pos > 30 && h.pos < h.dur - 60) {
-                play.layoutDirection = View.LAYOUT_DIRECTION_LTR
-                val left = (h.dur - h.pos) / 60
-                (play.getChildAt(play.childCount - 1) as? android.widget.TextView)?.text = if (left >= 60) "${left / 60}س ${left % 60}د" else "${maxOf(1, left)}د"
-                val bar = FrameLayout(this).apply { background = rounded(0x33000000, dpf(2.5f)) }
-                bar.addView(View(this).apply { background = rounded(0xFF000000.toInt(), dpf(2.5f)) },
-                    FrameLayout.LayoutParams((dp(56) * (h.pos.toFloat() / h.dur)).toInt().coerceAtLeast(dp(5)), MATCH))
-                play.addView(bar, play.childCount - 1, lp(dp(56), dp(5)).apply { marginEnd = dp(10) })
-            }
-        }
-        play.minimumWidth = (W * 0.43f).toInt()
-        row.addView(play, lp(WRAP, WRAP).apply { marginEnd = dp(18) })
-        val kind = if (series) "series" else "movie"
-        val fav = Store.isFav(kind, id)
-        row.addView(glassCircle(if (fav) R.drawable.ic_check else R.drawable.ic_plus, if (fav) "إزالة من المفضلة" else "إضافة للمفضلة", 54) {
-            Store.toggleFav(kind, id); window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); render()
-        }.apply { tag = "fav" }, lp(dp(54), dp(54)))
-        bottom.addView(row, lp(WRAP, WRAP).apply { topMargin = dp(18) })
+        bottom.addView(playFavRow(if (tabletUi) 52 else 44), lp(WRAP, WRAP).apply { topMargin = dp(16) })
         val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), 0) }
         appleInfo(infoCol)
         bottom.addView(infoCol, lp(MATCH, WRAP))
@@ -1227,30 +1287,7 @@ class DetailsActivity : Activity() {
         // فوق: رجوع (البداية) — وكبسولة زجاج فيها التحميل والمشاركة (النهاية)
         hero.addView(backButton().apply { background = focusBg(normal = 0x992D3448.toInt(), radius = 24) }.also { heroTop += it },
             FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START).apply { topMargin = inT + dp(6); marginStart = dp(16) + maxOf(inL, inR) })
-        val tools = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(0x992D3448.toInt(), dpf(24f)); setPadding(dp(3), 0, dp(3), 0)
-        }
-        if (!series) {
-            // التحميل: أيقونة وجنبها النسبة (نفس الزر اللي تحدثه حالة التحميل)
-            val dl = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
-                setPadding(dp(11), 0, dp(11), 0); minimumHeight = dp(48)
-                background = focusBg(normal = 0, radius = 24); tag = "dl"
-                addView(icon(R.drawable.ic_download, 0xFFFFFFFF.toInt(), 22))
-                addView(text("", 12f, 0xFFFFFFFF.toInt(), bold = true).apply { setPadding(dp(4), 0, 0, 0) })
-                setOnClickListener { movieDlClick() }
-                contentDescription = "تحميل"
-            }
-            dlBtn = dl
-            tools.addView(dl, lp(WRAP, dp(48)))
-        } else if (seasons.isNotEmpty()) {
-            tools.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", 48) { downloadSeason() }.apply { background = focusBg(normal = 0, radius = 24); tag = "dlseason" })
-        }
-        tools.addView(glassCircle(R.drawable.ic_share, "مشاركة", 48) { share() }.apply { background = focusBg(normal = 0, radius = 24); tag = "share" })
-        // زر الصوت: يطلع لما يشتغل التيزر (مكتوم من البداية)
-        tools.addView(HeroTeaser.ccButton(this).apply { background = focusBg(normal = 0, radius = 24) }, lp(dp(48), dp(48)))
-        tools.addView(HeroTeaser.muteButton(this).apply { background = focusBg(normal = 0, radius = 24) }.also { muteBtn(it) }, lp(dp(48), dp(48)))
+        val tools = topTools()
         heroTop += tools
         hero.addView(tools, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.TOP or Gravity.END).apply {
             topMargin = inT + dp(6); marginEnd = dp(16) + maxOf(inL, inR)
@@ -1606,19 +1643,66 @@ class DetailsActivity : Activity() {
 
     private var phoneScroll: ScrollView? = null
 
-    /** الجوال: «الموسم N ⌄» — ضغطة تفتح قائمة المواسم (موسم واحد = «الحلقات») */
-    private fun seasonPicker(): View = text(if (seasons.size > 1) "الموسم $season  ⌄" else "الحلقات", 17f, C.TEXT, bold = true).apply {
-        setPadding(dp(4), dp(6), dp(4), dp(6))
-        if (seasons.size > 1) {
-            isClickable = true; isFocusable = true; tag = "seasonPicker"
-            background = focusBg(radius = 10)
-            setOnClickListener { v ->
-                val pm = android.widget.PopupMenu(this@DetailsActivity, v)
+    private var seasonLabel: TextView? = null
+    private fun seasonText() = if (seasons.size > 1) "الموسم $season" else "الحلقات"
+    private var epScroll: android.os.Parcelable? = null
+    private var epScrollSeason = -1
+
+    /** عنوان الحلقات (مثل الآيفون): الجوال «الموسم N ⌄» — التابلت «الحلقات» + قائمة مواسم زجاج؛ وتحميل الموسم بالجهة المقابلة */
+    private fun seasonPicker(): View {
+        val tab = tabletUi
+        val multi = seasons.size > 1
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = resources.configuration.layoutDirection
+        }
+        fun dropdown(v: TextView) {
+            if (!multi) return
+            v.isClickable = true; v.isFocusable = true; v.tag = "seasonPicker"
+            v.setOnClickListener {
+                val pm = android.widget.PopupMenu(this, v)
                 seasons.keys.forEach { n -> pm.menu.add(0, n, 0, "الموسم $n") }
-                pm.setOnMenuItemClickListener { if (season != it.itemId) { season = it.itemId; render() }; true }
+                pm.setOnMenuItemClickListener { selectSeason(it.itemId); true }
                 pm.show()
             }
         }
+        if (tab) {
+            row.addView(text("الحلقات", 24f, C.TEXT, bold = true))
+            if (multi) {
+                val dd = text("${seasonText()}  ⌄", 14f, 0xFFFFFFFF.toInt(), bold = true).apply {
+                    setPadding(dp(14), dp(8), dp(14), dp(8)); background = focusBg(normal = 0x992D3448.toInt(), radius = 18)
+                }
+                seasonLabel = dd; dropdown(dd)
+                row.addView(dd, lp(WRAP, WRAP).apply { marginStart = dp(14); marginEnd = dp(14) })
+            } else seasonLabel = null
+        } else {
+            val t = text(if (multi) "${seasonText()}  ⌄" else seasonText(), 22f, C.TEXT, bold = true).apply {
+                setPadding(dp(4), dp(6), dp(4), dp(6)); if (multi) background = focusBg(radius = 10)
+            }
+            seasonLabel = t; dropdown(t)
+            row.addView(t)
+        }
+        row.addView(View(this), lp(0, 1, 1f))
+        if (seasons.isNotEmpty()) row.addView(glassCircle(R.drawable.ic_download, "تحميل الموسم", if (tab) 44 else 40) { downloadSeason() }.apply { tag = "dlseason" })
+        return row
+    }
+
+    /** يبدل الموسم بمكانه: الصفحة ما تنبني من جديد، الحلقات بس تتغير وتنزل للحلقة الحالية */
+    private fun selectSeason(n: Int) {
+        if (season == n) return
+        season = n; epScroll = null; epScrollSeason = -1
+        seasonLabel?.text = if (tabletUi) "${seasonText()}  ⌄" else "${seasonText()}  ⌄"
+        episodes.items = seasons[n] ?: emptyList()
+        (epList?.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(currentEpIndex(), 0)
+        ensureSeason(); refreshDl()
+    }
+
+    private fun currentEpIndex(): Int {
+        val items = episodes.items
+        val k = lastEpKey
+        val i = items.indexOfFirst { "ep:${it.id}" == k }
+        if (i >= 0) return i
+        return items.indexOfFirst { e -> hist["ep:${e.id}"].let { h -> h == null || h.dur == 0L || h.pos < h.dur - 60 } }.coerceAtLeast(0)
     }
 
     private fun seasonChips(): View? {
@@ -1641,7 +1725,8 @@ class DetailsActivity : Activity() {
     }
 
     private fun episodeList(): RecyclerView = RecyclerView(this).apply {
-        layoutManager = SmoothLM(this@DetailsActivity, if (tvCards) LinearLayoutManager.HORIZONTAL else LinearLayoutManager.VERTICAL)
+        layoutManager = SmoothLM(this@DetailsActivity, if (cards) LinearLayoutManager.HORIZONTAL else LinearLayoutManager.VERTICAL)
+        if (phoneCards) layoutDirection = resources.configuration.layoutDirection
         itemAnimator = null
         setHasFixedSize(!phoneCards)
         clipToPadding = false
@@ -1652,7 +1737,13 @@ class DetailsActivity : Activity() {
         epList = this
         // نوصل لأول حلقة ما خلصتها
         val i = episodes.items.indexOfFirst { e -> hist["ep:${e.id}"].let { h -> h == null || h.dur == 0L || h.pos < h.dur - 60 } }
-        if (phoneCards) { /* الجوال: قائمة عمودية داخل الصفحة — ما نتمرر لها */ }
+        if (phoneCards) {
+            // صف أفقي واحد: نرجع لمكانك (بعد التشغيل) أو ننزل للحلقة الحالية/آخر وحدة شفتها
+            val lm = layoutManager as LinearLayoutManager
+            val saved = epScroll
+            if (saved != null && epScrollSeason == season && episodes.items.isNotEmpty()) lm.onRestoreInstanceState(saved)
+            else if (episodes.items.isNotEmpty()) { val ci = currentEpIndex(); if (ci > 0) lm.scrollToPositionWithOffset(ci, 0) }
+        }
         else if (cards) { if (i > 0) scrollToPosition(i) }
         else if (i > 2) scrollToPosition(i + (if (episodes.header != null) 1 else 0) - 1)
     }
@@ -1917,7 +2008,7 @@ class DetailsActivity : Activity() {
                 return HeadVH(h)
             }
             val c = this@DetailsActivity
-            if (phoneCards) return phoneCard()
+            if (phoneCards) return if (tabletUi) tabletCard() else phoneCard()
             if (cards) return tvCard()
             val row = LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1945,32 +2036,36 @@ class DetailsActivity : Activity() {
             return VH(row, thumb, title, sub, bar, dl)
         }
 
+        private val epScale get() = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 0.88f else 1f
+        private fun newBadge(c: DetailsActivity) = c.text("جديد", 10.5f, 0xFF000000.toInt(), bold = true).apply {
+            tag = "new"; setPadding(c.dp(7), c.dp(2), c.dp(7), c.dp(2)); background = rounded(0xE6FFFFFF.toInt(), c.dpf(8f)); visibility = View.GONE
+        }
+
         /**
-         * بطاقة حلقة (الجوال): خلفية مغبشة من لقطة الحلقة، اللقطة فوق وتذوب لتحت،
-         * ثم «الحلقة N» والعنوان والوصف، وصف فيه ▶ (متابعة) والمدة وقائمة «⋯» (تشغيل/تحميل).
+         * بطاقة حلقة (الجوال، مثل episodeCard بالآيفون): عرض ٢٩٠ وارتفاع ٢٧٠، لقطة ١٥٠ تذوب لتحت على خلفية مغبشة،
+         * «الحلقة N» والعنوان والوصف، وصف فيه ▶ والمدة وقائمة «⋯».
          */
         private fun phoneCard(): VH {
             val c = this@DetailsActivity
+            val k = epScale
+            fun d(x: Int) = c.dp((x * k).toInt())
             val row = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 isFocusable = true; isClickable = true
                 clipToOutline = true
-                layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { setMargins(dp(6), 0, dp(6), dp(14)) }
+                layoutParams = RecyclerView.LayoutParams(d(290), d(270)).apply { setMargins(dp(8), 0, dp(8), 0) }
                 pressScale(0.985f)
             }
             val stack = FrameLayout(c)
-            // خلفية مغبشة (أندرويد 12+) من نفس اللقطة، وفوقها تغميق
             val blur = ImageView(c).apply { tag = "blur"; scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.55f }
             if (android.os.Build.VERSION.SDK_INT >= 31) blur.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(46f, 46f, android.graphics.Shader.TileMode.CLAMP))
             else blur.visibility = View.GONE
             stack.addView(blur, FrameLayout.LayoutParams(MATCH, MATCH))
             stack.addView(View(c).apply { setBackgroundColor(0x99161A22.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
             val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-            val tw = (resources.displayMetrics.widthPixels - dp(44)).coerceAtLeast(dp(200))
             val frame = FrameLayout(c)
             val thumb = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             frame.addView(thumb, FrameLayout.LayoutParams(MATCH, MATCH))
-            // تذوب لتحت
             frame.addView(View(c).apply {
                 background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                     intArrayOf(0x00161A22, 0x00161A22, 0xCC161A22.toInt()))
@@ -1980,40 +2075,107 @@ class DetailsActivity : Activity() {
                 progressTintList = ColorStateList.valueOf(M3.PRIMARY)
                 progressBackgroundTintList = ColorStateList.valueOf(0x66000000)
             }
-            frame.addView(bar, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM))
+            frame.addView(bar, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM))
             val dl = FrameLayout(c).apply { background = rounded(0x99000000.toInt(), dpf(14f)); isFocusable = false }
             frame.addView(dl, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.START).apply { setMargins(dp(10), dp(10), dp(10), 0) })
-            col.addView(frame, lp(MATCH, tw * 9 / 16))
-            val info = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(2), dp(12), dp(12)) }
-            info.addView(text("", 12f, M3.PRIMARY, bold = true).apply { tag = "kicker"; textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
-            val title = text("", 17f, C.TEXT, bold = true, lines = 2).apply {
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, dp(3), 0, 0)
+            frame.addView(newBadge(c), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(dp(10), dp(10), dp(10), 0) })
+            col.addView(frame, lp(MATCH, d(150)))
+            val info = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), d(4), dp(10), d(6)) }
+            info.addView(text("", 11.5f * k, M3.PRIMARY, bold = true).apply { tag = "kicker"; textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+            val title = text("", 15f * k, C.TEXT, bold = true, lines = 1).apply {
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, d(1), 0, 0)
             }
             info.addView(title, lp(MATCH, WRAP))
-            info.addView(text("", 13f, 0xFFB4BAC6.toInt(), lines = 3).apply {
+            info.addView(text("", 12f * k, 0xFFB4BAC6.toInt(), lines = 2).apply {
                 tag = "plot"; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(5), 0, 0)
+                ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, d(2), 0, 0)
             }, lp(MATCH, WRAP))
-            val sub = text("", 12.5f, C.MUTED, lines = 1).apply { setPadding(dp(10), 0, dp(6), 0) }
+            val sub = text("", 12f * k, C.MUTED, lines = 1).apply { setPadding(dp(8), 0, dp(6), 0); ellipsize = android.text.TextUtils.TruncateAt.END }
             val acts = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val play = FrameLayout(c).apply {
                 tag = "playbtn"; contentDescription = "تشغيل"
-                addView(icon(R.drawable.ic_play, M3.ON_PRIMARY, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                addView(icon(R.drawable.ic_play, M3.ON_PRIMARY, 18), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
                 M3Shape(this, M3.PRIMARY, 14f)
             }
-            acts.addView(play, lp(dp(46), dp(46)))
+            acts.addView(play, lp(d(34), d(34)))
             acts.addView(sub, lp(0, WRAP, 1f))
             val menu = FrameLayout(c).apply {
                 tag = "menu"; contentDescription = "خيارات الحلقة"
-                addView(icon(R.drawable.ic_more, M3.ON_TONAL, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                addView(icon(R.drawable.ic_more, M3.ON_TONAL, 18), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
                 M3Shape(this, M3.TONAL_GLASS, 14f)
             }
-            acts.addView(menu, lp(dp(40), dp(40)))
-            info.addView(acts, lp(MATCH, WRAP).apply { topMargin = dp(10) })
-            col.addView(info, lp(MATCH, WRAP))
-            stack.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
-            row.addView(stack, lp(MATCH, WRAP))
+            acts.addView(menu, lp(d(34), d(34)))
+            info.addView(acts, lp(MATCH, WRAP).apply { topMargin = d(4) })
+            col.addView(info, lp(MATCH, MATCH))
+            stack.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+            row.addView(stack, lp(MATCH, MATCH))
             return VH(row, thumb, title, sub, bar, dl)
+        }
+
+        /** بطاقة حلقة (التابلت، مثل episodeTilePad بالآيباد): عرض ٣٠٠، لقطة ١٦:٩ بحواف ١٢، رقم بالزاوية، وتحتها المدة والعنوان والوصف */
+        private fun tabletCard(): VH {
+            val c = this@DetailsActivity
+            val tw = dp(300)
+            val card = LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                isFocusable = true; isClickable = true
+                layoutParams = RecyclerView.LayoutParams(tw, WRAP).apply { setMargins(dp(8), 0, dp(8), 0) }
+                pressScale(0.985f)
+            }
+            val frame = FrameLayout(c).apply { background = rounded(C.SURFACE2, dpf(12f)); clipToOutline = true }
+            val thumb = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            frame.addView(thumb, FrameLayout.LayoutParams(MATCH, MATCH))
+            val bar = ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progressTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+                progressBackgroundTintList = ColorStateList.valueOf(0x66000000)
+            }
+            frame.addView(bar, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM))
+            frame.addView(c.text("", 12f, 0xFFFFFFFF.toInt(), bold = true).apply {
+                tag = "num"; gravity = Gravity.CENTER; setPadding(dp(9), dp(3), dp(9), dp(3)); background = rounded(0x99000000.toInt(), dpf(10f))
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), dp(8), 0) })
+            val dl = FrameLayout(c).apply { background = rounded(0x99000000.toInt(), dpf(14f)); isFocusable = false }
+            frame.addView(dl, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END).apply { setMargins(dp(8), dp(8), dp(8), 0) })
+            frame.addView(newBadge(c), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, dp(8), dp(10)) })
+            card.addView(frame, lp(tw, tw * 9 / 16))
+            val sub = text("", 12f, C.MUTED, lines = 1).apply { setPadding(dp(2), dp(7), dp(2), 0); ellipsize = android.text.TextUtils.TruncateAt.END }
+            val title = text("", 14.5f, C.TEXT, bold = true, lines = 1).apply {
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(2), dp(2), dp(2), 0)
+            }
+            card.addView(sub, lp(MATCH, WRAP)); card.addView(title, lp(MATCH, WRAP))
+            card.addView(text("", 12.5f, 0xFF9A9AA2.toInt(), lines = 2).apply {
+                tag = "plot"; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(2), dp(3), dp(2), 0)
+            }, lp(MATCH, WRAP))
+            return VH(card, thumb, title, sub, bar, dl)
+        }
+
+        /** قائمة الحلقة: تشغيل / تحميل / مشاهدة أو لا (لو للحلقة سجل) */
+        private fun epMenu(v: View, e: Episode) {
+            val c = this@DetailsActivity
+            val pm = android.widget.PopupMenu(c, v)
+            pm.menu.add(0, 1, 0, "تشغيل")
+            val dd = Downloads.find("ep:${e.id}")
+            pm.menu.add(0, 2, 1, if (dd == null) "تحميل" else if (dd.status == "completed") "حذف التحميل" else "إيقاف/استئناف التحميل")
+            val h = hist["ep:${e.id}"]
+            if (h != null && h.dur > 0) {
+                val done = h.pos >= h.dur - 60
+                pm.menu.add(0, 3, 2, if (done) "وضع علامة: غير مشاهدة" else "وضع علامة: مشاهدة")
+            }
+            pm.setOnMenuItemClickListener { m ->
+                when (m.itemId) {
+                    1 -> playEpisode(e)
+                    2 -> episodeDlClick(e)
+                    3 -> h?.let {
+                        val done = it.pos >= it.dur - 60
+                        Store.saveProgress(it.key, if (done) 0 else it.dur, it.dur)
+                        hist = Store.history().associateBy { x -> x.key }
+                        refreshRows()
+                    }
+                }
+                true
+            }
+            pm.show()
         }
 
         /** بطاقة حلقة (التلفزيون): صورة ١٦:٩ عريضة، تحتها العنوان والمدة، والتقدم خط أحمر على الصورة */
@@ -2077,9 +2239,10 @@ class DetailsActivity : Activity() {
             // ليكود جلاس: بدون خلفية (الفقاعة هي التحديد)، والحلقة الحالية حد خفيف على صورتها
             if (isTv() && Glass.on && tvCards) (holder.thumb.parent as? FrameLayout)?.foreground =
                 if (current) rounded(0, dpf(8f), 0x8CFFFFFF.toInt(), dp(2)) else null
-            if (phoneCards) (holder.thumb.parent as? FrameLayout)?.foreground = null
+            if (phoneCards) (holder.thumb.parent as? FrameLayout)?.foreground = if (tabletUi && current) rounded(0, dpf(12f), 0xCCFFFFFF.toInt(), dp(2)) else null
             holder.row.background = if (isTv() && Glass.on && tvCards) null
-            else if (phoneCards) rounded(0xFF161A22.toInt(), dpf(24f), if (current) 0x66B9C8FF else 0, dp(if (current) 2 else 0))
+            else if (phoneCards && tabletUi) null
+            else if (phoneCards) rounded(0xFF161A22.toInt(), dpf(22f), if (current) 0x99B9C8FF.toInt() else 0, dp(if (current) 2 else 0))
             else if (isTv()) focusBg(radius = 12, normal = if (current) 0x1FFFFFFF else 0)      // التلفزيون: نفس تحديد القائمة الجانبية
             else if (current) android.graphics.drawable.LayerDrawable(arrayOf(
                 focusBg(radius = 10, normal = 0x1FFFFFFF),
@@ -2102,7 +2265,7 @@ class DetailsActivity : Activity() {
                 current -> "آخر حلقة شاهدتها"
                 watched -> "✓ شاهدتها"
                 partial -> "متبقي ${fmtTime(h!!.dur - h.pos)}"
-                else -> listOf(epDur, if (isNew) "جديد" else "").filter { it.isNotEmpty() }.joinToString(" · ")
+                else -> listOf(if (phoneCards && tabletUi) "${e.num}" else "", epDur, if (isNew && !phoneCards) "جديد" else "").filter { it.isNotEmpty() }.joinToString(" · ")
             }
             holder.sub.visibility = if (holder.sub.text.isEmpty()) View.GONE else View.VISIBLE
             holder.sub.setTextColor(if (current) 0xFFC9CDD3.toInt() else if (watched) 0xFF6FCF97.toInt() else C.MUTED)
@@ -2114,24 +2277,20 @@ class DetailsActivity : Activity() {
             holder.row.findViewWithTag<TextView>("plot")?.let { pv ->
                 pv.text = epPlot; pv.visibility = if (epPlot.isBlank()) View.GONE else View.VISIBLE
             }
+            holder.row.findViewWithTag<View>("new")?.visibility = if (isNew && !watched) View.VISIBLE else View.GONE
+            holder.row.findViewWithTag<TextView>("num")?.text = "${e.num}"
+            if (phoneCards) holder.row.setOnLongClickListener { epMenu(holder.row, e); true }
             if (phoneCards) {
                 val still = (tm?.still?.ifEmpty { null } ?: e.image.ifEmpty { icon }).ifEmpty { null }
                 holder.row.findViewWithTag<ImageView>("blur")?.load(still) { size(96, 54) }
                 holder.row.findViewWithTag<TextView>("kicker")?.text = "الحلقة ${e.num}"
                 holder.row.findViewWithTag<View>("playbtn")?.setOnClickListener { playEpisode(e) }
-                holder.row.findViewWithTag<View>("menu")?.setOnClickListener { v ->
-                    val pm = android.widget.PopupMenu(this@DetailsActivity, v)
-                    pm.menu.add(0, 1, 0, "تشغيل")
-                    val dd = Downloads.find("ep:${e.id}")
-                    pm.menu.add(0, 2, 1, if (dd == null) "تحميل" else if (dd.status == "completed") "حذف التحميل" else "إيقاف/استئناف التحميل")
-                    pm.setOnMenuItemClickListener { m -> if (m.itemId == 1) playEpisode(e) else episodeDlClick(e); true }
-                    pm.show()
-                }
+                holder.row.findViewWithTag<View>("menu")?.setOnClickListener { v -> epMenu(v, e) }
             }
             if (cards) {
                 // التلفزيون والجوال (بطاقات): التحميل بضغطة طويلة على الحلقة، والأيقونة تطلع بس لو فيه تحميل
                 tvDlVis(holder.dl, e)
-                holder.row.setOnLongClickListener { episodeDlClick(e); true }
+                if (!phoneCards) holder.row.setOnLongClickListener { episodeDlClick(e); true }
                 if (tvCards && !Glass.on) holder.row.setOnFocusChangeListener { v, has ->
                     if (isAppleTv()) (holder.thumb.parent as? View)?.let { appleFocusAnim(v, it, has, 1.08f, 8f) }
                     if (has) showHeroEp(e)
