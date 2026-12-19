@@ -60,34 +60,14 @@ class MainActivity : Activity() {
     var current: String = ""
         private set
 
-    /** التابلت: واجهة مخصصة (شريط جانبي قابل للطي بالطول والعرض) مثل IPadShell */
     val tablet by lazy { !tv && resources.configuration.smallestScreenWidthDp >= 600 }
-    /** عرض البوستر (مثل ShelfSize بالآيفون): التابلت ١٧٦dp، الجوال ٢٦٪ من عرض النافذة الحالية (يتبع تغيير حجم النافذة) */
+    /** عرض البوستر (مثل ShelfSize بالآيفون): التابلت ١٧٦dp، الجوال ٢٦٪ من عرض الشاشة */
     fun shelfPosterW(): Int = when {
         tv -> dp(100)
         tablet -> dp(176)
         else -> (resources.displayMetrics.widthPixels * 0.262f).toInt().coerceIn(dp(96), dp(150))
     }
-    private var sbOpen = true
-    private var sbHeader: View? = null
-    private var sbNow: LinearLayout? = null
-    private var sbSpacer: View? = null
-    private var sbNowThumb: ImageView? = null
-    private var sbNowTitle: android.widget.TextView? = null
-    private var sbNowSub: android.widget.TextView? = null
-    private var sbNowPlay: ImageView? = null
-    private var sbNowBtns: View? = null
-
-    private val sections get() = if (tablet) listOf(
-        Triple("home", "الرئيسية", R.drawable.ic_home),
-        Triple("live", "مباشر", R.drawable.ic_live),
-        Triple("movie", "أفلام", R.drawable.ic_movie),
-        Triple("series", "مسلسلات", R.drawable.ic_series),
-        Triple("history", "سجل المشاهدة", R.drawable.ic_history),
-        Triple("downloads", "التنزيلات", R.drawable.ic_download),
-        Triple("settings", "الإعدادات", R.drawable.ic_settings),
-        Triple("search", "بحث", R.drawable.ic_search),
-    ) else if (tv) listOf(
+    private val sections get() = if (tv) listOf(
         Triple("home", "الرئيسية", R.drawable.ic_home),
         Triple("search", "بحث", R.drawable.ic_search),
         Triple("favorites", "المفضلة", R.drawable.ic_heart),
@@ -144,8 +124,6 @@ class MainActivity : Activity() {
 
     companion object {
         /** الشريط الجانبي (Material 3): لون الحاويات الثابتة، وكبسولة المختار، ولون غير المختار */
-        private const val SB_OPEN = 248
-        private const val SB_COMPACT = 84
         private val RAIL_BG get() = 0xFF1C1C1E.toInt()
         private const val RAIL_INDICATOR = 0xFF3A3A3F.toInt()
         private val RAIL_MUTED get() = 0xFFC4C6CC.toInt()
@@ -398,7 +376,7 @@ class MainActivity : Activity() {
         // مكان الشريط السفلي: النافذة العائمة تكون فوقه (بالعرض الشريط على الجنب = النافذة لين تحت)
         nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val loc = IntArray(2); v.getLocationOnScreen(loc)
-            MiniDock.navTop = if (landscape || tablet) resources.displayMetrics.heightPixels - navInsetB else loc[1]      // بالعرض الشريط على الجنب = النافذة لين تحت
+            MiniDock.navTop = if (landscape) resources.displayMetrics.heightPixels - navInsetB else loc[1]      // بالعرض الشريط على الجنب = النافذة لين تحت
             placeDock(false)
             screens[current]?.view?.let { padForPill(it) }
         }
@@ -415,14 +393,14 @@ class MainActivity : Activity() {
             nav.addView(b)
         }
         // بدأ بالعرض: الأزرار انضافت بعد ترتيب الشريط الجانبي (كانت بمقاسات الكبسولة = عرضها صفر = الشريط يختفي)
-        if (landscape || tablet) arrangePhone()
+        if (landscape) arrangePhone()
         // الكيبورد مفتوح (بالطول): الكبسولة تختفي — ما تطلع فوق الكيبورد وتغطي النتائج (زي iOS)
         root.viewTreeObserver.addOnGlobalLayoutListener {
             val r = android.graphics.Rect(); window.decorView.getWindowVisibleDisplayFrame(r)
             val h = window.decorView.height
             val kb = h > 0 && h - r.bottom > h * 0.18f
             val vis = if (kb) View.GONE else View.VISIBLE
-            val pv = if (landscape || tablet) null else (pillBox ?: nav)
+            val pv = if (landscape) null else (pillBox ?: nav)
             if (pv != null && pv.visibility != vis) pv.visibility = vis
         }
         // النافذة العائمة (زي يوتيوب) فوق كل شي
@@ -591,8 +569,7 @@ class MainActivity : Activity() {
     /** يطلع/يخفي المشغل العائم حسب اللي شغال فيه. */
     private fun refreshDock() {
         val box = dockBox ?: return
-        refreshNow()
-        val p = if (tv || tablet) null else (MiniDock.player ?: (if (MiniDock.live) LivePlayer.player else null))
+        val p = if (tv) null else (MiniDock.player ?: (if (MiniDock.live) LivePlayer.player else null))
         if (p == null) {
             dockJob?.cancel(); dockJob = null
             dockPv?.player = null
@@ -989,7 +966,7 @@ class MainActivity : Activity() {
 
     /** الكبسولة العائمة (أسلوب Apple TV): زجاج غامق شفاف بحافة خفيفة، فوق المحتوى */
     private fun placePill() {
-        if (tv || landscape || tablet) return             // بالعرض: الشريط الجانبي له حشوته (ما نكتب فوقها)
+        if (tv || landscape) return             // بالعرض: الشريط الجانبي له حشوته (ما نكتب فوقها)
         // Material 3 Expressive: شريط تنقل ثابت تحت (مؤشر كبسولة للقسم المحدد) — يمتد خلف أزرار الجوال
         nav.setPadding(dp(8), dp(12), dp(8), dp(16) + navInsetB)
         val box = pillBox ?: return
@@ -999,7 +976,7 @@ class MainActivity : Activity() {
     }
 
     /** مسافة الكبسولة: آخر شي بالقوائم ما يتغطى وراها (والمحتوى يكمل يتمرر من تحتها) */
-    private fun pillSpace(): Int = if (tv || landscape || tablet) 0 else nav.height + dp(8)
+    private fun pillSpace(): Int = if (tv || landscape) 0 else nav.height + dp(8)
     private val basePad = java.util.WeakHashMap<View, Int>()
 
     fun padForPill(v: View) {
@@ -1030,7 +1007,6 @@ class MainActivity : Activity() {
         (content.parent as? android.view.ViewGroup)?.removeView(content)
         (nav.parent as? android.view.ViewGroup)?.removeView(nav)
         (pillBox?.parent as? android.view.ViewGroup)?.removeView(pillBox)
-        if (tablet) { arrangeSidebar(root); return }
         if (landscape) { arrangeRail(root); return }
         root.orientation = LinearLayout.VERTICAL
         nav.orientation = LinearLayout.HORIZONTAL
@@ -1128,142 +1104,6 @@ class MainActivity : Activity() {
         nav.post { screens[current]?.view?.let { padForPill(it) } }
     }
 
-    /**
-     * شريط التابلت الجانبي (مثل PadTabs): مفتوح بالأسماء أو مصغر بالأيقونات، بالطول والعرض، ويتذكر اختيارك.
-     * أسفله «يعرض الآن» (مثل SidebarNowPlaying) على نفس المشغل الحالي بدون مشغل ثاني.
-     */
-    private fun arrangeSidebar(root: LinearLayout) {
-        sbOpen = Store.getString("padSidebar", "1") == "1"
-        root.orientation = LinearLayout.HORIZONTAL
-        nav.orientation = LinearLayout.VERTICAL
-        nav.gravity = Gravity.TOP
-        nav.background = android.graphics.drawable.ColorDrawable(RAIL_BG)
-        nav.elevation = 0f
-        nav.visibility = View.VISIBLE
-        nav.setPadding(dp(10), dp(8), dp(10), navInsetB + dp(12))
-        nav.clipToPadding = false
-        // رأس: زر الطي/الفتح
-        val head = sbHeader ?: LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(icon(R.drawable.ic_menu, 0xFFE6E8EC.toInt(), 24).apply {
-                setPadding(dp(8), dp(8), dp(8), dp(8)); background = focusBg(radius = 20)
-                isClickable = true; isFocusable = true; contentDescription = "الشريط الجانبي"
-                setOnClickListener {
-                    sbOpen = !sbOpen
-                    Store.putString("padSidebar", if (sbOpen) "1" else "0")
-                    applySidebar(true)
-                }
-            }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        }.also { sbHeader = it }
-        nav.removeView(head); nav.addView(head, 0, LinearLayout.LayoutParams(WRAP, dp(48)).apply { setMargins(dp(4), 0, 0, dp(6)) })
-        navButtons.values.forEach { b ->
-            b.layoutParams = LinearLayout.LayoutParams(MATCH, dp(48)).apply { setMargins(0, dp(2), 0, dp(2)) }
-            b.minimumHeight = 0
-            (b as? LinearLayout)?.apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            b.findViewWithTag<ImageView>("ic")?.let { ic -> ic.layoutParams = lp(dp(24), dp(24)); ic.setPadding(0, 0, 0, 0) }
-            b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
-                t.layoutParams = lp(0, WRAP, 1f); t.setPadding(dp(14), 0, 0, 0); t.textSize = 15f; t.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            }
-        }
-        // «يعرض الآن» أسفل الشريط
-        val spacer = sbSpacer ?: View(this).also { sbSpacer = it }
-        nav.removeView(spacer); nav.addView(spacer, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        val now = sbNow ?: buildNowPlaying().also { sbNow = it }
-        (now.parent as? android.view.ViewGroup)?.removeView(now)
-        nav.addView(now, LinearLayout.LayoutParams(MATCH, WRAP))
-        root.addView(nav, LinearLayout.LayoutParams(dp(if (sbOpen) SB_OPEN else SB_COMPACT), MATCH))
-        val stage = phoneStage ?: FrameLayout(this).also { phoneStage = it }
-        stage.removeAllViews()
-        stage.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
-        root.addView(stage, lp(0, MATCH, 1f))
-        applySidebar(false)
-        tintTabs()
-        nav.requestApplyInsets()
-        nav.post { screens[current]?.view?.let { padForPill(it) } }
-    }
-
-    /** يفتح/يطوي الشريط بحركة سلسة (إلا مع تقليل الحركة) */
-    private fun applySidebar(animate: Boolean) {
-        val to = dp(if (sbOpen) SB_OPEN else SB_COMPACT)
-        val lpn = nav.layoutParams ?: return
-        fun labels(v: Int) {
-            navButtons.values.forEach { b ->
-                b.findViewWithTag<android.widget.TextView>("tx")?.visibility = v
-                (b as? LinearLayout)?.gravity = if (v == View.VISIBLE) Gravity.CENTER_VERTICAL else Gravity.CENTER
-            }
-            sbNowTitle?.parent?.let { (it as? View)?.visibility = v }
-            sbNowBtns?.visibility = v
-        }
-        val reduce = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        if (!animate || reduce) { lpn.width = to; nav.layoutParams = lpn; labels(if (sbOpen) View.VISIBLE else View.GONE); return }
-        if (sbOpen) labels(View.VISIBLE)
-        val from = lpn.width
-        android.animation.ValueAnimator.ofInt(from, to).apply {
-            duration = 240; interpolator = android.view.animation.DecelerateInterpolator()
-            addUpdateListener { lpn.width = it.animatedValue as Int; nav.layoutParams = lpn }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(a: android.animation.Animator) { if (!sbOpen) labels(View.GONE) }
-            })
-            start()
-        }
-        nav.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-    }
-
-    private fun buildNowPlaying(): LinearLayout {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; visibility = View.GONE
-            background = rounded(0xFF2A2A2E.toInt(), dpf(16f)); setPadding(dp(8), dp(8), dp(8), dp(8))
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val th = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP; background = rounded(0xFF3A3A3F.toInt(), dpf(8f)); clipToOutline = true
-            isClickable = true; contentDescription = "افتح المشغل"; setOnClickListener { expandDock() }
-        }
-        sbNowThumb = th
-        row.addView(th, LinearLayout.LayoutParams(dp(44), dp(44)))
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
-        sbNowTitle = text("", 13.5f, 0xFFFFFFFF.toInt(), bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
-        sbNowSub = text("", 11.5f, 0xFFB0B3BA.toInt()).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        col.addView(sbNowTitle); col.addView(sbNowSub)
-        row.addView(col, lp(0, WRAP, 1f))
-        box.addView(row, lp(MATCH, WRAP))
-        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        sbNowBtns = btns
-        fun btn(ic: Int, desc: String, click: () -> Unit) = icon(ic, 0xFFFFFFFF.toInt(), 22).apply {
-            setPadding(dp(9), dp(9), dp(9), dp(9)); background = focusBg(radius = 18); isClickable = true; isFocusable = true
-            contentDescription = desc; setOnClickListener { click() }
-        }
-        sbNowPlay = btn(R.drawable.ic_pause, "إيقاف مؤقت/تشغيل") {
-            (MiniDock.player ?: LivePlayer.player)?.let { it.playWhenReady = !it.playWhenReady }; refreshNow()
-        }
-        btns.addView(sbNowPlay, LinearLayout.LayoutParams(dp(40), dp(40)))
-        btns.addView(btn(R.drawable.ic_fullscreen, "افتح المشغل") { expandDock() }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        btns.addView(btn(R.drawable.ic_close, "إغلاق التشغيل") { MiniDock.stop() }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        box.addView(btns, lp(MATCH, WRAP).apply { topMargin = dp(4) })
-        return box
-    }
-
-    private var nowKey = ""
-    /** يحدث «يعرض الآن» من جلسة التشغيل الحالية (نفس المشغل، بدون اتصال ثاني) */
-    private fun refreshNow() {
-        val box = sbNow ?: return
-        val p = MiniDock.player ?: (if (MiniDock.live) LivePlayer.player else null)
-        if (!tablet || p == null) { box.visibility = View.GONE; nowKey = ""; return }
-        box.visibility = View.VISIBLE
-        sbNowTitle?.text = MiniDock.title; sbNowSub?.text = MiniDock.sub
-        sbNowPlay?.setImageResource(if (p.playWhenReady) R.drawable.ic_pause else R.drawable.ic_play)
-        val key = MiniDock.vod?.key ?: "live"
-        if (key != nowKey) {
-            nowKey = key
-            val img = MiniDock.vod?.let { r -> Store.history().firstOrNull { it.key == r.key }?.image }
-            sbNowThumb?.load(img?.ifEmpty { null }) { size(120, 120) }
-        }
-        val v = if (sbOpen) View.VISIBLE else View.GONE
-        (sbNowTitle?.parent as? View)?.visibility = v
-        sbNowBtns?.visibility = v
-    }
-
     private fun tabLp() = lp(0, dp(if (landscape) 44 else 50), 1f).apply { setMargins(dp(1), 0, dp(1), 0) }
 
 
@@ -1276,16 +1116,7 @@ class MainActivity : Activity() {
             val col = if (on) C.ACCENT else 0xFFC9CCD2.toInt()
             b.findViewWithTag<android.widget.ImageView>("ic")?.imageTintList = android.content.res.ColorStateList.valueOf(col)
             b.findViewWithTag<android.widget.TextView>("tx")?.setTextColor(col)
-            if (tablet) {
-                // شريط التابلت: الصف كله مظلل للمختار
-                val icv = b.findViewWithTag<android.widget.ImageView>("ic")
-                icv?.imageTintList = android.content.res.ColorStateList.valueOf(if (on) railOn() else RAIL_MUTED)
-                icv?.background = null
-                b.findViewWithTag<android.widget.TextView>("tx")?.let { t ->
-                    t.setTextColor(if (on) railOn() else RAIL_MUTED); t.typeface = if (on) Fonts.bold else Fonts.regular
-                }
-                b.background = if (on) rounded(RAIL_INDICATOR, dpf(14f)) else focusBg(radius = 14, selected = 0)
-            } else if (landscape) {
+            if (landscape) {
                 // الشريط الجانبي: الكبسولة خلف الأيقونة بس (Material 3)
                 val icv = b.findViewWithTag<android.widget.ImageView>("ic")
                 icv?.imageTintList = android.content.res.ColorStateList.valueOf(if (on) railOn() else RAIL_MUTED)
@@ -1772,7 +1603,6 @@ class MainActivity : Activity() {
             current == "" -> super.onBackPressed()
             // التلفزيون: رجوع وأنت على القائمة الجانبية = "هل تريد الخروج؟"
             tv && ::nav.isInitialized && nav.hasFocus() -> confirmExit()
-            tablet && (current == "history" || current == "downloads" || current == "epg" || current == "favorites") -> show("home")
             current == "epg" || current == "history" || current == "downloads" || (!tv && current == "favorites") -> show("settings")
             screens[current]?.onBack() == true -> {}
             // التلفزيون: رجوع من الصفحة = يوقف المشغل والتحديد ينتقل للقائمة الجانبية (الصفحة تبقى)
