@@ -28,7 +28,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     private val kind = if (series) "series" else "movie"
     private val title = if (series) "المسلسلات" else "الأفلام"
     override val view: View
-    private val posterW = a.dp(if (a.tv) 124 else 100)
+    private val posterW = if (a.tv) a.dp(124) else a.shelfPosterW()
     private val rows = object : RecyclerView(a) {
         override fun getBottomFadingEdgeStrength(): Float = if (a.nf) 0f else super.getBottomFadingEdgeStrength()
     }.apply {

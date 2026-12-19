@@ -62,6 +62,12 @@ class MainActivity : Activity() {
 
     /** التابلت: واجهة مخصصة (شريط جانبي قابل للطي بالطول والعرض) مثل IPadShell */
     val tablet by lazy { !tv && resources.configuration.smallestScreenWidthDp >= 600 }
+    /** عرض البوستر (مثل ShelfSize بالآيفون): التابلت ١٧٦dp، الجوال ٢٦٪ من عرض النافذة الحالية (يتبع تغيير حجم النافذة) */
+    fun shelfPosterW(): Int = when {
+        tv -> dp(100)
+        tablet -> dp(176)
+        else -> (resources.displayMetrics.widthPixels * 0.262f).toInt().coerceIn(dp(96), dp(150))
+    }
     private var sbOpen = true
     private var sbHeader: View? = null
     private var sbNow: LinearLayout? = null

@@ -669,7 +669,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                 }
             }
         }
-        val w = a.dp(if (a.tv) 96 else 100)      // التلفزيون: أصغر (يطلع محتوى أكثر بالشاشة)
+        val w = if (a.tv) a.dp(96) else a.shelfPosterW()      // التلفزيون: أصغر (يطلع محتوى أكثر بالشاشة)
         slot("mov", newMovies?.joinToString { it.id } ?: "", movSlot) { v ->
             newMovies?.takeIf { it.isNotEmpty() }?.let { l ->
                 v.addView(header("أحدث الأفلام") { a.show("movie") }); v.addView(a.posterRow(l, w) { a.openDetails(it) })
@@ -1392,7 +1392,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     /** بوستر مرقّم (أسلوب Apple TV): الرقم فوق بزاوية البوستر */
     private fun rankedCard(v: Vod, n: Int): View {
         if (a.tv) return tvRankedCard(v, n)
-        val w = a.dp(100)
+        val w = a.shelfPosterW()
         val card = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; setPadding(a.dp(4), a.dp(2), a.dp(4), a.dp(2))
             isClickable = true; background = a.focusBg(radius = 12); pressScale(0.97f)
