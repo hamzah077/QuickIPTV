@@ -1308,7 +1308,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     private fun arrangeYt(c: Boolean) {
         compact = c
-        val parts = listOf<View>(btnBack, btnPlay, btnFwd, btnPrev, btnNext, btnSettings, btnLock, btnFull, btnLive, btnChannels, btnCC,
+        val parts = listOf<View>(btnBack, btnPlay, btnFwd, btnPrev, btnNext, btnSettings, btnLock, btnAspect, btnFull, btnLive, btnChannels, btnCC,
             ytChevron, ytTitle, ytSpacer, tPos, tDur, seekLine, progRow, ytTop, ytMid, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow, spacer)
         for (v in parts + listOf<View>(ytGlass, pillEps, pillNext, ytTailSpacer, xBtn, topCaps, ytSub, ytBig, appleBottom, appleTitleBox, appleTime, applePills, pillAV))
             (v.parent as? android.view.ViewGroup)?.removeView(v)
@@ -1329,6 +1329,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         if (tvApp) ytTop.addView(ytSpacer, LinearLayout.LayoutParams(0, 1, 1f))       // الاسم ينزل للوح اللي تحت
         else ytTop.addView(ytTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
         if (yt) { m3Tonal(btnLock); ytTop.addView(btnLock, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) }) }
+        if (yt) { m3Tonal(btnAspect); ytTop.addView(btnAspect, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) }) }
         if (!live) {
             ytTop.addView(btnCC, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) })
             ytTop.addView(btnSettings, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) })
@@ -1410,6 +1411,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         topCaps.background = capsuleBg(); topCaps.setPadding(act.dp(4), 0, act.dp(4), 0)
         m3Tonal(btnCC); m3Tonal(btnSettings)
         if (yt) { m3Tonal(btnLock); topCaps.addView(btnLock, LinearLayout.LayoutParams(s, s)) }
+        if (yt) { m3Tonal(btnAspect); topCaps.addView(btnAspect, LinearLayout.LayoutParams(s, s)) }
         topCaps.addView(btnCC, LinearLayout.LayoutParams(s, s))
         topCaps.addView(btnSettings, LinearLayout.LayoutParams(s, s))
         ytTop.addView(topCaps, LinearLayout.LayoutParams(WRAP, act.dp(46)))

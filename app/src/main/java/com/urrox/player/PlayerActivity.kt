@@ -123,7 +123,7 @@ class PlayerActivity : Activity() {
         bar = PlayerBar(this, live = live, autoHide = true).apply {
             fullscreenMode = true
             // التلفزيون: زر وضع الصورة (ملائم · تكبير · مط · الأصلي) — آخر اختيار ينحفظ لكل شي
-            if (isTv()) onAspect = { cycleAspect() }
+            onAspect = { cycleAspect() }
             if (!isTv()) onFullscreen = {
                 // زر التصغير: يرجع للصفحة (أفقي) بدون صفحة عمودية قديمة فيها المشغل؛ المباشر للشاشة الصغيرة (بدون انقطاع)
                 finish()
