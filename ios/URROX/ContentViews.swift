@@ -1076,9 +1076,6 @@ struct DetailsView: View {
             }
             .padding(.bottom, 120)            // آخر شي يطلع فوق شريط التبويبات
             .environment(\.layoutDirection, landscapeLayout ? .leftToRight : AppLang.direction)      // أفقي: كل شي من اليسار
-            // سحبة الإغلاق: ارتداد التمرير (rubber band) كان ينزّل المحتوى والبوستر لحالهم داخل الصفحة ويبان فراغ أسود فوقهم.
-            // نلغي هالإزاحة = البوستر والمحتوى يثبتون مع الصفحة والصفحة كلها هي اللي تتحرك
-            .offset(y: DetailsNav.shared.closing ? -overPull : 0)
         }
         .scrollIndicators(.hidden)
         // عرض الصفحة من الحاوية نفسها (مو من المحتوى): قبل كان يقيس عرض المحتوى اللي هو نفسه بعرض الإعلان (= عرض الشاشة كامل)
@@ -3574,7 +3571,7 @@ struct DetailsOverlay: View {
         let scale = flying ? fs : pullScale
         // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
         let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
-        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : 0)
+        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.9)
         let edge = DetailsNav.shared.edgeX * (dir == .rightToLeft ? -1 : 1)
         let card = flying || pull > 0
 
@@ -3598,7 +3595,7 @@ struct DetailsOverlay: View {
                 .frame(height: flying ? min(srcH / fs, H) : (card ? H : H + 2000))
                 .offset(y: card ? 0 : -1000)
         }
-        .scaleEffect(scale, anchor: flying ? .center : .top)      // السحب: الصفحة تصغر من فوق وتبقى ثابتة بمكانها (بدون ما تنزل وتبان فراغ فوقها)
+        .scaleEffect(scale, anchor: .center)
         .offset(x: dx + edge, y: dy)
         .opacity(faded ? 0 : 1)
         .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
