@@ -1638,7 +1638,7 @@ class MainActivity : Activity() {
             android.app.AlertDialog.Builder(this, dialogTheme)
                 .setTitle("مزامنة مباشرة")
                 .setMessage("صارت المزامنة مباشرة بين كل أجهزتك: أي حذف أو إضافة أو مشاهدة ينتقل فورا.\nزامن الآن عشان ينتقل سجل المشاهدة القديم للنظام الجديد.")
-                .setPositiveButton("زامن الآن") { _, _ -> Store.syncOn = true; Sync.kick(0) }
+                .setPositiveButton("مزامنة الآن") { _, _ -> Store.syncOn = true; Sync.kick(0) }
                 .setNegativeButton("لاحقا", null).show()
         }
         tvTrailer?.rearm()          // رجعت من صفحة الفيلم/المشغل: يرجع يعد للعمل اللي واقف عليه

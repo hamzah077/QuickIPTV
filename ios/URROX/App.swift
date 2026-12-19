@@ -20,7 +20,7 @@ struct URROXApp: App {
                 .tint(Color.primary)
                 .scrollIndicators(.hidden)          // بدون شريط التمرير الرفيع على جنب (بكل الصفحات)
                 .alert("مزامنة مباشرة", isPresented: Bindable(SyncService.shared).showIntro) {
-                    Button("زامن الآن") { SyncService.shared.introSyncNow() }
+                    Button("مزامنة الآن") { SyncService.shared.introSyncNow() }
                     Button("لاحقا", role: .cancel) {}
                 } message: {
                     Text("صارت المزامنة مباشرة بين كل أجهزتك: أي حذف أو إضافة أو مشاهدة ينتقل فورا. زامن الآن عشان ينتقل سجل المشاهدة القديم للنظام الجديد.")

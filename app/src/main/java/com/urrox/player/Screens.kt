@@ -476,19 +476,53 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         val settleListeners = ArrayList<(Int) -> Unit>()
         val busy get() = fading || rv.scrollState != RecyclerView.SCROLL_STATE_IDLE
         fun cur() = heroCurOf(rv)
+        /** مثبّت الصفحات الوحيد (نستعمله كمان لقياس المسافة الحقيقية لمكان التثبيت) */
+        val snap = androidx.recyclerview.widget.PagerSnapHelper().also { it.attachToRecyclerView(rv) }
+        private var lastW = -1
+        /** المسافة (بالبكسل) بين الصفحة الأقرب وموضع التثبيت النهائي؛ null لو ما انبنت صفحات */
+        fun snapDistance(): Int? {
+            val lm = rv.layoutManager as? LinearLayoutManager ?: return null
+            val v = snap.findSnapView(lm) ?: return null
+            return snap.calculateDistanceToFinalSnap(lm, v)?.get(0)
+        }
+        /** الصفحة الظاهرة مثبتة بالضبط (فرق ≤ بكسل) وما فيه حركة — الشرط الوحيد لبدء التقليب التلقائي والتريلر */
+        fun aligned(): Boolean {
+            if (rv.width <= 0 || rv.childCount == 0 || busy) return false
+            val d = snapDistance() ?: return false
+            return kotlin.math.abs(d) <= 1
+        }
+        /** تصحيح واحد مباشر (بدون حلقة ولا مؤقت): يحصل بعد قياس/تخطيط جديد */
+        private fun alignNow() {
+            if (rv.scrollState != RecyclerView.SCROLL_STATE_IDLE || fading || rv.isComputingLayout) return
+            val d = snapDistance() ?: return
+            if (kotlin.math.abs(d) > 1) rv.scrollBy(d, 0)
+        }
 
         init {
             rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrollStateChanged(rv: RecyclerView, st: Int) {
                     if (st != RecyclerView.SCROLL_STATE_IDLE) { begin(); return }
                     // PagerSnapHelper ممكن يبدأ انزلاق التثبيت داخل نفس الإشعار: نتأكد إن الحالة الحقيقية خاملة
-                    if (rv.scrollState == RecyclerView.SCROLL_STATE_IDLE && wasBusy && !fading) end()
+                    if (rv.scrollState == RecyclerView.SCROLL_STATE_IDLE && wasBusy && !fading) { alignNow(); end() }
                 }
             })
             rv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {}
-                override fun onViewDetachedFromWindow(v: View) { reset() }
+                override fun onViewDetachedFromWindow(v: View) { reset(); lastW = -1 }
             })
+            // أول تخطيط صحيح (وأي تغيير بعرض الإعلان: دوران، الشريط الجانبي، تقسيم الشاشة): نثبت الصفحة ونقص الأفقي على حدود الإعلان
+            rv.addOnLayoutChangeListener { v, l, t, r, b, ol, _, orr, _ ->
+                val w = r - l
+                if (w <= 0) return@addOnLayoutChangeListener
+                // القص الأفقي على حدود الإعلان بالضبط (أي صورة جارة ما تتسرب)، والرأسي مفتوح لسحب التكبير لفوق
+                v.clipBounds = android.graphics.Rect(0, -100_000, w, b - t)
+                if (w == lastW && w == orr - ol) return@addOnLayoutChangeListener
+                lastW = w
+                alignNow()
+                android.util.Log.d("URROX.hero", "layout vw=$w pages=" + (0 until rv.childCount).joinToString { k -> rv.getChildAt(k).let { c -> "[pos=${rv.getChildAdapterPosition(c)} w=${c.width} l=${c.left} r=${c.right}]" } } + " snapDist=${snapDistance()} cur=${cur()}")
+                // ما فيه إشعار حركة بالتخطيط الأول: نعلن الثبات بنفسنا (النقاط والنص والعد والتريلر تبدأ من هنا، مو قبل)
+                if (aligned()) { val c = cur(); if (c >= 0) settleListeners.forEach { it(c) } }
+            }
         }
         private fun begin() { if (!wasBusy) { wasBusy = true; startListeners.forEach { it() } } }
         private fun end() { wasBusy = false; val c = cur(); if (c >= 0) settleListeners.forEach { it(c) } }
@@ -497,7 +531,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         fun go(pos: Int): Boolean {
             val lm = rv.layoutManager as? LinearLayoutManager ?: return false
             val cur = cur()
-            if (busy || !rv.isAttachedToWindow || rv.width == 0 || cur < 0 || pos == cur || pos !in 0 until (rv.adapter?.itemCount ?: 0)) return false
+            if (busy || !aligned() || !rv.isAttachedToWindow || rv.width == 0 || cur < 0 || pos == cur || pos !in 0 until (rv.adapter?.itemCount ?: 0)) return false
             begin()
             if (pos < cur && cur - pos > 1) {
                 // من الأخير للأول: تلاشي بدل ما يمر على كل الصفحات
@@ -566,7 +600,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         }
         f.getChildAt(0)?.alpha = 1f - (t / (h * 1.3f)).coerceIn(0f, 0.5f)
         // تطلع لفوق وللجنب وقت السحب، بس مو تحت (ما تغطي الصفوف اللي تحت الإعلان)
-        if (f.width > 0) f.clipBounds = android.graphics.Rect(-f.width, -100_000, f.width * 2, f.height)
+        if (f.width > 0) f.clipBounds = android.graphics.Rect(0, -100_000, f.width, f.height)
     }
 
     private fun heroParallax(@Suppress("UNUSED_PARAMETER") t: Int) {
@@ -805,7 +839,6 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             pager.itemAnimator = null
             // متى بدأت الصفحة الحالية تبان (يتجدد مع كل ثبات وأول ما توصل صورة الصفحة): العد ٧ ثواني منها مو من بناء الصفحة
             // التثبيت على الصفحة: PagerSnapHelper وحده (ما فيه آلية ثانية تثبت أو تصحح)
-            androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
             box.addView(pager, FrameLayout.LayoutParams(MATCH, h))
             // أسلوب Apple TV (مثل الآيفون): الكتابة والأزرار ثابتة تحت — تبهت وأنت تسحب، وتتبدل بالتلاشي بمكانها
             // التريلر (بين الصورة والكتابة): بنفس مكان الصورة ومقاسها
@@ -949,7 +982,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
                 val tick = object : Runnable {
                     override fun run() {
                         if (!pager.isAttachedToWindow) return
-                        if (trailerWeb == null && !ctl.busy && a.current == tab && a.hasWindowFocus() && items.size > 1) {
+                        if (trailerWeb == null && ctl.aligned() && a.current == tab && a.hasWindowFocus() && items.size > 1) {
                             val cur = ctl.cur()
                             if (cur >= 0 && ctl.go((cur + 1) % items.size)) return          // بدأ الانتقال: العد الجاي من ثباته
                         }
@@ -1017,7 +1050,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() }
         }
         heroStop = { stop() }          // يبدأ من جديد بس والرئيسية قدامك (ok)
-        fun ok() = Store.heroTrailer && pager.isAttachedToWindow && a.current == tab && a.hasWindowFocus() && !ctl.busy
+        fun ok() = Store.heroTrailer && pager.isAttachedToWindow && a.current == tab && a.hasWindowFocus() && ctl.aligned()
         lateinit var arm: Runnable
         val start = Runnable {
             if (!ok() || trailerWeb != null) return@Runnable
