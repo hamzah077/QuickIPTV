@@ -447,6 +447,8 @@ class PlayerActivity : Activity() {
         sub.text = subBase
         val url = intent.getStringExtra("url") ?: return finish()
         curUrl = url
+        bar.trackPrefKey = intent.getStringExtra("seriesId").orEmpty().ifEmpty { key }
+        bar.restoreTrackPrefs()
         bar.nav = SeriesQueue.nav(key) { i -> switchEpisode(i) }
         loadSeriesQueue()
         Store.addHistory(HistoryItem(key, type, title.text.toString(), sub.text.toString(),

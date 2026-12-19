@@ -176,6 +176,76 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private val btnPrev = roundBtn(R.drawable.ic_skip_prev, "الحلقة السابقة") { nav?.let { if (it.hasPrev) it.prev() } }.first
     private val btnNext = roundBtn(R.drawable.ic_skip_next, "الحلقة التالية") { nav?.let { if (it.hasNext) { learnManualNext(); it.next() } } }.first
     private val btnSettings = roundBtn(R.drawable.ic_settings, "الإعدادات") { settings() }.first
+
+    // ---------- قفل اللمس: الشاشة تتجاهل اللمس (ما تضغط بالغلط)؛ لمسة وحدة تطلع زر القفل، وضغطة عليه تفتح ----------
+    private var locked = false
+    private val btnLock = roundBtn(R.drawable.ic_lock, "قفل اللمس") { setLocked(true) }.first
+    private val unlockPill = FrameLayout(act).apply {
+        visibility = View.GONE
+        background = rounded(0xB3161619.toInt(), act.dpf(26f), 0x33FFFFFF, act.dp(1))
+        contentDescription = "فتح القفل"
+        addView(act.icon(R.drawable.ic_lock_open, 0xFFFFFFFF.toInt(), 24), LayoutParams(act.dp(24), act.dp(24), Gravity.CENTER))
+        isClickable = true
+        setOnClickListener { setLocked(false) }
+    }
+    private val hideUnlock = Runnable { unlockPill.animate().alpha(0f).setDuration(200).withEndAction { unlockPill.visibility = View.GONE }.start() }
+    private fun peekUnlock() {
+        if (unlockPill.parent == null) addView(unlockPill, LayoutParams(act.dp(52), act.dp(52), Gravity.CENTER))
+        unlockPill.animate().cancel(); unlockPill.alpha = 1f; unlockPill.visibility = View.VISIBLE
+        removeCallbacks(hideUnlock); postDelayed(hideUnlock, 2500)
+    }
+    private fun setLocked(on: Boolean) {
+        locked = on
+        removeCallbacks(hideUnlock)
+        if (on) { hide(); peekUnlock() }
+        else { unlockPill.animate().cancel(); unlockPill.visibility = View.GONE; show() }
+    }
+
+    // ---------- ضغط مطوّل = سرعة ٢x لين ترفع إصبعك ----------
+    private var holdSpeedFrom = 0f
+    private val speedBadge by lazy {
+        act.text("⏩ 2x", 14f, 0xFFFFFFFF.toInt(), bold = true).apply {
+            gravity = Gravity.CENTER; setPadding(act.dp(14), act.dp(6), act.dp(14), act.dp(6))
+            background = rounded(0xB3161619.toInt(), act.dpf(18f), 0x33FFFFFF, act.dp(1)); visibility = View.GONE
+        }
+    }
+    private fun holdSpeed(on: Boolean) {
+        val p = player ?: return
+        if (on) {
+            if (holdSpeedFrom != 0f) return
+            holdSpeedFrom = p.playbackParameters.speed; p.setPlaybackSpeed(2f)
+            if (speedBadge.parent == null) addView(speedBadge, LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = act.dp(24) })
+            speedBadge.visibility = View.VISIBLE
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        } else if (holdSpeedFrom != 0f) {
+            p.setPlaybackSpeed(holdSpeedFrom); holdSpeedFrom = 0f; speedBadge.visibility = View.GONE
+        }
+    }
+
+    // ---------- تذكّر الصوت والترجمة لكل مسلسل/فيلم ----------
+    /** مفتاح الحفظ: رقم المسلسل للحلقات، أو مفتاح الفيلم */
+    var trackPrefKey: String = ""
+    private fun saveTrackPref(type: Int, lang: String?) {
+        if (trackPrefKey.isEmpty()) return
+        val k = "trk:" + trackPrefKey
+        val old = Store.getString(k).split("|")
+        var a = old.getOrElse(0) { "" }; var t = old.getOrElse(1) { "" }
+        if (type == MC.TRACK_TYPE_AUDIO) a = lang.orEmpty() else t = lang ?: "off"
+        Store.putString(k, "$a|$t")
+    }
+    /** يطبق المحفوظ كتفضيل لغة (يشتغل على الحلقات الجاية بدون ما تختار من جديد) */
+    fun restoreTrackPrefs() {
+        val p = player ?: return
+        if (trackPrefKey.isEmpty()) return
+        val v = Store.getString("trk:" + trackPrefKey).split("|")
+        val a = v.getOrElse(0) { "" }; val t = v.getOrElse(1) { "" }
+        if (a.isEmpty() && t.isEmpty()) return
+        val b = p.trackSelectionParameters.buildUpon()
+        if (a.isNotEmpty()) b.setPreferredAudioLanguage(a)
+        if (t == "off") b.setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, true)
+        else if (t.isNotEmpty()) b.setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(t)
+        p.trackSelectionParameters = b.build()
+    }
     private val fullPair = roundBtn(R.drawable.ic_fullscreen, "تكبير") { onFullscreen?.invoke() }
     private val btnFull = fullPair.first.apply { visibility = View.GONE }
     private val fullIcon = fullPair.second
@@ -484,6 +554,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private var hiding = false
 
     fun show() {
+        if (locked) { peekUnlock(); return }
         if (panel.visibility != View.VISIBLE || hiding) {
             // كان يختفي؟ نلغي الاختفاء (قبل: تكمل حركة الإخفاء وتخفيه بعد ما طلبنا إظهاره = ضغطة ضايعة)
             val wasHidden = panel.visibility != View.VISIBLE
@@ -562,7 +633,12 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     // ---------- اللمس: ضغطة = إظهار/إخفاء، ضغطتين يمين/يسار = ±10 ثواني ----------
     private val gd = GestureDetector(act, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onLongPress(e: MotionEvent) {
+            if (locked || live || !yt || tvBig) return
+            holdSpeed(true)
+        }
         override fun onDown(e: MotionEvent): Boolean {
+            if (locked) return true
             // نمط يوتيوب: ضغطات ورا بعض على نفس الجهة بعد ضغطتين = +10 كل ضغطة
             if (yt && !live) {
                 val fwd = e.x >= width / 2f
@@ -572,6 +648,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             return true
         }
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            if (locked) { peekUnlock(); return true }
             if (tapConsumed) { tapConsumed = false; return true }
             if (onTap?.invoke() == true) return true
             if (nextFloat.visibility == View.VISIBLE && countdownEnd > 0 && !autoCancelled) { autoCancelled = true; refresh() }   // تبي تكمل التتر
@@ -579,6 +656,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
             return true
         }
         override fun onDoubleTap(e: MotionEvent): Boolean {
+            if (locked) { peekUnlock(); return true }
             if (live) { if (onTap?.invoke() != true && autoHide) toggle(); return true }
             if (yt) { if (System.currentTimeMillis() - lastSeekAt > 120) tapSeek(e.x >= width / 2f); return true }
             seek(e.x >= width / 2f)
@@ -587,7 +665,11 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         }
     })
 
-    override fun onTouchEvent(event: MotionEvent): Boolean { gd.onTouchEvent(event); return true }
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        gd.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) holdSpeed(false)
+        return true
+    }
 
     // ---------- الأفعال ----------
     private fun togglePlay() {
@@ -816,6 +898,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         if (pick == null) b.setTrackTypeDisabled(type, true)
         else b.setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(pick.first.mediaTrackGroup, pick.second))
         p.trackSelectionParameters = b.build()
+        saveTrackPref(type, pick?.let { it.first.getTrackFormat(it.second).language })
     }
 
     private fun showOptions() {
@@ -895,6 +978,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
                 if (pick == null) b.setTrackTypeDisabled(type, true)
                 else b.setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(pick.first.mediaTrackGroup, pick.second))
                 p.trackSelectionParameters = b.build()
+                saveTrackPref(type, pick?.let { it.first.getTrackFormat(it.second).language })
                 d.dismiss()
             }.show()
     }
@@ -1224,7 +1308,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
 
     private fun arrangeYt(c: Boolean) {
         compact = c
-        val parts = listOf<View>(btnBack, btnPlay, btnFwd, btnPrev, btnNext, btnSettings, btnFull, btnLive, btnChannels, btnCC,
+        val parts = listOf<View>(btnBack, btnPlay, btnFwd, btnPrev, btnNext, btnSettings, btnLock, btnFull, btnLive, btnChannels, btnCC,
             ytChevron, ytTitle, ytSpacer, tPos, tDur, seekLine, progRow, ytTop, ytMid, ytCenter, ytBottom, timeRow, leftGroup, rightGroup, btnRow, spacer)
         for (v in parts + listOf<View>(ytGlass, pillEps, pillNext, ytTailSpacer, xBtn, topCaps, ytSub, ytBig, appleBottom, appleTitleBox, appleTime, applePills, pillAV))
             (v.parent as? android.view.ViewGroup)?.removeView(v)
@@ -1244,6 +1328,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         if (fullscreenMode && onFullscreen != null) ytTop.addView(ytChevron, LinearLayout.LayoutParams(s, s))
         if (tvApp) ytTop.addView(ytSpacer, LinearLayout.LayoutParams(0, 1, 1f))       // الاسم ينزل للوح اللي تحت
         else ytTop.addView(ytTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (yt) { m3Tonal(btnLock); ytTop.addView(btnLock, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) }) }
         if (!live) {
             ytTop.addView(btnCC, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) })
             ytTop.addView(btnSettings, LinearLayout.LayoutParams(s, s).apply { marginStart = act.dp(4) })
@@ -1324,6 +1409,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         ytTop.addView(ytSpacer, LinearLayout.LayoutParams(0, 1, 1f))
         topCaps.background = capsuleBg(); topCaps.setPadding(act.dp(4), 0, act.dp(4), 0)
         m3Tonal(btnCC); m3Tonal(btnSettings)
+        if (yt) { m3Tonal(btnLock); topCaps.addView(btnLock, LinearLayout.LayoutParams(s, s)) }
         topCaps.addView(btnCC, LinearLayout.LayoutParams(s, s))
         topCaps.addView(btnSettings, LinearLayout.LayoutParams(s, s))
         ytTop.addView(topCaps, LinearLayout.LayoutParams(WRAP, act.dp(46)))
