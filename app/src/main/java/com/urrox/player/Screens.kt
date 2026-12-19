@@ -819,7 +819,8 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             heroHolders.clear()
             // الدوران/إعادة البناء: نرجع لنفس الإعلان اللي كنت عليه (مو الأول)
             val startAt = heroSelKey?.let { k -> items.indexOfFirst { (it.tId.ifEmpty { it.title }) == k } }?.takeIf { it >= 0 } ?: 0
-            if (startAt > 0) (pager.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(startAt, 0)
+            // تهيئة صريحة للموضع كله (حتى الصفر): أول تخطيط يثبّت المرساة على بداية الصفحة بدل ما يعتمد على مرساة افتراضية (تتأثر باتجاه RTL وقياس الشريط)
+            (pager.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(startAt, 0)
             val ctl = HeroCtl(pager)
             // الأفلام/المسلسلات: الإعلان داخل قائمة رأسية — السحب الأفقي لازم يبقى للإعلان (ما تسرقه القائمة)، والرأسي يرجع للقائمة
             if (only != null) pager.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
