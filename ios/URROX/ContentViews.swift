@@ -3571,7 +3571,7 @@ struct DetailsOverlay: View {
         let scale = flying ? fs : pullScale
         // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
         let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
-        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.9)
+        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : 0)
         let edge = DetailsNav.shared.edgeX * (dir == .rightToLeft ? -1 : 1)
         let card = flying || pull > 0
 
@@ -3595,7 +3595,7 @@ struct DetailsOverlay: View {
                 .frame(height: flying ? min(srcH / fs, H) : (card ? H : H + 2000))
                 .offset(y: card ? 0 : -1000)
         }
-        .scaleEffect(scale, anchor: .center)
+        .scaleEffect(scale, anchor: flying ? .center : .top)      // السحب: الصفحة تصغر من فوق وتبقى ثابتة بمكانها (بدون ما تنزل وتبان فراغ فوقها)
         .offset(x: dx + edge, y: dy)
         .opacity(faded ? 0 : 1)
         .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
