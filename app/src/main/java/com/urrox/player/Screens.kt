@@ -293,6 +293,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         libItems = l
         slot("hero", "lib:" + l.take(5).joinToString { it.id } + "|" + a.landscape, heroSlot) { fillHero(it, null) }
     }
+    var onLibRefresh: (() -> Unit)? = null
     fun libConfig() { sigs.remove("hero"); setLibraryItems(libItems) }
     fun libHide() { heroStop?.invoke() }
 
@@ -638,7 +639,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     }
 
     private fun refresh() {
-        if (only != null) { libConfig(); return }       // وضع الأفلام/المسلسلات: الإعلان بس (ما نبني صفحة الرئيسية)
+        if (only != null) { libConfig(); onLibRefresh?.invoke(); return }       // وضع الأفلام/المسلسلات: الإعلان بس (ما نبني صفحة الرئيسية)
         if (!shell) buildShell()
         val hist = Store.history()
         val cont = Store.continueWatching().ifEmpty { Store.displayHistory().filter { it.type != "live" } }.take(15)   // مسلسل = مدخل واحد
@@ -1320,6 +1321,55 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             isFocusable = true; isClickable = true; setOnClickListener { onMore() }
         })
         return h
+    }
+
+    /**
+     * أقسام صفحة الأفلام/المسلسلات (الجوال والتابلت) مثل kindShelves بالآيفون:
+     * متابعة المشاهدة (للنوع بس) ← الأكثر مشاهدة عندك (من سجلك الحقيقي، تختفي لو أقل من ٣) ← كبسولات التصنيفات.
+     */
+    fun kindExtras(all: List<Vod>, cats: List<Category>, onCat: (String?) -> Unit, rebuild: () -> Unit): View {
+        val isSeries = only == "series"
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        val cont = Store.continueWatching().filter { if (isSeries) it.type == "episode" else it.type == "movie" }.take(15)
+        if (cont.isNotEmpty()) {
+            box.addView(header("متابعة المشاهدة", more = "السجل") { a.openExtra("history") })
+            val (sc, row) = hRow()
+            cont.forEach { row.addView(continueCard(it)) }
+            box.addView(sc)
+        }
+        // الأكثر مشاهدة: ترتيب حقيقي من وقت المشاهدة المحلي، لكل نوع لحاله
+        val byId = all.associateBy { it.id }
+        val secs = LinkedHashMap<String, Long>()
+        for (h in Store.history()) {
+            if (h.type == "live" || (isSeries != (h.type == "episode"))) continue
+            val fin = h.dur > 0 && h.pos >= h.dur - 60
+            if (h.pos < 120 && !fin) continue
+            val id = if (isSeries) h.seriesId else h.key.removePrefix("movie:")
+            secs[id] = (secs[id] ?: 0L) + maxOf(h.pos, if (fin) h.dur else 0L)
+        }
+        val top = secs.entries.sortedByDescending { it.value }.mapNotNull { byId[it.key] }.take(10)
+        if (top.size >= 3) {
+            box.addView(header("الأكثر مشاهدة عندك", more = ""))
+            val (sc, row) = hRow()
+            top.forEachIndexed { i, x -> row.addView(rankedCard(x, i + 1)) }
+            box.addView(sc)
+        }
+        // كبسولات التصنيفات: أولها «الكل»
+        val has = all.map { it.categoryId }.toSet()
+        val chips = cats.filter { it.id in has }
+        if (all.isNotEmpty()) {
+            box.addView(header("التصنيفات", more = ""))
+            val (sc, row) = hRow()
+            fun chip(t: String, main: Boolean, id: String?) = a.text(t, 14f, if (main) C.PRIMARY_TEXT else C.TEXT, bold = true).apply {
+                setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(8)); isClickable = true; isFocusable = true
+                background = a.focusBg(normal = if (main) C.PRIMARY else C.SURFACE2, radius = 18)
+                setOnClickListener { onCat(id) }
+            }
+            row.addView(chip(if (isSeries) "كل المسلسلات" else "كل الأفلام", true, null), lp(WRAP, WRAP).apply { marginEnd = a.dp(8) })
+            chips.forEach { c -> row.addView(chip(c.name, false, c.id), lp(WRAP, WRAP).apply { marginEnd = a.dp(8) }) }
+            box.addView(sc)
+        }
+        return box
     }
 
     /** أكثر الأفلام والمسلسلات وقت مشاهدة من سجلك (أول 10) */

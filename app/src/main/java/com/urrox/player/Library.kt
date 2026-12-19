@@ -39,6 +39,24 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         }
     }
     private val shelfAdapter = ShelfAdapter()
+    /** الجوال/التابلت: متابعة المشاهدة + الأكثر مشاهدة + كبسولات التصنيفات قبل الرفوف */
+    private val extrasAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        var content: View? = null
+            set(v) { field = v; notifyDataSetChanged() }
+        override fun getItemCount() = if (content != null) 1 else 0
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): RecyclerView.ViewHolder =
+            object : RecyclerView.ViewHolder(FrameLayout(a).apply { layoutParams = RecyclerView.LayoutParams(MATCH, WRAP) }) {}
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
+            val f = h.itemView as FrameLayout
+            f.removeAllViews()
+            content?.let { (it.parent as? ViewGroup)?.removeView(it); f.addView(it, FrameLayout.LayoutParams(MATCH, WRAP)) }
+        }
+    }
+    private fun buildExtras() {
+        if (a.tv) return
+        heroHost?.onLibRefresh = { buildExtras() }
+        extrasAdapter.content = heroHost?.kindExtras(all, cats, { id -> if (id == null) openGrid(Shelf(ALL, if (series) "كل المسلسلات" else "كل الأفلام", all)) else openCategory(id) }, { buildExtras() })
+    }
     private val gridBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     private val grid = RecyclerView(a)
     private val gridPosters = PosterAdapter(a, posterW) { a.openDetails(it) }
@@ -178,7 +196,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
         }
         rows.layoutManager = SmoothLM(a).apply { initialPrefetchItemCount = 3; alignTop = a.nf }     // التلفزيون: الصف المحدد فوق
         // الجوال (أسلوب Apple TV): بطاقة كبيرة لأحدث عنوان فوق الرفوف
-        rows.adapter = shelfAdapter
+        rows.adapter = if (a.tv) shelfAdapter else androidx.recyclerview.widget.ConcatAdapter(extrasAdapter, shelfAdapter)
         rows.setHasFixedSize(true)
         rows.itemAnimator = null              // بدون حركات = سحب أنعم
         rows.setItemViewCacheSize(4)          // الصفوف اللي طلعت للتو تبقى جاهزة لو رجعت لها
@@ -270,9 +288,12 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
             val m = all.associateBy { it.id }
             list.add(Shelf(FAV, "المفضلة", favIds.mapNotNull { m[it] }))
         }
+        if (!a.tv && all.isNotEmpty()) list.add(Shelf(ALL, if (series) "كل المسلسلات" else "كل الأفلام", all.sortedByDescending { it.added }))
+        if (favIds.isNotEmpty() && !a.tv) { /* المفضلة قبل أضيف مؤخرا (الترتيب بالأسفل) */ }
         list.add(Shelf(NEW, "أضيف مؤخرا", all.sortedByDescending { it.added }.take(30)))
         cats.forEach { c -> byCat[c.id]?.takeIf { it.isNotEmpty() }?.let { list.add(Shelf(c.id, c.name, it)) } }
-        shelfAdapter.items = list.filter { it.items.isNotEmpty() }
+        shelfAdapter.items = list.filter { it.items.isNotEmpty() }.let { l -> if (a.tv) l else l.sortedBy { if (it.id == ALL) 0 else 1 } }
+        buildExtras()
         hero?.setFeatured(all.maxByOrNull { it.added })
         heroHost?.setLibraryItems(all.sortedByDescending { it.added })
         empty.text = "لا يوجد $title"
@@ -284,7 +305,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     private fun openGrid(shelf: Shelf) {
         gridTitle.text = shelf.title
         gridItems = when (shelf.id) {
-            NEW -> all
+            NEW, ALL -> all
             FAV -> shelf.items
             else -> all.filter { it.categoryId == shelf.id }
         }
@@ -355,7 +376,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
 
     override fun onShow() {
         hero?.restore()
-        if (all.isNotEmpty() && Store.favs(kind) != builtFavs) buildShelves()
+        if (all.isNotEmpty() && Store.favs(kind) != builtFavs) buildShelves() else if (all.isNotEmpty()) buildExtras()
     }
 
     override fun focusDefault() {
@@ -454,6 +475,7 @@ class LibraryScreen(private val a: MainActivity, private val series: Boolean) : 
     companion object {
         const val FAV = "__fav"
         const val NEW = "__new"
+        const val ALL = "__all"
         const val SHELF_MAX = 15
     }
 }
