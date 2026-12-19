@@ -1076,6 +1076,9 @@ struct DetailsView: View {
             }
             .padding(.bottom, 120)            // آخر شي يطلع فوق شريط التبويبات
             .environment(\.layoutDirection, landscapeLayout ? .leftToRight : AppLang.direction)      // أفقي: كل شي من اليسار
+            // سحبة الإغلاق: ارتداد التمرير (rubber band) كان ينزّل المحتوى والبوستر لحالهم داخل الصفحة ويبان فراغ أسود فوقهم.
+            // نلغي هالإزاحة = البوستر والمحتوى يثبتون مع الصفحة والصفحة كلها هي اللي تتحرك
+            .offset(y: DetailsNav.shared.closing ? -overPull : 0)
         }
         .scrollIndicators(.hidden)
         // عرض الصفحة من الحاوية نفسها (مو من المحتوى): قبل كان يقيس عرض المحتوى اللي هو نفسه بعرض الإعلان (= عرض الشاشة كامل)
