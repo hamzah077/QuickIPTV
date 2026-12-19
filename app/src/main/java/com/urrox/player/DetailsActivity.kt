@@ -978,8 +978,11 @@ class DetailsActivity : Activity() {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 setPadding(dp(44) + maxOf(inL, inR), inT + dp(16), dp(24), dp(6))
             }
-            tinfo.addView(landTitle(logoUrl, dp(360), dp(110), 40f, 15f), lp(WRAP, WRAP))
-            tinfo.addView(playFavRow(52), lp(WRAP, WRAP).apply { topMargin = dp(12) })
+            // الأزرار بنص العنوان (الشعار والتصنيف) بالضبط
+            val tHead = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+            tHead.addView(landTitle(logoUrl, dp(360), dp(110), 40f, 15f), lp(WRAP, WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            tHead.addView(playFavRow(52), lp(WRAP, WRAP).apply { topMargin = dp(12); gravity = Gravity.CENTER_HORIZONTAL })
+            tinfo.addView(tHead, lp(WRAP, WRAP))
             tinfo.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp(cw, WRAP).apply { topMargin = dp(4) })
             hero.addView(tinfo, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.BOTTOM or Gravity.LEFT))
         } else {
@@ -996,8 +999,8 @@ class DetailsActivity : Activity() {
             background = rounded(0x33FFFFFF, dpf(10f)); clipToOutline = true
         }, lp(dp(if (series) 84 else 96), dp(if (series) 126 else 144)).apply { marginEnd = dp(16) })
         val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.LEFT }
-        tcol.addView(landTitle(logoUrl, dp(240), dp(64), 32f, 13f), lp(WRAP, WRAP))
-        tcol.addView(playFavRow(44), lp(WRAP, WRAP).apply { topMargin = dp(10) })
+        tcol.addView(landTitle(logoUrl, dp(240), dp(64), 32f, 13f), lp(WRAP, WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        tcol.addView(playFavRow(44), lp(WRAP, WRAP).apply { topMargin = dp(10); gravity = Gravity.CENTER_HORIZONTAL })
         head.addView(tcol, lp(WRAP, WRAP))
         info.addView(head, lp(WRAP, WRAP))
         info.addView(plotView().also { (it as? android.widget.TextView)?.let { t -> if (!plotOpen) t.maxLines = 3; t.gravity = Gravity.LEFT; t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START } }, lp((W * 0.48f).toInt(), WRAP))
