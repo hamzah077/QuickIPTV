@@ -630,7 +630,7 @@ class MainActivity : Activity() {
         (screens["live"] as? LiveScreen)?.dockIfPlaying()
     }
 
-    private val rail get() = landscape || tablet
+    private val rail get() = landscape      // التابلت عمودي: الكبسولة تحت، بالعرض: الشريط الجانبي
     private val RAIL_W = 92
     private var railOpen = false
     private var backdrop: ImageView? = null

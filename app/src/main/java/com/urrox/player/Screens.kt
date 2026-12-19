@@ -1,5 +1,6 @@
 package com.urrox.player
 
+import androidx.core.graphics.drawable.toBitmap
 import android.app.AlertDialog
 import android.content.Intent
 import android.text.InputType
@@ -594,12 +595,12 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     private fun heroTint(h: HeroVH, d: android.graphics.drawable.Drawable) {
         if (a.landscape || a.tv) return
         val shade = h.shade ?: return
-        val bmp = try { androidx.core.graphics.drawable.toBitmap(d, 12, 18) } catch (_: Throwable) { return }
-        var r = 0L; var g = 0L; var b = 0L; var n = 0
+        val bmp = try { d.toBitmap(12, 18) } catch (_: Throwable) { return }
+        var r = 0; var g = 0; var b = 0; var n = 0
         for (y in 9 until 18) for (x in 0 until 12) { val c = bmp.getPixel(x, y); r += (c shr 16) and 255; g += (c shr 8) and 255; b += c and 255; n++ }
         if (n == 0) return
         val hsv = FloatArray(3)
-        android.graphics.Color.RGBToHSV((r / n).toInt(), (g / n).toInt(), (b / n).toInt(), hsv)
+        android.graphics.Color.RGBToHSV(r / n, g / n, b / n, hsv)
         hsv[1] = (hsv[1] * 1.15f).coerceAtMost(0.75f); hsv[2] = hsv[2].coerceIn(0.25f, 0.45f)      // غامق مشبع خفيف: النص يبقى مقروء
         val tint = android.graphics.Color.HSVToColor(hsv)
         val mixed = androidx.core.graphics.ColorUtils.blendARGB(C.BG, tint, 0.38f)
