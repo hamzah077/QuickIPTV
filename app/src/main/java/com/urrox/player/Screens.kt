@@ -561,6 +561,7 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
     /** صفحة الإعلان (خلية RecyclerView): نحتفظ بالصورتين عشان الصورة الجاية من TMDB تتبدل بمكانها بدون إعادة بناء الصفحة */
     private class HeroVH(f: FrameLayout) : RecyclerView.ViewHolder(f) {
         var img: ImageView? = null; var blur: ImageView? = null; var x: HeroItem? = null; var artKey: String? = null
+        var shade: View? = null; var tint = 0
     }
 
     /** الصورة الكبيرة المناسبة للصفحة من اللي تحمل لحد الآن (null = لسا ما وصلت، "" = صورة السيرفر) */
@@ -580,13 +581,38 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
             big == null -> {}
             big.isNotEmpty() -> {
                 img.load(big) { if (wide) size(1280, 720) else size(1080, 1620); crossfade(250) }       // تلاشي خفيف وسريع
-                blur.load(big) { size(540, 810) }
+                blur.load(big) { size(540, 810); listener(onSuccess = { _, r -> heroTint(h, r.drawable) }) }
             }
             else -> {
                 img.load(hiRes(x.image).ifEmpty { null }) { size(720, 1080); crossfade(250) }
-                blur.load(hiRes(x.image).ifEmpty { null }) { size(360, 540) }
+                blur.load(hiRes(x.image).ifEmpty { null }) { size(360, 540); listener(onSuccess = { _, r -> heroTint(h, r.drawable) }) }
             }
         }
+    }
+
+    /** لون ديناميكي من البوستر (جوال عمودي): أسفل التظليل يميل للون البوستر الغالب بنعومة بدل الرمادي الثابت */
+    private fun heroTint(h: HeroVH, d: android.graphics.drawable.Drawable) {
+        if (a.landscape || a.tv) return
+        val shade = h.shade ?: return
+        val bmp = try { androidx.core.graphics.drawable.toBitmap(d, 12, 18) } catch (_: Throwable) { return }
+        var r = 0L; var g = 0L; var b = 0L; var n = 0
+        for (y in 9 until 18) for (x in 0 until 12) { val c = bmp.getPixel(x, y); r += (c shr 16) and 255; g += (c shr 8) and 255; b += c and 255; n++ }
+        if (n == 0) return
+        val hsv = FloatArray(3)
+        android.graphics.Color.RGBToHSV((r / n).toInt(), (g / n).toInt(), (b / n).toInt(), hsv)
+        hsv[1] = (hsv[1] * 1.15f).coerceAtMost(0.75f); hsv[2] = hsv[2].coerceIn(0.25f, 0.45f)      // غامق مشبع خفيف: النص يبقى مقروء
+        val tint = android.graphics.Color.HSVToColor(hsv)
+        val mixed = androidx.core.graphics.ColorUtils.blendARGB(C.BG, tint, 0.38f)
+        val from = h.tint.takeIf { it != 0 } ?: C.BG
+        h.tint = mixed
+        android.animation.ValueAnimator.ofObject(android.animation.ArgbEvaluator(), from, mixed).apply {
+            duration = 450
+            addUpdateListener { v ->
+                val c = v.animatedValue as Int
+                shade.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0x40000000, 0x00000000, 0x00000000, 0x00000000, (c and 0x00FFFFFF) or 0x6B000000.toInt(), c))
+            }
+        }.start()
     }
 
     private fun heroFx(f: FrameLayout) {
@@ -1197,8 +1223,10 @@ class HomeScreen(private val a: MainActivity, private val only: String? = null) 
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         // تظليل: غامق خفيف فوق (للأزرار) ويذوب بلون الصفحة تحت
         f.addView(View(a).apply {
+            val c0 = hv.tint.takeIf { it != 0 && !wide } ?: C.BG
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x40000000, 0x00000000, 0x00000000, 0x00000000, (C.BG and 0x00FFFFFF) or 0x6B000000.toInt(), C.BG))
+                intArrayOf(0x40000000, 0x00000000, 0x00000000, 0x00000000, (c0 and 0x00FFFFFF) or 0x6B000000.toInt(), c0))
+            hv.shade = this
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         f.setOnClickListener { x.open() }
     }
