@@ -1228,7 +1228,9 @@ class DetailsActivity : Activity() {
      */
     private fun appleHero(): View {
         val W = resources.displayMetrics.widthPixels
-        val imgH = (W * 1.5f).toInt()
+        // الفيلم: بوستر عمودي (٢:٣)، المسلسل: نفس ارتفاع إعلان الرئيسية (٧٤٪ من النافذة وأقله ٤٦٠dp)
+        val imgH = if (series) maxOf(dp(460), (window.decorView.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels).let { (it * 0.74f).toInt() })
+            else (W * 1.5f).toInt()
         val hero = FrameLayout(this)
         heroView = hero; heroArt.clear(); heroTop.clear()
         // تحت: نفس الصورة مغبشة وغامقة (صورة صغيرة مكبرة = تغبيش، وأندرويد 12+ تغبيش حقيقي)
