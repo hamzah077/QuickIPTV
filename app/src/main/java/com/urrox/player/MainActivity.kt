@@ -376,7 +376,7 @@ class MainActivity : Activity() {
         // مكان الشريط السفلي: النافذة العائمة تكون فوقه (بالعرض الشريط على الجنب = النافذة لين تحت)
         nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val loc = IntArray(2); v.getLocationOnScreen(loc)
-            MiniDock.navTop = if (landscape) resources.displayMetrics.heightPixels - navInsetB else loc[1]      // بالعرض الشريط على الجنب = النافذة لين تحت
+            MiniDock.navTop = if (rail) resources.displayMetrics.heightPixels - navInsetB else loc[1]      // بالعرض الشريط على الجنب = النافذة لين تحت
             placeDock(false)
             screens[current]?.view?.let { padForPill(it) }
         }
@@ -393,14 +393,14 @@ class MainActivity : Activity() {
             nav.addView(b)
         }
         // بدأ بالعرض: الأزرار انضافت بعد ترتيب الشريط الجانبي (كانت بمقاسات الكبسولة = عرضها صفر = الشريط يختفي)
-        if (landscape) arrangePhone()
+        if (rail) arrangePhone()
         // الكيبورد مفتوح (بالطول): الكبسولة تختفي — ما تطلع فوق الكيبورد وتغطي النتائج (زي iOS)
         root.viewTreeObserver.addOnGlobalLayoutListener {
             val r = android.graphics.Rect(); window.decorView.getWindowVisibleDisplayFrame(r)
             val h = window.decorView.height
             val kb = h > 0 && h - r.bottom > h * 0.18f
             val vis = if (kb) View.GONE else View.VISIBLE
-            val pv = if (landscape) null else (pillBox ?: nav)
+            val pv = if (rail) null else (pillBox ?: nav)
             if (pv != null && pv.visibility != vis) pv.visibility = vis
         }
         // النافذة العائمة (زي يوتيوب) فوق كل شي
@@ -630,6 +630,7 @@ class MainActivity : Activity() {
         (screens["live"] as? LiveScreen)?.dockIfPlaying()
     }
 
+    private val rail get() = landscape || tablet
     private val RAIL_W = 92
     private var railOpen = false
     private var backdrop: ImageView? = null
@@ -966,7 +967,7 @@ class MainActivity : Activity() {
 
     /** الكبسولة العائمة (أسلوب Apple TV): زجاج غامق شفاف بحافة خفيفة، فوق المحتوى */
     private fun placePill() {
-        if (tv || landscape) return             // بالعرض: الشريط الجانبي له حشوته (ما نكتب فوقها)
+        if (tv || rail) return             // بالعرض: الشريط الجانبي له حشوته (ما نكتب فوقها)
         // Material 3 Expressive: شريط تنقل ثابت تحت (مؤشر كبسولة للقسم المحدد) — يمتد خلف أزرار الجوال
         nav.setPadding(dp(8), dp(12), dp(8), dp(16) + navInsetB)
         val box = pillBox ?: return
@@ -976,7 +977,7 @@ class MainActivity : Activity() {
     }
 
     /** مسافة الكبسولة: آخر شي بالقوائم ما يتغطى وراها (والمحتوى يكمل يتمرر من تحتها) */
-    private fun pillSpace(): Int = if (tv || landscape) 0 else nav.height + dp(8)
+    private fun pillSpace(): Int = if (tv || rail) 0 else nav.height + dp(8)
     private val basePad = java.util.WeakHashMap<View, Int>()
 
     fun padForPill(v: View) {
@@ -1007,7 +1008,7 @@ class MainActivity : Activity() {
         (content.parent as? android.view.ViewGroup)?.removeView(content)
         (nav.parent as? android.view.ViewGroup)?.removeView(nav)
         (pillBox?.parent as? android.view.ViewGroup)?.removeView(pillBox)
-        if (landscape) { arrangeRail(root); return }
+        if (rail) { arrangeRail(root); return }
         root.orientation = LinearLayout.VERTICAL
         nav.orientation = LinearLayout.HORIZONTAL
         nav.gravity = Gravity.CENTER
@@ -1104,7 +1105,7 @@ class MainActivity : Activity() {
         nav.post { screens[current]?.view?.let { padForPill(it) } }
     }
 
-    private fun tabLp() = lp(0, dp(if (landscape) 44 else 50), 1f).apply { setMargins(dp(1), 0, dp(1), 0) }
+    private fun tabLp() = lp(0, dp(if (rail) 44 else 50), 1f).apply { setMargins(dp(1), 0, dp(1), 0) }
 
 
     /** المختار: بالكبسولة = خلفية فاتحة شفافة بشكل كبسولة ولون مميز، بالجنب = اللون بس */
@@ -1116,7 +1117,7 @@ class MainActivity : Activity() {
             val col = if (on) C.ACCENT else 0xFFC9CCD2.toInt()
             b.findViewWithTag<android.widget.ImageView>("ic")?.imageTintList = android.content.res.ColorStateList.valueOf(col)
             b.findViewWithTag<android.widget.TextView>("tx")?.setTextColor(col)
-            if (landscape) {
+            if (rail) {
                 // الشريط الجانبي: الكبسولة خلف الأيقونة بس (Material 3)
                 val icv = b.findViewWithTag<android.widget.ImageView>("ic")
                 icv?.imageTintList = android.content.res.ColorStateList.valueOf(if (on) railOn() else RAIL_MUTED)
