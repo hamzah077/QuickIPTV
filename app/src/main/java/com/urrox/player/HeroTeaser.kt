@@ -299,12 +299,23 @@ function want(){
     if(player.getCurrentTime()>t0+0.25){clearInterval(timer);timer=null;started=true;shown=true;URROX.playing();}
   },80);
 }
+var ew=null;
+// قبل ما يوصل آخر التريلر بنص ثانية: نوقف ونرجع البوستر على طول (ما نترك يوتيوب يعرض شاشة النهاية والفيديوهات المقترحة)
+function endWatch(){
+  if(ew)return;
+  ew=setInterval(function(){
+    try{
+      var d=player.getDuration(),t=player.getCurrentTime();
+      if(d>5&&d-t<0.6){clearInterval(ew);ew=null;try{player.pauseVideo();}catch(x){}URROX.ended();}
+    }catch(x){}
+  },150);
+}
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[ix],host:'https://www.youtube.com',
     playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,fs:0,iv_load_policy:3,disablekb:1,cc_load_policy:1,cc_lang_pref:'ar',hl:'ar',origin:'https://urrox.app'},
     events:{onReady:function(e){e.target.mute();setTimeout(function(){if(player.getPlayerState()!==1&&player.getPlayerState()!==3)player.playVideo();},600);},
             onStateChange:function(e){
-              if(e.data===1){if(!ccPicked){ccPicked=true;ccTry(0);}want();return;}
+              if(e.data===1){if(!ccPicked){ccPicked=true;ccTry(0);}want();endWatch();return;}
               if(timer){clearInterval(timer);timer=null;}
               if(e.data===0){URROX.ended();return;}
               if(shown&&(e.data===2||e.data===3||e.data===-1)){shown=false;URROX.hide();}

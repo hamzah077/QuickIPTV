@@ -1092,6 +1092,13 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
     private val ytTop = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val ytCenter = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     private val ytMid = FrameLayout(act)
+    init {
+        // أزرار الوسط بنص الشاشة بالضبط (أفقي وعمودي، جوال وتابلت): الصف يقع بين شريط فوق ولوح تحت بارتفاعين مختلفين،
+        // فنعوض الفرق بين نص المساحة المتبقية ونص الشاشة عند كل تخطيط (قياس مو تأخير)
+        ytMid.addOnLayoutChangeListener { _, _, t, _, b, _, _, _, _ ->
+            if (yt && panel.height > 0) ytCenter.translationY = panel.height / 2f - (t + b) / 2f
+        }
+    }
     private val ytBottom = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val ytSpacer = View(act)
     private val ytChevron = roundBtn(R.drawable.ic_chev_down, "تصغير") { onFullscreen?.invoke() }.first
@@ -1225,6 +1232,7 @@ class PlayerBar(private val act: Activity, private val live: Boolean, private va
         val tvApp = !c && !live          // ملء الشاشة (فيلم/حلقة): أسلوب Apple TV
         apple = tvApp
         ytCenter.layoutDirection = View.LAYOUT_DIRECTION_INHERIT
+        panel.isClickable = false          // ضغطة بمكان فاضي توصل لمستشعر اللمس (تخفي الأزرار)؛ الأزرار نفسها تستقبل ضغطاتها
         if (tvApp) { arrangeApple(); return }
         panel.removeAllViews()
         panel.background = android.graphics.drawable.ColorDrawable(0x5C000000)        // يغمق الفيديو شوي وقت الأزرار
