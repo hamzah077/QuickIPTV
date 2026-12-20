@@ -2152,8 +2152,13 @@ struct TitleLogo<F: View>: View {
         }
         .task(id: vod.id) {
             if let c = TMDB.cachedLogo(vod) { logo = c; return }
-            let r = await TMDB.logo(vod) ?? ""
-            withAnimation(.calm(.smooth(duration: 0.45))) { logo = r }
+            // nil = الطلب فشل (نت/ازدحام/انلغى) مو «ما فيه شعار» — نعيد المحاولة بدل ما نعرض الاسم كتابة (كان يتغير مع كل فتحة)
+            for n in 0..<4 {
+                if Task.isCancelled { return }
+                if let r = await TMDB.logo(vod) { withAnimation(.calm(.smooth(duration: 0.45))) { logo = r }; return }
+                try? await Task.sleep(for: .seconds(1.2 * Double(n + 1)))
+            }
+            if !Task.isCancelled { withAnimation(.calm(.smooth(duration: 0.45))) { logo = "" } }
         }
     }
 }

@@ -2338,7 +2338,14 @@ struct DetailsView: View {
         }
         if isPad, padBackdrop == nil { Task { let b = await TMDB.backdrop(vod) ?? ""; withAnimation(.calm(.smooth(duration: 0.54))) { padBackdrop = b } } }
         // شعار اسم الفيلم من TMDB
-        if logoURL == nil { Task { let l = await TMDB.logo(vod) ?? ""; withAnimation(.calm(.smooth(duration: 0.45))) { logoURL = l } } }
+        if logoURL == nil { Task {
+            // nil = فشل الطلب (مو «ما فيه شعار»): نعيد المحاولة قبل ما نعرض الاسم كتابة
+            for n in 0..<4 {
+                if let l = await TMDB.logo(vod) { withAnimation(.calm(.smooth(duration: 0.45))) { logoURL = l }; return }
+                try? await Task.sleep(for: .seconds(1.2 * Double(n + 1)))
+            }
+            withAnimation(.calm(.smooth(duration: 0.45))) { logoURL = "" }
+        } }
         // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
         if tmdbPoster.isEmpty && !tmdbDone {
             Task { if let p = await TMDB.poster(vod) { tmdbPoster = p }; tmdbDone = true }
