@@ -5,6 +5,7 @@ import XCTest
 /// الترتيب أبجدي: test01 يسجل الدخول والباقي يكمل على نفس الحساب.
 final class QATests: XCTestCase {
     var app: XCUIApplication!
+    var fails = 0
     let env = ProcessInfo.processInfo.environment
     var lang: String { env["QA_LANG"] ?? "ar" }
     var look: String { env["QA_LOOK"] ?? "dark" }
@@ -18,11 +19,12 @@ final class QATests: XCTestCase {
 
     // MARK: أدوات
 
-    func launch(_ extra: [String] = [], lang l: String? = nil) {
+    func launch(_ extra: [String] = [], lang l: String? = nil, login: Bool = true) {
         app = XCUIApplication()
         let l = l ?? lang
         app.launchArguments = ["-AppleLanguages", "(\(l))", "-AppleLocale", l == "ar" ? "ar_SA" : "en_US", "-syncUrl", "http://127.0.0.1:8000",
                                "-syncIntroShown2026", "YES", "-appearance", look, "-qaProbe", "1"]
+            + (login ? ["-qaLogin", "http://127.0.0.1:8000|test|test"] : [])
             + (extra.contains("-heroTrailer") ? [] : ["-heroTrailer", "NO"]) + extra
         try? FileManager.default.removeItem(atPath: "/tmp/qa_app.json")
         app.launch()
@@ -52,11 +54,17 @@ final class QATests: XCTestCase {
     func check(_ ok: Bool, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         print("QA|\(ok ? "PASS" : "FAIL")|\(name)|\(what)")
         if !ok {
-            if app != nil, app.state == .runningForeground { layout("FAIL", list: true) }
+            fails += 1
+            if fails == 1, app != nil, app.state == .runningForeground { layout("FAIL", list: true) }
             XCTFail(what, file: file, line: line)
         }
     }
     func note(_ s: String) { print("QA|INFO|\(name)|\(s)") }
+    /// يصفر عداد التعليق (استعلامات الاختبار نفسها توقف الواجهة، فنقيس بس بفترة هادية بدونها)
+    func quiet(_ label: String, _ s: Double, _ act: () -> Void) {
+        FileManager.default.createFile(atPath: "/tmp/qa_reset", contents: Data()); pause(1.1)
+        act(); pause(s); perf(label)
+    }
     func perf(_ label: String) {
         note("PERF \(label): mem=\(Int(num("mem")))MB worstStall=\(Int(num("worst")))ms totalStall=\(Int(num("stall")))ms stalls=\(Int(num("stalls")))")
     }
@@ -113,7 +121,7 @@ final class QATests: XCTestCase {
         if b.waitForExistence(timeout: 8) { b.tap() } else { note("MISS tab \(i)") }
         pause(1.2)
     }
-    func ready() { check(wait(60) { self.num("movies") > 1000 && self.num("channels") > 100 }, "المكتبة تحملت من الجهاز") }
+    func ready() { check(wait(120) { self.num("movies") > 1000 && self.num("channels") > 100 && !self.flag("updating") }, "المكتبة تحملت من الجهاز") }
 
     /// يفتح عمل من البحث
     func search(_ q: String, open: String) {
@@ -143,16 +151,18 @@ final class QATests: XCTestCase {
     // MARK: 01 الدخول
 
     func test01_Login() {
-        launch()
+        launch(login: false)
         let tf = app.textFields
         check(tf.firstMatch.waitForExistence(timeout: 25), "شاشة الدخول")
         layout("login", list: true)
         fill(tf.element(boundBy: 0), "QA")
         fill(tf.element(boundBy: 1), "test")
-        fill(app.secureTextFields.firstMatch, "wrong")
-        fill(tf.element(boundBy: 2), "http://127.0.0.1:8000\n")
+        // العين أول: الخانة السرية ما تقبل كتابة الاختبار على المحاكي أحيانا
+        tap(btn("إظهار كلمة المرور")); pause(0.6)
+        fill(tf.element(boundBy: 2), "wrong")
+        fill(tf.element(boundBy: 3), "http://127.0.0.1:8000\n")
         check(app.staticTexts["اسم المستخدم أو كلمة المرور غير صحيحة"].waitForExistence(timeout: 15), "كلمة مرور غلط = رسالة واضحة")
-        let s = app.secureTextFields.firstMatch
+        let s = tf.element(boundBy: 2)
         s.tap(); pause(0.6)
         s.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "test")
         tap(btn("دخول"))
@@ -167,13 +177,17 @@ final class QATests: XCTestCase {
     // MARK: 02 الرئيسية + الإقلاع
 
     func test02_Home() {
+        launch(); ready(); pause(3)
         for i in 1...3 {
-            launch(); ready()
-            note("PERF launch#\(i) library after \(f1(num("up")))s"); pause(4); perf("launch#\(i)")
-            if i < 3 { app.terminate() }
+            app.terminate(); launch()          // بعدها قراءة ملف فقط (بدون استعلامات) = قياس نظيف
+            wait(30) { self.num("movies") > 1000 }
+            note("PERF launch#\(i) library after \(f1(num("up")))s"); pause(6); perf("launch#\(i)")
         }
         layout("home-warm")
-        for _ in 0..<5 { pt(0.2, 0.35).press(forDuration: 0.05, thenDragTo: pt(0.85, 0.35)); pause(1.2) }
+        let c0 = pt(0.2, 0.35), c1 = pt(0.85, 0.35), dn = pt(0.5, 0.8), up = pt(0.5, 0.25)
+        quiet("heroSwipe", 1) { for _ in 0..<4 { c0.press(forDuration: 0.03, thenDragTo: c1) } }
+        quiet("homeScroll", 1) { for _ in 0..<4 { dn.press(forDuration: 0.03, thenDragTo: up) }; for _ in 0..<4 { up.press(forDuration: 0.03, thenDragTo: dn) } }
+        for _ in 0..<2 { pt(0.2, 0.35).press(forDuration: 0.05, thenDragTo: pt(0.85, 0.35)); pause(1.2) }
         for i in 0..<5 { app.swipeUp(); pause(0.8); if i % 2 == 0 { layout("home-shelf-\(i)") } }
         perf("homeScroll")
         for (i, n) in [(1, "live"), (2, "movies"), (3, "series"), (4, "search")] { tab(i); pause(1.5); layout("tab-\(n)", list: true) }
@@ -389,7 +403,8 @@ final class QATests: XCTestCase {
         tap(btn("إضافة حساب")); let tf = app.textFields
         guard tf.firstMatch.waitForExistence(timeout: 8) else { check(false, "نافذة الإضافة"); return }
         fill(tf.element(boundBy: 0), "QA2"); fill(tf.element(boundBy: 1), "second")
-        fill(app.secureTextFields.firstMatch, "test"); fill(tf.element(boundBy: 2), "http://127.0.0.1:8000\n")
+        tap(btn("إظهار كلمة المرور")); pause(0.6)
+        fill(tf.element(boundBy: 2), "test"); fill(tf.element(boundBy: 3), "http://127.0.0.1:8000\n")
         check(wait(90) { self.str("account") == "QA2" && self.num("movies") > 1000 && !self.flag("updating") }, "الحساب الثاني اشتغل"); pause(3)
         check(num("hcount") == 0, "سجل الحساب الثاني فاضي (\(Int(num("hcount"))))"); app.terminate()
         launch(); ready(); tab(0); tap(btn("الحساب والإعدادات")); pause(1.5)

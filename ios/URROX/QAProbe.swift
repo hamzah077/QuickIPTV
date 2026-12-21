@@ -25,11 +25,18 @@ import SwiftUI
     static func start() {
         guard on, timer == nil else { return }
         link.start()
+        // ‎-qaLogin "server|user|pass": حساب وهمي للاختبارات اللي ما تختبر شاشة الدخول نفسها
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-qaLogin"), a.indices.contains(i + 1), AppModel.shared.accounts.isEmpty {
+            let p = a[i + 1].components(separatedBy: "|")
+            if p.count == 3 { Task { try? await AppModel.shared.addAccount(Account(id: "qa-main", name: "QA", server: p[0], username: p[1], password: p[2])) } }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in MainActor.assumeIsolated { write() } }
     }
 
     private static func write() {
         let pc = PlayerController.shared, m = AppModel.shared
+        if FileManager.default.fileExists(atPath: "/tmp/qa_reset") { resetStalls(); try? FileManager.default.removeItem(atPath: "/tmp/qa_reset") }
         var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
         let o: [String: Any] = [

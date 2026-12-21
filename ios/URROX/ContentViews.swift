@@ -2588,7 +2588,9 @@ struct SearchView: View {
         Group {
             if isPad { padBody } else { phoneBody }
         }
-        .task(id: signature) { await buildTiles(); loadRecent() }
+        .task(id: signature) { loadRecent(); await buildTiles() }
+        // فتحت نتيجة بدون ما تضغط «بحث» بالكيبورد (أغلب الناس): كلمة البحث كانت ما تنحفظ بالأخيرة
+        .onChange(of: DetailsNav.shared.paths[.search]?.count ?? 0) { a, b in if b > a, hasQuery { remember(q) } }
         .task(id: q) { await runSearch() }
     }
 
@@ -2643,11 +2645,12 @@ struct SearchView: View {
                 // يمسح الكلمة ويبقي الكيبورد والتركيز
                 Button { q = ""; focused = true } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44).contentShape(Rectangle()).padding(.horizontal, -12)
                 }
                 .buttonStyle(.plain).accessibilityLabel(String(localized: "مسح"))
             } else if !active {
                 // الإملاء: زر الميكروفون اللي بالكيبورد (آبل ما تسمح بتشغيله برمجياً) — هنا يفتح الحقل
-                Button { focused = true } label: { Image(systemName: "mic.fill").foregroundStyle(.secondary) }
+                Button { focused = true } label: { Image(systemName: "mic.fill").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle()).padding(.horizontal, -12) }
                     .buttonStyle(.plain).accessibilityLabel(String(localized: "إملاء"))
             }
         }

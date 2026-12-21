@@ -10,7 +10,7 @@ jobs:
   qa:
     runs-on: macos-15
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { shard: [A, B, C, D] } }
+    strategy: { fail-fast: false, matrix: { shard: [A, B, C, D, E] } }
     steps:
       - uses: actions/checkout@v4
       - name: Plan
@@ -19,6 +19,17 @@ jobs:
           echo "BIG=$(sed -n 's/^BIG_${{ matrix.shard }}=//p' ios/QA/RUN)" >> $GITHUB_ENV
           echo "SMALL=$(sed -n 's/^SMALL_${{ matrix.shard }}=//p' ios/QA/RUN)" >> $GITHUB_ENV
           [ -n "$(grep -E '^(BIG|SMALL)_${{ matrix.shard }}=.' ios/QA/RUN)" ] || echo "SKIP=1" >> $GITHUB_ENV
+      - name: Original app sources (before measurements only)
+        if: env.SKIP != '1'
+        run: |
+          echo "$BASE_SHARDS" | grep -q "${{ matrix.shard }}" || { echo "current sources"; exit 0; }
+          O=753e404b2822fd72286f37ab1b41b41b157487c3; git fetch -q --depth=1 origin $O; git rm -rq --cached ios/URROX; mv ios/URROX/QAProbe.swift /tmp/; rm -rf ios/URROX
+          git checkout $O -- ios/URROX; mv /tmp/QAProbe.swift ios/URROX/
+          python3 - <<'PY'
+          p='ios/URROX/App.swift'; s=open(p).read(); a="        UIDevice.current.beginGeneratingDeviceOrientationNotifications()\n"; assert a in s
+          open(p,'w').write(s.replace(a,a+"        MainActor.assumeIsolated { QAProbe.start() }\n",1))
+          PY
+          echo "ORIGINAL sources $O"
       - name: Xcode and devices
         if: env.SKIP != '1'
         run: |
@@ -68,7 +79,7 @@ jobs:
           run() { # device tests look
             U=$(grep "^$1 " /tmp/devs | cut -d' ' -f2); N=$(grep "^$1 " /tmp/devs | cut -d' ' -f3-); echo "=== $N | $3 | $2"
             xcrun simctl boot $U 2>/dev/null || true; xcrun simctl bootstatus $U -b >/dev/null
-            xcrun simctl spawn $U log stream --level error --predicate 'process == "URROX"' --style compact > /tmp/log-$1.txt 2>/dev/null & LG=$!
+            xcrun simctl spawn $U log stream --level error --predicate 'process == "URROX" AND NOT subsystem CONTAINS "xctest" AND messageType >= 16' --style compact > /tmp/log-$1.txt 2>/dev/null & LG=$!
             RP=""; if [ "${VIDEO:-0}" = 1 ] && [ "$1" = big ]; then rm -f /tmp/qa_marks.txt /tmp/qa.mp4; xcrun simctl io $U recordVideo --codec h264 --force /tmp/qa.mp4 2>/tmp/rec.txt & RP=$!
               for _ in $(seq 60); do grep -q started /tmp/rec.txt 2>/dev/null && break; sleep 0.2; done; python3 -c "import time;print(time.time())" > /tmp/recstart; fi
             ARGS=""; for t in $(echo $2 | tr ',' ' '); do ARGS="$ARGS -only-testing:URROXUITests/QATests/$t"; done

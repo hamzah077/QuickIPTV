@@ -1,7 +1,10 @@
-# خطة التشغيل: أي تعديل هنا على فرع iphone-audit يشغل المحاكي (٤ أجهزة بالتوازي، كل واحد يسجل الدخول أول)
-RUN_ID=fixes-1
+# خطة التشغيل: أي تعديل هنا على فرع iphone-audit يشغل المحاكي (أجهزة بالتوازي)
+# BASE_SHARDS = أجهزة تبني الكود الأصلي (نقطة الاسترجاع) عشان قياس «قبل»
+RUN_ID=round-2
+BASE_SHARDS=E
 BIG_A=test01_Login,test02_Home,test03_Movie,test14_Background
-BIG_B=test01_Login,test04_Series,test05_Live,test11_Engines,test12_NetworkFailure
-BIG_C=test01_Login,test06_Search,test07_Downloads,test09_Rotation,test10_Gestures,test16_Accounts
-BIG_D=test01_Login,test13_Stress,test15_Localization,test17_Trailer
+BIG_B=test04_Series,test05_Live,test11_Engines,test12_NetworkFailure
+BIG_C=test06_Search,test07_Downloads,test09_Rotation,test10_Gestures,test16_Accounts
+BIG_D=test13_Stress,test15_Localization,test17_Trailer
+BIG_E=test02_Home,test03_Movie,test04_Series,test07_Downloads,test16_Accounts
 VIDEO=0
