@@ -64,16 +64,16 @@ public class Chrome : Window
 
         // top bar
         var top = new Grid { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24, 20, 24, 0) };
-        var close = Ds.Glass(G.Close, Loc.T("Close"), () => pv.Close(), 44, 15);
+        var close = GlassSf(G.Close, Loc.T("Close"), () => pv.Close(), 44, 15);
         close.HorizontalAlignment = HorizontalAlignment.Left;
         top.Children.Add(close);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        speakerBtn = Ds.Glass(G.Volume, Loc.T("Volume"), ToggleVolume, 44, 16);
+        speakerBtn = GlassSf(G.Volume, Loc.T("Volume"), ToggleVolume, 44, 16);
         right.Children.Add(speakerBtn);
-        fullBtn = Ds.Glass(G.Full, Loc.T("Fullscreen"), () => pv.ToggleFullscreen(), 44, 15);
+        fullBtn = GlassSf(G.Full, Loc.T("Fullscreen"), () => pv.ToggleFullscreen(), 44, 15);
         fullBtn.Margin = new Thickness(12, 0, 0, 0);
         right.Children.Add(fullBtn);
-        info = Ds.Glass(G.More, Loc.T("More"), ShowMore, 44, 15);
+        info = GlassSf(G.More, Loc.T("More"), ShowMore, 44, 15);
         info.Margin = new Thickness(12, 0, 0, 0);
         right.Children.Add(info);
         top.Children.Add(right);
@@ -83,7 +83,7 @@ public class Chrome : Window
         // center transport
         var center = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         backBtn = SkipButton(false);
-        playBtn = Ds.Glass(G.Pause, Loc.T("Pause"), () => { pv.P?.TogglePause(); Poke(); }, 84, 34);
+        playBtn = GlassSf(G.Pause, Loc.T("Pause"), () => { pv.P?.TogglePause(); Poke(); }, 84, 34);
         playBtn.Margin = new Thickness(44, 0, 44, 0);
         fwdBtn = SkipButton(true);
         center.Children.Add(backBtn); center.Children.Add(playBtn); center.Children.Add(fwdBtn);
@@ -306,7 +306,8 @@ public class Chrome : Window
         // the transport shows Pause only once playback has really started
         playBtn.Opacity = waiting && st != Native.PlayState.Buffering ? 0 : 1;
         playBtn.IsHitTestVisible = playBtn.Opacity > 0;
-        playBtn.Content = Ds.IF(P.Paused && !waiting ? G.Play : G.Pause, 34, Dk.White);
+        var pg = P.Paused && !waiting ? G.Play : G.Pause;
+        if (pg != playGlyph) { playGlyph = pg; playBtn.Content = Ic(pg, 34); }
         playBtn.ToolTip = Loc.T(P.Paused ? "Play" : "Pause");
         if (P.Paused && !shown) Poke();
         spinner.Visibility = waiting && errorCard.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
@@ -319,7 +320,8 @@ public class Chrome : Window
             remaining.Text = "−" + Ds.Clock(Math.Max(0, P.Duration - P.Position));
             UpNextCheck(P);
         }
-        speakerBtn.Content = Ds.IF(P.Muted || P.VolumeNow <= 0 ? G.Mute : G.Volume, 16, Dk.White);
+        var sg = P.Muted || P.VolumeNow <= 0 ? G.Mute : G.Volume;
+        if (sg != speakerGlyph) { speakerGlyph = sg; speakerBtn.Content = Ic(sg, 17); }
     }
 
     void UpNextCheck(Native.MpvPlayer P)
@@ -350,18 +352,27 @@ public class Chrome : Window
 
     public void SetFullscreen(bool on)
     {
-        fullBtn.Content = Ds.IF(on ? G.ExitFull : G.Full, 15, Dk.White);
+        fullBtn.Content = Ic(on ? G.ExitFull : G.Full, 17);
         fullBtn.ToolTip = Loc.T(on ? "Exit fullscreen" : "Fullscreen");
     }
 
     // ───────── buttons
 
+    string playGlyph, speakerGlyph;
+
+    /// <summary>Player icon in the iOS style when a matching symbol exists, otherwise the Fluent font icon</summary>
+    static FrameworkElement Ic(string glyph, double size) => Sf.Ic(glyph, size, Dk.White) ?? Ds.IF(glyph, size, Dk.White);
+
+    static Button GlassSf(string glyph, string tip, Action click, double size = 48, double icon = 17)
+    {
+        var b = Ds.Btn(Ic(glyph, icon + 2), "Glass", click, tip);
+        b.Width = size; b.Height = size;
+        return b;
+    }
+
     Button SkipButton(bool fwd)
     {
-        var g = new Grid { Width = 34, Height = 34 };
-        g.Children.Add(Ds.IF(fwd ? G.Redo : G.Rewind, 30, Dk.White));
-        var n = Ds.TF("10", 10, Dk.White, FontWeights.Bold); n.HorizontalAlignment = HorizontalAlignment.Center; n.VerticalAlignment = VerticalAlignment.Center; n.Margin = new Thickness(0, 3, 0, 0);
-        g.Children.Add(n);
+        var g = Sf.Skip(fwd, 36, Dk.White);
         var b = Ds.Btn(g, "Glass", () => { pv.P?.SeekRelative(fwd ? 10 : -10); Poke(); }, Loc.T(fwd ? "Forward 10 seconds" : "Back 10 seconds"));
         b.Width = b.Height = 60;
         return b;
@@ -370,7 +381,7 @@ public class Chrome : Window
     static Button Pill(string glyph, string text, Action click)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal };
-        if (glyph != null) { var ic = Ds.IF(glyph, 14, Dk.White); ic.Margin = new Thickness(0, 0, 8, 0); p.Children.Add(ic); }
+        if (glyph != null) { var ic = Ic(glyph, 15); ic.Margin = new Thickness(0, 0, 8, 0); p.Children.Add(ic); }
         p.Children.Add(Ds.TF(text, 13.5, Dk.White, FontWeights.SemiBold));
         var b = new Button { Content = p, Style = Ds.S("Ghost"), Foreground = Dk.White, Padding = new Thickness(14, 9, 14, 9), Background = Dk.Glass, ToolTip = text };
         Ds.AutomationName(b, text);
@@ -466,7 +477,7 @@ public class Chrome : Window
     void BuildVolumePopup()
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var mute = Ds.Btn(Ds.IF(G.Mute, 15, Dk.White), "Plain", () => pv.P?.Command("cycle", "mute"), Loc.T("Mute"));
+        var mute = Ds.Btn(Ic(G.Mute, 17), "Plain", () => pv.P?.Command("cycle", "mute"), Loc.T("Mute"));
         mute.Background = Brushes.Transparent; mute.Padding = new Thickness(6);
         row.Children.Add(mute);
         volSlider.Margin = new Thickness(10, 0, 6, 0);
@@ -514,7 +525,7 @@ public class Chrome : Window
         var head = new Grid { Margin = new Thickness(0, 0, 0, 12) };
         var tt = Ds.TF(Loc.T(name == "continue" ? "Continue Watching" : name == "episodes" ? "Episodes" : "Channels"), 20, Dk.White, FontWeights.SemiBold, true);
         head.Children.Add(tt);
-        var x = Ds.Glass(G.ChevronD, Loc.T("Close"), () => pv.SetPanel(null), 38, 13);
+        var x = GlassSf(G.ChevronD, Loc.T("Close"), () => pv.SetPanel(null), 38, 13);
         x.HorizontalAlignment = HorizontalAlignment.Right;
         head.Children.Add(x);
         p.Children.Add(head);

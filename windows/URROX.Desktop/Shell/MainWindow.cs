@@ -516,9 +516,12 @@ public class MainWindow : Window
             root.Margin = new Thickness(0);
             Dwm.Corners(this, false);                            // no rounded corners on a screen-sized window
             SetWindowPos(hwnd, new IntPtr(-1) /*TOPMOST*/, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010 /*NOMOVE|NOSIZE|NOACTIVATE*/);
-            usedCover = wasMaximized || Motion.Reduced;
-            if (usedCover) CoverMonitor(hwnd, false);
-            else WindowState = WindowState.Maximized;
+            // Always ONE SetWindowPos to the exact monitor rectangle. A "maximized" window is clamped to the work area, which leaves the taskbar
+            // on top; a topmost, foreground window that covers the whole monitor is what makes Windows hide the taskbar.
+            usedCover = true;
+            CoverMonitor(hwnd, false);
+            Activate();
+            SetForegroundWindow(hwnd);
         }
         else
         {
@@ -526,16 +529,8 @@ public class MainWindow : Window
             titleBar.Visibility = Visibility.Visible;
             body.Visibility = Visibility.Visible;
             Dwm.Corners(this, true);
-            if (usedCover)
-            {
-                if (wasMaximized) CoverMonitor(hwnd, true);
-                else SetWindowPos(hwnd, new IntPtr(-2) /*NOTOPMOST*/, savedRect.L, savedRect.T, savedRect.Rr - savedRect.L, savedRect.B - savedRect.T, 0x0010);
-            }
-            else
-            {
-                SetWindowPos(hwnd, new IntPtr(-2) /*NOTOPMOST*/, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010);
-                WindowState = WindowState.Normal;                // DWM animates the restore too
-            }
+            if (wasMaximized) CoverMonitor(hwnd, true);
+            else SetWindowPos(hwnd, new IntPtr(-2) /*NOTOPMOST*/, savedRect.L, savedRect.T, savedRect.Rr - savedRect.L, savedRect.B - savedRect.T, 0x0010);
         }
         OnStateChanged();
         // measurement: how many native size changes / controls relayouts one toggle really costs (target: 1 / 1)
@@ -543,7 +538,7 @@ public class MainWindow : Window
         t.Tick += (_, _) =>
         {
             t.Stop();
-            Diag.Step($"fullscreen {(fullscreen ? "on" : "off")} ({(usedCover ? "single SetWindowPos" : "DWM maximize/restore")}): native size changes {nativeSizeEvents} · controls relayouts {Chrome.Relayouts} · controls window moves {Chrome.WindowMoves}");
+            Diag.Step($"fullscreen {(fullscreen ? "on" : "off")} (single SetWindowPos): native size changes {nativeSizeEvents} · controls relayouts {Chrome.Relayouts} · controls window moves {Chrome.WindowMoves}");
         };
         t.Start();
     }
@@ -557,7 +552,7 @@ public class MainWindow : Window
         var r = workArea ? mi.Work : mi.Monitor;
         // a maximized window overhangs the work area by its frame (the shell compensates with root.Margin)
         int ov = workArea ? Dwm.MaximizedOverhang : 0;
-        SetWindowPos(hwnd, workArea ? new IntPtr(-2) : new IntPtr(-1), r.L - ov, r.T - ov, r.Rr - r.L + 2 * ov, r.B - r.T + 2 * ov, 0x0010 /*NOACTIVATE*/);
+        SetWindowPos(hwnd, workArea ? new IntPtr(-2) : new IntPtr(-1), r.L - ov, r.T - ov, r.Rr - r.L + 2 * ov, r.B - r.T + 2 * ov, workArea ? 0x0010u : 0x0040u /*NOACTIVATE on exit, SHOWWINDOW on entry*/);
     }
 
     void FillMinMax(IntPtr hwnd, IntPtr lParam)
@@ -574,6 +569,7 @@ public class MainWindow : Window
     [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] struct MINMAXINFO { public PT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize; }
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, Rr, B; }
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
 
