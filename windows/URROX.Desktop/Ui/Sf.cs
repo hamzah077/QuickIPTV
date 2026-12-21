@@ -83,7 +83,7 @@ public static class Sf
         if (Sym.TryGetValue(name, out var parts))
             foreach (var p in parts)
             {
-                var path = new Path { Data = Geometry.Parse(p.Data), SnapsToDevicePixels = false };
+                var path = new System.Windows.Shapes.Path { Data = Geometry.Parse(p.Data), SnapsToDevicePixels = false };
                 if (p.Fill) { path.Fill = fg; if (p.Stroke > 0) { path.Stroke = fg; path.StrokeThickness = p.Stroke; path.StrokeLineJoin = PenLineJoin.Round; } }
                 else { path.Stroke = fg; path.StrokeThickness = p.Stroke; path.StrokeStartLineCap = path.StrokeEndLineCap = PenLineCap.Round; path.StrokeLineJoin = PenLineJoin.Round; }
                 c.Children.Add(path);
