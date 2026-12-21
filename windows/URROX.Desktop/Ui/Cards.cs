@@ -31,7 +31,7 @@ public static class Cards
         bg.SetResourceReference(Border.BackgroundProperty, "Skeleton");
         g.Children.Add(bg);
         // fallback title (visible until/unless artwork loads)
-        var fb = Ds.Wrap(Ds.T(v.Name, 13, "Text2", FontWeights.SemiBold), 4);
+        var fb = Ds.Wrap(Ds.T(Tmdb.Display(v), 13, "Text2", FontWeights.SemiBold), 4);
         fb.Margin = new Thickness(12); fb.VerticalAlignment = VerticalAlignment.Bottom; fb.TextAlignment = TextAlignment.Center;
         g.Children.Add(fb);
         var img = Img.New();
@@ -41,7 +41,7 @@ public static class Cards
         g.Children.Add(stroke);
         var url = Art.Poster(v);
         g.Loaded += (_, _) => { if (img.Source == null) Img.Set(img, url, (int)(w * 1.6)); };
-        var b = Ds.Btn(g, "Plain", null, v.Name);
+        var b = Ds.Btn(g, "Plain", null, Tmdb.Display(v));
         b.Click += (_, _) => open(b);
         Motion.HoverLift(b, 1.04);
         Panel.SetZIndex(b, 0);

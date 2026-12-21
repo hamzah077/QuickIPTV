@@ -24,7 +24,7 @@ public static class Play
         {
             Item = new PlayItem
             {
-                Key = key, Type = "movie", Title = v.Name, Image = Ui.Art.Poster(v), Url = local ?? Catalog.Api.VodUrl(v.Id, v.Ext),
+                Key = key, Type = "movie", Title = Tmdb.Display(v), Image = Ui.Art.Poster(v), Url = local ?? Catalog.Api.VodUrl(v.Id, v.Ext),
                 Start = Store.ResumePoint(key), Local = local != null, Vod = v,
             },
         });
@@ -41,7 +41,7 @@ public static class Play
         var local = Downloads.LocalFile(key);
         return new PlayItem
         {
-            Key = key, Type = "episode", Title = series.Name, Sub = Loc.F("S{0} · E{1}", e.Season, e.Num) + (string.IsNullOrWhiteSpace(e.Title) || e.Title.Contains(series.Name) ? "" : " · " + e.Title),
+            Key = key, Type = "episode", Title = Tmdb.Display(series), Sub = Loc.F("S{0} · E{1}", e.Season, e.Num) + (string.IsNullOrWhiteSpace(e.Title) || e.Title.Contains(series.Name) ? "" : " · " + e.Title),
             Image = string.IsNullOrEmpty(e.Image) ? Ui.Art.Poster(series) : e.Image, Url = local ?? Catalog.Api.EpisodeUrl(e.Id, e.Ext),
             SeriesId = series.Id, Season = e.Season, Ep = e.Num, Start = start >= 0 ? start : Store.ResumePoint(key), Local = local != null,
         };

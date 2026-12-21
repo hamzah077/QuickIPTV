@@ -135,6 +135,8 @@ public class DetailsView : View
         return string.Join("  ·  ", parts.Where(p => p.Length > 0));
     }
 
+    string shownTitle;
+
     void SetTitle(string logo)
     {
         titleSlot.Children.Clear();
@@ -146,9 +148,13 @@ public class DetailsView : View
             titleSlot.Children.Add(im);
             return;
         }
-        var t = Ds.TF(Tmdb.Clean(v.Name).name is { Length: > 0 } n ? n : v.Name, 44, Dk.White, FontWeights.Bold, true);
+        var shown = Tmdb.Display(v);
+        var swapped = shownTitle != null && shownTitle != shown;
+        shownTitle = shown;
+        var t = Ds.TF(shown, 44, Dk.White, FontWeights.Bold, true);
         t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Bottom;
         titleSlot.Children.Add(t);
+        if (swapped) { t.Opacity = 0; Motion.Fade(t, 1, Motion.Slow); }   // cleaned server name → official TMDB title
     }
 
     // ───────── actions
@@ -204,8 +210,8 @@ public class DetailsView : View
             var dl = Ds.Glass(glyph, tip, () =>
             {
                 if (Downloads.Find("movie:" + v.Id) is { State: "done" }) { MainWindow.Current.Navigate("downloads"); return; }
-                Downloads.Add(new DownloadItem { Key = "movie:" + v.Id, Type = "movie", Title = v.Name, Image = Art.Poster(v), Url = Catalog.Api.VodUrl(v.Id, v.Ext) }, v.Ext);
-                MainWindow.Current.Toast(Loc.T("Download") + " · " + v.Name, G.Download);
+                Downloads.Add(new DownloadItem { Key = "movie:" + v.Id, Type = "movie", Title = Tmdb.Display(v), Image = Art.Poster(v), Url = Catalog.Api.VodUrl(v.Id, v.Ext) }, v.Ext);
+                MainWindow.Current.Toast(Loc.T("Download") + " · " + Tmdb.Display(v), G.Download);
             }, 50);
             dl.Margin = new Thickness(12, 0, 0, 0);
             actions.Children.Add(dl);
@@ -319,7 +325,7 @@ public class DetailsView : View
             new(Loc.T("Play"), G.PlaySmall, () => Play.Episode(v, e, seasons)),
             new(Loc.T("Download"), G.Download, () =>
             {
-                Downloads.Add(new DownloadItem { Key = "ep:" + e.Id, Type = "episode", Title = v.Name, Sub = Loc.F("S{0} · E{1}", e.Season, e.Num), Image = e.Image, SeriesId = v.Id, Season = e.Season, Ep = e.Num, Url = Catalog.Api.EpisodeUrl(e.Id, e.Ext) }, e.Ext);
+                Downloads.Add(new DownloadItem { Key = "ep:" + e.Id, Type = "episode", Title = Tmdb.Display(v), Sub = Loc.F("S{0} · E{1}", e.Season, e.Num), Image = e.Image, SeriesId = v.Id, Season = e.Season, Ep = e.Num, Url = Catalog.Api.EpisodeUrl(e.Id, e.Ext) }, e.Ext);
                 MainWindow.Current.Toast(Loc.T("Download") + " · " + t.Text, G.Download);
             }),
         });

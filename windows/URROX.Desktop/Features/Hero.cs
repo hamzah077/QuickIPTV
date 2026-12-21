@@ -242,14 +242,18 @@ public class Hero : Grid
             titleSlot.Children.Add(im);
             return;
         }
-        var name = Tmdb.Clean(v.Name).name;
-        if (string.IsNullOrEmpty(name)) name = v.Name;
+        var name = Tmdb.Display(v);
+        var swapped = shownTitle != null && shownTitle != name && shownFor == v.Id;
+        shownTitle = name; shownFor = v.Id;
         var t = Ds.TF(name.ToUpperInvariant(), name.Length > 18 ? 38 : 54, Dk.White, FontWeights.Light, true);
         t.VerticalAlignment = VerticalAlignment.Bottom;
         t.TextWrapping = TextWrapping.Wrap; t.MaxWidth = 600;
         if (!Loc.Arabic && name.Length <= 12) TextBlockSpacing(t);
         titleSlot.Children.Add(t);
+        if (swapped) { t.Opacity = 0; Motion.Fade(t, 1, Motion.Slow); }   // cleaned server name → official TMDB title, no hard flash
     }
+
+    string shownTitle, shownFor;
 
     /// <summary>Wide letter-spacing for short Latin titles (the reference's "H O R I Z O N" look)</summary>
     static void TextBlockSpacing(TextBlock t) => t.Text = string.Join(" ", t.Text.ToCharArray()).Replace("   ", "  ");

@@ -29,6 +29,16 @@ public static class Tmdb
             if (File.Exists(CacheFile))
                 foreach (var kv in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(CacheFile)) ?? new())
                     if (!kv.Key.StartsWith("yt2:") && !kv.Key.StartsWith("yt:")) cache[kv.Key] = kv.Value;   // earlier (iOS-logic) trailer picks are dropped
+            if (!cache.ContainsKey("idfix:v1"))
+            {
+                // titles that were "not found" with the old, weaker name cleaning get another chance (once)
+                foreach (var key in cache.Where(kv => kv.Key.StartsWith("id:") && kv.Value == "0").Select(kv => kv.Key).ToList())
+                {
+                    var suffix = key[3..];
+                    foreach (var dep in cache.Keys.Where(d => d.EndsWith(":" + suffix) || d == key).ToList()) cache.TryRemove(dep, out _);
+                }
+                Put("idfix:v1", "1");
+            }
         }
         catch { }
     }
@@ -71,6 +81,17 @@ public static class Tmdb
         var res = await Get("/search/" + kind, new() { ["query"] = n });
         if (res == null) return null;
         var list = (res["results"] as JsonArray)?.Where(x => x != null).ToList() ?? new();
+        if (list.Count == 0)
+        {
+            var cut = Regex.Split(n, @"\s[-–—:]\s|:\s")[0].Trim();
+            if (cut.Length >= 3 && cut != n)
+            {
+                var res2 = await Get("/search/" + kind, new() { ["query"] = cut });
+                if (res2 == null) return null;
+                list = (res2["results"] as JsonArray)?.Where(x => x != null).ToList() ?? new();
+                n = cut;
+            }
+        }
         string dateKey = series ? "first_air_date" : "release_date";
         string titleKey = series ? "name" : "title";
         string origKey = series ? "original_name" : "original_title";
@@ -294,13 +315,13 @@ public static class Tmdb
         return res;
     }
 
-    public record Meta(string Overview, List<string> Genres, int Runtime, double Vote, string Year, int CollectionId, string CollectionName, string Tagline);
+    public record Meta(string Overview, List<string> Genres, int Runtime, double Vote, string Year, int CollectionId, string CollectionName, string Tagline, string Title = "");
 
     /// <summary>Overview, genres, runtime, rating, year and collection in the app language (English falls back to Arabic and back). One request, cached.</summary>
     public static async Task<Meta> Details(string id, bool series, string name, string serverTmdb = null)
     {
         var lang = Loc.Arabic ? "ar" : "en-US";
-        var k = "meta:" + lang + ":" + VK(id, series);
+        var k = "meta2:" + lang + ":" + VK(id, series);
         if (cache.TryGetValue(k, out var c)) return c.Length == 0 ? null : JsonSerializer.Deserialize<Meta>(c);
         var tm = await TmdbId(id, series, name, serverTmdb);
         if (tm == null) return null;
@@ -317,7 +338,7 @@ public static class Tmdb
         var date = o[series ? "first_air_date" : "release_date"]?.ToString() ?? "";
         int col = 0; string colName = "";
         try { col = o["belongs_to_collection"]?["id"]?.GetValue<int>() ?? 0; colName = o["belongs_to_collection"]?["name"]?.ToString() ?? ""; } catch { }
-        var m = new Meta(ov, genres, rt, vote, date.Length >= 4 ? date[..4] : "", col, colName, o["tagline"]?.ToString() ?? "");
+        var m = new Meta(ov, genres, rt, vote, date.Length >= 4 ? date[..4] : "", col, colName, o["tagline"]?.ToString() ?? "", o[series ? "name" : "title"]?.ToString() ?? "");
         Put(k, JsonSerializer.Serialize(m));
         return m;
     }
@@ -335,10 +356,29 @@ public static class Tmdb
         return parts.Select(a => (a[0], a[1])).ToList();
     }
 
+    /// <summary>Official TMDB title in the app language, only if it is already cached ("" = not yet / none)</summary>
+    public static string Official(string id, bool series)
+    {
+        var k = "meta2:" + (Loc.Arabic ? "ar" : "en-US") + ":" + VK(id, series);
+        if (!cache.TryGetValue(k, out var c) || c.Length == 0) return "";
+        try { return JsonSerializer.Deserialize<Meta>(c)?.Title?.Trim() ?? ""; } catch { return ""; }
+    }
+
+    /// <summary>The name to show: the official TMDB title when known, else the server name cleaned of tags/quality/year</summary>
+    public static string Display(Vod v)
+    {
+        var o = Official(v.Id, v.Series);
+        if (o.Length > 0) return o;
+        var n = Clean(v.Name).name;
+        return n.Length > 0 ? n : v.Name;
+    }
+
     /// <summary>"4K | The Runner - مترجم (2026)" → ("The Runner", "2026")</summary>
     public static (string name, string year) Clean(string raw)
     {
         var s = raw ?? "";
+        // dotted release names: "The.Runner.2026.1080p" → words
+        if (!s.Trim().Contains(' ') && Regex.Matches(s, @"\.").Count >= 2) s = s.Replace('.', ' ');
         var m = Regex.Match(s, @"[(\[]\s*((?:19|20)\d{2})\s*[)\]]");
         string year = m.Success ? m.Groups[1].Value : Regex.Matches(s, @"(?<![0-9])(19|20)\d{2}(?![0-9])").LastOrDefault()?.Value;
         if (year != null) s = s.Replace(year, " ");
@@ -346,6 +386,10 @@ public static class Tmdb
         if (Regex.IsMatch(s, "[A-Za-z]{2,}")) s = Regex.Replace(s, @"[؀-ۿ]+", " ");
         s = Regex.Replace(s, "(مترجم|مدبلج|مترجمة|مدبلجة|كامل|حصري|بجودة|عالية|فيلم|مسلسل)", " ");
         s = Regex.Replace(s, @"(?i)^\s*[a-z]{2,3}\s*[:|]\s*", "");
+        // provider / language tags in front: "AR - Title", "NF | Title", "NETFLIX: Title" (known tags only, so real titles such as "IT" are untouched)
+        s = Regex.Replace(s, @"^\s*(?:AR|EN|FR|TR|HI|KR|ES|DE|NF|AMZN|DSNP|HBO|OSN|MBC|SHAHID|NETFLIX|DISNEY\+?|APPLE|ARABIC|ENGLISH|TURKISH|KOREAN|HINDI)\s*[-–—:|]+\s+", "");
+        // "Season 2" / "الموسم 2" trailing the series name
+        s = Regex.Replace(s, @"(?i)\s*[-–—:]?\s*(season|الموسم)\s*\d+\s*$", "");
         s = Regex.Replace(s, @"(?i)(?<![a-z0-9])(4k|8k|uhd|fhd|hd|sd|hq|hdr|hdr10|dv|sdr|3d|2d|imax|1080p?|720p?|480p?|2160p?|hevc|h\.?26[45]|x26[45]|web-?dl|webrip|bluray|brrip|dvdrip|multi|vip|dolby|atmos|extended|remastered|uncut|s\d{1,2}(e\d{1,3})?)(?![a-z0-9])", " ");
         s = Regex.Replace(s, @"[|_•·~+*#/\\]+", " ");
         s = Regex.Replace(s, @"\s[-–—:.]+\s|\s[-–—:.]+$|^[-–—:.]+\s", " ");
