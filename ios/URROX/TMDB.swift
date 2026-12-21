@@ -99,7 +99,7 @@ enum TMDB {
             var found = false
             for withYear in (year == nil ? [false] : [false, true]) {
                 var params = ["query": q]
-                if withYear, let y = year { params[series ? "first_air_date_year" : "year"] = y }
+                if withYear, let y = year { params[vod.isSeries ? "first_air_date_year" : "year"] = y }
                 guard let hit = await get("/search/\(kind)", params) else { failed = true; break }
                 if let id = best(hit["results"] as? [[String: Any]] ?? [], name: q, year: year, series: vod.isSeries)?["id"] as? Int { n = id; found = true; break }
             }
