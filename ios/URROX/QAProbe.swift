@@ -25,6 +25,18 @@ import SwiftUI
     static func start() {
         guard on, timer == nil else { return }
         link.start()
+        // انهيار: نكتب المكدس نص (ما فيه تقارير انهيار على أجهزة البناء)
+        NSSetUncaughtExceptionHandler { e in
+            try? "EXC \(e.name.rawValue): \(e.reason ?? "")\n\(e.callStackSymbols.prefix(30).joined(separator: "\n"))\n".write(toFile: "/tmp/qa_crash_exc.txt", atomically: true, encoding: .utf8)
+        }
+        for s in [SIGTRAP, SIGSEGV, SIGABRT, SIGILL, SIGBUS, SIGFPE] {
+            signal(s) { sig in
+                var f = [UnsafeMutableRawPointer?](repeating: nil, count: 60)
+                let n = backtrace(&f, 60), fd = open("/tmp/qa_crash.txt", O_WRONLY | O_CREAT | O_APPEND, 0o644)
+                var line = Array("SIGNAL \(sig)\n".utf8); write(fd, &line, line.count)
+                backtrace_symbols_fd(&f, n, fd); close(fd); signal(sig, SIG_DFL); raise(sig)
+            }
+        }
         // ‎-qaLogin "server|user|pass": حساب وهمي للاختبارات اللي ما تختبر شاشة الدخول نفسها
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-qaLogin"), a.indices.contains(i + 1), AppModel.shared.accounts.isEmpty {

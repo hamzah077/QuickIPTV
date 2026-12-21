@@ -103,13 +103,14 @@ jobs:
             TEST_RUNNER_QA_LANG=ar TEST_RUNNER_QA_LOOK=$3 xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) \
               -destination "id=$U" $ARGS 2>&1 | grep --line-buffered -E "^QA\||Test Case.*(passed|failed)|Terminating app|crashed|Crash|error:" | cut -c1-2600 || true
             if [ -n "$RP" ]; then kill -INT $RP || true; wait $RP || true; fi
+            echo "--- exits"; xcrun simctl spawn $U log show --last 25m --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd") AND eventMessage CONTAINS "com.urrox.player" AND (eventMessage CONTAINS[c] "exited" OR eventMessage CONTAINS "termination")' 2>/dev/null | cut -c1-330 | tail -12 || true
             kill $LG || true; echo "--- app error log (top)"; sed -E 's/^.{24}//; s/0x[0-9a-f]+/0x/g; s/[0-9]{3,}/N/g' /tmp/log-$1.txt | cut -c1-220 | sort | uniq -c | sort -rn | head -${LOGN:-14}
             xcrun simctl shutdown $U || true
           }
           if [ -n "$BIG" ]; then run big "$BIG" dark; fi
           if [ -n "$SMALL" ]; then run small "$SMALL" light; fi
           echo "--- server stats"; cut -c1-1800 /tmp/qa_stats.json; echo
-          echo "--- hangs"; cat /tmp/hang.txt 2>/dev/null || echo none; echo "--- media log"; tail -40 /tmp/qa_media.log 2>/dev/null
+          echo "--- crash stack"; cat /tmp/qa_crash_exc.txt /tmp/qa_crash.txt 2>/dev/null | sed -E 's/ +/ /g' | cut -c1-260 | xcrun swift-demangle --simplified | cut -c1-240 | head -90; echo "--- hangs"; cat /tmp/hang.txt 2>/dev/null || echo none; echo "--- media log"; tail -40 /tmp/qa_media.log 2>/dev/null
           echo "--- crashes"; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i urrox || echo none
           for f in $(ls ~/Library/Logs/DiagnosticReports/URROX-* 2>/dev/null | head -2); do python3 -c "
           import json,sys

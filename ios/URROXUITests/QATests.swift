@@ -112,7 +112,9 @@ final class QATests: XCTestCase {
     func ident(_ id: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "identifier == %@", id)).firstMatch }
     @discardableResult func tap(_ e: XCUIElement, _ w: Double = 8) -> Bool {
         guard e.waitForExistence(timeout: w) else { note("MISS \(e)"); return false }
-        if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        let hit = e.exists && e.isHittable
+        guard e.exists else { note("MISS (اختفى) \(e)"); return false }
+        if hit { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         return true
     }
     func pt(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
@@ -131,7 +133,8 @@ final class QATests: XCTestCase {
         let x = btn("مسح").exists ? btn("مسح") : btn("Clear")
         if x.exists { x.tap() } else { f.tap() }
         pause(0.8); f.typeText(q); pause(2.5)
-        let p = num("path"), row = btnHas(open)
+        // (السطر اللي فيه «،» = نتيجة؛ اللي بدونها اقتراح بحث)
+        let p = num("path"), row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND (label CONTAINS '،' OR label CONTAINS ', ')", open)).firstMatch
         guard row.waitForExistence(timeout: 8) else { check(false, "نتيجة البحث: \(open)"); return }
         let fr = row.frame; row.tap(); pause(2.8)
         // ضغطة ضاعت؟ نسجل كل التفاصيل ونعيد مرة عشان باقي الرحلة تكمل
@@ -223,7 +226,7 @@ final class QATests: XCTestCase {
         pause(6)
         let before = num("pos"); pt(0.85, 0.42).doubleTap(); pause(3)
         check(num("pos") >= before + 9, "ضغطتين يمين = +10 (\(Int(before)) → \(Int(num("pos"))))")
-        showControls(); tap(ident("pause.fill"), 4); pause(1.2)
+        showControls(); if !tap(ident("pause.fill"), 2) { showControls(); tap(ident("pause.fill"), 3) }; pause(1.2)
         let q = num("pos"); pause(2)
         check(!flag("playing") && abs(num("pos") - q) < 0.6, "الإيقاف المؤقت")
         tap(btn("Info"), 3); pause(1.5); layout("player-info", list: true)
@@ -301,7 +304,8 @@ final class QATests: XCTestCase {
         wait(15) { ["failed", "done"].contains(self.dl("movie:1003")) }
         check(dl("movie:1003") == "failed", "تحميل مرفوض (403) = فشل، مو «محمل» (الحالة: \(dl("movie:1003")))")
         app.terminate(); mode(["rate": 1_500_000]); launch(); ready()
-        search("Bunny", open: "Big Buck"); tap(btn("تحميل"))
+        search("Bunny", open: "Big Buck"); tap(btn("تحميل")); pause(3)
+        for i in 1...3 where dl("movie:1002") == "failed" { note("محاولة تحميل \(i) فشلت: \(str("dlerr"))"); pause(3); tap(btn("تحميل")); pause(3) }
         check(wait(8) { self.dl("movie:1002") == "running" }, "التحميل بدأ (\(dl("movie:1002")) \(str("dlerr")))"); pause(2)
         tap(btnHas("جار التحميل")); check(wait(6) { self.dl("movie:1002") == "paused" }, "إيقاف مؤقت")
         tap(btnHas("التحميل متوقف")); check(wait(60) { self.dl("movie:1002") == "done" }, "استكمال حتى النهاية (\(dl("movie:1002")))")
