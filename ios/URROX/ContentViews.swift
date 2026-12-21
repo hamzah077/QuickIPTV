@@ -2592,7 +2592,7 @@ struct SearchView: View {
         .task(id: signature) { loadRecent(); await buildTiles() }
         // فتحت نتيجة بدون ما تضغط «بحث» بالكيبورد (أغلب الناس): كلمة البحث كانت ما تنحفظ بالأخيرة
         // (بعد ما تغطيها الصفحة — مو وقت الدفع: تغيير الحالة وقتها يقدر يلغي الفتح)
-        .onDisappear { if hasQuery { remember(q) } }
+        .onDisappear { if hasQuery, DetailsNav.shared.paths[.search]?.isEmpty == false { remember(q) } }
         .task(id: q) { await runSearch() }
     }
 

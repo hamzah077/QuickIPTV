@@ -3958,6 +3958,36 @@
           }
         }
       }
+    },
+    "حلقة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Episode"
+          }
+        }
+      }
+    },
+    "%@ ث": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        }
+      }
+    },
+    "فتح MPV %@ · الملف %@ · أول صورة %@ · بدأ %@ · تعليق %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPV open %@ · File %@ · First frame %@ · Started %@ · Hitch %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

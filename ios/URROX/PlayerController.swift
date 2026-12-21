@@ -426,14 +426,13 @@ final class PlayerController {
         guard let t0 = startAt, let r = req else { return }
         startAt = nil
         let secs = Date().timeIntervalSince(t0)
-        let kind = r.type == "live" ? "مباشر" : r.type == "movie" ? "فيلم" : "حلقة"
-        let eng = engine == .mpv ? "MPV" : "آبل"
-        Self.lastStart = String(format: "%.1f ث · %@ · %@", secs, eng, kind)
+        let kind = r.type == "live" ? String(localized: "مباشر") : r.type == "movie" ? String(localized: "فيلم") : String(localized: "حلقة")
+        let eng = engine == .mpv ? "MPV" : "AVPlayer"
+        Self.lastStart = String(localized: "\(String(format: "%.1f", secs)) ث") + " · \(eng) · \(kind)"
         if engine == .mpv {
             // وين راح الوقت (من الضغط): MPV بدأ يفتح · الملف انفتح · أول صورة · بدأ يمشي — وأطول تعليق للواجهة
             func at(_ d: Date?) -> String { d.map { String(format: "%.1f", $0.timeIntervalSince(t0)) } ?? "—" }
-            Self.lastDetail = "فتح MPV \(at(mpv.loadDate)) · الملف \(at(mpv.loadedDate)) · أول صورة \(at(mpv.restartDate)) · بدأ \(String(format: "%.1f", secs))"
-                + String(format: " · تعليق %.1f", maxTickGap)
+            Self.lastDetail = String(localized: "فتح MPV \(at(mpv.loadDate)) · الملف \(at(mpv.loadedDate)) · أول صورة \(at(mpv.restartDate)) · بدأ \(String(format: "%.1f", secs)) · تعليق \(String(format: "%.1f", maxTickGap))")
             #if DEBUG
             dbg("TIMELINE \(Self.lastStart) | \(Self.lastDetail)")
             #endif
