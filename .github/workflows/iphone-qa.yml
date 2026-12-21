@@ -5,21 +5,27 @@ on:
   push:
     branches: [iphone-audit]
     paths: ["ios/QA/RUN", ".github/workflows/iphone-qa.yml"]
-concurrency: { group: iphone-qa, cancel-in-progress: true }
 permissions: { contents: read }
 jobs:
   qa:
     runs-on: macos-15
-    timeout-minutes: 110
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { shard: [A, B, C, D] } }
     steps:
       - uses: actions/checkout@v4
       - name: Plan
-        run: cat ios/QA/RUN; grep -E '^[A-Z_]+=' ios/QA/RUN >> $GITHUB_ENV
+        run: |
+          cat ios/QA/RUN; grep -E '^[A-Z_]+=' ios/QA/RUN | grep -vE '^(BIG|SMALL)_' >> $GITHUB_ENV || true
+          echo "BIG=$(sed -n 's/^BIG_${{ matrix.shard }}=//p' ios/QA/RUN)" >> $GITHUB_ENV
+          echo "SMALL=$(sed -n 's/^SMALL_${{ matrix.shard }}=//p' ios/QA/RUN)" >> $GITHUB_ENV
+          [ -n "$(grep -E '^(BIG|SMALL)_${{ matrix.shard }}=.' ios/QA/RUN)" ] || echo "SKIP=1" >> $GITHUB_ENV
       - name: Xcode and devices
+        if: env.SKIP != '1'
         run: |
           X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           xcodebuild -version; xcrun simctl list runtimes | grep iOS; xcrun simctl list devices available | grep iPhone
       - name: Media and mock server
+        if: env.SKIP != '1'
         run: |
           brew install xcodegen ffmpeg >/dev/null 2>&1 || true
           R=$PWD; M=/tmp/qa-media; mkdir -p $M; cd $M
@@ -33,6 +39,7 @@ jobs:
           cd $R; nohup python3 ios/QA/mock_server.py > /tmp/mock.log 2>&1 & sleep 4
           curl -s "http://127.0.0.1:8000/player_api.php?username=test&password=test"
       - name: Build (Debug, optimized)
+        if: env.SKIP != '1'
         run: |
           cd ios && xcodegen >/dev/null
           python3 - <<'PY'
@@ -46,6 +53,7 @@ jobs:
           grep -E "error:|TEST BUILD" build.log | sort -u | head -40; echo "--- warnings"; grep -E "ios/URROX.*warning:" build.log | sed 's#.*/ios/##' | sort -u | head -${WARN:-25}
           exit $RC
       - name: Run journeys
+        if: env.SKIP != '1'
         run: |
           python3 - <<'PY' > /tmp/devs
           import json,re,subprocess
