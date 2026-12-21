@@ -660,21 +660,21 @@ struct LoginView: View {
                         showPass.toggle(); focus = .pass         // التبديل يبدل الخانة، نرجع الكتابة فيها
                     } label: {
                         Image(systemName: showPass ? "eye.slash" : "eye").foregroundStyle(.secondary)
-                            .frame(width: 30, height: 44).contentShape(Rectangle())
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(showPass ? String(localized: "إخفاء كلمة المرور") : String(localized: "إظهار كلمة المرور"))
                 } else if !v.wrappedValue.isEmpty {
                     Button { v.wrappedValue = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
-                            .frame(width: 30, height: 44).contentShape(Rectangle())
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "مسح"))
                 }
             }
             .environment(\.layoutDirection, ltr || secure ? .leftToRight : AppLang.direction)
-            .padding(.leading, 16).padding(.trailing, 10).frame(height: 52)
+            .padding(.leading, 16).padding(.trailing, 4).frame(height: 52)
             .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
             .contentShape(Capsule())
         }

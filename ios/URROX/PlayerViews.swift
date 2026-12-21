@@ -148,21 +148,16 @@ struct PlayerOverlay: View {
     @State private var toastTask: Task<Void, Never>?
     @State private var draggingDown = false
     @State private var draggingUp = false
-    /// ملء الشاشة: نوع السحب الحالي (يتحدد من أول حركة) — حافة يسار = إضاءة، حافة يمين = صوت، الوسط لتحت = إغلاق
-    private enum DragMode { case brightness, volume, dismiss }
-    @State private var dragMode: DragMode?
+    /// ملء الشاشة: السحب لتحت من أي مكان = إغلاق (الصوت من زره فوق بس)
+    @State private var dismissing = false
     /// الإصبع على الفيديو؟ (يرجع false لحاله لو النظام قطع السحبة)
     @GestureState private var touching = false
-    @State private var dragBase: CGFloat = 0
-    @State private var zone: CGSize = .zero
-    @State private var adjust: (volume: Bool, value: CGFloat)?
     /// زر الصوت (أسلوب Apple TV): يكتم صوت الجهاز ويرجعه لمستواه
     @State private var muted = false
     @State private var volOpen = false
     @State private var vol: Float = AVAudioSession.sharedInstance().outputVolume
     @State private var volTask: Task<Void, Never>?
     @State private var savedVol: Float = 0.5
-    @State private var adjustTask: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -176,7 +171,6 @@ struct PlayerOverlay: View {
                     .accessibilityAction { visible.toggle(); if visible { scheduleHide() } }
             }
             .environment(\.layoutDirection, .leftToRight)
-            .onGeometryChange(for: CGSize.self, of: { $0.size }) { zone = $0 }
             // (المسافة بالنسبة للشاشة — المشغل نفسه يتحرك ويصغر وأنت تسحب، فلو قسناها بالنسبة له تتذبذب)
             // المشغل الصغير: السحب يبدأ يتبع إصبعك من أول حركة (نفس الأندرويد)
             // ملء الشاشة: المشغل ملفوف (rotationEffect) فنقيس السحب بإحداثياته هو، مو الشاشة
@@ -202,16 +196,14 @@ struct PlayerOverlay: View {
             }
             .onEnded { d in
                 let dx = d.translation.width, dy = d.translation.height
-                if !compact, let m = dragMode {
-                    dragMode = nil
-                    if m == .dismiss {
-                        if dy > 110 || d.predictedEndTranslation.height > 260 {
-                            (onDismissDrag ?? onFullscreen)()
-                            withAnimation(.calm(.smooth(duration: 0.55))) { pc.dismissDy = 0 }
-                        } else {
-                            withAnimation(.calm(.spring(duration: 0.5, bounce: 0.12))) { pc.dismissDy = 0 }
-                        }
-                    } else { hideAdjustSoon() }
+                if !compact, dismissing {
+                    dismissing = false
+                    if dy > 110 || d.predictedEndTranslation.height > 260 {
+                        (onDismissDrag ?? onFullscreen)()
+                        withAnimation(.calm(.smooth(duration: 0.55))) { pc.dismissDy = 0 }
+                    } else {
+                        withAnimation(.calm(.spring(duration: 0.5, bounce: 0.12))) { pc.dismissDy = 0 }
+                    }
                     return
                 }
                 if draggingUp {
@@ -237,8 +229,8 @@ struct PlayerOverlay: View {
 
             .onChange(of: touching) { _, t in
                 // السحبة انقطعت بدون نهاية: الفيديو كان يبقى نازل بنص الشاشة
-                guard !t, dragMode != nil else { return }
-                dragMode = nil
+                guard !t, dismissing else { return }
+                dismissing = false
                 withAnimation(.calm(.spring(duration: 0.5, bounce: 0.12))) { pc.dismissDy = 0 }
             }
 
@@ -274,20 +266,6 @@ struct PlayerOverlay: View {
             }
         }
         .background { VolumeHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false) }
-        .overlay {
-            if let a = adjust {
-                HStack {
-                    if a.volume { Spacer(minLength: 0) }
-                    AdjustHUD(icon: a.volume ? (a.value <= 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill") : "sun.max.fill", value: a.value)
-                    if !a.volume { Spacer(minLength: 0) }
-                }
-                .padding(.horizontal, 34)
-                .environment(\.layoutDirection, .leftToRight)
-                .allowsHitTesting(false)
-                .transition(.opacity)
-            }
-        }
-        .animation(.calm(.smooth(duration: 0.4)), value: adjust == nil)
         .overlay(alignment: .top) {
             if let toast {
                 Text(toast).font(.footnote.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9)
@@ -1169,32 +1147,15 @@ struct PlayerOverlay: View {
 
     // MARK: عناصر صغيرة
 
-    /// سحب بملء الشاشة: يتحدد من أول حركة عمودية — حافة يسار إضاءة، حافة يمين صوت، الوسط لتحت إغلاق (والفيديو يتبع إصبعك)
+    /// سحب بملء الشاشة: أول حركة واضحة لتحت = الفيديو يتبع إصبعك
     private func fsDragChanged(_ d: DragGesture.Value) {
         let dx = d.translation.width, dy = d.translation.height
-        if dragMode == nil {
-            guard abs(dy) > abs(dx) else { return }
-            let x = d.startLocation.x, w = max(zone.width, 1)
-            _ = x; _ = w                                     // جوانب الإضاءة والصوت انشالت: الصوت بزر فوق بس
-            if dy > 0 && !showEpisodes && !showChannels && menu == nil { dragMode = .dismiss }
-            else { return }
-            adjustTask?.cancel()
+        if !dismissing {
+            guard dy > abs(dx), !showEpisodes, !showChannels, menu == nil else { return }
+            dismissing = true
         }
-        switch dragMode {
-        case .brightness, .volume:
-            let v = min(1, max(0, dragBase - dy / max(zone.height * 0.6, 160)))
-            if dragMode == .volume { SystemVolume.shared.set(Float(v)) } else { ScreenLevel.setBrightness(v) }
-            adjust = (dragMode == .volume, v)
-        case .dismiss:
-            var t = Transaction(); t.disablesAnimations = true
-            withTransaction(t) { pc.dismissDy = max(0, dy) }
-        case nil: break
-        }
-    }
-
-    private func hideAdjustSoon() {
-        adjustTask?.cancel()
-        adjustTask = Task { try? await Task.sleep(for: .milliseconds(900)); if !Task.isCancelled { adjust = nil } }
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { pc.dismissDy = max(0, dy) }
     }
 
     private func tapZone(_ side: Int) -> some View {
@@ -1802,7 +1763,7 @@ struct FullscreenPlayer: View {
             let a: Double = o == .landscapeRight ? -90 : 90
             if a != angle { withAnimation(.calm(.smooth(duration: 0.5))) { angle = a } }
         }
-        .onDisappear { ScreenLevel.restore(); pc.dismissDy = 0 }
+        .onDisappear { pc.dismissDy = 0 }
         .onAppear {
             pc.dismissDy = 0
             // اتجاه اللفة حسب مسكة الجوال
@@ -2062,35 +2023,6 @@ struct VolumeHost: UIViewRepresentable {
     func updateUIView(_ v: MPVolumeView, context: Context) { SystemVolume.shared.host = v }
 }
 
-struct VolumeCapsule: View {
-    @State private var vol: Float = AVAudioSession.sharedInstance().outputVolume
-    var body: some View {
-        HStack(spacing: 12) {
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.3))
-                    Capsule().fill(.white).frame(width: max(7, g.size.width * CGFloat(vol)))
-                }
-                .frame(height: 7).frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { d in
-                    let x = Float(min(max(d.location.x / max(g.size.width, 1), 0), 1))
-                    vol = x; SystemVolume.shared.set(x)
-                })
-            }
-            .frame(height: 34)
-            Image(systemName: vol <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 17, weight: .semibold)).frame(width: 26)
-        }
-        .padding(.horizontal, 18).frame(width: 210, height: 46)
-        .playerGlass(23)
-        .background { VolumeHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false) }
-        .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { vol = $0 }
-        .accessibilityLabel(String(localized: "مستوى الصوت"))
-    }
-}
-
-
 /// يعرف لو القائمة بأولها (للسحب لتحت = قفل اللوحة) — iOS 18+، وقبلها تبقى «بأولها» دايم
 private struct AtTopReader: ViewModifier {
     @Binding var atTop: Bool
@@ -2098,41 +2030,5 @@ private struct AtTopReader: ViewModifier {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y <= $0.contentInsets.top + 1 } action: { _, v in atTop = v }
         } else { content }
-    }
-}
-
-
-// MARK: - سحب الحافة: إضاءة وصوت
-
-/// مؤشر عمودي زجاجي يطلع وأنت تسحب على الحافة
-struct AdjustHUD: View {
-    let icon: String
-    let value: CGFloat
-    var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(height: 18)
-            ZStack(alignment: .bottom) {
-                Capsule().fill(.white.opacity(0.3))
-                Capsule().fill(.white).frame(height: max(6, 110 * value))
-            }
-            .frame(width: 6, height: 110)
-        }
-        .padding(.vertical, 14).padding(.horizontal, 13)
-        .foregroundStyle(.white)
-        .playerGlass(22)
-    }
-}
-
-/// إضاءة الشاشة: نرجعها لقيمتها الأصلية لما تطلع من المشغل
-@MainActor enum ScreenLevel {
-    private static var original: CGFloat?
-    static func setBrightness(_ v: CGFloat) {
-        if original == nil { original = UIScreen.main.brightness }
-        UIScreen.main.brightness = min(1, max(0, v))
-    }
-    static func restore() {
-        guard let o = original else { return }
-        UIScreen.main.brightness = o
-        original = nil
     }
 }

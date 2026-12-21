@@ -3845,9 +3845,6 @@ struct SettingsView: View {
                         Text(PlayerController.lastDetail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
-                if !PlayerController.lastServer.isEmpty {
-                    LabeledContent("رد السيرفر خلال") { Text(PlayerController.lastServer).monospacedDigit() }
-                }
                 LabeledContent("المطور") { Text(verbatim: "Hamzah Aldini").environment(\.layoutDirection, .leftToRight) }
             } header: {
                 Text(verbatim: "URROX PLAYER")

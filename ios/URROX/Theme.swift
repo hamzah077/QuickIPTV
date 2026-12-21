@@ -380,7 +380,7 @@ extension View {
     func playerGlass(_ radius: CGFloat = 999, tint: Color = .clear) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(.clear.tint(tint), in: .rect(cornerRadius: radius))
+            modifier(PlayerGlass(radius: radius, tint: tint))
         } else {
             self.glass(radius)
         }
@@ -456,3 +456,17 @@ struct HoloPill: View {
         Capsule().fill(.white).allowsHitTesting(false)
     }
 }
+
+#if compiler(>=6.2)
+/// زجاج المشغل شفاف فوق الفيديو؛ مع «تقليل الشفافية» أو «زيادة التباين» يصير معتم عشان الأزرار تنقرأ فوق مشهد فاتح
+@available(iOS 26.0, *)
+private struct PlayerGlass: ViewModifier {
+    let radius: CGFloat
+    let tint: Color
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
+        content.glassEffect(opaque || contrast == .increased ? .regular.tint(.black.opacity(0.6)) : .clear.tint(tint), in: .rect(cornerRadius: radius))
+    }
+}
+#endif

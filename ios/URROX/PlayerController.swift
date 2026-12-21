@@ -184,7 +184,6 @@ final class PlayerController {
         startAt = Date()
         PersistentStream.clearRejected()
         Downloads.shared.playback(remote: !r.url.isFileURL)       // اتصال واحد: التحميلات توقف لين تخلص المشاهدة
-        Self.probeServer(r)
         stopMPV()
         // اخترت المحرك بنفسك من الإعدادات؟ (الملفات المحملة بالجهاز كذلك)
         if Self.enginePref != "auto" { playMPV(r); return }
@@ -462,28 +461,6 @@ final class PlayerController {
         case let (a?, nil): return a > 2.5 ? .mpv : .av
         case let (nil, m?): return m > 4 ? .av : .mpv
         default: return memo(r)
-        }
-    }
-
-    /// كم ياخذ السيرفر يرد على أول طلب (بدون المشغل): نعرف البطء من السيرفر ولا من المشغل
-    static var lastServer: String {
-        get { UserDefaults.standard.string(forKey: "lastServer") ?? "" }
-        set { UserDefaults.standard.set(newValue, forKey: "lastServer") }
-    }
-    private static func probeServer(_ r: PlayRequest) {
-        return          // موقوف: طلب إضافي بنفس لحظة التشغيل = اتصال ثاني (السيرفرات تسمح بواحد)
-        guard !r.url.isFileURL else { return }
-        var q = URLRequest(url: r.url, timeoutInterval: 30)
-        q.setValue("bytes=0-1", forHTTPHeaderField: "Range")
-        q.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
-        let t0 = Date()
-        Task.detached {
-            let res = try? await URLSession.shared.data(for: q)
-            let secs = Date().timeIntervalSince(t0)
-            let code = (res?.1 as? HTTPURLResponse)?.statusCode ?? 0
-            await MainActor.run {
-                PlayerController.lastServer = res == nil ? String(format: "ما رد خلال %.0f ث", secs) : String(format: "%.1f ث (رمز %d)", secs, code)
-            }
         }
     }
 
