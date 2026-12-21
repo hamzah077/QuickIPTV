@@ -127,7 +127,7 @@ final class QATests: XCTestCase {
     func search(_ q: String, open: String) {
         let f = app.textFields.firstMatch
         if !(f.exists && f.isHittable) { tab(4) }          // البحث مفتوح أصلا؟ الشريط السفلي مخفي
-        guard f.waitForExistence(timeout: 8) else { check(false, "خانة البحث"); return }
+        guard f.waitForExistence(timeout: 8) else { check(false, "خانة البحث (آخر نبضة قبل \(Int(Date().timeIntervalSince1970 - num("t"))) ث، path=\(Int(num("path"))))"); return }
         let x = btn("مسح").exists ? btn("مسح") : btn("Clear")
         if x.exists { x.tap() } else { f.tap() }
         pause(0.8); f.typeText(q); pause(2.5)
@@ -287,7 +287,7 @@ final class QATests: XCTestCase {
         for (q, o) in [("Sintel", "Sintel"), ("Cosmos", "Cosmos"), ("Tears", "Tears"), ("Bunny", "Big Buck"), ("Sintel", "Sintel"), ("Elephants", "Elephants")] {
             search(q, open: o); tap(btn("رجوع"), 3); pause(1.6)
         }
-        check(num("path") == 0, "رجعنا للبحث بعد ٦ مرات")
+        check(num("path") == 0 && Date().timeIntervalSince1970 - num("t") < 5, "رجعنا للبحث بعد ٦ مرات")
     }
 
     // MARK: 07 التحميلات
@@ -302,7 +302,7 @@ final class QATests: XCTestCase {
         check(dl("movie:1003") == "failed", "تحميل مرفوض (403) = فشل، مو «محمل» (الحالة: \(dl("movie:1003")))")
         app.terminate(); mode(["rate": 1_500_000]); launch(); ready()
         search("Bunny", open: "Big Buck"); tap(btn("تحميل"))
-        check(wait(8) { self.dl("movie:1002") == "running" }, "التحميل بدأ"); pause(2)
+        check(wait(8) { self.dl("movie:1002") == "running" }, "التحميل بدأ (\(dl("movie:1002")) \(str("dlerr")))"); pause(2)
         tap(btnHas("جار التحميل")); check(wait(6) { self.dl("movie:1002") == "paused" }, "إيقاف مؤقت")
         tap(btnHas("التحميل متوقف")); check(wait(60) { self.dl("movie:1002") == "done" }, "استكمال حتى النهاية (\(dl("movie:1002")))")
         mode(["media": "down", "api_down": true]); play()

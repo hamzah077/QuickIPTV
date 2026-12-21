@@ -49,6 +49,7 @@ import SwiftUI
             "favs": Array(m.favs), "account": m.current?.name ?? "", "err": m.error ?? "",
             "mem": Int(info.phys_footprint / 1_048_576), "worst": link.worst, "stall": link.total, "stalls": link.gaps.count,
             "downloads": Downloads.shared.items.map { ["key": $0.key, "status": $0.status, "got": $0.received] as [String: Any] },
+            "tab": String(describing: DetailsNav.currentTab), "dlerr": UserDefaults.standard.string(forKey: "qaDlErr") ?? "",
             "path": (DetailsNav.shared.paths.values.map(\.count).max() ?? 0)]
         if let d = try? JSONSerialization.data(withJSONObject: o) { try? d.write(to: URL(fileURLWithPath: "/tmp/qa_app.json"), options: .atomic) }
     }

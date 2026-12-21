@@ -10,7 +10,7 @@ jobs:
   qa:
     runs-on: macos-15
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { shard: [A, B, C, D, E] } }
+    strategy: { fail-fast: false, matrix: { shard: [A, B, C, E] } }
     steps:
       - uses: actions/checkout@v4
       - name: Plan
@@ -76,6 +76,23 @@ jobs:
           print("big",big[1],big[0]); print("small",small[1],small[0])
           PY
           cat /tmp/devs
+          # مراقب التعليق: الواجهة ما كتبت حالتها ٨ ثواني والتطبيق شغال بالمقدمة = نطبع وين معلقة (نص فقط)
+          cat > /tmp/watch.py <<'PY'
+          import json,os,re,subprocess,time
+          n=0; last=0
+          while n<4:
+              time.sleep(2)
+              try: t=json.load(open('/tmp/qa_app.json'))['t']
+              except Exception: continue
+              p=subprocess.run('pgrep -x URROX',shell=True,capture_output=True,text=True).stdout.split()
+              if not p or time.time()-t<8 or t==last or time.time()-t>120: continue
+              last=t; o=subprocess.run(['sample',p[-1],'1','-mayDie'],capture_output=True,text=True).stdout
+              i=max(o.find('Thread_'),0)
+              L=[re.sub(r'\s+',' ',l) for l in o[i:].split('\n')[:400]]; j=next((k for k,l in enumerate(L[1:],1) if 'Thread_' in l),len(L))
+              K=[l[:170] for l in L[:j] if 'URROX' in l or 'mach_msg' in l or 'Layout' in l][:40]
+              open('/tmp/hang.txt','a').write(f'HANG stale={time.time()-t:.0f}s lines={j}\n'+'\n'.join(L[:6]+K+L[max(j-14,6):j])[:6000]+'\n'); n+=1
+          PY
+          rm -f /tmp/hang.txt; nohup python3 /tmp/watch.py >/dev/null 2>&1 &
           run() { # device tests look
             U=$(grep "^$1 " /tmp/devs | cut -d' ' -f2); N=$(grep "^$1 " /tmp/devs | cut -d' ' -f3-); echo "=== $N | $3 | $2"
             xcrun simctl boot $U 2>/dev/null || true; xcrun simctl bootstatus $U -b >/dev/null
@@ -92,6 +109,7 @@ jobs:
           if [ -n "$BIG" ]; then run big "$BIG" dark; fi
           if [ -n "$SMALL" ]; then run small "$SMALL" light; fi
           echo "--- server stats"; cut -c1-1800 /tmp/qa_stats.json; echo
+          echo "--- hangs"; cat /tmp/hang.txt 2>/dev/null || echo none; echo "--- media log"; tail -40 /tmp/qa_media.log 2>/dev/null
           echo "--- crashes"; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i urrox || echo none
           for f in $(ls ~/Library/Logs/DiagnosticReports/URROX-* 2>/dev/null | head -2); do python3 -c "
           import json,sys

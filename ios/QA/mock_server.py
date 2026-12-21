@@ -77,6 +77,7 @@ class H(BaseHTTPRequestHandler):
         with lock:
             stats["media"] += 1; stats["active"] += 1; conns[id(self)] = t0; stats["max_active"] = max(stats["max_active"], stats["active"])
             stats["ranges"] = (stats["ranges"] + [f"{path.rsplit('/', 1)[-1]} {self.headers.get('Range')}"])[-60:]; flush()
+        sent, end = 0, "full"
         try:
             if kind in ("403", "500"): return self.out(b"", code=int(kind))
             if kind == "down": self.close_connection = True; return
@@ -87,22 +88,23 @@ class H(BaseHTTPRequestHandler):
                 self.send_response(206); self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
             else: self.send_response(200)
             self.send_header("Content-Type", ct); self.send_header("Accept-Ranges", "bytes"); self.send_header("Content-Length", str(b - a + 1)); self.end_headers()
-            rate = m.get("rate", 2_000_000); step = 65536; sent = 0
+            rate = m.get("rate", 2_000_000); step = 65536
             with open(path, "rb") as f:
                 f.seek(a)
                 while sent < b - a + 1:
                     # التطبيق قفل الاتصال؟ نعرف على طول (بدون ما ننتظر فشل الكتابة)
-                    if select.select([self.connection], [], [], 0)[0] and self.connection.recv(1, socket.MSG_PEEK) == b"": self.close_connection = True; return
+                    if select.select([self.connection], [], [], 0)[0] and self.connection.recv(1, socket.MSG_PEEK) == b"": self.close_connection = True; end = "client-closed"; return
                     d = f.read(min(step, b - a + 1 - sent))
                     if not d: break
                     self.wfile.write(d); sent += len(d); stats["bytes"] += len(d); time.sleep(len(d) / rate)
                     if kind == "cut" and sent > 400_000: self.close_connection = True; return
-        except (BrokenPipeError, ConnectionResetError, TimeoutError): self.close_connection = True
+        except (BrokenPipeError, ConnectionResetError, TimeoutError) as e: self.close_connection = True; end = type(e).__name__
         finally:
             with lock:
                 stats["active"] -= 1; conns.pop(id(self), None)
                 for t in conns.values(): stats["overlap_ms"] = max(stats["overlap_ms"], int((time.time() - max(t, t0)) * 1000))
                 flush()
+                open("/tmp/qa_media.log", "a").write(f"{t0:.1f} +{time.time() - t0:.1f}s {path[-11:]} {self.headers.get('Range')} mode={m} sent={sent} {end} UA={(self.headers.get('User-Agent') or '')[:24]}\n")
 
     def do_HEAD(self): self.do_GET()
     def do_PUT(self):

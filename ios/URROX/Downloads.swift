@@ -234,6 +234,9 @@ extension Downloads: URLSessionDownloadDelegate {
         let id = t.taskIdentifier
         // لازم ننقل الملف هنا قبل ما النظام يحذفه
         let moved = bad ? nil : Downloads.moveFile(loc, key: k, url: url)
+        #if DEBUG
+        if moved == nil { UserDefaults.standard.set("http \(http?.statusCode ?? -1) \(http?.mimeType ?? "-")", forKey: "qaDlErr") }
+        #endif
         MainActor.assumeIsolated {
             if let m = moved { self.finished(k, file: m.0, size: m.1) } else { self.failed(k, task: id, resume: nil) }
         }
@@ -243,6 +246,9 @@ extension Downloads: URLSessionDownloadDelegate {
         guard let k = t.taskDescription, let error else { return }
         let resume = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
         let id = t.taskIdentifier
+        #if DEBUG
+        UserDefaults.standard.set("\((error as NSError).domain) \((error as NSError).code)", forKey: "qaDlErr")
+        #endif
         MainActor.assumeIsolated { self.failed(k, task: id, resume: resume) }
     }
 
