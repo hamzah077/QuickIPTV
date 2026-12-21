@@ -63,27 +63,35 @@ final class AppModel {
     func runUpdate() async {
         guard let api, let acc = current, !updating else { updFull = false; return }
         updating = true
+        // غيّرت الحساب والتحديث شغال؟ قوائم الحساب القديم ما تنحط على الجديد
+        let mine = { @MainActor [weak self] in self?.current?.id == acc.id }
         for i in updSteps.indices { updSteps[i].state = 0; updSteps[i].frac = 0; updSteps[i].bytes = 0; updSteps[i].count = 0 }
         await step(0) { p in
             async let c = api.liveCategories(); let v = try await api.liveStreams(progress: p)
             let cats = (try? await c) ?? []
-            await MainActor.run { if !cats.isEmpty { self.liveCats = cats.uniqued() }; if !v.isEmpty { self.channels = ChannelLogos.apply(v.uniqued()) } }
+            let withLogos = ChannelLogos.apply(v.uniqued())
+            await MainActor.run { guard mine() else { return }; if !cats.isEmpty { self.liveCats = cats.uniqued() }; if !v.isEmpty { self.channels = withLogos } }
             return v.count
         }
         await step(1) { p in
             async let c = api.vodCategories(series: false); let v = try await api.movies(progress: p).sorted { $0.added > $1.added }
             let cats = (try? await c) ?? []
-            await MainActor.run { if !cats.isEmpty { self.movieCats = cats }; if !v.isEmpty { self.movies = v } }
+            await MainActor.run { guard mine() else { return }; if !cats.isEmpty { self.movieCats = cats }; if !v.isEmpty { self.movies = v } }
             return v.count
         }
         await step(2) { p in
             async let c = api.vodCategories(series: true); let v = try await api.series(progress: p).sorted { $0.added > $1.added }
             let cats = (try? await c) ?? []
-            await MainActor.run { if !cats.isEmpty { self.seriesCats = cats }; if !v.isEmpty { self.seriesList = v } }
+            await MainActor.run { guard mine() else { return }; if !cats.isEmpty { self.seriesCats = cats }; if !v.isEmpty { self.seriesList = v } }
             return v.count
         }
         updating = false
-        guard current?.id == acc.id else { return }
+        guard current?.id == acc.id else {
+            // الحساب الجديد انتظر هالتحديث (loadAll ما تشتغل والتحديث شغال): نحمل قوائمه الحين
+            updFull = false; updPopup = false
+            await loadAll()
+            return
+        }
         if updSteps.contains(where: { $0.state == 2 }) { markUpdated(acc.id) }
         let c = ContentCache(liveCats: liveCats, channels: channels, movieCats: movieCats, movies: movies, seriesCats: seriesCats, seriesList: seriesList)
         let file = ContentCache.url(acc.id)
@@ -125,9 +133,12 @@ final class AppModel {
     }
 
     func open(_ a: Account) {
+        // آخر تغييرات السجل (مؤجلة ثانية) تنحفظ للحساب القديم قبل ما نبدل — كانت تضيع مع التبديل السريع
+        if historySave != nil { flushHistory() }
         currentId = a.id
         UserDefaults.standard.set(currentId, forKey: "current")
         api = Xtream(a)
+        historyOwner = a.id
         history = Persist.load("history:\(a.id)") ?? []
         favs = Set(Persist.load("favs:\(a.id)") ?? [String]())
         liveCats = []; channels = []; movieCats = []; movies = []; seriesCats = []; seriesList = []
@@ -155,21 +166,41 @@ final class AppModel {
 
     func removeAccount(_ a: Account) {
         accounts.removeAll { $0.id == a.id }
-        if currentId == a.id { if let f = accounts.first { open(f) } else { currentId = ""; api = nil } }
+        if currentId == a.id { if let f = accounts.first { open(f) } else {
+            historySave?.cancel(); historySave = nil; historyOwner = ""
+            currentId = ""; api = nil; history = []; favs = []
+        } }
         saveAccounts()
     }
 
     /// يحمل القوائم (مرة وحدة) — بالخلفية
+    /// طلب واحد لكل حساب: التبديل كان يحمل المكتبة مرتين بنفس الوقت (من الزر ومن الصفحة) = ضعف الطلبات على السيرفر
     func loadAll(force: Bool = false) async {
+        guard let id = current?.id else { return }
+        if let t = loadTasks[id] { await t.value; return }
+        let t = Task { await performLoad(force: force) }
+        loadTasks[id] = t
+        await t.value
+        loadTasks[id] = nil
+    }
+    @ObservationIgnored private var loadTasks: [String: Task<Void, Never>] = [:]
+
+    private func performLoad(force: Bool) async {
         guard let api, let acc = current, !updating, !updFull, force || channels.isEmpty || movies.isEmpty else { return }
         error = nil
         let file = ContentCache.url(acc.id)
 
         // ١) اللي محفوظ بالجهاز يطلع على طول (بدون انتظار السيرفر)
         if channels.isEmpty && movies.isEmpty && seriesList.isEmpty,
-           let c = await Task.detached(priority: .userInitiated, operation: { ContentCache.read(file) }).value {
+           let c = await Task.detached(priority: .userInitiated, operation: { () -> ContentCache? in
+               // التكرار والشعارات (تعابير نمطية لآلاف القنوات) بالخلفية — كانت على الواجهة وتعلقها أول ما يفتح التطبيق
+               ChannelLogos.loadSaved()
+               return ContentCache.read(file).map(Self.prepared)
+           }).value, current?.id == acc.id, channels.isEmpty && movies.isEmpty && seriesList.isEmpty {
             apply(c)
+            Guide.shared.warm(channels)
         }
+        guard current?.id == acc.id else { return }
         let hadCache = !(channels.isEmpty && movies.isEmpty)
         loading = !hadCache
         // عندنا نسخة محفوظة وما جا موعد التحديث التلقائي: ما نطلب من السيرفر
@@ -178,7 +209,7 @@ final class AppModel {
         // ٢) من السيرفر بالخلفية: كل قائمة تطلع أول ما توصل (ما ننتظر الكل)
         await withTaskGroup(of: ContentPart.self) { g in
             g.addTask { .liveCats((try? await api.liveCategories()) ?? []) }
-            g.addTask { .channels((try? await api.liveStreams()) ?? []) }
+            g.addTask { .channels(ChannelLogos.apply(((try? await api.liveStreams()) ?? []).uniqued())) }
             g.addTask { .movieCats((try? await api.vodCategories(series: false)) ?? []) }
             g.addTask { .movies(((try? await api.movies()) ?? []).sorted { $0.added > $1.added }) }
             g.addTask { .seriesCats((try? await api.vodCategories(series: true)) ?? []) }
@@ -187,7 +218,7 @@ final class AppModel {
                 guard current?.id == acc.id else { continue }            // غيرت الحساب بالنص؟ نتجاهل
                 switch part {                                            // فاضي = فشل الطلب: نخلي المحفوظ
                 case .liveCats(let v): if !v.isEmpty { liveCats = v.uniqued() }
-                case .channels(let v): if !v.isEmpty { channels = ChannelLogos.apply(v.uniqued()) }
+                case .channels(let v): if !v.isEmpty { channels = v }
                 case .movieCats(let v): if !v.isEmpty { movieCats = v }
                 case .movies(let v): if !v.isEmpty { movies = v }
                 case .seriesCats(let v): if !v.isEmpty { seriesCats = v }
@@ -196,12 +227,13 @@ final class AppModel {
                 if loading && (!channels.isEmpty || !movies.isEmpty || !seriesList.isEmpty) { loading = false }
             }
         }
+        guard current?.id == acc.id else { return }
         loading = false
         SearchNorm.warm(channels.map(\.name) + movies.map(\.name) + seriesList.map(\.name))   // أول بحث يكون سريع
-        guard current?.id == acc.id else { return }
         if channels.isEmpty && movies.isEmpty && seriesList.isEmpty { error = String(localized: "تعذر تحميل المحتوى. تأكد من الاتصال والاشتراك."); return }
 
         markUpdated(acc.id)
+        Guide.shared.warm(channels)
         // ٣) نحفظ نسخة بالجهاز للمرة الجاية (بالخلفية)
         let c = ContentCache(liveCats: liveCats, channels: channels, movieCats: movieCats, movies: movies, seriesCats: seriesCats, seriesList: seriesList)
         Task.detached(priority: .utility) { ContentCache.write(c, file) }
@@ -210,15 +242,21 @@ final class AppModel {
     /// شعارات القنوات (iptv-org): الفهرس المحفوظ أول، ولو تحدث من النت نطبقه على القنوات اللي معنا
     func refreshChannelLogos() {
         Task {
-            await ChannelLogos.prepare()
-            if !channels.isEmpty { channels = ChannelLogos.apply(channels) }
+            guard await ChannelLogos.prepare(), !channels.isEmpty else { return }      // ما تغير الفهرس = القنوات طبقناه عليها وقت التحميل
+            let list = channels
+            let out = await Task.detached(priority: .utility) { ChannelLogos.apply(list) }.value
+            if channels.count == list.count, channels.first?.id == list.first?.id, out != list { channels = out }
         }
     }
 
     private func apply(_ c: ContentCache) {
-        // المحفوظ من نسخ قديمة ممكن فيه تكرار
-        liveCats = c.liveCats.uniqued(); channels = ChannelLogos.apply(c.channels.uniqued()); movieCats = c.movieCats.uniqued()
-        movies = c.movies.uniqued(); seriesCats = c.seriesCats.uniqued(); seriesList = c.seriesList.uniqued()
+        liveCats = c.liveCats; channels = c.channels; movieCats = c.movieCats
+        movies = c.movies; seriesCats = c.seriesCats; seriesList = c.seriesList
+    }
+    /// المحفوظ من نسخ قديمة ممكن فيه تكرار (بالخلفية)
+    nonisolated private static func prepared(_ c: ContentCache) -> ContentCache {
+        ContentCache(liveCats: c.liveCats.uniqued(), channels: ChannelLogos.apply(c.channels.uniqued()), movieCats: c.movieCats.uniqued(),
+                     movies: c.movies.uniqued(), seriesCats: c.seriesCats.uniqued(), seriesList: c.seriesList.uniqued())
     }
 
     // MARK: المفضلة
@@ -254,6 +292,8 @@ final class AppModel {
     // MARK: السجل
     /// حفظ السجل: مؤجل ثانية ويتجمع (بدال ترميز وكتابة 200 عنصر على الواجهة مع كل ضغطة تشغيل وكل 10 ثواني)
     @ObservationIgnored private var historySave: Task<Void, Never>?
+    /// صاحب السجل اللي بالذاكرة (مو «الحساب الحالي»: وقت الحذف/التبديل يكون تغير)
+    @ObservationIgnored private var historyOwner = ""
     private func saveHistory() {
         historySave?.cancel()
         historySave = Task { @MainActor [weak self] in
@@ -265,7 +305,7 @@ final class AppModel {
     /// يحفظ على طول (التطبيق راح للخلفية)
     func flushHistory() {
         historySave?.cancel(); historySave = nil
-        if let a = current { Persist.save("history:\(a.id)", history) }
+        if !historyOwner.isEmpty { Persist.save("history:\(historyOwner)", history) }
     }
 
     /// السجل: حذف (ضغط مطول). المسلسل ينحذف كامل (السجل يعرضه سطر واحد).
@@ -382,8 +422,10 @@ final class AppModel {
     func applyBackup(_ b: HistoryBackup) -> Int {
         let n = mergeHistory(b.history)
         if let f = b.favs, let a = current {
+            for k in f where !favs.contains(k) { SyncService.shared.touchFav(k) }      // للمزامنة: الاسترجاع أحدث من حذف قديم
             favs.formUnion(f)
             Persist.save("favs:\(a.id)", Array(favs))
+            SyncService.shared.kick()
         }
         if let d = b.settings?["autoUpdDays"].flatMap(Int.init) { autoUpdateDays = d }
         return n
@@ -395,6 +437,13 @@ final class AppModel {
         var byKey: [String: HistoryItem] = [:]
         for h in history { byKey[h.key] = h }
         var added = 0
+        // استرجعت شي كنت حاذفه؟ وقته يصير بعد الحذف (بنفس الترتيب) — كانت المزامنة تحذفه من جديد بعد ثواني
+        let tombs = historyTombs
+        var bump = 0.0
+        let items = items.sorted { $0.ts < $1.ts }.map { h -> HistoryItem in
+            guard let t = tombs[h.key], h.ts.timeIntervalSince1970 <= t else { return h }
+            var h = h; bump += 0.01; h.ts = Date(timeIntervalSince1970: t + 1 + bump); return h
+        }
         for h in items {
             if let old = byKey[h.key] { if h.ts > old.ts { byKey[h.key] = h } }
             else { byKey[h.key] = h; added += 1 }

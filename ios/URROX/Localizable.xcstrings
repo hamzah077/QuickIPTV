@@ -1749,7 +1749,7 @@
         }
       }
     },
-    "فشل — اضغط إعادة المحاولة المحاولة المحاولة": {
+    "فشل — اضغط إعادة المحاولة": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3485,6 +3485,476 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't load details — Try again"
+          }
+        }
+      }
+    },
+    "مزامنة مباشرة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Sync"
+          }
+        }
+      }
+    },
+    "مزامنة الآن": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Now"
+          }
+        }
+      }
+    },
+    "لاحقا": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Later"
+          }
+        }
+      }
+    },
+    "صارت المزامنة مباشرة بين كل أجهزتك: أي حذف أو إضافة أو مشاهدة ينتقل فورا. زامن الآن عشان ينتقل سجل المشاهدة القديم للنظام الجديد.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync is now live across all your devices: anything you add, delete or watch updates right away. Sync now to bring over your old watch history."
+          }
+        }
+      }
+    },
+    "كل القنوات": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Channels"
+          }
+        }
+      }
+    },
+    "الأخيرة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
+          }
+        }
+      }
+    },
+    "المجموعة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collection"
+          }
+        }
+      }
+    },
+    "%lld أفلام · هذا الجزء %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld movies · This is part %2$lld"
+          }
+        }
+      }
+    },
+    "%lld أفلام": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld movies"
+          }
+        }
+      }
+    },
+    "ما فيه عمليات بحث سابقة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recent searches"
+          }
+        }
+      }
+    },
+    "قناة %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel %lld"
+          }
+        }
+      }
+    },
+    "عرض التفاصيل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Details"
+          }
+        }
+      }
+    },
+    "حذف سجل المشاهدة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Watch History"
+          }
+        }
+      }
+    },
+    "حذف سجل المشاهدة كامل؟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all watch history?"
+          }
+        }
+      }
+    },
+    "حذف الكل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete All"
+          }
+        }
+      }
+    },
+    "ما يمكن التراجع عن الحذف، وينحذف من المزامنة أيضا.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This can’t be undone, and it’s removed from sync too."
+          }
+        }
+      }
+    },
+    "تشاهد هذا الجزء": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewing this one"
+          }
+        }
+      }
+    },
+    "غير متوفر": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available"
+          }
+        }
+      }
+    },
+    "رفض السيرفر الاتصال (الحساب أو حد الاتصالات). جرب بعد شوي.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the connection (account or connection limit). Try again shortly."
+          }
+        }
+      }
+    },
+    "من البداية": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From Beginning"
+          }
+        }
+      }
+    },
+    "إلى صفحة العمل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Details"
+          }
+        }
+      }
+    },
+    "التالية · م%lld، ح%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next · S%1$lld, E%2$lld"
+          }
+        }
+      }
+    },
+    "متابعة · م%lld، ح%lld · باقي %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume · S%1$lld, E%2$lld · %3$@ left"
+          }
+        }
+      }
+    },
+    "متابعة · باقي %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume · %@ left"
+          }
+        }
+      }
+    },
+    "إزالة من المتابعة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Continue Watching"
+          }
+        }
+      }
+    },
+    "ما فيه شي تكمله": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to continue"
+          }
+        }
+      }
+    },
+    "إلغاء الكتم": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute"
+          }
+        }
+      }
+    },
+    "مستوى الصوت": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
+    "عنوان الخادم أو الرمز (أو الصق رابط الاشتراك)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server address or code (or paste your subscription link)"
+          }
+        }
+      }
+    },
+    "جار البحث عن سيرفر شغّال… (يجرّب كل العناوين مع بعض)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding a working server… (trying all addresses at once)"
+          }
+        }
+      }
+    },
+    "اسم المستخدم: %@\nالخادم: %@\n%lld في السجل · %lld مفضلة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username: %1$@\nServer: %2$@\n%3$lld in history · %4$lld favorites"
+          }
+        }
+      }
+    },
+    "لا تحتوي النسخة على كلمة المرور — اكتبها ثم اضغط دخول.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This backup doesn’t include the password — type it, then tap Sign In."
+          }
+        }
+      }
+    },
+    "الرمز غير معروف — اكتب عنوان الخادم أو رمز صحيح": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown code — enter the server address or a valid code"
+          }
+        }
+      }
+    },
+    "تريلر": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trailer"
+          }
+        }
+      }
+    },
+    "تيزر": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teaser"
+          }
+        }
+      }
+    },
+    "مقطع": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clip"
+          }
+        }
+      }
+    },
+    "كواليس": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behind the Scenes"
+          }
+        }
+      }
+    },
+    "إيقاف الترجمة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off Captions"
+          }
+        }
+      }
+    },
+    "تشغيل الترجمة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn On Captions"
+          }
+        }
+      }
+    },
+    "تشغيل الصوت": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn On Sound"
+          }
+        }
+      }
+    },
+    "كتم الصوت": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute"
+          }
+        }
+      }
+    },
+    "ما رد أي سيرفر — تأكد من الاتصال أو جرّب بعد شوي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No server responded — check your connection or try again shortly"
+          }
+        }
+      }
+    },
+    "إظهار أزرار التشغيل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Playback Controls"
+          }
+        }
+      }
+    },
+    "إخفاء أزرار التشغيل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Playback Controls"
+          }
+        }
+      }
+    },
+    "حذف الحساب؟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Account?"
+          }
+        }
+      }
+    },
+    "يحذف «%@» وبيانات دخوله من التطبيق (لا يتأثر اشتراكك)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes “%@” and its sign-in details from the app (your subscription isn’t affected)"
+          }
+        }
+      }
+    },
+    "إعادة المحاولة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
           }
         }
       }

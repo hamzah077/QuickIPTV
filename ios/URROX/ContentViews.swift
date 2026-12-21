@@ -334,8 +334,11 @@ struct LiveView: View {
 
     /// آخر القنوات اللي شفتها (الأحدث أول)
     private var recentChannels: [Channel] {
+        // القنوات المطلوبة بس (كان يبني قاموس بكل القنوات مع كل رسمة)
+        let want = Set(model.history.lazy.filter { $0.type == "live" && $0.key.hasPrefix("live:") }.map { String($0.key.dropFirst(5)) })
+        guard !want.isEmpty else { return [] }
         var m: [String: Channel] = [:]
-        for c in model.channels where m[c.id] == nil { m[c.id] = c }
+        for c in model.channels where want.contains(c.id) && m[c.id] == nil { m[c.id] = c }
         var seen = Set<String>(), out: [Channel] = []
         for h in model.history where h.type == "live" && h.key.hasPrefix("live:") {
             guard let c = m[String(h.key.dropFirst(5))], seen.insert(c.id).inserted else { continue }
@@ -2129,12 +2132,9 @@ struct DetailsView: View {
                         Image(systemName: playing ? "waveform" : watched ? "checkmark" : "play.fill").font(.caption2)
                         if let h, h.dur > 0, h.pos > 30, !watched { ProgressLine(value: h.pos / h.dur, height: 4).frame(width: 46).clipShape(Capsule()) }
                         Text(verbatim: dur).font(.subheadline.monospacedDigit())
-                        Spacer()
-                        Menu {
-                            Button { playEpisode(e) } label: { Label("تشغيل", systemImage: "play.fill") }
-                            Button { if let r = episodeRequest(e) { Downloads.shared.start(r) } } label: { Label("تحميل", systemImage: "arrow.down.circle") }
-                        } label: { Image(systemName: "ellipsis").font(.body.weight(.bold)).frame(width: 36, height: 28).contentShape(Rectangle()) }
+                        Spacer(minLength: 44)          // مكان «···» (فوق البطاقة، مو داخل زرها)
                     }
+                    .frame(height: 28)
                     .foregroundStyle(.white.opacity(0.85))
                 }
                 .padding(16)
@@ -2147,6 +2147,18 @@ struct DetailsView: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
+        // القائمة كانت داخل زر البطاقة: ضغطتها أحيانا تشغل الحلقة، وقارئ الشاشة ما يوصل لها
+        .overlay(alignment: .bottomTrailing) {
+            Menu {
+                Button { playEpisode(e) } label: { Label("تشغيل", systemImage: "play.fill") }
+                Button { if let r = episodeRequest(e) { Downloads.shared.start(r) } } label: { Label("تحميل", systemImage: "arrow.down.circle") }
+            } label: {
+                Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .padding(.trailing, 12).padding(.bottom, 8)
+            .accessibilityLabel(String(localized: "المزيد"))
+        }
     }
 
     /// الآيباد: الحلقة كبطاقة — صورة ١٦:٩ (رقمها فوق وخط التقدم تحت) وتحتها العنوان والحالة
@@ -2701,16 +2713,20 @@ struct SearchView: View {
                 Text("ما فيه عمليات بحث سابقة").font(.subheadline).foregroundStyle(.secondary)
                     .padding(.horizontal, 18).padding(.top, 20)
             }
-            ForEach(Array(recent.enumerated()), id: \.element) { i, t in
+            ForEach(recent, id: \.self) { t in
                 HStack(spacing: 12) {
-                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary).frame(width: 24)
-                    Text(t).frame(maxWidth: .infinity, alignment: .leading)
-                    Button { recent.remove(at: i); saveRecent() } label: { Image(systemName: "xmark").font(.footnote).foregroundStyle(.secondary).frame(width: 32, height: 32) }
+                    Button { q = t; submit() } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary).frame(width: 24)
+                            Text(t).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: .infinity).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Button { recent.removeAll { $0 == t }; saveRecent() } label: { Image(systemName: "xmark").font(.footnote).foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityLabel(String(localized: "حذف"))
                 }
-                .padding(.horizontal, 18).frame(height: 46)
-                .contentShape(Rectangle())
-                .onTapGesture { q = t; submit() }
+                .padding(.leading, 18).padding(.trailing, 12).frame(height: 46)
                 Divider().padding(.leading, 54)
             }
         }
@@ -3714,6 +3730,8 @@ struct SettingsView: View {
     @State private var adding = false
     @State private var editing: Account?
     @State private var viewing: Account?
+    /// تأكيد قبل الحذف (سحبة وحدة كانت تمسح الحساب وبيانات دخوله على طول)
+    @State private var deleting: Account?
     /// مفتوحة كنافذة من تحت (الجوال): نافذة التحديث لازم تطلع داخلها عشان تبان فوقها
     var inSheet = false
     @AppStorage("enginePref") private var enginePref = "auto"
@@ -3742,7 +3760,7 @@ struct SettingsView: View {
                     }
                     .accessibilityHint("يفتح بيانات الحساب")
                     .swipeActions(edge: .trailing) {
-                        Button("حذف", role: .destructive) { model.removeAccount(a) }.tint(.red)     // أحمر (لون التطبيق العام كان يخليه أبيض)
+                        Button("حذف") { deleting = a }.tint(.red)     // أحمر (لون التطبيق العام كان يخليه أبيض)
                     }
                     .swipeActions(edge: .leading) {
                         if a.id != model.currentId {
@@ -3754,7 +3772,7 @@ struct SettingsView: View {
                         if a.id != model.currentId {
                             Button { model.open(a); Task { await model.loadAll(force: true) } } label: { Label("استخدام هذا الحساب", systemImage: "checkmark.circle") }
                         }
-                        Button(role: .destructive) { model.removeAccount(a) } label: { Label("حذف", systemImage: "trash") }
+                        Button(role: .destructive) { deleting = a } label: { Label("حذف", systemImage: "trash") }
                     }
                 }
                 Button { adding = true } label: { SettingsLabel("إضافة حساب", "plus", .green) }
@@ -3835,6 +3853,10 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .navigationTitle("الإعدادات")
         .alert("أعد فتح التطبيق لتتغير اللغة", isPresented: $langChanged) { Button("تم", role: .cancel) {} }
+        .confirmationDialog("حذف الحساب؟", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { a in
+            Button("حذف", role: .destructive) { model.removeAccount(a) }
+            Button("إلغاء", role: .cancel) {}
+        } message: { a in Text("يحذف «\(a.name)» وبيانات دخوله من التطبيق (لا يتأثر اشتراكك)") }
         .sheet(isPresented: $adding) { LoginView() }
         .sheet(item: $editing) { a in LoginView(edit: a) }
         .sheet(item: $viewing) { a in NavigationStack { AccountDetailsView(accountId: a.id) } }
@@ -3919,6 +3941,8 @@ private struct TrackScrolled: ViewModifier {
 struct CollectionSheet: View {
     let collection: TMDBCollection
     let current: Vod
+    /// الأجزاء الموجودة بالسيرفر (nil = لسا ندور)
+    @State private var found: [String: Vod]?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
@@ -3926,7 +3950,7 @@ struct CollectionSheet: View {
         NavigationStack {
             List {
                 ForEach(collection.parts) { p in
-                    let v = TMDB.match(p.title, year: p.year, in: model.movies)
+                    let v = found?[p.id]
                     let mine = v?.id == current.id
                     Button {
                         guard let v, !mine else { return }
@@ -3939,18 +3963,19 @@ struct CollectionSheet: View {
                                 Text(verbatim: p.title).font(.headline).lineLimit(2)
                                 Text(verbatim: p.year).font(.subheadline).foregroundStyle(Theme.muted)
                                 if mine { Text("تشاهد هذا الجزء").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
-                                else if v == nil { Text("غير متوفر").font(.caption).foregroundStyle(Theme.muted) }
+                                else if v == nil, found != nil { Text("غير متوفر").font(.caption).foregroundStyle(Theme.muted) }
                             }
                             Spacer()
                             if v != nil && !mine { Image(systemName: "chevron.forward").foregroundStyle(.secondary) }
                         }
-                        .opacity(v == nil ? 0.45 : 1)
+                        .opacity(v == nil && found != nil ? 0.45 : 1)
                     }
                     .buttonStyle(.plain)
                     .disabled(v == nil || mine)
                 }
             }
             .navigationTitle(Text(verbatim: collection.name))
+            .task { found = await TMDB.matches(collection.parts, in: model.movies) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("تم") { dismiss() } } }
         }

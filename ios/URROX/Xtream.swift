@@ -36,15 +36,21 @@ final class Xtream: @unchecked Sendable {
     }
 
     private var up: String {
-        let u = acc.username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? acc.username
-        let p = acc.password.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? acc.password
+        // «/» داخل الاسم أو كلمة المرور لازم تترمز، وإلا الرابط ينقسم غلط
+        let ok = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        let u = acc.username.addingPercentEncoding(withAllowedCharacters: ok) ?? acc.username
+        let p = acc.password.addingPercentEncoding(withAllowedCharacters: ok) ?? acc.password
         return "\(u)/\(p)"
     }
 
     /// المشغل فشل (الخادم خرب): نبدل لعنوان بديل. يرجع الرابط بالعنوان الجديد أو nil لو ما فيه بديل
     func switchHost(from url: URL) -> URL? {
         let s = url.absoluteString
-        let cur = hosts.first { s.hasPrefix($0) } ?? base
+        guard let cur = hosts.first(where: { s.hasPrefix($0 + "/") }) else {
+            // رابط محفوظ بالسجل من خادم قديم (تغير العنوان، أو من جهاز ثاني): نفس المسار على الخادم الحالي
+            guard let r = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath, r.count > 1 else { return nil }
+            return URL(string: base + r)
+        }
         guard hosts.count > 1, let i = hosts.firstIndex(of: cur) else { return nil }
         let next = hosts[(i + 1) % hosts.count]
         guard next != cur else { return nil }
@@ -95,16 +101,28 @@ final class Xtream: @unchecked Sendable {
         defer { Task { await RequestGate.shared.leave() } }
         do {
             let r = try await failover { h in try await apiOnce(h, action, extra, progress: progress) }
-            if cacheable { InfoCache.write(key, r) }
+            // نحفظ التفاصيل الصحيحة بس. رد فاضي ([] من سيرفر مشغول) كان ينحفظ ٢٤ ساعة = الصفحة بدون قصة ولا حلقات طول اليوم
+            if cacheable { if Self.usable(r) { InfoCache.write(key, r) } else { InfoCache.markFailed(key) } }
             return r
         } catch {
-            if cacheable, !(error is CancellationError) { InfoCache.markFailed(key) }
+            if cacheable, !Self.offline(error) { InfoCache.markFailed(key) }
             throw error
         }
     }
 
+    private static func usable(_ r: Any) -> Bool {
+        guard let o = r as? [String: Any] else { return false }
+        return !((o["info"] as? [String: Any]) ?? [:]).isEmpty || o["episodes"] != nil
+    }
+    /// ما فيه نت (الطلب ما وصل السيرفر أصلا) أو انلغى: ما نعتبره رفض — وإلا التفاصيل تبقى مقفلة ١٠ دقايق بعد ما يرجع النت
+    private static func offline(_ e: Error) -> Bool {
+        if e is CancellationError { return true }
+        guard let u = e as? URLError else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .cancelled, .internationalRoamingOff].contains(u.code)
+    }
+
     private func apiOnce(_ host: String, _ action: String?, _ extra: [String: String], progress: Progress?) async throws -> Any {
-        var c = URLComponents(string: "\(host)/player_api.php")!
+        guard var c = URLComponents(string: "\(host)/player_api.php") else { throw XError.badServer }
         var q = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
         if let action { q.append(URLQueryItem(name: "action", value: action)) }
         for (k, v) in extra { q.append(URLQueryItem(name: k, value: v)) }
@@ -169,7 +187,7 @@ final class Xtream: @unchecked Sendable {
 
     /// رد سيرفر واحد لتسجيل الدخول (يرمي خطأ لو ما رد، أو رد بشي مو حساب Xtream)
     private func loginData(_ host: String) async throws -> Data {
-        var c = URLComponents(string: "\(host)/player_api.php")!
+        guard var c = URLComponents(string: "\(host)/player_api.php") else { throw XError.badServer }
         c.queryItems = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
         c.percentEncodedQuery = Xtream.plusSafe(c.percentEncodedQuery)
         guard let url = c.url else { throw XError.badServer }
@@ -219,15 +237,25 @@ final class Xtream: @unchecked Sendable {
     /// معلومات المسلسل + الحلقات مرتبة حسب الموسم
     func seriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
         let k = cacheKey(id)
-        Self.infoLock.lock(); let hit = Self.seriesCache[k]; Self.infoLock.unlock()
-        if let hit { return hit }
+        if let hit = Self.locked({ Self.seriesCache[k] }) { return hit }
+        let t = Self.locked { () -> Task<InfoBox, Error> in
+            if let t = Self.seriesFlight[k] { return t }
+            let t = Task { let r = try await self.loadSeriesInfo(id, k); return InfoBox(info: r.info, seasons: r.seasons) }
+            Self.seriesFlight[k] = t
+            return t
+        }
+        defer { Self.locked { if Self.seriesFlight[k] == t { Self.seriesFlight[k] = nil } } }
+        let b = try await t.value
+        return (b.info, b.seasons)
+    }
+    private func loadSeriesInfo(_ id: String, _ k: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
         var r: (info: [String: Any], seasons: [Int: [Episode]])
         do { r = try await fetchSeriesInfo(id) } catch {
             // السيرفر رفض/تأخر مرة: نعيد مرة وحدة بعد لحظة
             try await Task.sleep(for: .milliseconds(800))
             r = try await fetchSeriesInfo(id)
         }
-        if !r.info.isEmpty || !r.seasons.isEmpty { Self.infoLock.lock(); Self.seriesCache[k] = r; Self.infoLock.unlock() }
+        if !r.info.isEmpty || !r.seasons.isEmpty { Self.locked { Self.seriesCache[k] = r } }
         return r
     }
 
@@ -254,10 +282,25 @@ final class Xtream: @unchecked Sendable {
         return (info, out)
     }
 
+    /// نفس الفيلم مطلوب من أكثر من مكان بنفس اللحظة (الإعلان + تريلره + الصفحة) = طلب واحد والكل ينتظره
     func vodInfo(_ id: String) async throws -> [String: Any] {
         let k = cacheKey(id)
-        Self.infoLock.lock(); let hit = Self.vodCache[k]; Self.infoLock.unlock()
-        if let hit { return hit }
+        if let hit = Self.locked({ Self.vodCache[k] }) { return hit }
+        let t = Self.locked { () -> Task<InfoBox, Error> in
+            if let t = Self.vodFlight[k] { return t }
+            let t = Task { InfoBox(info: try await self.loadVodInfo(id, k)) }
+            Self.vodFlight[k] = t
+            return t
+        }
+        defer { Self.locked { if Self.vodFlight[k] == t { Self.vodFlight[k] = nil } } }
+        return try await t.value.info
+    }
+    private struct InfoBox: @unchecked Sendable { var info: [String: Any]; var seasons: [Int: [Episode]] = [:] }
+    nonisolated(unsafe) private static var vodFlight: [String: Task<InfoBox, Error>] = [:]
+    nonisolated(unsafe) private static var seriesFlight: [String: Task<InfoBox, Error>] = [:]
+    @discardableResult private static func locked<T>(_ f: () -> T) -> T { infoLock.lock(); defer { infoLock.unlock() }; return f() }
+
+    private func loadVodInfo(_ id: String, _ k: String) async throws -> [String: Any] {
         var r: [String: Any]
         do { r = try await fetchVodInfo(id) } catch {
             try await Task.sleep(for: .milliseconds(800))
@@ -267,7 +310,7 @@ final class Xtream: @unchecked Sendable {
             try await Task.sleep(for: .milliseconds(800))
             r = (try? await fetchVodInfo(id)) ?? [:]
         }
-        if !r.isEmpty { Self.infoLock.lock(); Self.vodCache[k] = r; Self.infoLock.unlock() }
+        if !r.isEmpty { Self.locked { Self.vodCache[k] = r } }
         return r
     }
 

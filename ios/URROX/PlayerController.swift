@@ -85,6 +85,7 @@ final class PlayerController {
         PiP.shared.attach(avView.playerLayer)
         // لازم true: لو false، الـ AVPlayer إذا خلص البفر يوقف ويطلع تقطيع وما يكمل لحاله
         player.automaticallyWaitsToMinimizeStalling = true
+        observeAudioSession()
         timeObs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] t in
             MainActor.assumeIsolated { self?.tick(t) }
         }
@@ -108,6 +109,42 @@ final class PlayerController {
                     self.buffering = false
                 }
             }
+        }
+    }
+
+    // MARK: مكالمة / سحب السماعة
+    // مشغل آبل يتصرف لحاله. MPV يطلع الصوت بنفسه: كان يكمل على السماعة الخارجية لما تسحب سماعتك، ويبقى معلق بعد المكالمة
+
+    @ObservationIgnored private var resumeAfterCall = false
+
+    private func observeAudioSession() {
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+            let type = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+            let opt = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init(rawValue:)) ?? []
+            MainActor.assumeIsolated { self?.interrupted(began: type == .began, resume: opt.contains(.shouldResume)) }
+        }
+        nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+            let why = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+            guard why == .oldDeviceUnavailable else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.engine == .mpv, self.req != nil, !self.mpv.paused else { return }
+                self.togglePlay()
+            }
+        }
+    }
+
+    private func interrupted(began: Bool, resume: Bool) {
+        guard req != nil else { return }
+        if began {
+            saveNow()
+            resumeAfterCall = !userPaused
+            if engine == .mpv, !mpv.paused { mpv.pause(true); isPlaying = false }
+        } else if resumeAfterCall {
+            resumeAfterCall = false
+            guard resume else { userPaused = true; return }
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if engine == .mpv { mpv.pause(false) } else { player.playImmediately(atRate: playRate) }
         }
     }
 
@@ -162,6 +199,8 @@ final class PlayerController {
     /// يبدأ التشغيل بمشغل آبل. fallbackAfter: كم ثانية ننتظر قبل ما نحول لـ MPV لو ما بدأ
     private func startAV(_ r: PlayRequest, fallbackAfter: Double = 2.5) {
         engine = .av
+        // اتصال واحد: طلب MPV السابق لازم ينتهي قبل ما مشغل آبل يفتح (مشغل MPV نفسه ينتظر بخيطه — ما نوقف الواجهة عشانه)
+        if !r.url.isFileURL, !ConnGate.streamIdle { PersistentStream.quiesce() }
         // نفس هوية التطبيقات المعروفة: بعض السيرفرات تبطئ أو تحول الطلبات اللي بدونها
         let asset = AVURLAsset(url: r.url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": "IPTVSmartersPro"]])
         let item = AVPlayerItem(asset: asset)
@@ -318,7 +357,8 @@ final class PlayerController {
     private func stopMPV() {
         mpvSeekTask?.cancel(); mpvSeekTask = nil; seekTarget = nil
         mpvTimer?.invalidate(); mpvTimer = nil
-        if engine == .mpv { mpv.stop(); PersistentStream.quiesce() }
+        // نلغي البث بدون ما ننتظر على الواجهة (كان ينام لين ٠٫٦ ث مع كل إغلاق وكل حلقة = تعليقة)
+        if engine == .mpv { mpv.stop(); PersistentStream.quiesce(timeout: 0) }
     }
 
     /// أطول وقت بين نبضتين (الواجهة معلقة؟) — من بداية التشغيل لين يبدأ
@@ -555,8 +595,10 @@ final class PlayerController {
         let tol = CMTime(seconds: 1, preferredTimescale: 600)
         player.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol) { [weak self] done in
             Task { @MainActor in
-                guard let self, done, self.seekTarget == t else { return }
+                // (ما اكتمل وما بعده تقديم جديد: نفك الشريط — كان يعلق على الهدف والوقت ما يتحدث)
+                guard let self, self.seekTarget == t else { return }
                 self.seekTarget = nil
+                guard done else { return }
                 // بعد التقديم يكمل على طول من اللي جاهز (ما ينتظر يعبي بفر من جديد)
                 if !self.userPaused { self.player.playImmediately(atRate: self.playRate) }
             }

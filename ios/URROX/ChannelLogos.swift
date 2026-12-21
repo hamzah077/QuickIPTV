@@ -15,11 +15,14 @@ enum ChannelLogos {
     private static let arab: Set<String> = ["sa", "ae", "qa", "kw", "bh", "om", "eg", "jo", "lb", "iq", "sy", "ps", "ye", "ma", "dz", "tn", "ly", "sd"]
 
     /// يقرأ الفهرس المحفوظ (سريع)، ويحدثه من النت لو قديم — يرجع true لو تغير
+    /// الفهرس المحفوظ بالجهاز (ينادى من الخلفية قبل ما نطبق الشعارات)
+    static func loadSaved() {
+        if !isLoaded(), let d = try? Data(contentsOf: file), let m = try? JSONDecoder().decode([String: String].self, from: d) { setMap(m) }
+    }
+
     @discardableResult
     static func prepare() async -> Bool {
-        if !isLoaded(), let d = try? Data(contentsOf: file), let m = try? JSONDecoder().decode([String: String].self, from: d) {
-            setMap(m)
-        }
+        loadSaved()
         let age = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { Date().timeIntervalSince($0) } ?? .infinity
         guard age > 14 * 86400 else { return false }
         guard let (d, r) = try? await URLSession.shared.data(from: src), (r as? HTTPURLResponse)?.statusCode == 200,
@@ -54,20 +57,20 @@ enum ChannelLogos {
     private static func setMap(_ m: [String: String]) { lock.lock(); map = m; loaded = true; lock.unlock() }
     private static func isLoaded() -> Bool { lock.lock(); defer { lock.unlock() }; return loaded }
 
-    /// رابط الشعار للاسم (أو nil)
-    static func logo(_ name: String) -> String? {
-        lock.lock(); defer { lock.unlock() }
-        // الشرطات والمسافات ما تهم: نجرب الاسم بدون إزالة بادئة، وبعدين بإزالتها
-        for k in [norm(name), norm(name, stripPrefix: false)] where !k.isEmpty { if let u = map[k] { return u } }
-        return nil
+    /// رابط الشعار للاسم (أو nil) — من نسخة الفهرس (بدون ما نمسك القفل وقت التعابير النمطية)
+    private static func logo(_ name: String, in map: [String: String]) -> String? {
+        let k = norm(name)
+        if !k.isEmpty, let u = map[k] { return u }
+        let k2 = norm(name, stripPrefix: false)
+        return k2.isEmpty || k2 == k ? nil : map[k2]
     }
 
     /// القنوات بشعارات iptv-org (اللي انطابقت) — الباقي شعار السيرفر
     static func apply(_ list: [Channel]) -> [Channel] {
-        lock.lock(); let empty = map.isEmpty; lock.unlock()
-        if empty { return list }
+        lock.lock(); let m = map; lock.unlock()
+        if m.isEmpty { return list }
         return list.map { c in
-            guard let u = logo(c.name), u != c.icon else { return c }
+            guard let u = logo(c.name, in: m), u != c.icon else { return c }
             return Channel(id: c.id, num: c.num, name: c.name, icon: u, categoryId: c.categoryId, epgId: c.epgId)
         }
     }

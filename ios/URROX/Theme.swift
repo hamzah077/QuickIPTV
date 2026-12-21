@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -225,6 +226,16 @@ final class ImageStore: @unchecked Sendable {
         session = URLSession(configuration: cfg)
     }
 
+    /// nil = الصورة أصغر من المطلوب أو صيغة ما تنقرا (نكمل بالطريقة العادية)
+    private static func downsample(_ d: Data, px: CGFloat) -> UIImage? {
+        guard px >= 1, let src = CGImageSourceCreateWithData(d as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = p[kCGImagePropertyPixelWidth] as? CGFloat, let h = p[kCGImagePropertyPixelHeight] as? CGFloat, max(w, h) > px else { return nil }
+        let o: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                  kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: Int(px.rounded(.up))]
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, o as CFDictionary).map { UIImage(cgImage: $0) }
+    }
+
     func cached(_ key: String) -> UIImage? { mem.object(forKey: key as NSString) }
 
     func load(_ url: URL, px: CGFloat) async -> UIImage? {
@@ -233,8 +244,15 @@ final class ImageStore: @unchecked Sendable {
         let t: Task<UIImage?, Never> = lock.withLock {
             if let t = inflight[key] { return t }
             let t = Task<UIImage?, Never>.detached(priority: .utility) { [session] in
-            guard let (data, _) = try? await session.data(from: url), let img = UIImage(data: data) else { return nil }
-            // نصغرها لمقاس الخانة بس (صور البوسترات أحيانا ٢٠٠٠ بكسل)
+            guard let (data, resp) = try? await session.data(from: url) else { return nil }
+            if let c = (resp as? HTTPURLResponse)?.statusCode, c >= 400 {
+                // خطأ مؤقت من السيرفر ما ينحفظ (الكاش يرجع المحفوظ دايم = الصورة ما كانت ترجع أبدا)
+                session.configuration.urlCache?.removeCachedResponse(for: URLRequest(url: url))
+                return nil
+            }
+            // تصغير وقت الفك نفسه: بوستر TMDB الأصلي (٢٠٠٠×٣٠٠٠) كان ينفك كامل بالذاكرة (~٢٤ ميقا للصورة) وبعدها يتصغر
+            if let small = Self.downsample(data, px: px) { return small }
+            guard let img = UIImage(data: data) else { return nil }
             let scale = px / max(img.size.width, img.size.height)
             let out = scale < 1 ? (await img.byPreparingThumbnail(ofSize: CGSize(width: img.size.width * scale, height: img.size.height * scale)) ?? img)
                                 : (await img.byPreparingForDisplay() ?? img)
@@ -320,7 +338,9 @@ struct CachedImage: View {
         .frame(width: size.width, height: size.height)
         .task(id: key) {
             if imgKey != key { img = nil; imgKey = key }
-            guard size.width > 1, ImageStore.shared.cached(key) == nil, let u = Self.imageURL(url) else { return }
+            // جاهزة بالكاش: نمسكها هنا كمان — لو الكاش فضى (ذاكرة) والبطاقة لسا ظاهرة كانت تصير رمادية
+            if let c = ImageStore.shared.cached(key) { if img == nil { img = c }; return }
+            guard size.width > 1, let u = Self.imageURL(url) else { return }
             let k = key
             let loaded = await ImageStore.shared.load(u, px: px)
             if !Task.isCancelled, k == imgKey { withAnimation(.calm(.easeOut(duration: 0.15))) { img = loaded } }

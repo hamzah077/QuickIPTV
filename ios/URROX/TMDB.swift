@@ -40,11 +40,19 @@ enum TMDB {
     private static func save(_ k: String, _ v: String) {
         lock.lock()
         mem[k] = v
-        if mem.count > 3000 { mem = [:] }
-        let copy = mem
+        // امتلى؟ نشيل ربعه بس (كان ينمسح كله = كل البوسترات والشعارات تنطلب من جديد مرة وحدة)
+        if mem.count > 6000 { for x in mem.keys.filter({ $0 != k }).prefix(1500) { mem[x] = nil } }
+        let first = !dirty
+        dirty = true
         lock.unlock()
-        UserDefaults.standard.set(copy, forKey: storeKey)
+        // الكتابة تتجمع: القاموس كامل كان ينكتب بالجهاز مع كل فيلم
+        guard first else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.5) {
+            lock.lock(); let copy = mem; dirty = false; lock.unlock()
+            UserDefaults.standard.set(copy, forKey: storeKey)
+        }
     }
+    nonisolated(unsafe) private static var dirty = false
 
     /// رابط البوستر بأعلى جودة (أو nil لو ما لقينا) — [info] تفاصيل السيرفر (للرقم والسنة) لو موجودة
     static func poster(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
@@ -351,7 +359,17 @@ enum TMDB {
         return arabicPart(raw) ?? raw
     }
 
+    /// (محفوظ بالذاكرة: ١٠ تعابير نمطية لكل اسم، والصفحات تطلبه مع كل رسمة)
     static func clean(_ raw: String) -> (String, String?) {
+        lock.lock(); let hit = cleaned[raw]; lock.unlock()
+        if let hit { return hit }
+        let r = cleanRaw(raw)
+        lock.lock(); if cleaned.count > 3000 { cleaned = [:] }; cleaned[raw] = r; lock.unlock()
+        return r
+    }
+    nonisolated(unsafe) private static var cleaned: [String: (String, String?)] = [:]
+
+    private static func cleanRaw(_ raw: String) -> (String, String?) {
         var s = raw
         // السنة: اللي بين أقواس أول، غير كذا آخر سنة بالاسم
         var year: String?
@@ -507,6 +525,23 @@ extension TMDB {
         let out = TMDBCollection(name: c["name"] as? String ?? (bc["name"] as? String ?? ""), parts: parts)
         xSet(k, out)
         return out
+    }
+
+    /// أجزاء السلسلة الموجودة بالمكتبة (معرف الجزء ← الفيلم) — مرور واحد بالخلفية.
+    /// (كانت كل جزء يمر على كل الأفلام بتعابير نمطية وعلى الواجهة: مكتبة ٢٠ ألف فيلم = التطبيق يعلق ثواني)
+    static func matches(_ parts: [TMDBPart], in list: [Vod]) async -> [String: Vod] {
+        await Task.detached(priority: .userInitiated) {
+            func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+            let want = parts.map { ($0, norm($0.title)) }.filter { !$0.1.isEmpty }
+            var near: [String: [Vod]] = [:]
+            for v in list {
+                let n = norm(v.name)
+                for (p, q) in want where n.contains(q) { near[p.id, default: []].append(v) }
+            }
+            var out: [String: Vod] = [:]
+            for p in parts { if let c = near[p.id] { out[p.id] = match(p.title, year: p.year, in: c) } }
+            return out
+        }.value
     }
 
     /// يطابق اسم (وسنة) من TMDB مع فيلم بالسيرفر

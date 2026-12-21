@@ -151,6 +151,8 @@ struct PlayerOverlay: View {
     /// ملء الشاشة: نوع السحب الحالي (يتحدد من أول حركة) — حافة يسار = إضاءة، حافة يمين = صوت، الوسط لتحت = إغلاق
     private enum DragMode { case brightness, volume, dismiss }
     @State private var dragMode: DragMode?
+    /// الإصبع على الفيديو؟ (يرجع false لحاله لو النظام قطع السحبة)
+    @GestureState private var touching = false
     @State private var dragBase: CGFloat = 0
     @State private var zone: CGSize = .zero
     @State private var adjust: (volume: Bool, value: CGFloat)?
@@ -166,8 +168,12 @@ struct PlayerOverlay: View {
         ZStack {
             // اللمس: ضغطة = إظهار/إخفاء، ضغطتين يمين/يسار = ±10 (ورا بعض تتجمع)
             HStack(spacing: 0) {
-                tapZone(-1)
+                tapZone(-1).accessibilityHidden(true)
                 tapZone(1)
+                    .accessibilityElement()
+                    .accessibilityLabel(visible ? String(localized: "إخفاء أزرار التشغيل") : String(localized: "إظهار أزرار التشغيل"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { visible.toggle(); if visible { scheduleHide() } }
             }
             .environment(\.layoutDirection, .leftToRight)
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { zone = $0 }
@@ -176,6 +182,7 @@ struct PlayerOverlay: View {
             // ملء الشاشة: المشغل ملفوف (rotationEffect) فنقيس السحب بإحداثياته هو، مو الشاشة
             // (قبل: السحب لفوق/تحت بالعرض ينحسب يمين/يسار = تتغير الحلقة)
             .gesture(DragGesture(minimumDistance: compact ? 10 : 30, coordinateSpace: compact ? .global : .local)
+            .updating($touching) { _, s, _ in s = true }
             .onChanged { d in
                 if !compact { fsDragChanged(d); return }
                 let dx = d.translation.width, dy = d.translation.height
@@ -227,6 +234,13 @@ struct PlayerOverlay: View {
                 guard abs(dx) > 90, abs(dy) < 60, pc.isLive else { return }
                 if dx < 0 { pc.next() } else { pc.prev() }
             })
+
+            .onChange(of: touching) { _, t in
+                // السحبة انقطعت بدون نهاية: الفيديو كان يبقى نازل بنص الشاشة
+                guard !t, dragMode != nil else { return }
+                dragMode = nil
+                withAnimation(.calm(.spring(duration: 0.5, bounce: 0.12))) { pc.dismissDy = 0 }
+            }
 
             // قوس التقديم/التأخير
             if tapSide != 0 { seekArc }
@@ -802,7 +816,7 @@ struct PlayerOverlay: View {
             let h = hist.first { $0.key == key }
             let isCur = key == curKey
             let name = e.title.isEmpty ? String(localized: "الحلقة \(e.num)") : "\(String(localized: "الحلقة")) \(e.num) · \(e.title)"
-            var sub = "م\(e.season)، ح\(e.num)"
+            var sub = String(localized: "م\(e.season) ح\(e.num)")
             if !e.duration.isEmpty { sub += " · \(e.duration)" }
             if isCur { sub += " · " + String(localized: "تعرض الآن") }
             return RecentRow(id: key, title: name, sub: sub, image: e.image.isEmpty ? q.image : e.image,
@@ -858,7 +872,8 @@ struct PlayerOverlay: View {
             if let h = r.history {
                 Button(role: .destructive) { AppModel.shared.removeHistory(h); vtab = .recent } label: { Label(String(localized: "إزالة من المتابعة"), systemImage: "xmark.circle") }
             }
-        } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).frame(width: 36, height: 36).contentShape(Rectangle()) }
+        } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
+        .accessibilityLabel(String(localized: "المزيد"))
     }
 
     private func cwBar(_ v: Double) -> some View {
@@ -1319,10 +1334,9 @@ struct PlayerOverlay: View {
                 Spacer()
                 Button { showEpisodes = false } label: {
                     Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                 }
-                .buttonStyle(GlassPress(radius: 18))
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+                .buttonStyle(GlassPress(radius: 22))
                 .accessibilityLabel(String(localized: "إغلاق"))
             }
             .padding(.horizontal, side)
@@ -1654,6 +1668,8 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(4.5))
+            // قارئ الشاشة أو التحكم بالأزرار: الأزرار تبقى (كانت تختفي من تحت المؤشر)
+            guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else { return }
             if !Task.isCancelled && pc.isPlaying && scrub == nil { visible = false }
         }
     }

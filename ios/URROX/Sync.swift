@@ -54,6 +54,15 @@ final class SyncService {
             await self?.run()
         }
     }
+    /// التطبيق راح للخلفية: مزامنة أخيرة مع مهلة من النظام
+    func syncInBackground() {
+        guard ready else { return }
+        pending?.cancel(); queued = false
+        var id = UIBackgroundTaskIdentifier.invalid
+        let end = { @MainActor in if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
+        id = UIApplication.shared.beginBackgroundTask(withName: "urrox.sync") { MainActor.assumeIsolated { end() } }
+        Task { await run(); end() }
+    }
     /// أثناء المشاهدة: يرفع التقدم كل فترة (ما يتأجل للأبد زي kick)
     func kickThrottled(after: Double = 8) { if queued { return }; kick(after: after) }
     @ObservationIgnored private var queued = false
@@ -98,12 +107,17 @@ final class SyncService {
         await run()                                   // تغير شي بجهاز ثاني: ندمج
     }
 
+    /// تغير شي والمزامنة شغالة؟ نعيدها بعد ما تخلص (كان التغيير يضيع لين تغيير ثاني)
+    @ObservationIgnored private var again = false
+
     @discardableResult
     func run() async -> Bool {
-        guard let m = model, let acc = m.current, on, !busy else { return false }
+        if busy { again = true; return false }
+        guard let m = model, let acc = m.current, on else { return false }
         let base = url.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let u = URL(string: "\(base)/v1/sync/\(Self.syncId(server: acc.server, username: acc.username, password: acc.password))") else { failed = true; return false }
-        busy = true; defer { busy = false }
+        busy = true
+        defer { busy = false; if again { again = false; kick(after: 0.5) } }
         // اللي عندنا بصيغة الخادم (ts بالميلي ثانية)
         let hist: [[String: Any]] = m.history.map { h in
             ["key": h.key, "type": h.type, "title": h.title, "sub": h.sub, "image": h.image, "url": h.url, "seriesId": h.seriesId,

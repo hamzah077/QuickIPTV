@@ -48,9 +48,29 @@ final class Guide {
         touchUrls()
         Task { await load(force: true) }
     }
-    /// كم قناة تعرفنا عليها من قنوات الحساب
-    func stats(_ chans: [Channel]) -> (Int, Int) {
-        (chans.reduce(0) { $0 + ((programs(for: $1)?.isEmpty == false) ? 1 : 0) }, chans.count)
+    /// كم قناة تعرفنا عليها من قنوات الحساب — nil = لسا نحسب
+    private(set) var matched: Int?
+    @ObservationIgnored private var warming: Task<Void, Never>?
+
+    /// مطابقة كل القنوات مع الدليل بالخلفية. (كل قناة عشرات التعابير النمطية: كانت تنحسب على الواجهة وقت التمرير،
+    /// وصفحة «دليل البرامج» تحسب آلاف القنوات مرة وحدة = التطبيق يعلق)
+    func warm(_ chans: [Channel]) {
+        warming?.cancel()
+        guard !data.programs.isEmpty, !chans.isEmpty else { matched = 0; return }
+        let d = data, v = version, known = cache
+        warming = Task {
+            let out = await Task.detached(priority: .utility) { () -> [String: String] in
+                var m: [String: String] = [:]
+                for c in chans where known[c.id] == nil { m[c.id] = d.match(epgId: c.epgId, name: c.name) ?? "" }
+                return m
+            }.value
+            guard !Task.isCancelled, v == version else { return }
+            cache.merge(out) { a, _ in a }
+            matched = chans.reduce(0) { n, c in
+                if let m = manual[c.id] { return n + ((data.programs[m]?.isEmpty == false) ? 1 : 0) }
+                return n + ((data.programs[cache[c.id] ?? ""]?.isEmpty == false) ? 1 : 0)
+            }
+        }
     }
 
     /// يتغير لما يتحمل الدليل (الصفحات تعيد عرض البرامج)
@@ -120,8 +140,9 @@ final class Guide {
             return (GuideData.parse(datas), errors)
         }.value
         data = parsed.0
-        cache = [:]
+        cache = [:]; matched = nil
         version += 1
+        warm(AppModel.shared.channels)
         status = list.isEmpty ? String(localized: "لا يوجد دليل — أضف رابطا")
             : !data.programs.isEmpty ? String(localized: "الدليل فيه \(data.programs.count) قناة")
             : parsed.1 >= list.count ? String(localized: "تعذر تحميل الدليل") : String(localized: "الدليل فارغ")
@@ -398,8 +419,9 @@ struct EpgSettingsView: View {
     var body: some View {
         List {
             SwiftUI.Section {
-                let (m, t) = guide.stats(model.channels)
-                LabeledContent("القنوات التي تم التعرف عليها") { Text("\(m) من \(t)").monospacedDigit() }
+                LabeledContent("القنوات التي تم التعرف عليها") {
+                    if let m = guide.matched { Text("\(m) من \(model.channels.count)").monospacedDigit() } else { ProgressView() }
+                }
                 if !guide.status.isEmpty { Text(guide.status).font(.footnote).foregroundStyle(.secondary) }
             }
             SwiftUI.Section {
@@ -427,6 +449,7 @@ struct EpgSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("دليل البرامج")
+        .task(id: "\(guide.version)|\(model.channels.count)|\(guide.manual.count)") { guide.warm(model.channels) }
     }
 
     private func add() {

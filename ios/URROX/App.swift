@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import UserNotifications
 
 @main
 struct URROXApp: App {
@@ -31,7 +32,8 @@ struct URROXApp: App {
         // طلعت من التطبيق: السجل ينحفظ على طول (الحفظ العادي مؤجل ثانية)
         .onChange(of: phase) { _, p in
             SyncService.shared.foreground = (p == .active)
-            if p != .active { model.flushHistory(); SyncService.shared.kick(after: 0) }    // وين وقفت يوصل للأجهزة الثانية
+            // وين وقفت يوصل للأجهزة الثانية (نطلب من النظام ثواني تكفي الطلب — كان التطبيق يتجمد قبل ما يوصل)
+            if p != .active { model.flushHistory(); if p == .background { SyncService.shared.syncInBackground() } }
             else { SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
         }
     }
@@ -46,6 +48,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // الصوت يكمل بصورة داخل صورة وبالخلفية
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        // تذكير البرامج يطلع والتطبيق مفتوح حتى بعد إعادة فتحه (كان يتعين بس وقت ما تضغط الجرس)
+        UNUserNotificationCenter.current().delegate = ForegroundNotifications.shared
         #if DEBUG
         MainActor.assumeIsolated { QAProbe.start() }
         #endif

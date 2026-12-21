@@ -193,6 +193,8 @@ struct DetailsPage: View {
     /// السحب لتحت: الصفحة تنزل مع إصبعك
     @State private var pull: CGFloat = 0
     @State private var pulling = false
+    /// الإصبع على الشاشة؟ (يرجع false لحاله حتى لو النظام قطع السحبة بدون onEnded)
+    @GestureState private var touching = false
     /// مكان الصفحة على الشاشة (للحساب لين البوستر)
     @State private var frame: CGRect = .zero
     /// الرجوع للبوستر: الصفحة تطير من مكانها (حتى لو مسحوبة) لين البوستر بالضبط، وتذوب فيه — بعدها تنشال
@@ -246,6 +248,7 @@ struct DetailsPage: View {
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 14)
+                    .updating($touching) { _, s, _ in s = true }
                     .onChanged { d in
                         guard !flying else { return }
                         let dy = d.translation.height
@@ -270,6 +273,12 @@ struct DetailsPage: View {
                         }
                     }
             )
+            // النظام قطع السحبة (مكالمة، مركز التحكم، إصبع ثاني): الصفحة كانت تبقى مصغرة ومعلقة بمكانها
+            .onChange(of: touching) { _, t in
+                guard !t, pulling, !flying else { return }
+                pulling = false; DetailsNav.shared.closing = false
+                withAnimation(.calm(.spring(duration: 0.45, bounce: 0.2))) { pull = 0 }
+            }
             .sensoryFeedback(.impact(weight: .light), trigger: pull > 120)
     }
 
@@ -614,7 +623,8 @@ struct LoginView: View {
             Button("إلغاء", role: .cancel) { picked = nil }
         } message: {
             if let b = picked {
-                Text("اسم المستخدم: \(b.username ?? "—")\nالخادم: \(b.server ?? "—")\n\(b.history.count) في السجل · \(b.favs?.count ?? 0) مفضلة" + ((b.password ?? "").isEmpty ? "\n\nلا تحتوي النسخة على كلمة المرور — اكتبها ثم اضغط دخول." : ""))
+                Text(String(localized: "اسم المستخدم: \(b.username ?? "—")\nالخادم: \(b.server ?? "—")\n\(b.history.count) في السجل · \(b.favs?.count ?? 0) مفضلة")
+                     + ((b.password ?? "").isEmpty ? "\n\n" + String(localized: "لا تحتوي النسخة على كلمة المرور — اكتبها ثم اضغط دخول.") : ""))
             }
         }
     }
@@ -952,7 +962,7 @@ private struct ContinueTile: View {
                 }
                 .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false) }
                 .overlay(alignment: .center) {
-                    Text(h.title).font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
+                    Text(h.title).font(.title2.weight(.heavy)).foregroundStyle(.white)
                         .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
                         .shadow(color: .black.opacity(0.6), radius: 6, y: 1)
                         .padding(.horizontal, 18).offset(y: -6)
@@ -1010,8 +1020,8 @@ private struct RankedPoster: View {
                 // الاسم والتصنيف داخل البوستر تحت (زي Apple TV)
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 2) {
-                        Text(v.name).font(.system(size: 12, weight: .heavy)).lineLimit(1)
-                        if let g = v.genre, !g.isEmpty { Text(g).font(.system(size: 11)).foregroundStyle(.white.opacity(0.8)).lineLimit(1) }
+                        Text(v.name).font(.caption.weight(.heavy)).lineLimit(1)
+                        if let g = v.genre, !g.isEmpty { Text(g).font(.caption2).foregroundStyle(.white.opacity(0.8)).lineLimit(1) }
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8).padding(.bottom, 9).padding(.top, 30)
@@ -1085,7 +1095,8 @@ private struct RecentPoster: View {
                     .frame(width: 30, height: 30)
                     .background(fav ? Color.pink : Color.black.opacity(0.45), in: Circle())
                     .padding(4)
-                    .contentShape(Circle())
+                    .frame(width: 44, height: 44, alignment: .topTrailing)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .sensoryFeedback(.selection, trigger: fav)
@@ -1354,7 +1365,7 @@ struct PhoneHomeTV: View {
     /// «الرئيسية» كبيرة يمين/يسار (حسب اللغة) وصورة الحساب بالجهة الثانية — تتمرر مع الإعلان
     private func homeHeader(_ onProfile: @escaping () -> Void) -> some View {
         HStack {
-            Text(pageTitle).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+            Text(pageTitle).font(.largeTitle.weight(.bold)).foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
@@ -1367,6 +1378,7 @@ struct PhoneHomeTV: View {
                     .background(LinearGradient(colors: [Color(red: 0.36, green: 0.4, blue: 0.95), Color(red: 0.62, green: 0.3, blue: 0.85)],
                                                startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
                     .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 1))
+                    .frame(width: 44, height: 44).contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "الحساب والإعدادات"))
@@ -1459,7 +1471,8 @@ struct PhoneHomeTV: View {
             }
             // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
             // وقبلها: أول ما يثبت = يتحمل تريلره ويطلع مكانه أول ما يبدأ يعرض (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
-            .task(id: "\(page)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)") {
+            // (رقم العنصر نفسه كذلك: لو تبدل الترتيب — مثلا انضاف «تابع من حيث توقفت» — كان تريلر فيلم يطلع فوق فيلم ثاني)
+            .task(id: "\(page)|\(x.id)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)") {
                 if trailerID != nil { withAnimation(.calm(.smooth(duration: 0.54))) { trailerID = nil; trailerPlaying = false; trailerPage = -1 } }
                 if heroTrailerOn, DetailsNav.shared.item == nil, phase == .active, pc.req == nil {
                     try? await Task.sleep(for: .milliseconds(300))        // (بس لين يستقر التقليب)
@@ -1491,7 +1504,7 @@ struct PhoneHomeTV: View {
             VStack(alignment: isPad ? .leading : .center, spacing: 7) {
                 // الكتابة ما تاخذ اللمس: السحب عليها يقلب الإعلان (الأزرار بس تنضغط)
                 VStack(alignment: isPad ? .leading : .center, spacing: 7) {
-                    Text(x.kicker).font(.system(size: 12, weight: .medium)).foregroundStyle(.primary.opacity(0.9))
+                    Text(x.kicker).font(.caption.weight(.medium)).foregroundStyle(.primary.opacity(0.9))
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.5) }
@@ -1645,7 +1658,7 @@ struct PhoneHomeTV: View {
             }
         }
         let id = await TMDB.trailerList(v, info: info, server: raw, teaserFirst: true, vertical: true)      // ورا البوستر الكبير: التيزر أول
-        Self.trailerIDs[k] = id
+        if !id.isEmpty { Self.trailerIDs[k] = id }          // فاضي بسبب النت = يجرب المرة الجاية (اللي ما له تريلر محفوظ بالجهاز أصلا)
         return id
     }
 
@@ -1769,7 +1782,7 @@ struct PhoneHomeTV: View {
     }
 
     private func header(_ t: String) -> some View {
-        Text(t).font(.system(size: 22, weight: .semibold)).accessibilityAddTraits(.isHeader)
+        Text(t).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             .padding(.horizontal, ShelfSize.margin).padding(.top, 22).padding(.bottom, 10)
     }
 
@@ -1777,7 +1790,7 @@ struct PhoneHomeTV: View {
     private func linkHeader<D: View>(_ t: String, @ViewBuilder _ dest: @escaping () -> D) -> some View {
         NavigationLink(destination: dest) {
             HStack(spacing: 4) {
-                Text(t).font(.system(size: 22, weight: .semibold))
+                Text(t).font(.title2.weight(.semibold))
                 Image(systemName: "chevron.forward").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
@@ -1796,7 +1809,7 @@ struct PhoneHomeTV: View {
         if !items.isEmpty {
             GridLink(series: grid.series, cat: grid.cat) {
                 HStack(spacing: 4) {
-                    Text(title).font(.system(size: 22, weight: .semibold))
+                    Text(title).font(.title2.weight(.semibold))
                     Image(systemName: "chevron.forward").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())

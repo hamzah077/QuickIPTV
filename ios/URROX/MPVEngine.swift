@@ -149,6 +149,7 @@ final class MPVEngine {
         mpv_observe_property(m, 4, "paused-for-cache", MPV_FORMAT_FLAG)
         mpv_observe_property(m, 5, "seeking", MPV_FORMAT_FLAG)
         mpv_observe_property(m, 6, "track-list/count", MPV_FORMAT_INT64)
+        mpv_observe_property(m, 7, "eof-reached", MPV_FORMAT_FLAG)
         mpv_set_wakeup_callback(m, mpvWakeup, Unmanaged.passUnretained(self).toOpaque())
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.set("vid", "no") }            // يمنع الشاشة السودا لما ترجع
@@ -170,7 +171,13 @@ final class MPVEngine {
                     self.state.apply(p, reply: e.pointee.reply_userdata)
                     // الصوت والترجمة تغيرت (الملف انفتح): نقراها هنا (خيط MPV — ما يعلق الواجهة)
                     if e.pointee.reply_userdata == 6 { self.state.setTracks(self.readTracks(m)) }
+                    // keep-open=yes: MPV يوقف على آخر صورة وما يرسل END_FILE أبدا — كانت «الحلقة التالية» ما تشتغل لحالها.
+                    // (لازم نكون فعلا بآخر الفيلم: انقطاع البث بالنص مو نهاية)
+                    if e.pointee.reply_userdata == 7, self.state.reachedEnd(p) {
+                        DispatchQueue.main.async { MainActor.assumeIsolated { self.mark(nil); self.onEnd?(false) } }
+                    }
                 }
+                if id == MPV_EVENT_START_FILE { self.state.begin() }
                 if id == MPV_EVENT_FILE_LOADED {
                     let now = Date()
                     DispatchQueue.main.async { MainActor.assumeIsolated { self.loadedAt = now.timeIntervalSince(self.t0); self.loadedDate = now } }
@@ -296,6 +303,8 @@ final class MPVState: @unchecked Sendable {
     private var _time = 0.0, _duration = 0.0
     private var _paused = false, _cache = false, _seeking = false
     private var _tracks: [MPVEngine.Track] = []
+    /// القيم المتأخرة من الملف السابق ما تنحسب على الجديد (كان ممكن موضع فيلم ينحفظ على فيلم ثاني)
+    private var _open = true
 
     var time: Double { lock.withLock { _time } }
     var duration: Double { lock.withLock { _duration } }
@@ -303,7 +312,13 @@ final class MPVState: @unchecked Sendable {
     var waiting: Bool { lock.withLock { _cache || _seeking } }
     var tracks: [MPVEngine.Track] { lock.withLock { _tracks } }
 
-    func reset() { lock.withLock { _time = 0; _duration = 0; _cache = false; _seeking = false; _tracks = [] } }
+    func begin() { lock.withLock { _open = true } }
+    /// وصل آخر الملف فعلا؟
+    func reachedEnd(_ p: mpv_event_property) -> Bool {
+        guard p.format == MPV_FORMAT_FLAG, let d = p.data, d.load(as: Int32.self) != 0 else { return false }
+        return lock.withLock { _open && _duration > 0 && _time >= _duration - 5 }
+    }
+    func reset() { lock.withLock { _open = false; _time = 0; _duration = 0; _cache = false; _seeking = false; _tracks = [] } }
     func setTracks(_ t: [MPVEngine.Track]) { lock.withLock { _tracks = t } }
 
     func apply(_ p: mpv_event_property, reply: UInt64) {
@@ -312,8 +327,8 @@ final class MPVState: @unchecked Sendable {
         let flg: Bool = has && p.format == MPV_FORMAT_FLAG ? p.data!.load(as: Int32.self) != 0 : false
         lock.withLock {
             switch reply {
-            case 1: _time = dbl.isFinite ? dbl : 0
-            case 2: _duration = dbl.isFinite ? dbl : 0
+            case 1, 2: guard _open else { return }
+                if reply == 1 { _time = dbl.isFinite ? dbl : 0 } else { _duration = dbl.isFinite ? dbl : 0 }
             case 3: _paused = flg
             case 4: _cache = flg
             case 5: _seeking = flg
