@@ -163,7 +163,7 @@ struct LiveGuideRow: View {
                 Image(systemName: fav ? "heart.fill" : "heart").font(.body)
                     .foregroundStyle(fav ? Color.pink : Theme.muted)
                     .symbolEffect(.bounce, value: fav)
-                    .frame(width: 40, height: 44).contentShape(Rectangle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .sensoryFeedback(.selection, trigger: fav)

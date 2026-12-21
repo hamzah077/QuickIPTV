@@ -32,9 +32,9 @@ import SwiftUI
         for s in [SIGTRAP, SIGSEGV, SIGABRT, SIGILL, SIGBUS, SIGFPE] {
             signal(s) { sig in
                 var f = [UnsafeMutableRawPointer?](repeating: nil, count: 60)
-                let n = backtrace(&f, 60), fd = open("/tmp/qa_crash.txt", O_WRONLY | O_CREAT | O_APPEND, 0o644)
-                var line = Array("SIGNAL \(sig)\n".utf8); write(fd, &line, line.count)
-                backtrace_symbols_fd(&f, n, fd); close(fd); signal(sig, SIG_DFL); raise(sig)
+                let n = backtrace(&f, 60), fd = Darwin.open("/tmp/qa_crash.txt", O_WRONLY | O_CREAT | O_APPEND, 0o644)
+                var line = Array("SIGNAL \(sig)\n".utf8); _ = Darwin.write(fd, &line, line.count)
+                backtrace_symbols_fd(&f, n, fd); Darwin.close(fd); signal(sig, SIG_DFL); raise(sig)
             }
         }
         // ‎-qaLogin "server|user|pass": حساب وهمي للاختبارات اللي ما تختبر شاشة الدخول نفسها
