@@ -10,3 +10,17 @@
 6. ممنوع أي طلبات زيادة على سيرفر الـ IPTV: البحث وأغلفة الأقسام تعتمد فقط على المكتبة المحمّلة بالجهاز وكاش TMDB/الصور.
    لا طلب لكل حرف، لا طلبات روابط بث، لا تسخين مسبق، لا طلبات تفاصيل لكل قسم، لا تحديث للمكتبة عند فتح البحث، ولا اتصالات إضافية.
    لو طلبات TMDB الإضافية ما منها بدّ: تزامن محدود + كاش + إلغاء. ولا تلمس شغل المسار الواحد المستمر للبث (MPV).
+
+# نقطة استرجاع الآيفون الدائمة: "Original iPhone Version Before Audit"
+
+- الفرع: `backup/original-iphone-version-before-audit`
+- الـ commit: `753e404b2822fd72286f37ab1b41b41b157487c3` (شجرة `ios/`: `a4b854a7a7f42a908df7cc76723e396ded6d0a80`)
+- ممنوع نهائيا الرفع على هذا الفرع أو تعديله أو حذفه أو force push عليه.
+- إذا قال صاحب المشروع "ارجع للنسخة السابقة" أو "Restore the original version": ترجع نسخة الآيفون بس (مجلد `ios/`) لهذي النسخة بالضبط، والأندرويد والويندوز ما تنلمس:
+
+  ```
+  git fetch --depth=1 origin backup/original-iphone-version-before-audit
+  git rm -r -q ios && git checkout 753e404b2822fd72286f37ab1b41b41b157487c3 -- ios
+  git write-tree --prefix=ios/     # لازم يطلع a4b854a7a7f42a908df7cc76723e396ded6d0a80
+  ```
+  ثم commit جديد على main مع `[skip ci]` (بدون تغيير تاريخ main).
