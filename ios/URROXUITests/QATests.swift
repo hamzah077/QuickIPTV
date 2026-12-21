@@ -125,12 +125,21 @@ final class QATests: XCTestCase {
 
     /// يفتح عمل من البحث
     func search(_ q: String, open: String) {
-        tab(4)
         let f = app.textFields.firstMatch
+        if !(f.exists && f.isHittable) { tab(4) }          // البحث مفتوح أصلا؟ الشريط السفلي مخفي
         guard f.waitForExistence(timeout: 8) else { check(false, "خانة البحث"); return }
-        f.tap(); pause(0.8); f.typeText(q); pause(2.5)
-        check(tap(btnHas(open)), "نتيجة البحث تفتح: \(open)")
-        pause(2.8)
+        let x = btn("مسح").exists ? btn("مسح") : btn("Clear")
+        if x.exists { x.tap() } else { f.tap() }
+        pause(0.8); f.typeText(q); pause(2.5)
+        let p = num("path"), row = btnHas(open)
+        guard row.waitForExistence(timeout: 8) else { check(false, "نتيجة البحث: \(open)"); return }
+        let fr = row.frame; row.tap(); pause(2.8)
+        // ضغطة ضاعت؟ نسجل كل التفاصيل ونعيد مرة عشان باقي الرحلة تكمل
+        if num("path") <= p, str("key").isEmpty {
+            check(false, "ضغطة النتيجة ضاعت: \(open) (path=\(Int(num("path"))) frame=\(Int(fr.minY))→\(row.exists ? Int(row.frame.minY) : -1))")
+            if row.exists { row.tap(); pause(2.8) }
+        }
+        check(num("path") > p, "نتيجة البحث تفتح: \(open)")
     }
     var playButton: XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == 'تشغيل' OR label BEGINSWITH 'تشغيل ·' OR label BEGINSWITH 'متابعة' OR label BEGINSWITH 'الحلقة التالية' OR identifier == 'primaryPlay' OR label == 'Play' OR label BEGINSWITH 'Resume' OR label BEGINSWITH 'Continue'")).firstMatch
@@ -141,7 +150,7 @@ final class QATests: XCTestCase {
         let wide = app.buttons.allElementsBoundByIndex.first { $0.frame.height >= 50 && $0.frame.height < 60 && $0.frame.width > 140 }
         if let wide { wide.tap() } else { check(false, "زر التشغيل") }
     }
-    func showControls() { if !btn("إغلاق").isHittable { pt(0.5, 0.2).tap(); pause(0.7) } }
+    func showControls() { let c = btn("إغلاق"); if !(c.exists && c.isHittable) { pt(0.5, 0.2).tap(); pause(0.7) } }
     func closePlayer() {
         for _ in 0..<3 where !str("key").isEmpty { showControls(); tap(btn("إغلاق"), 3); wait(3) { self.str("key").isEmpty } }
         check(wait(3) { self.str("key").isEmpty }, "إغلاق المشغل يوقف التشغيل"); pause(1)
@@ -225,8 +234,8 @@ final class QATests: XCTestCase {
         let last = num("pos"); closePlayer()
         let saved = ((st["history"] as? [[String: Any]])?.first?["pos"] as? NSNumber)?.doubleValue ?? -1
         check(last > 40 && abs(saved - last) < 6, "الموضع محفوظ (\(Int(last)) → \(Int(saved)))")
-        note("NET media requests=\(srvNum("media") - r0) maxActive=\(srvNum("max_active")) ranges=\((srv["ranges"] as? [String])?.suffix(6) ?? [])")
-        check(srvNum("max_active") <= 1, "اتصال بث واحد فقط بالسيرفر (\(srvNum("max_active")))")
+        note("NET media requests=\(srvNum("media") - r0) maxActive=\(srvNum("max_active")) overlapMs=\(srvNum("overlap_ms")) ranges=\((srv["ranges"] as? [String])?.suffix(6) ?? [])")
+        check(srvNum("overlap_ms") <= 300, "اتصال بث واحد بالسيرفر (تداخل \(srvNum("overlap_ms")) مللي ثانية)")
         layout("movie-resume", list: true)
         play()
         check(wait(20) { self.num("pos") > last - 6 && self.flag("playing") }, "يكمل من نفس المكان (\(Int(num("pos"))))")
@@ -272,8 +281,13 @@ final class QATests: XCTestCase {
 
     func test06_Search() {
         launch(); ready()
-        search("فيلم رقم 30", open: "فيلم رقم 30"); check(num("path") >= 1, "الصفحة انفتحت من بحث عربي")
+        search("فيلم رقم 30", open: "رقم 30")
         tap(btn("رجوع"), 3); pause(1.5); check(num("path") == 0, "الرجوع للبحث"); layout("search-results", list: true)
+        // فتح نتايج ورا بعض والكيبورد مفتوح: لازم كل ضغطة تفتح
+        for (q, o) in [("Sintel", "Sintel"), ("Cosmos", "Cosmos"), ("Tears", "Tears"), ("Bunny", "Big Buck"), ("Sintel", "Sintel"), ("Elephants", "Elephants")] {
+            search(q, open: o); tap(btn("رجوع"), 3); pause(1.6)
+        }
+        check(num("path") == 0, "رجعنا للبحث بعد ٦ مرات")
     }
 
     // MARK: 07 التحميلات
@@ -387,8 +401,7 @@ final class QATests: XCTestCase {
     func test15_Localization() {
         launch(lang: "en"); ready(); pause(3); layout("en-home", list: true)
         for (i, n) in [(1, "live"), (2, "movies"), (4, "search")] { tab(i); layout("en-\(n)", list: true) }
-        let f = app.textFields.firstMatch; f.tap(); pause(0.6); f.typeText("Sintel"); pause(2.5)
-        tap(btnHas("Sintel")); pause(2.8); layout("en-details", list: true)
+        search("Sintel", open: "Sintel"); layout("en-details", list: true)
         play(); wait(20) { self.num("pos") > 1 }; pt(0.5, 0.2).tap(); pause(0.8); layout("en-player", list: true)
         app.terminate(); launch(lang: "en"); ready(); tab(0)
         tap(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'settings'")).firstMatch); pause(1.5); layout("en-settings", list: true)

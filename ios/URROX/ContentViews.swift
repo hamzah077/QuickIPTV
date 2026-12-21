@@ -1520,6 +1520,7 @@ struct DetailsView: View {
                             Text("المزيد").font(.subheadline.weight(.bold)).foregroundStyle(.white.opacity(0.9))
                                 .padding(.horizontal, 10).padding(.vertical, 3)
                                 .background(.white.opacity(0.16), in: Capsule())
+                                .padding(.vertical, 10).contentShape(Rectangle()).padding(.vertical, -10)
                         }
                         .buttonStyle(.plain)
                     }
@@ -2590,7 +2591,8 @@ struct SearchView: View {
         }
         .task(id: signature) { loadRecent(); await buildTiles() }
         // فتحت نتيجة بدون ما تضغط «بحث» بالكيبورد (أغلب الناس): كلمة البحث كانت ما تنحفظ بالأخيرة
-        .onChange(of: DetailsNav.shared.paths[.search]?.count ?? 0) { a, b in if b > a, hasQuery { remember(q) } }
+        // (بعد ما تغطيها الصفحة — مو وقت الدفع: تغيير الحالة وقتها يقدر يلغي الفتح)
+        .onDisappear { if hasQuery { remember(q) } }
         .task(id: q) { await runSearch() }
     }
 
@@ -2891,11 +2893,11 @@ private struct SearchRow: View {
                 ShareLink(item: vod.name) { Label(String(localized: "مشاركة"), systemImage: "square.and.arrow.up") }
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary)
-                    .frame(width: 36, height: 44).contentShape(Rectangle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(String(localized: "المزيد"))
         }
-        .padding(.horizontal, 18).padding(.vertical, 7)
+        .padding(.leading, 18).padding(.trailing, 14).padding(.vertical, 7)
         .overlay(alignment: .bottom) { Divider().padding(.leading, 74) }
     }
 }

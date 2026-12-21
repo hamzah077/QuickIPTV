@@ -3,7 +3,7 @@
 - يعد الطلبات وأقصى عدد اتصالات بث متزامنة، ويكتبها في /tmp/qa_stats.json
 - أوضاع أعطال من /tmp/qa_mode.json : {"api_down":true} {"media":"403"|"500"|"cut"|"down"} {"rate":bytes_per_sec}
 """
-import json, os, struct, sys, threading, time, zlib
+import json, os, select, socket, struct, sys, threading, time, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -12,7 +12,8 @@ HOST = f"http://127.0.0.1:{PORT}"
 MEDIA = os.environ.get("MEDIA", "/tmp/qa-media")
 NV, NC, NS = int(os.environ.get("NV", "20000")), int(os.environ.get("NC", "6000")), int(os.environ.get("NS", "3000"))
 lock = threading.Lock()
-stats = {"api": {}, "media": 0, "active": 0, "max_active": 0, "ranges": [], "img": 0, "bytes": 0, "sync": 0}
+conns = {}
+stats = {"api": {}, "media": 0, "active": 0, "max_active": 0, "overlap_ms": 0, "ranges": [], "img": 0, "bytes": 0, "sync": 0}
 sync = {"history": [], "favs": {}, "removed": {}, "updated": 0}
 
 def flush():
@@ -72,9 +73,9 @@ class H(BaseHTTPRequestHandler):
         if self.command != "HEAD": self.wfile.write(body)
 
     def media(self, path, ct):
-        m = mode(); kind = m.get("media")
+        m = mode(); kind = m.get("media"); t0 = time.time()
         with lock:
-            stats["media"] += 1; stats["active"] += 1; stats["max_active"] = max(stats["max_active"], stats["active"])
+            stats["media"] += 1; stats["active"] += 1; conns[id(self)] = t0; stats["max_active"] = max(stats["max_active"], stats["active"])
             stats["ranges"] = (stats["ranges"] + [f"{path.rsplit('/', 1)[-1]} {self.headers.get('Range')}"])[-60:]; flush()
         try:
             if kind in ("403", "500"): return self.out(b"", code=int(kind))
@@ -90,13 +91,18 @@ class H(BaseHTTPRequestHandler):
             with open(path, "rb") as f:
                 f.seek(a)
                 while sent < b - a + 1:
+                    # التطبيق قفل الاتصال؟ نعرف على طول (بدون ما ننتظر فشل الكتابة)
+                    if select.select([self.connection], [], [], 0)[0] and self.connection.recv(1, socket.MSG_PEEK) == b"": self.close_connection = True; return
                     d = f.read(min(step, b - a + 1 - sent))
                     if not d: break
                     self.wfile.write(d); sent += len(d); stats["bytes"] += len(d); time.sleep(len(d) / rate)
                     if kind == "cut" and sent > 400_000: self.close_connection = True; return
         except (BrokenPipeError, ConnectionResetError, TimeoutError): self.close_connection = True
         finally:
-            with lock: stats["active"] -= 1; flush()
+            with lock:
+                stats["active"] -= 1; conns.pop(id(self), None)
+                for t in conns.values(): stats["overlap_ms"] = max(stats["overlap_ms"], int((time.time() - max(t, t0)) * 1000))
+                flush()
 
     def do_HEAD(self): self.do_GET()
     def do_PUT(self):

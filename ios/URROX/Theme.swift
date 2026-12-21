@@ -300,7 +300,7 @@ struct CachedImage: View {
         return raw.replacingCharacters(in: r, with: "/t/p/original/")
     }
 
-    static func imageURL(_ raw: String) -> URL? {
+    nonisolated static func imageURL(_ raw: String) -> URL? {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
         if let u = URL(string: t), u.scheme != nil, u.host != nil { return u }

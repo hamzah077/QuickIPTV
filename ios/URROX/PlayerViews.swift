@@ -608,11 +608,11 @@ struct PlayerOverlay: View {
             withAnimation(.calm(.spring(duration: 0.3, bounce: 0.06))) { vtab = on ? nil : tab }
             if on { scheduleHide() }
         } label: {
-            Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
+            Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44)
                 .foregroundStyle(on ? Color.black : .white)
                 .background(on ? Color.white : .clear, in: Capsule())
         }
-        .buttonStyle(GlassPress(radius: 20, clear: true))
+        .buttonStyle(GlassPress(radius: 22, clear: true))
     }
 
     /// المشاركة: الاسم + رابط صفحته بـ TMDB
@@ -1003,6 +1003,7 @@ struct PlayerOverlay: View {
                     .font(.system(size: 17, weight: .semibold))
                     .frame(width: 46, height: 46)
                     .contentTransition(.symbolEffect(.replace))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -1031,9 +1032,9 @@ struct PlayerOverlay: View {
 
     private func applePill(_ t: String, _ action: @escaping () -> Void) -> some View {
         Button { action(); scheduleHide() } label: {
-            Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
+            Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44)
         }
-        .buttonStyle(GlassPress(radius: 20, clear: true))
+        .buttonStyle(GlassPress(radius: 22, clear: true))
     }
 
     /// المشغل الصغير/العمودي: نفس الشكل القديم

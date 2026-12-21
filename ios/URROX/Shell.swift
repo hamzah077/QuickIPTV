@@ -1427,6 +1427,8 @@ struct PhoneHomeTV: View {
                                     else { DetailsNav.open(f[i].vod, from: TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint() }) }
                                 }
                                 .zoomSource("hero" + f[i].vod.id, zoomNS)
+                                .accessibilityElement()
+                                .accessibilityLabel(Text(verbatim: TMDB.displayName(f[i].vod.name)))
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityAction { DetailsNav.open(f[i].vod) }
                         }

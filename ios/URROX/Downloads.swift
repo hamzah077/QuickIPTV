@@ -286,7 +286,8 @@ struct DownloadButton: View {
                 }
             }
             .font(.system(size: size * 0.4))
-            .frame(width: size, height: size)
+            .frame(width: max(size, 44), height: max(size, 44))
+            .contentShape(Rectangle())          // قبل: ينضغط رسم الأيقونة بس (١٣×١٨ نقطة)
         }
         .buttonStyle(.plain)
         // قارئ الشاشة: حالة التحميل بالعربي (قبل: يقرا اسم الأيقونة بالإنجليزي)
