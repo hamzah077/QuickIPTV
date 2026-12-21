@@ -300,18 +300,20 @@ final class QATests: XCTestCase {
     }
     func test07_Downloads() {
         launch(); ready()
+        mode(["rate": 1_500_000]); search("Bunny", open: "Big Buck"); tap(btn("تحميل"))
+        check(wait(8) { self.dl("movie:1002") == "running" }, "التحميل بدأ (\(dl("movie:1002")) \(str("dlerr")))"); pause(2)
+        tap(btnHas("جار التحميل")); check(wait(6) { self.dl("movie:1002") == "paused" }, "إيقاف مؤقت"); pause(1)
+        tap(btnHas("التحميل متوقف")); check(wait(60) { self.dl("movie:1002") == "done" }, "استكمال حتى النهاية (\(dl("movie:1002")) \(str("dlerr")))")
+        mode(["media": "down", "api_down": true]); play()
+        check(wait(15) { self.num("pos") > 0.5 }, "المحمّل يشتغل والسيرفر طافي (\(str("engine")))"); closePlayer()
+        tap(btn("رجوع"), 3); pause(1.6)
         mode(["media": "403"]); search("Elephants", open: "Elephants"); tap(btn("تحميل"))
         wait(15) { ["failed", "done"].contains(self.dl("movie:1003")) }
         check(dl("movie:1003") == "failed", "تحميل مرفوض (403) = فشل، مو «محمل» (الحالة: \(dl("movie:1003")))")
         app.terminate(); mode(["rate": 1_500_000]); launch(); ready()
-        search("Bunny", open: "Big Buck"); tap(btn("تحميل")); pause(3)
-        for i in 1...3 where dl("movie:1002") == "failed" { note("محاولة تحميل \(i) فشلت: \(str("dlerr"))"); pause(3); tap(btn("تحميل")); pause(3) }
-        check(wait(8) { self.dl("movie:1002") == "running" }, "التحميل بدأ (\(dl("movie:1002")) \(str("dlerr")))"); pause(2)
-        tap(btnHas("جار التحميل")); check(wait(6) { self.dl("movie:1002") == "paused" }, "إيقاف مؤقت")
-        tap(btnHas("التحميل متوقف")); check(wait(60) { self.dl("movie:1002") == "done" }, "استكمال حتى النهاية (\(dl("movie:1002")))")
-        mode(["media": "down", "api_down": true]); play()
-        check(wait(15) { self.num("pos") > 0.5 }, "المحمّل يشتغل والسيرفر طافي (\(str("engine")))")
-        closePlayer()
+        check(dl("movie:1002") == "done", "المحمّل باقي بعد إعادة التشغيل")
+        search("Elephants", open: "Elephants"); tap(btn("تحميل")); pause(4)
+        note("بعد إعادة التشغيل: \(dl("movie:1003")) \(str("dlerr"))")
     }
 
     // MARK: 09 التدوير

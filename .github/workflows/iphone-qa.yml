@@ -10,7 +10,7 @@ jobs:
   qa:
     runs-on: macos-15
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { shard: [A, B, C, E] } }
+    strategy: { fail-fast: false, matrix: { shard: [A, B, C] } }
     steps:
       - uses: actions/checkout@v4
       - name: Plan
@@ -22,7 +22,7 @@ jobs:
       - name: Original app sources (before measurements only)
         if: env.SKIP != '1'
         run: |
-          echo "$BASE_SHARDS" | grep -q "${{ matrix.shard }}" || { echo "current sources"; exit 0; }
+          echo "${BASE_SHARDS:-none}" | grep -q "${{ matrix.shard }}" || { echo "current sources"; exit 0; }
           O=753e404b2822fd72286f37ab1b41b41b157487c3; git fetch -q --depth=1 origin $O; git rm -rq --cached ios/URROX; mv ios/URROX/QAProbe.swift /tmp/; rm -rf ios/URROX
           git checkout $O -- ios/URROX; mv /tmp/QAProbe.swift ios/URROX/
           python3 - <<'PY'
@@ -110,7 +110,7 @@ jobs:
           if [ -n "$BIG" ]; then run big "$BIG" dark; fi
           if [ -n "$SMALL" ]; then run small "$SMALL" light; fi
           echo "--- server stats"; cut -c1-1800 /tmp/qa_stats.json; echo
-          echo "--- crash stack"; cat /tmp/qa_crash_exc.txt /tmp/qa_crash.txt 2>/dev/null | sed -E 's/ +/ /g' | cut -c1-260 | xcrun swift-demangle --simplified | cut -c1-240 | head -90; echo "--- hangs"; cat /tmp/hang.txt 2>/dev/null || echo none; echo "--- media log"; tail -40 /tmp/qa_media.log 2>/dev/null
+          echo "--- crash stack"; cat /tmp/qa_crash_exc.txt /tmp/qa_crash.txt 2>/dev/null | LC_ALL=C sed -E 's/ +/ /g' | LC_ALL=C cut -c1-260 | xcrun swift-demangle --simplified | cut -c1-240 | head -90; echo "--- hangs"; cat /tmp/hang.txt 2>/dev/null || echo none; echo "--- media log"; tail -40 /tmp/qa_media.log 2>/dev/null
           echo "--- crashes"; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i urrox || echo none
           for f in $(ls ~/Library/Logs/DiagnosticReports/URROX-* 2>/dev/null | head -2); do python3 -c "
           import json,sys
@@ -134,3 +134,28 @@ jobs:
           PY
           done < /tmp/qa_marks.txt
           rm -f /tmp/qa.mp4
+  # بناء Release للجهاز (بدون توقيع) — نفس إعدادات build.yml، بدون أي نشر. الملف مرفق مؤقت بالتشغيلة فقط
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "GO=$(sed -n 's/^RELEASE=//p' ios/QA/RUN)" >> $GITHUB_ENV
+      - if: env.GO == '1'
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version
+          brew install xcodegen >/dev/null 2>&1; cd ios && xcodegen >/dev/null
+          python3 - <<'PY'
+          import re
+          p='URROX.xcodeproj/project.pbxproj'; s=open(p).read()
+          def fix(m): return re.sub(r'(lastKnownFileType|explicitFileType) = [^;]+; ','',m.group(0)).replace('isa = PBXFileReference; ','isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; ')
+          open(p,'w').write(re.sub(r'[^\n]*isa = PBXFileReference;[^\n]*path = AppIcon\.icon;[^\n]*',fix,s))
+          PY
+          xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 && RC=0 || RC=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -20; [ $RC = 0 ] || exit $RC
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1); /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"
+          strings "$APP/URROX" | grep -c qa_app.json || echo "QA probe not in Release"
+          mkdir Payload && cp -R "$APP" Payload/ && zip -qry URROX-audit.ipa Payload && ls -lh URROX-audit.ipa && shasum -a 256 URROX-audit.ipa
+      - if: env.GO == '1'
+        uses: actions/upload-artifact@v4
+        with: { name: URROX-audit-ipa, path: ios/URROX-audit.ipa, retention-days: 14 }

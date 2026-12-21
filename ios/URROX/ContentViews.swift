@@ -2780,15 +2780,12 @@ struct SearchView: View {
     }
 
     /// الجزء المكتوب أبيض، والباقي رمادي (زي Apple TV)
+    /// (المدى من النص نفسه: قبل كان من نسخة lowercased وينقص فيها النص الأصلي = التطبيق ينهار مع كلمة عربية من «الأخيرة»)
     private static func emphasized(_ s: String, _ q: String) -> Text {
-        let n = SearchNorm.tokens(q).joined()
-        let low = s.lowercased()
-        if let r = low.range(of: q.trimmingCharacters(in: .whitespaces).lowercased()), !q.trimmingCharacters(in: .whitespaces).isEmpty {
-            let a = String(s[s.startIndex..<r.lowerBound]), b = String(s[r]), c = String(s[r.upperBound...])
-            return Text(a).foregroundStyle(.secondary) + Text(b).foregroundStyle(.primary) + Text(c).foregroundStyle(.secondary)
-        }
-        _ = n
-        return Text(s).foregroundStyle(.secondary)
+        let t = q.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, let r = s.range(of: t, options: .caseInsensitive) else { return Text(s).foregroundStyle(.secondary) }
+        let a = Text(String(s[..<r.lowerBound])).foregroundStyle(.secondary), b = Text(String(s[r])).foregroundStyle(.primary)
+        return a + b + Text(String(s[r.upperBound...])).foregroundStyle(.secondary)
     }
 
     // MARK: البطاقات
