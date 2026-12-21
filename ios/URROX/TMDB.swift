@@ -8,7 +8,18 @@ enum TMDB {
     private static let storeKey = "tmdbPosters4"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
     private static let lock = NSLock()
     /// "movie:123" → رابط البوستر ("" = ما لقينا)
-    nonisolated(unsafe) private static var mem: [String: String] = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:]
+    nonisolated(unsafe) private static var mem: [String: String] = {
+        var d = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] ?? [:]
+        // مرة وحدة: نمسح نتائج «ما لقينا» القديمة (رقم 0 / شعار أو بوستر أو خلفية فاضية) عشان تنعاد بمنطق البحث الجديد.
+        // الموجود (الصحيح) يبقى — ما يتحمّل شي من جديد
+        let flag = "tmdbNegCleared1"
+        if !UserDefaults.standard.bool(forKey: flag) {
+            d = d.filter { !$0.value.isEmpty && $0.value != "0" }
+            UserDefaults.standard.set(d, forKey: storeKey)
+            UserDefaults.standard.set(true, forKey: flag)
+        }
+        return d
+    }()
 
     /// رابط البوستر المحفوظ من قبل (بدون نت) — عشان الصفحة تبدأ تحمل الصورة من أول فريم
     static func cachedPoster(_ vod: Vod) -> String? {
@@ -275,7 +286,11 @@ enum TMDB {
             return exact.max { yr($0) < yr($1) }
         }
         if let y = year, let r = rs.first(where: { yr($0) == y && titles($0).contains { $0.contains(q) || q.contains($0) } }) { return r }
-        return nil
+        // نفس منطق نسخة الويندوز: ما فيه تطابق تام ← نفس السنة ← أول نتيجة من TMDB (مرتبة بالصلة). قبل كان يرجع nil وينحفظ «ما فيه» للأبد
+        // فتطلع الشعارات/البوسترات ناقصة بالآيفون (عناوين السيرفر غالباً بصيغة غير مطابقة تماماً)
+        if let y = year, let r = rs.first(where: { yr($0) == y }) { return r }
+        if let r = rs.first(where: { titles($0).contains { $0.contains(q) || q.contains($0) } }) { return r }
+        return rs.first
     }
 
     private static func get(_ p: String, _ q: [String: String], lang: String = "en-US") async -> [String: Any]? {
