@@ -46,6 +46,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // الصوت يكمل بصورة داخل صورة وبالخلفية
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        #if DEBUG
+        MainActor.assumeIsolated { QAProbe.start() }
+        #endif
         return true
     }
 

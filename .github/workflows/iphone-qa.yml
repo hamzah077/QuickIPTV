@@ -1,0 +1,98 @@
+# فحص الآيفون على محاكي حقيقي مع سيرفر وهمي (بيانات وهمية فقط، بدون أي حساب).
+# ما يرفع ولا يطبع أي لقطات أو تسجيلات: المخرجات نص فقط. التسجيل (لو انطلب) يتحلل على الجهاز نفسه وينمسح.
+name: iPhone QA
+on:
+  push:
+    branches: [iphone-audit]
+    paths: ["ios/QA/RUN", ".github/workflows/iphone-qa.yml"]
+concurrency: { group: iphone-qa, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  qa:
+    runs-on: macos-26
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - name: Plan
+        run: cat ios/QA/RUN; grep -E '^[A-Z_]+=' ios/QA/RUN >> $GITHUB_ENV
+      - name: Xcode and devices
+        run: |
+          X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version; xcrun simctl list runtimes | grep iOS; xcrun simctl list devices available | grep iPhone
+      - name: Media and mock server
+        run: |
+          brew install xcodegen ffmpeg >/dev/null 2>&1 || true
+          R=$PWD; M=/tmp/qa-media; mkdir -p $M; cd $M
+          V="-f lavfi -i testsrc2=size=1280x720:rate=30"; E="-c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -b:v 900k -c:a aac"
+          printf '1\n00:00:01,000 --> 00:00:20,000\nQA subtitle\n' > s.srt
+          ffmpeg -v error $V -f lavfi -i sine=440 -t 120 $E movie.mp4
+          ffmpeg -v error $V -f lavfi -i sine=440 -f lavfi -i sine=880 -i s.srt -map 0 -map 1 -map 2 -map 3 -t 120 $E -c:s srt -metadata:s:a:0 language=eng -metadata:s:a:1 language=ara movie.mkv
+          ffmpeg -v error $V -f lavfi -i sine=330 -t 24 $E episode.mp4
+          ffmpeg -v error -f lavfi -i testsrc=size=1280x720:rate=30 -f lavfi -i sine=550 -t 240 $E -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename seg%03d.ts index.m3u8
+          cat seg*.ts > live.ts; ls -lh movie.* episode.mp4 live.ts index.m3u8
+          cd $R; nohup python3 ios/QA/mock_server.py > /tmp/mock.log 2>&1 & sleep 4
+          curl -s "http://127.0.0.1:8000/player_api.php?username=test&password=test"
+      - name: Build (Debug, optimized)
+        run: |
+          cd ios && xcodegen >/dev/null
+          python3 - <<'PY'
+          import re
+          p='URROX.xcodeproj/project.pbxproj'; s=open(p).read()
+          f=lambda m: re.sub(r'(lastKnownFileType|explicitFileType) = [^;]+; ','',m.group(0)).replace('isa = PBXFileReference; ','isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; ')
+          open(p,'w').write(re.sub(r'[^\n]*isa = PBXFileReference;[^\n]*path = AppIcon\.icon;[^\n]*',f,s))
+          PY
+          xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ../dd CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build-for-testing > build.log 2>&1 && RC=0 || RC=$?
+          grep -E "error:|TEST BUILD" build.log | sort -u | head -40; echo "--- warnings"; grep -E "ios/URROX.*warning:" build.log | sed 's#.*/ios/##' | sort -u | head -${WARN:-25}
+          exit $RC
+      - name: Run journeys
+        run: |
+          python3 - <<'PY' > /tmp/devs
+          import json,re,subprocess
+          d=json.loads(subprocess.check_output("xcrun simctl list devices available -j",shell=True))["devices"]
+          L=[([int(n) for n in re.findall(r'\d+',r)],x["name"],x["udid"]) for r,v in d.items() if "iOS" in r for x in v if x["name"].startswith("iPhone")]
+          top=max(r for r,_,_ in L); L=[(n,u) for r,n,u in L if r==top]
+          big=sorted([t for t in L if "Pro Max" in t[0]])[-1]
+          small=next((t for k in ("iPhone SE","iPhone 17e","iPhone 16e","iPhone 17","iPhone 16") for t in L if t[0].startswith(k)),L[0])
+          print("big",big[1],big[0]); print("small",small[1],small[0])
+          PY
+          cat /tmp/devs
+          run() { # device tests look
+            U=$(grep "^$1 " /tmp/devs | cut -d' ' -f2); N=$(grep "^$1 " /tmp/devs | cut -d' ' -f3-); echo "=== $N | $3 | $2"
+            xcrun simctl boot $U 2>/dev/null || true; xcrun simctl bootstatus $U -b >/dev/null
+            xcrun simctl spawn $U log stream --level error --predicate 'process == "URROX"' --style compact > /tmp/log-$1.txt 2>/dev/null & LG=$!
+            RP=""; if [ "${VIDEO:-0}" = 1 ] && [ "$1" = big ]; then rm -f /tmp/qa_marks.txt /tmp/qa.mp4; xcrun simctl io $U recordVideo --codec h264 --force /tmp/qa.mp4 2>/tmp/rec.txt & RP=$!
+              for _ in $(seq 60); do grep -q started /tmp/rec.txt 2>/dev/null && break; sleep 0.2; done; python3 -c "import time;print(time.time())" > /tmp/recstart; fi
+            ARGS=""; for t in $(echo $2 | tr ',' ' '); do ARGS="$ARGS -only-testing:URROXUITests/QATests/$t"; done
+            TEST_RUNNER_QA_LANG=ar TEST_RUNNER_QA_LOOK=$3 xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) \
+              -destination "id=$U" $ARGS 2>&1 | grep --line-buffered -E "^QA\||Test Case.*(passed|failed)|Terminating app|crashed|Crash|error:" | cut -c1-2600 || true
+            if [ -n "$RP" ]; then kill -INT $RP || true; wait $RP || true; fi
+            kill $LG || true; echo "--- app error log (top)"; sed -E 's/^.{24}//; s/0x[0-9a-f]+/0x/g; s/[0-9]{3,}/N/g' /tmp/log-$1.txt | cut -c1-220 | sort | uniq -c | sort -rn | head -${LOGN:-14}
+            xcrun simctl shutdown $U || true
+          }
+          if [ -n "$BIG" ]; then run big "$BIG" dark; fi
+          if [ -n "$SMALL" ]; then run small "$SMALL" light; fi
+          echo "--- server stats"; cut -c1-1800 /tmp/qa_stats.json; echo
+          echo "--- crashes"; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i urrox || echo none
+          for f in $(ls ~/Library/Logs/DiagnosticReports/URROX-* 2>/dev/null | head -2); do python3 -c "
+          import json,sys
+          j=json.loads(open(sys.argv[1]).read().split('\n',1)[1]); print(j.get('exception'),j.get('asi')); th=j['threads'][j.get('faultingThread',0)]
+          for f in th['frames'][:22]: print(' ',j['usedImages'][f['imageIndex']].get('name'),f.get('symbol'),f.get('sourceLine'))" $f; done
+      - name: Motion analysis (text only, video stays on the runner and is deleted)
+        if: always()
+        run: |
+          [ -s /tmp/qa.mp4 ] && [ -s /tmp/qa_marks.txt ] || { echo "no recording requested"; exit 0; }
+          S=$(cat /tmp/recstart)
+          while read n t; do o=$(python3 -c "print(max(0,$t-$S))"); echo "## $n @ $o"
+            ffmpeg -v error -ss $o -t 2.4 -i /tmp/qa.mp4 -vf "scale=120:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=/tmp/y.txt" -f null - 
+            ffmpeg -v error -ss $o -t 2.4 -i /tmp/qa.mp4 -vf "scale=120:-2,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=/tmp/d.txt" -f null -
+            python3 - <<'PY'
+          import re
+          def rd(p):
+              T=[float(x) for x in re.findall(r'pts_time:([\d.]+)',open(p).read())]; V=[float(x) for x in re.findall(r'YAVG=([\d.]+)',open(p).read())]; return list(zip(T,V))
+          y,d=rd('/tmp/y.txt'),rd('/tmp/d.txt'); print('luma t:v', ' '.join(f'{t:.2f}:{v:.0f}' for t,v in y[::2])[:900])
+          mv=[(t,v) for t,v in d if v>16.6]; print('moving frames',len(mv),'of',len(d),'max gap while moving ms',max([int((b[0]-a[0])*1000) for a,b in zip(d,d[1:])] or [0]))
+          print('diff', ' '.join(f'{t:.2f}:{v:.1f}' for t,v in d if v>16.2)[:900])
+          PY
+          done < /tmp/qa_marks.txt
+          rm -f /tmp/qa.mp4
