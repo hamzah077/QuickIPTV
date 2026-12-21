@@ -1,5 +1,5 @@
 # خطة التشغيل: أي تعديل هنا على فرع iphone-audit يشغل المحاكي
-RUN_ID=baseline-1
+RUN_ID=baseline-2
 BIG=test01_Login,test02_Home,test03_Movie,test04_Series,test05_Live,test06_Search,test07_Downloads,test09_Rotation,test10_Gestures,test11_Engines,test12_NetworkFailure,test13_Stress,test14_Background,test15_Localization,test16_Accounts,test17_Trailer
 SMALL=
 VIDEO=0
