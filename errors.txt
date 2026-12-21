@@ -1,0 +1,3 @@
+D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\Ui\Sf.cs(86,32): error CS0104: 'Path' is an ambiguous reference between 'System.Windows.Shapes.Path' and 'System.IO.Path' [D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj]
+D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\Ui\Sf.cs(86,32): error CS0104: 'Path' is an ambiguous reference between 'System.Windows.Shapes.Path' and 'System.IO.Path' [D:\a\QuickIPTV\QuickIPTV\windows\URROX.Desktop\URROX.Desktop.csproj]
+    1 Error(s)
