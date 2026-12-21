@@ -1312,7 +1312,7 @@ struct DetailsView: View {
                 .accessibilityLabel(vod.name)
                 .transition(.opacity)
         } else {
-            Text(vod.name).font(.system(size: compact ? 30 : 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
+            Text(TMDB.displayName(vod.name)).font(.system(size: compact ? 30 : 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
                 .opacity(logo == nil ? 0 : 1)
         }
@@ -1424,7 +1424,7 @@ struct DetailsView: View {
                 .accessibilityLabel(vod.name)
                 .transition(.opacity)
         } else {
-            Text(vod.name)
+            Text(TMDB.displayName(vod.name))
                 .font(.system(size: 40, weight: .black))
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
@@ -1689,7 +1689,7 @@ struct DetailsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(String(localized: "حول"), chevron: false)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: vod.name).font(.title3.weight(.semibold))
+                    Text(verbatim: TMDB.displayName(vod.name)).font(.title3.weight(.semibold))
                     if !extra.allGenres.isEmpty {
                         Text(verbatim: extra.allGenres.uppercased()).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
@@ -1776,7 +1776,7 @@ struct DetailsView: View {
                             phoneHeader          // الآيفون: العنوان بالنص وزر تشغيل عريض (أسلوب Apple TV)
                         } else {
                         if !metaLine.isEmpty { Text(metaLine).font(.subheadline).foregroundStyle(Theme.muted) }
-                        Text(vod.name).font(.title.weight(.bold))
+                        Text(TMDB.displayName(vod.name)).font(.title.weight(.bold))
                         actions
                         }
                         if !plot.isEmpty {
@@ -1817,7 +1817,7 @@ struct DetailsView: View {
                 // أسلوب Apple TV: بدون بوستر جانبي — العنوان والمعلومات بالنص، وتحتها زر تشغيل عريض والأزرار
                 HStack(spacing: 0) {
                     VStack(alignment: .center, spacing: 14) {
-                        Text(vod.name).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
+                        Text(TMDB.displayName(vod.name)).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
                             .multilineTextAlignment(.center)
                         padMetaRow
                         Button { startPrimary() } label: {
@@ -1922,7 +1922,7 @@ struct DetailsView: View {
     /// الآيفون (أسلوب Apple TV): الاسم والمعلومات بالنص، تحتها زر تشغيل عريض، وتحته الأزرار الثانية
     private var phoneHeader: some View {
         VStack(spacing: 10) {
-            Text(vod.name).font(.title.weight(.bold)).multilineTextAlignment(.center).lineLimit(3)
+            Text(TMDB.displayName(vod.name)).font(.title.weight(.bold)).multilineTextAlignment(.center).lineLimit(3)
             if !metaLine.isEmpty {
                 Text(metaLine).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }

@@ -86,6 +86,7 @@ enum TMDB {
         let rel = info?.str(vod.isSeries ? "releaseDate" : "releasedate") ?? ""
         let year = nameYear ?? (rel.count >= 4 ? String(rel.prefix(4)) : nil)
         // أسماء السيرفر أحياناً فيها عنوان فرعي أو اسمين («Name - Subtitle» / «Name: Subtitle»): نجرب الاسم كامل ثم أجزاؤه. كل طلب على TMDB بس
+        func hasArabic(_ s: String) -> Bool { s.range(of: #"[\u0600-\u06FF]"#, options: .regularExpression) != nil }
         var variants = [name]
         for sep in [" - ", " – ", ": ", " | ", " / "] {
             for part in name.components(separatedBy: sep) {
@@ -93,14 +94,17 @@ enum TMDB {
                 if p.count >= 3, !variants.contains(p) { variants.append(p) }
             }
         }
+        // الاسم فيه لاتيني وعربي: بعد الأجزاء اللاتينية نجرب الجزء العربي لحاله (بحث بالعربي)
+        if let ar = arabicPart(vod.name), !variants.contains(ar) { variants.append(ar) }
         var n = 0
         var failed = false
-        for q in variants.prefix(3) {
+        for q in variants.prefix(4) {
+            let qLang = hasArabic(q) ? "ar" : "en-US"
             var found = false
             for withYear in (year == nil ? [false] : [false, true]) {
                 var params = ["query": q]
                 if withYear, let y = year { params[vod.isSeries ? "first_air_date_year" : "year"] = y }
-                guard let hit = await get("/search/\(kind)", params) else { failed = true; break }
+                guard let hit = await get("/search/\(kind)", params, lang: qLang) else { failed = true; break }
                 if let id = best(hit["results"] as? [[String: Any]] ?? [], name: q, year: year, series: vod.isSeries)?["id"] as? Int { n = id; found = true; break }
             }
             if found || failed { break }
@@ -313,6 +317,7 @@ enum TMDB {
     private static func fold(_ s: String) -> String {
         var t = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
         t = t.replacingOccurrences(of: "&", with: " and ")
+        for (a, b) in [("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ى", "ي"), ("ة", "ه"), ("ـ", ""), ("ؤ", "و"), ("ئ", "ي")] { t = t.replacingOccurrences(of: a, with: b) }
         var w = t.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
         if w.count > 1, w.first == "the" { w.removeFirst() }
         return w.joined()
@@ -329,6 +334,23 @@ enum TMDB {
 
     /// اسم الفيلم وسنته بس (للبحث): "4K | The Runner - مترجم (2026) 3D" → ("The Runner", "2026")
     /// الفواصل والجودة (4K/3D/HD…) واللغة (مترجم/مدبلج/AR:…) تنشال
+    /// الجزء العربي من الاسم (بدون وسوم/جودة/سنة/أقواس) — nil لو ما فيه عربي
+    static func arabicPart(_ raw: String) -> String? {
+        var s = raw.replacingOccurrences(of: #"[\(\[\{][^\)\]\}]*[\)\]\}]"#, with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(مترجم|مدبلج|مترجمة|مدبلجة|كامل|حصري|بجودة|عالية|فيلم|مسلسل)"#, with: " ", options: .regularExpression)
+        let words = s.split(whereSeparator: { !($0.unicodeScalars.allSatisfy { (0x0600...0x06FF).contains($0.value) }) }).map(String.init)
+        let r = words.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        return r.count >= 2 ? r : nil
+    }
+
+    /// الاسم اللي نعرضه ككتابة (لما ما فيه شعار): منظف من وسوم السيرفر. واجهة عربية + اسم فيه عربي = العربي، غير كذا اللاتيني
+    static func displayName(_ raw: String) -> String {
+        if AppLang.isArabic, let ar = arabicPart(raw) { return ar }
+        let c = clean(raw).0
+        if !c.isEmpty { return c }
+        return arabicPart(raw) ?? raw
+    }
+
     static func clean(_ raw: String) -> (String, String?) {
         var s = raw
         // السنة: اللي بين أقواس أول، غير كذا آخر سنة بالاسم

@@ -1216,7 +1216,7 @@ struct PhoneHomeTV: View {
                 if !i.meta.isEmpty { meta = i.meta }
                 plot = i.plot
             }
-            out.append(Feature(id: "v:\(v.isSeries ? "s" : "m"):\(v.id)", title: v.name,
+            out.append(Feature(id: "v:\(v.isSeries ? "s" : "m"):\(v.id)", title: TMDB.displayName(v.name),
                                kicker: v.isSeries ? String(localized: "مسلسل جديد") : String(localized: "فيلم جديد"),
                                image: CachedImage.hiRes(image), vod: v, autoplayKey: v.isSeries ? nil : "movie:\(v.id)",
                                favKey: v.isSeries ? "series:\(v.id)" : "movie:\(v.id)", progress: nil, meta: meta, plot: plot))
