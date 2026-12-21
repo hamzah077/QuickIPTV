@@ -51,6 +51,8 @@ public class AppData
     public List<string> RecentSearches { get; set; } = new();
     public double Volume { get; set; } = 100;
     public bool SyncOn { get; set; } = true;
+    /// <summary>one-time live-sync intro after the update (offers to sync the old watch history)</summary>
+    public bool SyncIntroShown { get; set; }
     public string SyncUrl { get; set; } = Sync.DefaultUrl;
     public bool HeroTrailer { get; set; } = true;
     public bool AutoNext { get; set; } = true;

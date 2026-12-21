@@ -244,6 +244,16 @@ public class MainWindow : Window
         AutoCompact();
         Navigate(Section);
         Sync.Kick(1500);
+        Sync.StartPolling();
+        if (!Store.Data.SyncIntroShown)
+        {
+            Store.Data.SyncIntroShown = true; Store.Save();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (MessageBox.Show(this, Loc.T("Sync is now live between all your devices: any delete, add or watch moves instantly.") + "\n" + Loc.T("Sync now so your old watch history moves to the new system?"), Loc.T("Live sync"), MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                { Store.Data.SyncOn = true; Sync.Kick(0); }
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
         _ = RefreshAccountInfo();
         _ = Guide.Load();
     }

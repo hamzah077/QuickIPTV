@@ -96,7 +96,7 @@ public static class Loc
         ["Download folder"] = "مجلد التحميل", ["Change"] = "تغيير", ["Pause downloads while watching"] = "وقّف التحميل وقت المشاهدة",
         ["Keeps single-connection subscriptions from being blocked."] = "يحمي الاشتراكات اللي تسمح باتصال واحد من الحظر.",
         ["Synchronization"] = "المزامنة", ["Sync history and favorites across devices"] = "زامن السجل والمفضلة بين الأجهزة",
-        ["Sync now"] = "زامن الحين", ["Last synced {0}"] = "آخر مزامنة {0}", ["Backup and Restore"] = "النسخة الاحتياطية",
+        ["Sync now"] = "زامن الحين", ["Live sync"] = "مزامنة مباشرة", ["Sync is now live between all your devices: any delete, add or watch moves instantly."] = "صارت المزامنة مباشرة بين كل أجهزتك: أي حذف أو إضافة أو مشاهدة ينتقل فوراً.", ["Sync now so your old watch history moves to the new system?"] = "تزامن الحين عشان ينتقل سجل المشاهدة القديم للنظام الجديد؟", ["Last synced {0}"] = "آخر مزامنة {0}", ["Backup and Restore"] = "النسخة الاحتياطية",
         ["Export backup"] = "تصدير نسخة", ["Import backup"] = "استيراد نسخة", ["Include password"] = "مع كلمة المرور",
         ["{0} items merged."] = "اندمج {0} عنصر.", ["About"] = "عن التطبيق", ["Version {0}"] = "الإصدار {0}",
         ["Program guide (XMLTV)"] = "دليل البرامج (XMLTV)", ["Add guide URL"] = "أضف رابط دليل", ["Use the subscription's guide"] = "استخدم دليل الاشتراك",
