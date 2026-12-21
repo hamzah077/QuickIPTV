@@ -85,8 +85,27 @@ enum TMDB {
         guard !name.isEmpty else { return 0 }
         let rel = info?.str(vod.isSeries ? "releaseDate" : "releasedate") ?? ""
         let year = nameYear ?? (rel.count >= 4 ? String(rel.prefix(4)) : nil)
-        guard let hit = await get("/search/\(kind)", ["query": name]) else { return nil }
-        let n = best(hit["results"] as? [[String: Any]] ?? [], name: name, year: year, series: vod.isSeries)?["id"] as? Int ?? 0
+        // أسماء السيرفر أحياناً فيها عنوان فرعي أو اسمين («Name - Subtitle» / «Name: Subtitle»): نجرب الاسم كامل ثم أجزاؤه. كل طلب على TMDB بس
+        var variants = [name]
+        for sep in [" - ", " – ", ": ", " | ", " / "] {
+            for part in name.components(separatedBy: sep) {
+                let p = part.trimmingCharacters(in: .whitespaces)
+                if p.count >= 3, !variants.contains(p) { variants.append(p) }
+            }
+        }
+        var n = 0
+        var failed = false
+        for q in variants.prefix(3) {
+            var found = false
+            for withYear in (year == nil ? [false] : [false, true]) {
+                var params = ["query": q]
+                if withYear, let y = year { params[series ? "first_air_date_year" : "year"] = y }
+                guard let hit = await get("/search/\(kind)", params) else { failed = true; break }
+                if let id = best(hit["results"] as? [[String: Any]] ?? [], name: q, year: year, series: vod.isSeries)?["id"] as? Int { n = id; found = true; break }
+            }
+            if found || failed { break }
+        }
+        if failed && n == 0 { return nil }           // النت فشل: ما نحفظ «ما لقينا»
         save(k, String(n))
         return n
     }
@@ -271,26 +290,32 @@ enum TMDB {
         return (official, any)
     }
 
-    /// أحسن نتيجة: الاسم مطابق والسنة مطابقة ← الاسم مطابق ← اسم قريب (فيه الاسم) — غير كذا ولا شي
+    /// أحسن نتيجة — دقيقة: الاسم (بعد التنظيف) والسنة بس. ما نخمّن: لو ما تطابق الاسم والسنة ما نرجع شي
+    ///  ١) الاسم مطابق + نفس السنة  ٢) الاسم مطابق + سنة قريبة (±١: سنة العرض تختلف من مصدر لمصدر)
+    ///  ٣) الاسم مطابق وما عندنا سنة (الأحدث)  ٤) نفس السنة + الاسم محتوى بالآخر (عنوان فيه عنوان فرعي)
     private static func best(_ rs: [[String: Any]], name: String, year: String?, series: Bool) -> [String: Any]? {
-        func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
-        let q = norm(name)
+        let q = fold(name)
+        guard !q.isEmpty else { return nil }
         func titles(_ r: [String: Any]) -> [String] {
-            (series ? ["name", "original_name"] : ["title", "original_title"]).compactMap { r[$0] as? String }.map(norm)
+            (series ? ["name", "original_name"] : ["title", "original_title"]).compactMap { r[$0] as? String }.map(fold).filter { !$0.isEmpty }
         }
-        func yr(_ r: [String: Any]) -> String { String(((r[series ? "first_air_date" : "release_date"] as? String) ?? "").prefix(4)) }
+        func yr(_ r: [String: Any]) -> Int { Int(((r[series ? "first_air_date" : "release_date"] as? String) ?? "").prefix(4)) ?? 0 }
         let exact = rs.filter { titles($0).contains(q) }
-        if let y = year, let r = exact.first(where: { yr($0) == y }) { return r }
-        if !exact.isEmpty {
-            // بدون سنة: الأحدث من المطابقين (أغلب الأفلام بالقوائم جديدة)
-            return exact.max { yr($0) < yr($1) }
+        if let ys = year, let y = Int(ys) {
+            if let r = exact.first(where: { yr($0) == y }) { return r }
+            if let r = exact.first(where: { abs(yr($0) - y) == 1 }) { return r }
+            return rs.first(where: { yr($0) == y && titles($0).contains { t in t.count >= 4 && q.count >= 4 && (t.contains(q) || q.contains(t)) } })
         }
-        if let y = year, let r = rs.first(where: { yr($0) == y && titles($0).contains { $0.contains(q) || q.contains($0) } }) { return r }
-        // نفس منطق نسخة الويندوز: ما فيه تطابق تام ← نفس السنة ← أول نتيجة من TMDB (مرتبة بالصلة). قبل كان يرجع nil وينحفظ «ما فيه» للأبد
-        // فتطلع الشعارات/البوسترات ناقصة بالآيفون (عناوين السيرفر غالباً بصيغة غير مطابقة تماماً)
-        if let y = year, let r = rs.first(where: { yr($0) == y }) { return r }
-        if let r = rs.first(where: { titles($0).contains { $0.contains(q) || q.contains($0) } }) { return r }
-        return rs.first
+        return exact.max { yr($0) < yr($1) }
+    }
+
+    /// تطبيع للمقارنة: حروف وأرقام بس، بدون تشكيل/لهجات، وبدون "the" بالبداية
+    private static func fold(_ s: String) -> String {
+        var t = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        t = t.replacingOccurrences(of: "&", with: " and ")
+        var w = t.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        if w.count > 1, w.first == "the" { w.removeFirst() }
+        return w.joined()
     }
 
     private static func get(_ p: String, _ q: [String: String], lang: String = "en-US") async -> [String: Any]? {
@@ -323,7 +348,7 @@ enum TMDB {
         }
         s = s.replacingOccurrences(of: #"(مترجم|مدبلج|مترجمة|مدبلجة|كامل|حصري|بجودة|عالية|فيلم|مسلسل)"#, with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: #"(?i)^\s*[a-z]{2,3}\s*[:|]\s*"#, with: "", options: .regularExpression)       // "AR:" / "EN |"
-        s = s.replacingOccurrences(of: #"(?i)(?<![a-z0-9])(4k|8k|uhd|fhd|hd|sd|hq|hdr|hdr10|dv|sdr|3d|2d|imax|1080p?|720p?|480p?|2160p?|hevc|h\.?26[45]|x26[45]|web-?dl|webrip|bluray|brrip|dvdrip|multi|vip|dolby|atmos|extended|remastered|uncut|directors?\s*cut|s\d{1,2}(e\d{1,3})?)(?![a-z0-9])"#, with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?i)(?<![a-z0-9])(4k|8k|uhd|fhd|hd|sd|hq|hdr|hdr10|dv|sdr|3d|2d|imax|1080p?|720p?|480p?|2160p?|hevc|h\.?26[45]|x26[45]|web-?dl|webrip|bluray|brrip|dvdrip|hdrip|hdcam|camrip|hdts|ac3|aac|dts|10bit|dual\s*audio|multi|vip|dolby|atmos|extended|remastered|uncut|directors?\s*cut|s\d{1,2}(e\d{1,3})?)(?![a-z0-9])"#, with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: #"[|_•·~+*#/\\]+"#, with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\s[-–—:.]+\s|\s[-–—:.]+$|^[-–—:.]+\s"#, with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " -–—:.,"))
