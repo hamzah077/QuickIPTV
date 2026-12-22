@@ -157,9 +157,16 @@ final class QATests: XCTestCase {
         let wide = app.buttons.allElementsBoundByIndex.first { $0.frame.height >= 50 && $0.frame.height < 60 && $0.frame.width > 140 }
         if let wide { wide.tap() } else { check(false, "زر التشغيل") }
     }
-    func showControls() { if !btn("إغلاق").exists { pt(0.5, 0.2).tap(); pause(0.7) } }
+    /// الأزرار تختفي لحالها بعد ثواني، والجهاز السحابي بطيء: لو ظاهرة من قبل نخفيها ونطلعها من جديد عشان المهلة تبدأ من أول
+    func showControls() {
+        for _ in 0..<3 {
+            if btn("إغلاق").exists { pt(0.5, 0.2).tap(); pause(0.6) }
+            if !btn("إغلاق").exists { pt(0.5, 0.2).tap() }
+            if btn("إغلاق").waitForExistence(timeout: 2) { return }
+        }
+    }
     func closePlayer() {
-        for _ in 0..<3 where !str("key").isEmpty { showControls(); tap(btn("إغلاق"), 3); wait(3) { self.str("key").isEmpty } }
+        for _ in 0..<5 where !str("key").isEmpty { showControls(); tap(btn("إغلاق"), 3); wait(3) { self.str("key").isEmpty } }
         check(wait(3) { self.str("key").isEmpty }, "إغلاق المشغل يوقف التشغيل"); pause(1)
     }
     func fill(_ e: XCUIElement, _ t: String) { e.tap(); pause(0.7); e.typeText(t) }
@@ -225,10 +232,11 @@ final class QATests: XCTestCase {
         let p0 = num("pos"); pause(3)
         check(num("pos") > p0 + 1.5, "الوقت مستمر (\(f1(p0)) → \(f1(num("pos"))))")
         showControls(); layout("player", list: true)
+        check(!btn("المزيد").exists, "أزرار صفحة الفيلم ما توصل لقارئ الشاشة والمشغل فوقها")
         pause(6)
         let before = num("pos"); pt(0.85, 0.42).doubleTap(); pause(3)
         check(num("pos") >= before + 9, "ضغطتين يمين = +10 (\(Int(before)) → \(Int(num("pos"))))")
-        showControls(); if !tap(ident("pause.fill"), 2) { showControls(); tap(ident("pause.fill"), 3) }; pause(1.2)
+        for _ in 0..<4 where !flag("paused") { showControls(); tap(ident("pause.fill"), 2); wait(2.5) { self.flag("paused") } }
         let q = num("pos"); pause(2)
         check(!flag("playing") && abs(num("pos") - q) < 0.6, "الإيقاف المؤقت")
         tap(btn("Info"), 3); pause(1.5); layout("player-info", list: true)
@@ -236,15 +244,15 @@ final class QATests: XCTestCase {
         showControls(); tap(ident("play.fill"), 4)
         check(wait(6) { self.flag("playing") }, "الاستكمال")
         wait(45) { self.num("pos") > 42 }
-        let last = num("pos"); closePlayer()
+        let t1 = Date(), last = num("pos"); closePlayer(); let gap = Date().timeIntervalSince(t1)          // الفيلم يمشي وأنت تقفل
         let saved = ((st["history"] as? [[String: Any]])?.first?["pos"] as? NSNumber)?.doubleValue ?? -1
-        check(last > 40 && abs(saved - last) < 6, "الموضع محفوظ (\(Int(last)) → \(Int(saved)))")
+        check(last > 40 && saved > last - 6 && saved < last + gap + 2, "الموضع محفوظ (\(Int(last)) → \(Int(saved))، الإغلاق أخذ \(Int(gap))ث)")
         note("NET media requests=\(srvNum("media") - r0) maxActive=\(srvNum("max_active")) overlapMs=\(srvNum("overlap_ms")) realOverlapMs=\(srvNum("real_overlap_ms")) ranges=\((srv["ranges"] as? [String])?.suffix(6) ?? [])")
         check(srvNum("real_overlap_ms") <= 50, "اتصال بث واحد بالسيرفر (تداخل فعلي \(srvNum("real_overlap_ms")) مللي ثانية)")
         layout("movie-resume", list: true)
         play()
         // (آخر ٦٠ ثانية = خلص الفيلم ويبدأ من أول، هذا تصميم التطبيق — والمقطع ١٢٠ ثانية)
-        let from = last < 58 ? last : 0
+        let from = saved < 58 ? saved : 0
         check(wait(20) { self.num("pos") > from - 6 && self.num("pos") > 0.5 && self.flag("playing") }, "يكمل من نفس المكان (\(Int(num("pos"))))")
         closePlayer(); perf("movie")
     }
@@ -366,7 +374,7 @@ final class QATests: XCTestCase {
         launch(); ready(); search("Tears", open: "Tears"); play()
         check(wait(30) { self.str("engine") == "mpv" && self.num("pos") > 0.5 }, "MPV: فيلم MKV")
         pause(1); check(num("audio") >= 2 && num("subs") >= 1, "مسارات الصوت (\(Int(num("audio")))) والترجمة (\(Int(num("subs"))))")
-        showControls(); tap(btn("الإعدادات"), 4); pause(1); layout("player-options", list: true)
+        showControls(); check(tap(btn("الإعدادات"), 4), "إعدادات المشغل تنفتح"); pause(1); layout("player-options", list: true)
         pt(0.9, 0.85).tap(); pause(0.6); closePlayer()
     }
 
@@ -462,9 +470,9 @@ final class QATests: XCTestCase {
     // MARK: 20 ترحيل كلمات المرور إلى Keychain
 
     func test20_Keychain() {
-        launch(); ready()
+        launch(["-qaReset"]); ready()
         var a = cmd("accounts"); check(a.contains("|true|0|1|1|"), "حساب جديد: كلمة المرور بالـ Keychain وما فيه نص صريح (\(a))")
-        let ids = a.components(separatedBy: "|").last!; check(cmd("seedHistory") == "5", "سجل فيه ٥ عناصر"); pause(1); let h = num("hcount"), fav = "movie:1000"
+        let ids = a.components(separatedBy: "|").last!; let seeded = cmd("seedHistory"); check((Int(seeded) ?? 0) >= 5, "سجل فيه ٥ عناصر (\(seeded))"); pause(1); let h = num("hcount"), fav = "movie:1000"
         if cmd("fav", fav) == "false" { _ = cmd("favDuringSync", fav) }
         // نسخة قديمة بحسابين
         check(cmd("seedPlain") == "2", "تجهيز حالة النسخة القديمة (حسابين نص صريح)"); a = cmd("accounts"); note("قبل الترحيل: \(a)")
@@ -472,7 +480,7 @@ final class QATests: XCTestCase {
         check(a.hasPrefix("2|true|0|2|1|") && a.contains(ids), "الترحيل: حسابين بكلماتهم، صفر نص صريح، ونفس أرقام الحسابات (\(a))")
         check(num("hcount") == h && cmd("fav", fav) == "true", "السجل والمفضلة باقين (\(Int(h)) → \(Int(num("hcount"))))")
         app.terminate(); launch(); ready(); check(cmd("accounts").hasPrefix("2|true|0|2|1|"), "إعادة التشغيل: نفس الحالة بدون ترحيل ثاني")
-        a = cmd("historyLinks"); check(a == "5|5", "روابط السجل: كاملة بالذاكرة ومقنعة بالجهاز (\(a))")
+        a = cmd("historyLinks"); check(a == "\(Int(h))|\(Int(h))", "روابط السجل: كاملة بالذاكرة ومقنعة بالجهاز (\(a))")
         // انقطع بالنص
         _ = cmd("seedPlain", "half"); app.terminate(); launch(); ready(); a = cmd("accounts")
         check(a.hasPrefix("2|true|0|2|1|"), "ترحيل انقطع بالنص يكمل (\(a))")

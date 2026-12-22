@@ -69,6 +69,7 @@ import SwiftUI
         }
         // ‎-qaLogin "server|user|pass": حساب وهمي للاختبارات اللي ما تختبر شاشة الدخول نفسها
         let a = ProcessInfo.processInfo.arguments
+        if a.contains("-qaReset") { for x in AppModel.shared.accounts { AppModel.shared.removeAccount(x) } }          // جهاز نظيف: الاختبار ما يعتمد على اللي قبله
         if let i = a.firstIndex(of: "-qaLogin"), a.indices.contains(i + 1), AppModel.shared.accounts.isEmpty {
             let p = a[i + 1].components(separatedBy: "|")
             if p.count == 3 { Task { try? await AppModel.shared.addAccount({ let h = ServerCodes.resolve(p[0]); return Account(id: "qa-main", name: "QA", server: h.first ?? p[0], username: p[1], password: p[2], alts: h.count > 1 ? Array(h.dropFirst()) : nil) }()) } }

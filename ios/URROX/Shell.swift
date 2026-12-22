@@ -210,7 +210,14 @@ struct DetailsPage: View {
             .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .toolbar(.hidden, for: .navigationBar)
             .modifier(PullCard(item: item, control: card))
+            .modifier(BehindPlayer())
     }
+}
+
+/// المشغل فوق الصفحة: قارئ الشاشة ما يمر على أزرارها (إخفاء التبويبات ما يوصل للصفحات المفتوحة داخلها).
+/// لحالها عشان فتح المشغل ما يعيد بناء الصفحة
+private struct BehindPlayer: ViewModifier {
+    func body(content: Content) -> some View { content.accessibilityHidden(PlayerController.shared.fullscreen) }
 }
 
 /// سحبة الإغلاق وحركة الرجوع للبوستر. حالة السحب هنا لحالها: الإصبع يتحرك = تنحسب الإزاحة والتصغير بس.
