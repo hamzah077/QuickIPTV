@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     /// التحميلات بالخلفية: النظام يصحي التطبيق لما تخلص
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-        MainActor.assumeIsolated { if identifier == "com.urrox.player.downloads" { completionHandler() } else { Downloads.shared.bgCompletion[identifier] = completionHandler }          // الأولى من النسخ القديمة }
+        MainActor.assumeIsolated { if identifier == "com.urrox.player.downloads" { completionHandler() } else { Downloads.shared.bgCompletion[identifier] = completionHandler } }          // الأولى من النسخ القديمة
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
