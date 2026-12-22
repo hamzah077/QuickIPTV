@@ -9,14 +9,16 @@ permissions: { contents: read }
 jobs:
   plan:          # جهاز لينكس صغير يحدد كم ماك نحتاج (الأقسام الفاضية ما تحجز جهاز)
     runs-on: ubuntu-latest
-    outputs: { shards: "${{ steps.p.outputs.s }}" }
+    outputs: { shards: "${{ steps.p.outputs.s }}", os: "${{ steps.p.outputs.os }}" }
     steps:
       - uses: actions/checkout@v4
       - id: p
-        run: echo "s=$(grep -oE '^(BIG|SMALL)_[A-Z]=.' ios/QA/RUN | sed -E 's/^[A-Z]+_([A-Z]).*/\1/' | sort -u | python3 -c 'import sys,json;print(json.dumps(sys.stdin.read().split() or ["A"]))')" >> $GITHUB_OUTPUT
+        run: |
+          V=$(sed -n 's/^RUNNER=//p' ios/QA/RUN); echo "os=${V:-macos-15}" >> $GITHUB_OUTPUT
+          echo "s=$(grep -oE '^(BIG|SMALL)_[A-Z]=.' ios/QA/RUN | sed -E 's/^[A-Z]+_([A-Z]).*/\1/' | sort -u | python3 -c 'import sys,json;print(json.dumps(sys.stdin.read().split() or ["A"]))')" >> $GITHUB_OUTPUT
   qa:
     needs: plan
-    runs-on: macos-15
+    runs-on: ${{ needs.plan.outputs.os }}
     timeout-minutes: 100
     strategy: { fail-fast: false, max-parallel: 2, matrix: { shard: "${{ fromJson(needs.plan.outputs.shards) }}" } }
     steps:
