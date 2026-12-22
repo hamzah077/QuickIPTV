@@ -1,5 +1,6 @@
 #if DEBUG
 import AVFoundation
+import CryptoKit
 import SwiftUI
 import UserNotifications
 
@@ -163,6 +164,18 @@ private final class BenchWatch: NSObject, URLSessionDownloadDelegate, @unchecked
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
             Downloads.shared.start(PlayRequest(url: u, key: "movie:\(v.id)", title: v.name, sub: "", type: "movie")); return "ok"
         case "dlState": let i = Downloads.shared.items.first; return "\(i?.status ?? "-")|\((i?.received ?? 0) / 1024)KB"
+        case "dlTrace": return Downloads.takeTrace()
+        case "dlHash":              // بصمة الملف المحمّل: نفس ملف السيرفر بالضبط؟
+            guard let u = Downloads.shared.localURL(a) else { return "none" }
+            return await Task.detached { (try? Data(contentsOf: u, options: .mappedIfSafe)).map { SHA256.hash(data: $0).prefix(8).map { String(format: "%02x", $0) }.joined() } ?? "err" }.value
+        case "dlFiles": return ((try? FileManager.default.contentsOfDirectory(atPath: URL.documentsDirectory.appendingPathComponent("Downloads").path)) ?? []).sorted().joined(separator: ",")
+        case "dlItem": let i = Downloads.shared.item(a); return "\(i?.status ?? "-")|\(i?.received ?? -1)|\(i?.total ?? -1)|\(i?.why ?? "-")"
+        case "dlEpisode":           // أصغر حلقة من أول مسلسلات فيها حلقات
+            for x in m.series.prefix(6) { if let e = try? await m.api?.seriesInfo(x.id).seasons.values.first?.first, let u = m.api?.episodeURL(e.id, ext: e.ext) { Downloads.shared.start(PlayRequest(url: u, key: "ep:\(e.id)", title: e.title, sub: "", type: "episode")); return "ep:\(e.id)" } }
+            return "none"
+        case "dlPlay":
+            guard let i = Downloads.shared.item(a), let u = Downloads.shared.localURL(a) else { return "none" }
+            PlayerController.shared.play(PlayRequest(url: u, key: a, title: i.title, sub: "", type: i.type)); return "ok"
         case "dlPause": if let k = Downloads.shared.items.first?.key { Downloads.shared.pause(k) }; return "ok"
         case "dlResume": if let k = Downloads.shared.items.first?.key { Downloads.shared.resume(k) }; return "ok"
         case "dlRemove": Downloads.shared.items.forEach { Downloads.shared.remove($0.key) }; return "\(Downloads.shared.items.count)"

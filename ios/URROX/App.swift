@@ -33,8 +33,8 @@ struct URROXApp: App {
         .onChange(of: phase) { _, p in
             SyncService.shared.foreground = (p == .active)
             // وين وقفت يوصل للأجهزة الثانية (نطلب من النظام ثواني تكفي الطلب — كان التطبيق يتجمد قبل ما يوصل)
-            if p != .active { model.flushHistory(); if p == .background { SyncService.shared.syncInBackground() } }
-            else { model.unlockAccounts(); SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
+            if p != .active { model.flushHistory(); if p == .background { Downloads.shared.background(); SyncService.shared.syncInBackground() } }
+            else if p == .active { Downloads.shared.foreground(); model.unlockAccounts(); SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
         }
     }
 }
@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     /// التحميلات بالخلفية: النظام يصحي التطبيق لما تخلص
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-        MainActor.assumeIsolated { Downloads.shared.bgCompletion = completionHandler }
+        MainActor.assumeIsolated { if identifier == "com.urrox.player.downloads" { completionHandler() } else { Downloads.shared.bgCompletion[identifier] = completionHandler }          // الأولى من النسخ القديمة }
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {

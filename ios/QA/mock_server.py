@@ -101,7 +101,8 @@ class H(BaseHTTPRequestHandler):
                 if a >= size: return self.out(b"", code=416, extra=[("Content-Range", f"bytes */{size}")])
                 self.send_response(206); self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
             else: self.send_response(200)
-            self.send_header("Content-Type", ct); self.send_header("Accept-Ranges", "none" if m.get("norange") else "bytes"); self.send_header("Content-Length", str(b - a + 1)); self.end_headers()
+            self.send_header("Content-Type", ct); self.send_header("Accept-Ranges", "none" if m.get("norange") else "bytes"); self.send_header("Connection", "close") if m.get("nolen") else self.send_header("Content-Length", str(b - a + 1)); self.end_headers()
+            if m.get("nolen"): self.close_connection = True
             rate = m.get("rate", 2_000_000); step = 65536
             with open(path, "rb") as f:
                 f.seek(a)

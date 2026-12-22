@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 /// رحلات المستخدم الآلية على المحاكي (مع ios/QA/mock_server.py — بيانات وهمية فقط).
@@ -320,7 +321,7 @@ final class QATests: XCTestCase {
         check(wait(15) { self.num("pos") > 0.5 }, "المحمّل يشتغل والسيرفر طافي (\(str("engine")))"); closePlayer()
         tap(btn("رجوع"), 3); pause(1.6)
         mode(["media": "403"]); search("Elephants", open: "Elephants"); tap(btn("تحميل"))
-        wait(15) { ["failed", "done"].contains(self.dl("movie:1003")) }
+        wait(45) { ["failed", "done"].contains(self.dl("movie:1003")) }
         check(dl("movie:1003") == "failed", "تحميل مرفوض (403) = فشل، مو «محمل» (الحالة: \(dl("movie:1003")) \(str("dlerr")))")
         app.terminate(); mode(["rate": 1_500_000]); launch(); ready()
         check(dl("movie:1002") == "done", "المحمّل باقي بعد إعادة التشغيل")
@@ -772,6 +773,47 @@ final class QATests: XCTestCase {
 
     // MARK: 40 الحساب الفعلي: تشغيل واحد بكل مرة، وراحة بين كل تشغيل
 
+    // MARK: 30 دورة التحميل كاملة (المحرك الفعلي وجلسة الخلفية الفعلية): فيلم وحلقة
+
+    func dlItem(_ k: String) -> (st: String, got: Int, total: Int, why: String) { let p = cmd("dlItem", k).components(separatedBy: "|"); return p.count >= 4 ? (p[0], Int(p[1]) ?? -1, Int(p[2]) ?? -1, p[3]) : ("-", -1, -1, "-") }
+    func req() -> [Int] { ((srv["ranges"] as? [String]) ?? []).compactMap { $0.components(separatedBy: "bytes=").dropFirst().first?.components(separatedBy: "-").first.flatMap { Int($0) } } }
+    func hash(_ f: String) -> String { SHA256.hash(data: (try? Data(contentsOf: URL(fileURLWithPath: "/tmp/qa-media/\(f)"))) ?? Data()).prefix(8).map { String(format: "%02x", $0) }.joined() }
+
+    func test30_Downloads() {
+        launch(extraBg); ready(); mode(["rate": 700_000]); let k = "movie:1005"
+        // يبدأ فورا من الزر نفسه
+        search("Cosmos", open: "Cosmos"); if dl(k) != "" { _ = cmd("dlRemove"); pause(1) }
+        let t0 = Date(); tap(btn("تحميل")); check(wait(10) { self.dlItem(k).got > 0 }, "فيلم: وصل أول بايت بعد \(f1(Date().timeIntervalSince(t0)))ث"); let a = dlItem(k); pause(3); let b = dlItem(k)
+        check(b.got > a.got && b.total > 1_000_000, "التقدم يمشي (\(a.got / 1024) → \(b.got / 1024) من \(b.total / 1024)KB)")
+        // إيقاف واستكمال من نفس البايت (السيرفر بدون ETag)
+        _ = cmd("dlPause"); pause(1.5); let c = dlItem(k), m0 = srvNum("media"); pause(2); check(srvNum("media") == m0 && c.st == "paused", "الإيقاف يقفل الاتصال عند \(c.got)")
+        _ = cmd("dlResume"); wait(12) { self.srvNum("media") > m0 }; check(req().last == c.got, "الاستكمال من نفس البايت (\(c.got) / \(req().last ?? -1))")
+        pause(1); for _ in 0..<4 { _ = cmd("dlPause"); _ = cmd("dlResume") }; pause(3); check(dlItem(k).st == "running" && dlItem(k).got >= c.got, "إيقاف واستكمال سريع ×٤")
+        // انقطاع السيرفر
+        let d0 = dlItem(k).got; mode(["kill": true, "media": "down"]); pause(5); let o = dlItem(k); note("وقت الانقطاع: \(o)"); check(o.st != "running" || o.why != "-", "الانقطاع يبان بسبب واضح (\(o.why))"); mode(["rate": 700_000])
+        check(wait(45) { self.dlItem(k).got > d0 + 200_000 }, "رجع السيرفر: يكمل لحاله من مكانه (\(d0) → \(dlItem(k).got))")
+        // المشاهدة: توقف التحميل، وبعد إغلاق المشغل يكمل لحاله
+        search("Tears", open: "Tears"); play(); check(wait(30) { self.num("pos") > 0.5 }, "المشاهدة تشتغل والتحميل شغال"); let w = dlItem(k); check(w.st == "paused", "التحميل ينتظر المشاهدة (\(w.why))"); pause(2); check(dlItem(k).got == w.got, "ما يحمل وقت المشاهدة")
+        closePlayer(); check(wait(20) { self.dlItem(k).got > w.got }, "بعد إغلاق المشغل يكمل لحاله (\(w.got) → \(dlItem(k).got))"); check(srvNum("real_overlap_ms") < 50, "ما انفتح اتصالين مع بعض (تداخل \(srvNum("real_overlap_ms")) مللي)")
+        // حلقة وراه: تنتظر دورها ثم تبدأ
+        let ep = cmd("dlEpisode"); pause(1); let q = dlItem(ep); note("الحلقة وهي تنتظر: \(q)"); check(q.st == "paused" && dlItem(k).st == "running", "اتصال واحد: الحلقة تنتظر الفيلم")
+        // بالخلفية: النظام يكمل
+        if env["QA_BG"] == "1" { let n = srvNum("media"); XCUIDevice.shared.press(.home); check(wait(25) { self.srvNum("media") > n }, "بالخلفية: النظام استلم الباقي من \(req().last ?? -1)"); let s0 = srvNum("bytes"); pause(6); check(srvNum("bytes") > s0 + 1_000_000, "بالخلفية: البيانات تنزل (\((srvNum("bytes") - s0) / 1024)KB بـ ٦ث)"); app.activate(); pause(2) }
+        mode(["rate": 6_000_000]); check(wait(90) { self.dlItem(k).st == "done" }, "الفيلم خلص (\(dlItem(k)))"); check(cmd("dlHash", k) == hash("movie.mp4"), "الملف مطابق لملف السيرفر بالضبط")
+        check(wait(60) { self.dlItem(ep).st == "done" }, "الحلقة بدأت لحالها وخلصت (\(dlItem(ep)))"); check(cmd("dlHash", ep) == hash("episode.mp4"), "ملف الحلقة مطابق"); note("السجل: \(cmd("dlTrace").suffix(2200))")
+        // أوفلاين
+        mode(["media": "down", "api_down": true]); for x in [k, ep] { _ = cmd("dlPlay", x); check(wait(15) { self.num("pos") > 0.5 }, "\(x) يشتغل بدون سيرفر"); _ = cmd("stop"); pause(1.5) }
+        // إغلاق التطبيق بنص التحميل وفتحه
+        mode(["rate": 700_000]); _ = cmd("dlRemove"); pause(1); app.terminate(); launch(extraBg); ready(); search("Cosmos", open: "Cosmos"); tap(btn("تحميل")); wait(15) { self.dlItem(k).got > 1_500_000 }; let g = dlItem(k).got; app.terminate(); pause(2); launch(extraBg); ready()
+        check(wait(25) { self.dlItem(k).got > g }, "انقفل التطبيق بالقوة وانفتح: يكمل من مكانه (\(g) → \(dlItem(k).got)، طلب من \(req().last ?? -1))"); _ = cmd("dlRemove"); pause(1.5)
+        // سيرفر ما يرسل الحجم، وسيرفر ما يدعم Range
+        mode(["rate": 4_000_000, "nolen": true, "norange": true]); let ep2 = cmd("dlEpisode"); pause(1); let u = dlItem(ep2); check(u.got > 0 && u.total <= 0 || u.st == "done", "بدون حجم: البايتات تبان (\(u))"); check(wait(40) { self.dlItem(ep2).st == "done" } && cmd("dlHash", ep2) == hash("episode.mp4"), "بدون حجم: خلص ومطابق"); _ = cmd("dlRemove"); pause(1)
+        mode(["rate": 1_200_000, "norange": true]); let e3 = cmd("dlEpisode"); pause(1); _ = cmd("dlPause"); pause(1); _ = cmd("dlResume"); check(wait(40) { self.dlItem(e3).st == "done" } && cmd("dlHash", e3) == hash("episode.mp4"), "سيرفر بدون Range: يعيد من أول ويخلص صح"); _ = cmd("dlRemove"); pause(1)
+        // رفض: ما يبقى ٠٪ للأبد
+        mode(["media": "403"]); let e4 = cmd("dlEpisode"); check(wait(6) { self.dlItem(e4).why != "-" }, "الرفض يبان فورا (\(dlItem(e4)))"); check(wait(45) { self.dlItem(e4).st == "failed" }, "ثم يوقف برسالة (\(dlItem(e4)))"); mode([:]); _ = cmd("dlResume"); check(wait(30) { self.dlItem(e4).st == "done" }, "إعادة المحاولة تشتغل"); _ = cmd("dlRemove"); pause(1)
+        check(cmd("dlFiles").isEmpty || !cmd("dlFiles").contains(".part"), "ما فيه بقايا (\(cmd("dlFiles")))")
+    }
+
     func dlKB() -> Int { Int(cmd("dlState").components(separatedBy: "|").last?.replacingOccurrences(of: "KB", with: "") ?? "") ?? 0 }
 
     /// التحميل الفعلي بجلسة الخلفية الفعلية وبالحساب الفعلي: قبل المشاهدة وبعدها
@@ -782,7 +824,13 @@ final class QATests: XCTestCase {
         _ = cmd("dlStart"); let t0 = Date(); let ok = wait(40) { self.dlKB() > 0 }; note("قبل المشاهدة: \(ok) أول بايت بعد \(f1(Date().timeIntervalSince(t0)))ث \(cmd("dlState")) \(str("dlerr"))"); check(ok, "التحميل يبدأ فعلا")
         _ = cmd("dlRemove"); pause(4)
         if cmd("openVod", "m:0:mkv") == "ok" { pause(4); play(); check(wait(40) { self.num("pos") > 1 }, "تشغيل"); pause(4); closePlayer(); pause(1)
-            _ = cmd("dlStart"); let t1 = Date(); let k = wait(40) { self.dlKB() > 0 }; note("بعد المشاهدة: \(k) \(f1(Date().timeIntervalSince(t1)))ث \(cmd("dlState")) \(str("dlerr"))"); check(k, "التحميل يبدأ بعد المشاهدة") }
+            _ = cmd("dlTrace"); _ = cmd("dlStart"); let t1 = Date(); let k = wait(40) { self.dlKB() > 0 }; note("بعد المشاهدة: \(k) \(f1(Date().timeIntervalSince(t1)))ث \(cmd("dlState")) \(str("dlerr"))"); check(k, "التحميل يبدأ بعد المشاهدة") }
+        // إيقاف واستكمال على السيرفر الفعلي، ثم الخلفية بجلسة النظام
+        wait(60) { self.dlKB() > 60_000 }; _ = cmd("dlPause"); pause(2); let a = dlKB(); _ = cmd("dlResume"); wait(20) { self.dlKB() > a }; let b = dlKB(); check(b >= a, "الاستكمال من مكانه (\(a) → \(b) KB)")
+        XCUIDevice.shared.press(.home); pause(30); app.activate(); pause(3); let c = dlKB(); note("بعد ٣٠ث بالخلفية: \(cmd("dlState"))"); pause(5); check(dlKB() > b, "كمل بالخلفية وبعد الرجوع (\(b) → \(c) → \(dlKB()) KB)")
+        note("السجل: \(cmd("dlTrace").suffix(2400))"); _ = cmd("dlRemove"); pause(3)
+        // حلقة كاملة لين تخلص وتشتغل من الجهاز
+        let ep = cmd("dlEpisode", "", 60); if ep != "none", ep != "TIMEOUT" { let t2 = Date(); check(wait(20) { self.dlItem(ep).got > 0 }, "حلقة: بدأت"); check(wait(420) { ["done", "failed"].contains(self.dlItem(ep).st) } && dlItem(ep).st == "done", "حلقة كاملة: \(dlItem(ep)) بـ \(Int(Date().timeIntervalSince(t2)))ث"); _ = cmd("dlPlay", ep); check(wait(20) { self.num("pos") > 1 }, "الحلقة تشتغل من الجهاز"); _ = cmd("stop"); note("السجل: \(cmd("dlTrace").suffix(900))") }
         _ = cmd("dlRemove"); _ = cmd("removeAcc", "QA")
     }
 

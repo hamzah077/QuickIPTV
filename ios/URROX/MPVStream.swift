@@ -42,6 +42,12 @@ enum ConnGate {
         if owner == ObjectIdentifier(o) { owner = nil }
     }
 
+    /// ما فيه اتصال مشاهدة مفتوح (التحميل ينتظره يقفل قبل ما يفتح اتصاله)
+    static var quiet: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return owner == nil && Date().timeIntervalSince(avFreed) > 1
+    }
+
     static var streamIdle: Bool { lock.lock(); defer { lock.unlock() }; return owner == nil }
 
     /// كم تحميل نشط على الشبكة (يحدّثه Downloads لما الاشتراك يسمح باتصال واحد بس)
