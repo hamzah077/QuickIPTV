@@ -846,7 +846,7 @@ struct VodGridView: View {
             if let f = all.first {
                 DetailsLink(vod: f) {
                     ZStack(alignment: .bottomLeading) {
-                        Poster(url: f.icon, radius: 18)
+                        Poster(url: f.icon, radius: 18).posterZoomSource()
                             .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -3369,13 +3369,14 @@ struct HistoryDestination: View {
     /// صفحة شبكة تصنيف (أفلام/مسلسلات) داخل نفس مسار التنقل — عشان الرجوع من الفيلم يرجع لها (مو لأول التبويب)
     struct GridRoute: Hashable { let series: Bool; let cat: String }
     struct Item: Identifiable, Hashable {
-        let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil; var tab: AppSection? = nil; var heroImage: String? = nil
+        let id = UUID(); let vod: Vod; let autoplayKey: String?; var source: CGRect? = nil; var tab: AppSection? = nil; var heroImage: String? = nil; var origin: String? = nil
         var grid: GridRoute? = nil
         static func grid(series: Bool, cat: String) -> Item {
             Item(vod: Vod(id: "", name: "", icon: "", categoryId: cat, ext: "", rating: "", isSeries: series, added: 0), autoplayKey: nil, grid: GridRoute(series: series, cat: cat))
         }
-        /// معرّف مصدر الحركة: البوستر اللي ضغطته (أو الإعلان الكبير)
-        var zoomID: String { heroImage != nil ? "hero" + vod.id : vod.id }
+        /// مصدر الحركة: نفس البوستر اللي ضغطته بالضبط (أو الإعلان الكبير). رقم الفيلم لحاله ما يكفي: نفسه يطلع برفين،
+        /// ورقم فيلم ممكن يطابق رقم مسلسل = كان ممكن يرجع لبوستر ثاني
+        var zoomID: String { heroImage != nil ? "hero" + vod.id : origin ?? vod.id }
     }
     /// الآيفون: الصفحة تنفتح بدفع (NavigationStack) لكل تبويب وبحركة zoom النظام، والرجوع بسحبة النظام — الآيباد يبقى بالطريقة القديمة
     @MainActor static var stackMode = false
@@ -3387,11 +3388,6 @@ struct HistoryDestination: View {
     @ObservationIgnored var atTop = true
     /// سحبة الإغلاق شغالة (صورة الواجهة ما تكبر وقتها)
     var closing = false
-    /// صفحة الفيلم الظاهرة: إغلاقها بحركتها (ضغطة على نفس التبويب)
-    @ObservationIgnored weak var closer: PullCard.Control?
-    /// البوستر اللي انفتحت منه كل صفحة (مكانه الحالي، ويختفي وقت ما «يرجع» له البوستر الكبير)
-    struct Source { weak var box: FrameBox? }
-    @ObservationIgnored var sources: [UUID: Source] = [:]
     /// سحبة الرجوع من الطرف (صفحة الإعلان): كم نزحت الصفحة بعرض الشاشة — الصفحة اللي تحتها تتحرك معها
     var edgeX: CGFloat = 0
 
@@ -3406,9 +3402,7 @@ struct HistoryDestination: View {
         if UserDefaults.standard.object(forKey: "heroTrailer") as? Bool ?? true { Task { _ = await TMDB.trailers(vod, teaserFirst: true) } }
         shared.atTop = true
         if stackMode {
-            let it = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage)
-            if let box { shared.sources = shared.sources.filter { $0.value.box != nil }; shared.sources[it.id] = Source(box: box) }
-            Underlay.topAtOpen = Underlay.currentTop()
+            let it = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage, origin: box?.id)
             shared.paths[currentTab ?? .home, default: []].append(it)
             return
         }
@@ -3417,15 +3411,10 @@ struct HistoryDestination: View {
         let a: Animation = (heroImage != nil || source != nil) ? .spring(duration: 0.32, bounce: 0) : .smooth(duration: 0.35)
         withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
     }
-    /// يقفل صفحة الفيلم [item] بس لو هي لسا آخر صفحة بالمسار (سحبة الإغلاق: النظام ممكن يكون سبقنا)
-    @MainActor static func close(ifLast item: Item, animated: Bool = true) {
+    /// يقفل صفحة الفيلم [item] بس لو هي لسا آخر صفحة بالمسار (سحبة النظام ممكن سبقتنا). الحركة كلها zoom النظام
+    @MainActor static func close(ifLast item: Item) {
         guard stackMode, shared.paths[item.tab ?? currentTab ?? .home]?.last?.id == item.id else { return }
-        #if DEBUG
-        DismissTrace.pops += 1
-        #endif
-        if animated { close(); return }
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) { _ = shared.paths[item.tab ?? currentTab ?? .home]?.removeLast() }
+        _ = shared.paths[item.tab ?? currentTab ?? .home]?.removeLast()
     }
     @MainActor static func close(animated: Bool = true) {
         if stackMode {
@@ -3457,16 +3446,15 @@ struct GridLink<L: View>: View {
 /// رابط صفحة الفيلم: الجوال = الحركة الجديدة، الآيباد = نفس التنقل العادي
 struct DetailsLink<L: View>: View {
     @Environment(\.horizontalSizeClass) private var hsize
-    @Environment(\.zoomNS) private var zoomNS
     let vod: Vod
     var autoplayKey: String? = nil
     @ViewBuilder let label: () -> L
 
     var body: some View {
         // الآيفون والآيباد: نفس الحركة (الصفحة تكبر من البوستر، أسلوب Apple TV)
-        Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect, box: box) } label: { label().modifier(SourceHide(box: box)) }
+        Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect, box: box) } label: { label().environment(\.posterZoomID, box.id) }
             .buttonStyle(LiftPress())          // البوستر يرتفع بظل لحظة الضغط (زي Apple TV)
-            .zoomSource(vod.id, zoomNS)        // الصفحة تكبر من هذا البوستر (حركة النظام)
+            // الصفحة تكبر من صورة البوستر وترجع لها (VodPoster يعلّم نفسه): الشارات والأسماء برا الحركة فما تكبر معها
             // مكان البوستر ينحفظ بدون ما يعيد رسم الرابط (التمرير ما يصير فيه لاق)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
     }
@@ -3474,15 +3462,10 @@ struct DetailsLink<L: View>: View {
 }
 
 /// مكان البوستر على الشاشة — كلاس عادي (مو مراقب): تغيّره مع التمرير ما يرسم شي من جديد
-@Observable final class FrameBox {
-    @ObservationIgnored var rect: CGRect? = nil
-    /// البوستر الكبير راجع لهذا المكان: يختفي لين يوصل (يعيد رسم هالبوستر بس)
-    var hidden = false
-}
-
-private struct SourceHide: ViewModifier {
-    let box: FrameBox
-    func body(content: Content) -> some View { content.opacity(box.hidden ? 0 : 1) }
+final class FrameBox {
+    /// هوية هالبوستر بالذات (مو الفيلم)
+    let id = UUID().uuidString
+    var rect: CGRect? = nil
 }
 
 /// علامة «خلص» بسيطة بين مهمتين (تجهيز صفحة الفيلم)
@@ -3835,7 +3818,8 @@ struct SettingsView: View {
         let i = Bundle.main.infoDictionary
         let v = i?["CFBundleShortVersionString"] as? String ?? "1.0"
         let b = i?["CFBundleVersion"] as? String ?? ""
-        return b.isEmpty || b == v ? v : "\(v) (\(b))"
+        let c = i?["BuildCommit"] as? String ?? ""
+        return (b.isEmpty || b == v ? v : "\(v) (\(b))") + (c.isEmpty ? "" : " · \(c)")
     }()
 
     var body: some View {

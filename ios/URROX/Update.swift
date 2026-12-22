@@ -11,7 +11,7 @@ struct UpdateRows: View {
         VStack(spacing: 8) {
             ForEach(model.updSteps) { s in
                 HStack(spacing: 10) {
-                    icon(s)
+                    icon(s).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(s.title).font((big ? Font.body : .subheadline).weight(.semibold))
@@ -21,13 +21,15 @@ struct UpdateRows: View {
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.primary.opacity(0.1))
-                                Capsule().fill(Theme.red).frame(width: g.size.width * (s.state >= 2 ? 1 : s.frac))
+                                Capsule().fill(Theme.red).frame(width: g.size.width * (s.state == 2 ? 1 : s.state == 3 ? 0 : s.frac))
                             }
                         }
                         .frame(height: 4)
                         .environment(\.layoutDirection, AppLang.direction)
+                        if s.state == 3, !s.why.isEmpty { Text(s.why).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
                     }
                 }
+                .accessibilityElement(children: .combine)
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .animation(.calm(.linear(duration: 0.2)), value: s.frac)
@@ -65,15 +67,16 @@ struct UpdateFullView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("\(model.updating ? model.updTotal : 100)٪").font(.system(size: 48, weight: .bold).monospacedDigit())
+            Text("\(model.updTotal)٪").font(.system(size: 48, weight: .bold).monospacedDigit())
                 .contentTransition(.numericText()).animation(.calm(.default), value: model.updTotal)
                 .padding(.top, 70)
-            Text(model.updating ? String(localized: "جار تجهيز قوائمك…") : String(localized: "جاهز")).foregroundStyle(Theme.muted).padding(.top, 4).padding(.bottom, 28)
+            Text(model.updating ? String(localized: "جار تجهيز قوائمك…") : model.updFailed ? String(localized: "التحديث ما كمل") : String(localized: "جاهز")).foregroundStyle(Theme.muted).padding(.top, 4).padding(.bottom, 28)
             UpdateRows(big: true)
+            if model.updFailed { RetryUpdate().padding(.top, 14) }
             Spacer()
             // السيرفر بطيء؟ تقدر تدخل والتحديث يكمل بالخلفية
             Button { model.updFull = false } label: {
-                Text("تخط — أكمل في الخلفية")
+                Text(model.updFailed ? String(localized: "ادخل التطبيق") : String(localized: "تخط — أكمل في الخلفية"))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .padding(.horizontal, 18).padding(.vertical, 10)
                     .background(Color.primary.opacity(0.1), in: Capsule())
@@ -100,13 +103,14 @@ struct UpdatePopup: View {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 12) {
                 HStack {
-                    Text("تحديث القوائم").font(.headline)
+                    Text(model.updFailed ? String(localized: "التحديث ما كمل") : String(localized: "تحديث القوائم")).font(.headline)
                     Spacer()
-                    Text("\(model.updating ? model.updTotal : 100)٪").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted)
+                    Text("\(model.updTotal)٪").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
                 UpdateRows()
+                if model.updFailed { RetryUpdate() }
                 Button { model.updPopup = false } label: {
-                    Text(model.updating ? String(localized: "إخفاء") : String(localized: "تم")).font(.subheadline.weight(.semibold))
+                    Text(model.updating ? String(localized: "إخفاء") : model.updFailed ? String(localized: "إغلاق") : String(localized: "تم")).font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity).frame(height: 42)
                         .background(Color.primary.opacity(0.1), in: Capsule())
                 }
@@ -119,5 +123,18 @@ struct UpdatePopup: View {
             .environment(\.layoutDirection, AppLang.direction)
         }
         .foregroundStyle(.primary)
+    }
+}
+
+/// يعيد القوائم اللي فشلت بس
+private struct RetryUpdate: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        Button { model.retryUpdate() } label: {
+            Label("إعادة المحاولة", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity).frame(height: 44)
+                .background(Theme.red, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }

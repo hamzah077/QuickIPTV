@@ -384,67 +384,86 @@ final class QATests: XCTestCase {
     }
     func visiblePoster(_ ps: XCUIElementQuery) -> XCUIElement? { ps.allElementsBoundByIndex.first { $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.minY > 130 && $0.frame.maxY < app.frame.height - 110 } }
 
-    /// [r] ملخص الحركة: فريمات|مللي|زيادة العرض|مرات كبر|أكبر قفزة|النهاية|pops|عينات
-    func judge(_ what: String, _ r: String, _ f: CGRect, up: Double = 1) {
-        let p = r.components(separatedBy: "|"); note("\(what): \(r)"); guard p.count >= 8 else { check(false, "\(what): ما فيه حركة"); return }
-        let e = p[5].components(separatedBy: ",").compactMap(Double.init)
-        check((Double(p[2]) ?? 9) <= up && (Int(p[3]) ?? 9) == 0, "\(what): البوستر يصغر بس، ما كبر ولا مرة")
-        check(e.count == 4 && abs(e[0] - f.minX) < 1.5 && abs(e[1] - f.minY) < 1.5 && abs(e[2] - f.width) < 1.5, "\(what): وصل لنفس مكان ومقاس البوستر (\(p[5]) مقابل \(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)))")
-        check(p[6] == "1", "\(what): رجوع واحد بس (\(p[6]))")
+    /// بوستر ظاهر كامل من صف بالرئيسية
+    func shelfPoster(_ part: String) -> XCUIElement? {
+        for _ in 0..<9 {
+            let ps = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS '.')", part))
+            if let p = ps.allElementsBoundByIndex.first(where: { let f = $0.frame; return f.width < 170 && f.width > 70 && f.height > 120 && f.minX > 8 && f.maxX < app.frame.width - 8 && f.minY > 260 && f.maxY < app.frame.height - 120 }) { return p }
+            pt(0.5, 0.75).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.52), withVelocity: 500, thenHoldForDuration: 0.2); pause(0.9)
+        }
+        return nil
     }
 
-    func test31_Dismiss() {
-        launch(); ready(); tab(2); pause(1); app.swipeUp(); pause(2)
-        let ps = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Film Number'"))
-        guard ps.firstMatch.waitForExistence(timeout: 8), let poster = visiblePoster(ps) else { check(false, "بوستر ظاهر"); return }
-        let title = poster.label, f = poster.frame, home = grid(), mid = CGVector(dx: 0.5, dy: 0.4)
-        func open() { btn(title).coordinate(withNormalizedOffset: mid).tap(); pause(2.2) }
-        func closed(_ w: String) {
-            check(wait(3) { self.num("path") == 0 }, "\(w): انقفلت"); pause(0.8); let g = btn(title).frame, d = differ(home, grid())
-            check(abs(g.minY - f.minY) < 1 && abs(g.minX - f.minX) < 1 && d < 0.02, "\(w): الشاشة ومكان التمرير نفسها بالضبط (فرق \(f1(d * 100))٪)")
+    /// الإغلاق بحركة النظام لحالها. الحكم من فريمات التسجيل الفعلية (ios/QA/dismiss_frames.py) من بداية الحركة لين بعدها بثانية ونص
+    func dismissTour(_ l: String) {
+        launch(["-qaReset", "-qaBadge"], lang: l); ready(); pause(2)
+        note("النسخة المشغلة: \(cmd("commit")) والمتوقعة \((env["QA_SHA"] ?? "").prefix(7))"); check(cmd("commit").hasSuffix(String((env["QA_SHA"] ?? "-").prefix(7))), "[\(l)] النسخة = نفس الـ commit")
+        let back = l == "ar" ? "رجوع" : "Back", rtl = l == "ar"
+        for (kind, part) in [("series", "Series "), ("movie", "Film Number")] {
+            app.terminate(); launch(["-qaBadge"], lang: l); ready(); pause(1.5)
+            guard let p = shelfPoster(part) else { check(false, "[\(l)] \(kind): بوستر ظاهر بالرئيسية"); continue }
+            pause(1); let title = p.label, f = p.frame, home = grid()
+            func open() { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.minY + f.height * 0.35)).tap(); check(wait(4) { self.num("path") == 1 }, "[\(l)] \(kind): انفتحت"); pause(2.4) }
+            func shut(_ w: String, _ act: () -> Void) {
+                let n = "\(l)_\(kind)_\(w)"; mark(n); act(); pause(2.3); mark("end_" + n)
+                check(num("path") == 0, "\(n): انقفلت"); let g = app.buttons.matching(NSPredicate(format: "label == %@", title)).allElementsBoundByIndex.map(\.frame).contains { abs($0.minX - f.minX) < 1 && abs($0.minY - f.minY) < 1 && abs($0.width - f.width) < 1 }, d = differ(home, grid(), rows: 0.07..<0.88)
+                check(g && d < 0.03, "\(n): نفس مكان التمرير والبوستر (فرق \(f1(d * 100))٪)")
+            }
+            open(); shut("back") { self.btn(back).tap() }
+            open(); _ = cmd("slow", "0.3"); mark("\(l)_\(kind)_back_slowmo"); btn(back).tap(); pause(5); mark("end_\(l)_\(kind)_back_slowmo"); _ = cmd("slow", "1"); check(num("path") == 0, "[\(l)] \(kind): بطيء انقفلت")
+            open(); shut("drag_slow") { self.pt(0.5, 0.2).press(forDuration: 0.05, thenDragTo: self.pt(0.5, 0.62), withVelocity: 300, thenHoldForDuration: 0.2) }
+            open(); shut("drag_fast") { self.pt(0.5, 0.2).press(forDuration: 0.02, thenDragTo: self.pt(0.52, 0.65), withVelocity: 2600, thenHoldForDuration: 0) }
+            open(); shut("drag_edge") { self.pt(rtl ? 0.995 : 0.005, 0.5).press(forDuration: 0.03, thenDragTo: self.pt(rtl ? 0.15 : 0.85, 0.52), withVelocity: 900, thenHoldForDuration: 0) }
+            // سحبة ملغية: الصفحة ترجع كاملة وما ينتقل المسار
+            open(); let full = grid(); pt(0.5, 0.25).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.31), withVelocity: 120, thenHoldForDuration: 0.6); pause(1.5)
+            let c = differ(full, grid()); check(num("path") == 1 && c < 0.06, "[\(l)] \(kind): الإلغاء رجع الصفحة كاملة (فرق \(f1(c * 100))٪)")
+            // متمررة: السحب لفوق ما يقفلها، والزر يقفلها
+            app.swipeUp(); pause(1); check(num("path") == 1, "[\(l)] \(kind): التمرير ما يقفل"); shut("back_scrolled") { self.btn(back).tap() }
+            for _ in 0..<6 { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.minY + f.height * 0.35)).tap(); pause(0.35); let b = btn(back); if b.exists { b.tap() }; pause(0.6) }
+            pause(1.5); if num("path") > 0 { tap(btn(back), 2); pause(1.5) }; let d = differ(home, grid(), rows: 0.07..<0.88); check(num("path") == 0 && d < 0.03, "[\(l)] \(kind): ٦ مرات سريعة (فرق \(f1(d * 100))٪)")
         }
-        open(); check(num("path") == 1, "فتح"); let full = grid()
-        // ثابتة بنص السحب: الشاشة اللي تحت ظاهرة، مو سوداء
-        for y in ["60", "200", "360"] { _ = cmd("pull", y); pause(0.5); let g = grid(), low = differ(home, g, rows: 0.86..<0.99), all = differ(home, g); note("سحبة \(y): أسفل الشاشة يختلف عن الرئيسية \(f1(low * 100))٪، الكل \(f1(all * 100))٪"); if y != "60" { check(low < 0.06, "سحبة \(y): الرئيسية ظاهرة تحت الصفحة") } }
-        _ = cmd("pull", "0"); pause(1); let back = differ(full, grid()); check(num("path") == 1 && back < 0.05, "الإلغاء رجع الصفحة كاملة (فرق \(f1(back * 100))٪)")
-        // زر الرجوع
-        _ = cmd("dismissReset"); tap(btn("رجوع")); closed("زر الرجوع"); judge("زر الرجوع", cmd("dismiss"), f)
-        // سحبة بطيئة، سريعة، ملغية، ومن الطرف
-        open(); _ = cmd("dismissReset"); pt(0.5, 0.2).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.62), withVelocity: 260, thenHoldForDuration: 0.3); closed("سحبة بطيئة"); judge("سحبة بطيئة", cmd("dismiss"), f)
-        open(); _ = cmd("dismissReset"); pt(0.5, 0.2).press(forDuration: 0.02, thenDragTo: pt(0.52, 0.6), withVelocity: 2600, thenHoldForDuration: 0); closed("سحبة سريعة"); judge("سحبة سريعة", cmd("dismiss"), f, up: 25)
-        open(); let before = grid()
-        for i in 0..<3 { pt(0.5, 0.25).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.35), withVelocity: 200, thenHoldForDuration: 0.3); pause(1); check(num("path") == 1, "ملغية \(i + 1): الصفحة باقية") }
-        let c = differ(before, grid()); check(c < 0.05, "بعد ٣ سحبات ملغية: الصفحة نفسها (فرق \(f1(c * 100))٪)")
-        _ = cmd("dismissReset"); pt(lang == "ar" ? 0.99 : 0.01, 0.6).press(forDuration: 0.03, thenDragTo: pt(0.35, 0.62), withVelocity: 700, thenHoldForDuration: 0.1); closed("من الطرف"); judge("من الطرف", cmd("dismiss"), f)
-        // زر الرجوع والصفحة متمررة
-        open(); app.swipeUp(); pause(1.2); _ = cmd("dismissReset"); tap(btn("رجوع")); closed("رجوع وهي متمررة"); judge("رجوع وهي متمررة", cmd("dismiss"), f)
-        // نفس التبويب
-        open(); _ = cmd("dismissReset"); tab(2); closed("ضغطة التبويب"); judge("ضغطة التبويب", cmd("dismiss"), f)
-        // متكرر وسريع
-        for _ in 0..<8 { btn(title).coordinate(withNormalizedOffset: mid).tap(); pause(0.3); let b = btn("رجوع"); if b.exists { b.tap() }; pause(0.5) }
-        pause(1.5); if num("path") > 0 { tap(btn("رجوع"), 2); pause(1) }; closed("٨ مرات سريعة")
-        // بطيئة ٨ مرات: لقطات وسط الحركة
-        app.terminate(); launch(["-qaSlow", "8"]); ready(); tab(2); pause(1); app.swipeUp(); pause(2)
-        guard let q = visiblePoster(ps) else { check(false, "بوستر ثاني"); return }
-        let t2 = q.label, f2 = q.frame, h2 = grid(); q.coordinate(withNormalizedOffset: mid).tap(); pause(2.2); _ = cmd("dismissReset"); btn("رجوع").tap()
-        var out = [Double](); let t0 = Date(); while Date().timeIntervalSince(t0) < 4.5 { out.append(differ(h2, grid())) }
-        note("اختلاف الشاشة عن الرئيسية وقت الإغلاق ٪: \(out.map { Int($0 * 100) })"); check(out.count > 4 && (out.last ?? 1) < 0.02 && zip(out, out.dropFirst()).allSatisfy { $1 <= $0 + 0.04 }, "الرئيسية تنكشف بالتدريج بدون ومضة ولا رجوع")
-        check(abs(btn(t2).frame.minY - f2.minY) < 1, "نفس المكان"); judge("بطيئة", cmd("dismiss"), f2)
-        // باقي الأماكن: مسلسل، بحث، صفحة داخل صفحة، والإعلان الكبير
-        app.terminate(); launch(); ready()
-        tab(3); pause(1); app.swipeUp(); pause(1.5); let ss = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Series'"))
-        if let x = visiblePoster(ss) { let r = x.frame; x.coordinate(withNormalizedOffset: mid).tap(); pause(2.2); _ = cmd("dismissReset"); tap(btn("رجوع")); check(wait(3) { self.num("path") == 0 }, "مسلسل: انقفل"); judge("مسلسل", cmd("dismiss"), r) } else { note("مسلسل: ما فيه بوستر ظاهر") }
-        tab(2); pause(1); app.swipeUp(); pause(1.5)
-        if let x = visiblePoster(ps) {
-            x.coordinate(withNormalizedOffset: mid).tap(); pause(2.2); app.swipeUp(); pause(0.8); app.swipeUp(); pause(1.2)
-            if let y = visiblePoster(ps) { let r = y.frame; y.coordinate(withNormalizedOffset: mid).tap(); pause(2.2)
-                if num("path") == 2 { _ = cmd("dismissReset"); tap(btn("رجوع")); check(wait(3) { self.num("path") == 1 }, "صفحة داخل صفحة: رجعت للأولى"); judge("صفحة داخل صفحة", cmd("dismiss"), r) } else { note("داخل صفحة: path=\(num("path"))") } } else { note("ذات صلة: ما ظهر") }
-            tab(2); pause(1.5)
+    }
+    func test31_Dismiss() { dismissTour("ar") }
+    func test32_DismissEnglish() { dismissTour("en") }
+
+    // MARK: 43 تحديث القوائم
+
+    func steps() -> [String] { cmd("steps").components(separatedBy: "|") }
+    func api(_ k: String) -> Int { ((srv["api"] as? [String: Any])?[k] as? NSNumber)?.intValue ?? 0 }
+    /// يصغر القوائم ثم يحدث، ويرجع الخطوات بعد ما يخلص
+    func refresh(_ w: Double = 60) -> [String] { _ = cmd("netlog"); _ = cmd("update"); pause(0.7); wait(w) { !self.flag("updating") }; return steps() }
+
+    func test43_Refresh() {
+        mode([:]); launch(["-qaReset", "-qaLogin", "http://127.0.0.1:8000,http://localhost:8000|test|test"], login: false); ready(); pause(1)
+        let full = steps().last ?? ""; note("المكتبة \(full)")
+        _ = cmd("shrink"); var r = refresh(); check(r.last == full && r[1] == "100", "سليم: كل القوائم وصلت من السيرفر (\(r))"); pause(2); check(steps()[2] == "false", "النافذة تتقفل بعد النجاح")
+        for (n, m) in [("127.0.0.1", 403), ("127.0.0.1", 401), ("127.0.0.1", 503), ("localhost", 404)] as [(String, Int)] {
+            mode(["deny": n, "deny_code": m]); _ = cmd("shrink"); r = refresh(); check(r.last == full, "عنوان يرد \(m): العنوان الثاني كمل (\(r.last ?? "")) \(cmd("netlog"))"); pause(2)
         }
-        app.terminate(); launch(); ready(); pause(1); let h0 = grid(); pt(0.5, 0.3).tap(); pause(2.2)
-        if num("path") == 1 { _ = cmd("dismissReset"); tap(btn("رجوع")); check(wait(3) { self.num("path") == 0 }, "الإعلان الكبير: انقفل"); note("الإعلان: \(cmd("dismiss"))، فرق \(Int(differ(h0, grid()) * 100))٪ (يتبدل لحاله)") } else { note("الإعلان: ما انفتح") }
-        // فتح من جديد وتشغيل: ما تأثر شي
-        search("Sintel", open: "Sintel"); play(); check(wait(25) { self.num("pos") > 0.5 }, "التشغيل بعد كل هذا شغال"); closePlayer(); _ = cmd("dismissReset"); tap(btn("رجوع"), 3); check(wait(3) { self.num("path") == 0 }, "إغلاق من البحث"); note("بحث: \(cmd("dismiss"))")
+        // الاثنين واقفين: المحفوظ يبقى، والسبب يبان، والنافذة تبقى
+        mode(["api_down": true]); r = refresh(); check(r.last == full && r[1] == "0" && r[2] == "true" && r[3].hasPrefix("3:") && r[3].contains("503"), "السيرفر واقف: المحفوظ باقي والتقدم ٠ والسبب واضح (\(r))")
+        let retry = btnHas(lang == "ar" ? "إعادة المحاولة" : "Try Again"); check(retry.waitForExistence(timeout: 3), "زر إعادة المحاولة"); pause(3); check(steps()[2] == "true", "النافذة ما تتقفل لحالها")
+        // المسلسلات بس فاشلة، ثم الإعادة تطلبها لحالها
+        mode(["deny_action": "get_series"]); tap(retry); pause(0.7); wait(30) { !self.flag("updating") }; r = steps(); check(r[3].hasPrefix("2:") && r[4].hasPrefix("2:") && r[5].hasPrefix("3:") && r[1] == "66", "المسلسلات بس فشلت (\(r))")
+        let live0 = api("get_live_streams"), ser0 = api("get_series"); mode([:]); tap(retry); pause(0.7); wait(30) { !self.flag("updating") }; r = steps()
+        check(r[1] == "100" && api("get_live_streams") == live0 && api("get_series") == ser0 + 1, "الإعادة طلبت المسلسلات لحالها مرة وحدة (\(api("get_series") - ser0))"); pause(2)
+        // 429: طلب واحد للتحديث كله
+        mode(["deny": "", "deny_action": "get_live_streams", "deny_code": 429]); let m0 = api("get_vod_streams"), l0 = api("get_live_streams"); r = refresh(); check(api("get_live_streams") == l0 + 1 && api("get_vod_streams") == m0 && r.last == full, "429: طلب واحد وتوقفنا (\(r))")
+        mode(["empty": true]); r = refresh(); check(r.last == full && r[3].hasPrefix("3:"), "رد فاضي ما يمسح المحفوظ (\(r))")
+        // بعد كل الفشل: إعادة فتح التطبيق تلقى المكتبة كاملة
+        app.terminate(); launch(login: false); check(wait(20) { self.num("movies") > 1000 }, "المحفوظ سليم بعد إعادة الفتح"); mode([:])
+    }
+
+    /// الحساب الفعلي: القوائم توصل من السيرفر فعلا (أرقام وأكواد بس)
+    func test44_LiveRefresh() throws {
+        try XCTSkipUnless(live)
+        launch(["-qaReset"]); check(wait(240) { self.num("movies") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول والتحديث الأول"); note("الأول: \(steps()) || \(cmd("netlog"))"); pause(3)
+        for (n, gap) in [("بعدها على طول", 2.0), ("بعد سكون ٨٠ث", 80), ("بعد الخلفية", 0)] {
+            if gap == 0 { XCUIDevice.shared.press(.home); pause(40); app.activate(); pause(2) } else { pause(gap) }
+            _ = cmd("shrink"); let r = refresh(200), c = (r.last ?? "").components(separatedBy: ",").compactMap(Int.init)
+            check(r[1] == "100" && c.count == 3 && c.allSatisfy { $0 > 100 }, "\(n): \(r) || \(cmd("netlog"))"); pause(4)
+        }
+        _ = cmd("removeAcc", "QA")
     }
 
     // MARK: 11 المحركات

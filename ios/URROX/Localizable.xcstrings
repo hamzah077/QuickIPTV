@@ -4088,6 +4088,106 @@
           }
         }
       }
+    },
+    "السيرفر مشغول (429) — انتظر دقيقة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server is busy (429) — wait a minute"
+          }
+        }
+      }
+    },
+    "السيرفر رفض الطلب (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the request (%lld)"
+          }
+        }
+      }
+    },
+    "رد السيرفر مو مفهوم": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server sent an unexpected reply"
+          }
+        }
+      }
+    },
+    "كلمة المرور مقفلة — اقفل الجوال وافتحه": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password is locked — lock and unlock your iPhone"
+          }
+        }
+      }
+    },
+    "ما فيه إنترنت": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection"
+          }
+        }
+      }
+    },
+    "السيرفر ما رد بالوقت": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server took too long to reply"
+          }
+        }
+      }
+    },
+    "تعذر الاتصال بالسيرفر (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach the server (%lld)"
+          }
+        }
+      }
+    },
+    "السيرفر أرسل قائمة فاضية": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server sent an empty list"
+          }
+        }
+      }
+    },
+    "التحديث ما كمل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update incomplete"
+          }
+        }
+      }
+    },
+    "ادخل التطبيق": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the app"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

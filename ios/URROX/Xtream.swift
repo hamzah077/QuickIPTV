@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// اتصال سيرفر Xtream Codes (نفس طلبات نسخة الأندرويد)
 final class Xtream: @unchecked Sendable {
@@ -59,22 +60,32 @@ final class Xtream: @unchecked Sendable {
         return URL(string: next + s.dropFirst(cur.count))
     }
 
-    /// جرّب العنوان الحالي، ولو فشل بسبب اتصال/خطأ خادم (5xx) جرّب الباقي، والناجح يصير الحالي. أخطاء الدخول ما تنتقل.
-    private func failover<T>(_ run: (String) async throws -> T) async throws -> T {
+    /// جرّب العنوان الحالي، ولو فشل جرّب الباقي (مرة وحدة لكل عنوان، ورا بعض)، والناجح يصير الحالي.
+    /// [library]: القوائم والأقسام. رد 401/403/404 أو صفحة ويب من عنوان واحد ما يعني الاشتراك مرفوض (العنوان نفسه ممكن محجوب أو متغير):
+    /// نجرّب الباقي قبل ما نقول «تعذر». كان أول 4xx يوقف كل شي والعناوين الثانية شغالة.
+    /// التفاصيل تبقى مثل قبل (4xx ما ينتقل) عشان ما تزيد الطلبات. و429 = السيرفر يطلب نهدأ: نوقف
+    private func failover<T>(library: Bool = false, _ run: (String) async throws -> T) async throws -> T {
         var last: Error?
         let cur = base
         for h in [cur] + hosts.filter({ $0 != cur }) {
             do {
+                try Task.checkCancellation()
                 let r = try await run(h)
                 lock.withLock { _base = h }
                 return r
             } catch {
-                if error is CancellationError { throw error }
+                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
                 if let xe = error as? XError {
-                    if case .http(let c) = xe, c >= 500 { last = error; continue }
-                    throw error          // دخول غلط / خطأ عادي: ما نبدل العنوان
+                    let next: Bool = switch xe {
+                    case .http(let c): c >= 500 || (library && c != 429)
+                    case .notLibrary: library
+                    default: false          // دخول غلط مؤكد من السيرفر نفسه
+                    }
+                    guard next else { throw error }
+                    last = error; continue
                 }
-                last = error
+                // رد السيرفر الصريح أوضح من «ما فيه اتصال»: ما نخلي عنوان ميت يغطي على السبب
+                if !(last is XError) { last = error }
             }
         }
         throw last ?? XError.badServer
@@ -89,7 +100,8 @@ final class Xtream: @unchecked Sendable {
     /// عداد التحديث: كم نزل من القائمة (0…1، أو سالب = الحجم مو معروف وهذا كم بايت نزل)
     typealias Progress = @Sendable (Double) -> Void
 
-    private func api(_ action: String?, _ extra: [String: String] = [:], progress: Progress? = nil) async throws -> Any {
+    private func api(_ action: String?, _ extra: [String: String] = [:], library: Bool = false, progress: Progress? = nil) async throws -> Any {
+        guard !acc.password.isEmpty else { throw XError.noPassword }          // Keychain لسا مقفل: السيرفر بيرفض أكيد، فما نطلب
         // تفاصيل فيلم/مسلسل: نخزنها بالجهاز ٢٤ ساعة (الإعلان والتريلر والصفحة كلهم يطلبون نفس الشي) + ما نكرر الطلب لو فشل قبل شوي
         let cacheable = progress == nil && (action == "get_vod_info" || action == "get_series_info")
         let key = "\(acc.id)|\(action ?? "")|\(extra.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&"))"
@@ -98,10 +110,19 @@ final class Xtream: @unchecked Sendable {
             if InfoCache.recentlyFailed(key) { throw XError.badServer }
         }
         // كل الطلبات تمر من بوابة: أقصى طلبين بنفس الوقت وبينها فاصل صغير — بعض السيرفرات تحظر الحساب لو كثرت الطلبات
-        await RequestGate.shared.enter()
+        await RequestGate.shared.enter(first: library)
         defer { Task { await RequestGate.shared.leave() } }
         do {
-            let r = try await failover { h in try await apiOnce(h, action, extra, progress: progress) }
+            let r = try await failover(library: library) { h in
+                let t0 = Date()
+                do {
+                    let v = try await apiOnce(h, action, extra, progress: progress)
+                    guard library else { return v }
+                    let rows = try Self.rows(v)
+                    NetLog.add(action, host: hosts.firstIndex(of: h) ?? 0, of: hosts.count, "ok rows=\(rows.count)", t0)
+                    return rows
+                } catch { NetLog.add(action, host: hosts.firstIndex(of: h) ?? 0, of: hosts.count, NetLog.code(error), t0); throw error }
+            }
             // نحفظ التفاصيل الصحيحة بس. رد فاضي ([] من سيرفر مشغول) كان ينحفظ ٢٤ ساعة = الصفحة بدون قصة ولا حلقات طول اليوم
             if cacheable { if Self.usable(r) { InfoCache.write(key, r) } else { InfoCache.markFailed(key) } }
             return r
@@ -130,13 +151,12 @@ final class Xtream: @unchecked Sendable {
         c.queryItems = q
         c.percentEncodedQuery = Xtream.plusSafe(c.percentEncodedQuery)
         guard let url = c.url else { throw XError.badServer }
-        // الطلبات العادية (تسجيل الدخول وغيره): طلب عادي بدون أي إضافات — العداد بس لقوائم التحديث
+        var req = URLRequest(url: url)
+        if action == nil { req.timeoutInterval = 8 }
+        // الطلبات العادية: طلب عادي بدون أي إضافات — العداد بس لقوائم التحديث
         guard let progress else {
-            var req = URLRequest(url: url)
-            if action == nil { req.timeoutInterval = 8 }
             let (data, resp) = try await session.data(for: req)
-            if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
-            return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+            return try Self.json(data, resp)
         }
         let grab = TaskGrab()
         let poll: Task<Void, Never>? = Optional(progress).map { p in
@@ -151,13 +171,26 @@ final class Xtream: @unchecked Sendable {
             }
         }
         defer { poll?.cancel() }
-        let (data, resp) = try await session.data(from: url, delegate: grab)
+        let (data, resp) = try await session.data(for: req, delegate: grab)
+        return try Self.json(data, resp)
+    }
+
+    private static func json(_ data: Data, _ resp: URLResponse) throws -> Any {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
-        return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        guard let v = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { throw XError.notLibrary }
+        return v
+    }
+
+    /// القوائم لازم تكون مصفوفة. كائن فيه auth=0 = الاشتراك مرفوض. أي شي ثاني = مو قائمة (كان ينحسب «٠ قناة» ونجاح)
+    private static func rows(_ v: Any) throws -> [[String: Any]] {
+        if let a = v as? [[String: Any]] { return a }
+        if let a = v as? [Any] { return a.compactMap { $0 as? [String: Any] } }
+        if let o = v as? [String: Any], let ui = o["user_info"] as? [String: Any], ui.str("auth") == "0" { throw XError.badLogin }
+        throw XError.notLibrary
     }
 
     private func list(_ action: String, _ extra: [String: String] = [:], progress: Progress? = nil) async throws -> [[String: Any]] {
-        (try await api(action, extra, progress: progress) as? [[String: Any]]) ?? []
+        (try await api(action, extra, library: true, progress: progress) as? [[String: Any]]) ?? []
     }
 
     /// تسجيل الدخول: يرجع معلومات الاشتراك
@@ -335,12 +368,16 @@ final class Xtream: @unchecked Sendable {
 }
 
 enum XError: LocalizedError {
-    case badServer, badLogin, http(Int), unreachable
+    case badServer, badLogin, http(Int), unreachable, notLibrary, noPassword
     var errorDescription: String? {
         switch self {
         case .badServer: return String(localized: "عنوان الخادم غير صحيح")
         case .badLogin: return String(localized: "اسم المستخدم أو كلمة المرور غير صحيحة")
+        case .http(429): return String(localized: "السيرفر مشغول (429) — انتظر دقيقة")
+        case .http(let c) where c == 401 || c == 403: return String(localized: "السيرفر رفض الطلب (\(c))")
         case .http(let c): return String(localized: "رد الخادم بخطأ (\(c))")
+        case .notLibrary: return String(localized: "رد السيرفر مو مفهوم")
+        case .noPassword: return String(localized: "كلمة المرور مقفلة — اقفل الجوال وافتحه")
         case .unreachable: return String(localized: "ما رد أي سيرفر — تأكد من الاتصال أو جرّب بعد شوي")
         }
     }
@@ -356,14 +393,49 @@ final class TaskGrab: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 }
 
 
+/// سجل طلبات القوائم: أي عنوان (رقمه)، كود الرد أو الخطأ، والوقت. بدون روابط ولا أسماء ولا بيانات دخول
+enum NetLog {
+    private static let log = Logger(subsystem: "com.urrox.player", category: "library")
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var lines: [String] = []
+    static func code(_ e: Error) -> String {
+        switch e {
+        case XError.http(let c): return "HTTP \(c)"
+        case XError.badLogin: return "auth=0"
+        case XError.notLibrary: return "not-a-list"
+        case let u as URLError: return "URLError \(u.code.rawValue)"
+        case is CancellationError: return "cancelled"
+        default: return "\((e as NSError).domain) \((e as NSError).code)"
+        }
+    }
+    static func add(_ action: String?, host: Int, of n: Int, _ what: String, _ t0: Date) {
+        let s = "\(action ?? "login") host \(host + 1)/\(n) \(what) \(String(format: "%.1f", Date().timeIntervalSince(t0)))s"
+        lock.withLock { lines.append(s); if lines.count > 60 { lines.removeFirst() } }
+        log.notice("\(s, privacy: .public)")
+    }
+    static func take() -> [String] { lock.withLock { let l = lines; lines = []; return l } }
+}
+
+/// رسالة قصيرة للمستخدم عن سبب فشل التحديث
+func whyFailed(_ e: Error) -> String {
+    if let x = e as? XError { return x.localizedDescription }
+    guard let u = e as? URLError else { return String(localized: "رد السيرفر مو مفهوم") }
+    switch u.code {
+    case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: return String(localized: "ما فيه إنترنت")
+    case .timedOut: return String(localized: "السيرفر ما رد بالوقت")
+    default: return String(localized: "تعذر الاتصال بالسيرفر (\(u.code.rawValue))")
+    }
+}
+
 /// بوابة الطلبات للسيرفر: أقصى طلبين بنفس الوقت، وبين كل بداية طلب وثانية ٢٠٠ ملي ثانية
 actor RequestGate {
     static let shared = RequestGate()
     private var running = 0
     private var last = Date.distantPast
     private var waiters: [CheckedContinuation<Void, Never>] = []
-    func enter() async {
-        if running >= 2 { await withCheckedContinuation { waiters.append($0) } } else { running += 1 }
+    /// [first]: قوائم المكتبة قدام طلبات التفاصيل اللي تنتظر (نفس العدد: اثنين بس بنفس الوقت)
+    func enter(first: Bool = false) async {
+        if running >= 2 { await withCheckedContinuation { if first { waiters.insert($0, at: 0) } else { waiters.append($0) } } } else { running += 1 }
         let wait = 0.2 - Date().timeIntervalSince(last)
         last = Date().addingTimeInterval(max(wait, 0))
         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }

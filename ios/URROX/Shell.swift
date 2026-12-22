@@ -9,7 +9,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         interactivePopGestureRecognizer?.delegate = self
     }
     public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        g == interactivePopGestureRecognizer ? viewControllers.count > 1 && !Underlay.owns(topViewController) : true          // صفحة الفيلم: السحب من الطرف له نفس حركة إغلاقها
+        g == interactivePopGestureRecognizer ? viewControllers.count > 1 : true
     }
 }
 
@@ -114,7 +114,7 @@ struct PhoneShell: View {
     private var tabSelection: Binding<AppSection> {
         Binding(get: { tab }, set: { t in
             if t == tab, let p = nav.paths[t], !p.isEmpty {
-                if p.count == 1, p[0].grid == nil, let c = nav.closer { c.close() } else { nav.paths[t] = [] }
+                nav.paths[t] = []
             }
             tab = t
         })
@@ -152,14 +152,31 @@ extension EnvironmentValues {
         set { self[ZoomNSKey.self] = newValue }
     }
 }
+/// هوية البوستر داخل DetailsLink: الصورة نفسها تصير مصدر الحركة (بدون الشارات اللي فوقها)
+private struct PosterZoomKey: EnvironmentKey { static let defaultValue: String? = nil }
+extension EnvironmentValues {
+    var posterZoomID: String? {
+        get { self[PosterZoomKey.self] }
+        set { self[PosterZoomKey.self] = newValue }
+    }
+}
+private struct PosterZoomSource: ViewModifier {
+    @Environment(\.posterZoomID) private var id
+    @Environment(\.zoomNS) private var ns
+    func body(content: Content) -> some View {
+        if let id, let ns { content.matchedTransitionSource(id: id, in: ns) } else { content }
+    }
+}
 extension View {
     @ViewBuilder func zoomSource(_ id: String, _ ns: Namespace.ID?) -> some View {
         if let ns { matchedTransitionSource(id: id, in: ns) } else { self }
     }
+    func posterZoomSource() -> some View { modifier(PosterZoomSource()) }
 }
 
 /// تبويب بمسار تنقل خاص فيه: صفحة الفيلم تنفتح بدفع بحركة zoom النظام من البوستر (نفس الجديد)،
-/// والرجوع بسحبة النظام (من الطرف أو لتحت)، وشريط التبويبات يبقى ظاهر
+/// والرجوع كله من النظام: زر الرجوع والسحب لتحت ومن الطرف نفس الحركة. لا تضيف حركة إغلاق ثانية فوقها:
+/// كانت الصفحة تتقلص بحركتنا وتختفي، وبعدها النظام يعيد نفس الإغلاق من البداية = سواد والبوستر يكبر فجأة
 struct DetailsStack<Root: View>: View {
     let section: AppSection
     @ViewBuilder let root: () -> Root
@@ -192,13 +209,12 @@ struct DetailsPage: View {
     let item: DetailsNav.Item
     @Environment(\.colorScheme) private var scheme
     @State private var tint: Color?
-    @State private var card = PullCard.Control()
 
     var body: some View {
         #if DEBUG
         let _ = QAProbe.count("DetailsPage")
         #endif
-        DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { card.close() })
+        DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { DetailsNav.close(ifLast: item) })
             .id(item.id)
             .background {
                 ZStack(alignment: .top) {
@@ -211,7 +227,6 @@ struct DetailsPage: View {
             .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
             .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .toolbar(.hidden, for: .navigationBar)
-            .modifier(PullCard(item: item, control: card))
             .modifier(BehindPlayer())
     }
 }
@@ -990,6 +1005,12 @@ private struct RecentPoster: View {
     @Environment(AppModel.self) private var model
     let v: Vod
     private var key: String { v.isSeries ? "series:\(v.id)" : "movie:\(v.id)" }
+    private var badgeColor: Color {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-qaBadge") { return Color(red: 1, green: 0, blue: 1) }      // تحليل الفريمات يقيس مساحة الشارة
+        #endif
+        return .black.opacity(0.65)
+    }
 
     var body: some View {
         let fav = model.isFav(key)
@@ -1004,7 +1025,7 @@ private struct RecentPoster: View {
                             .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.black.opacity(0.65), in: Capsule())
+                            .background(badgeColor, in: Capsule())
                             .padding(5)
                     }
                 }

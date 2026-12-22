@@ -141,7 +141,7 @@ jobs:
             RP=""; if [ "${VIDEO:-0}" = 1 ] && [ "$1" = big ]; then rm -f /tmp/qa_marks.txt /tmp/qa.mp4; xcrun simctl io $U recordVideo --codec h264 --force /tmp/qa.mp4 2>/tmp/rec.txt & RP=$!
               for _ in $(seq 60); do grep -q started /tmp/rec.txt 2>/dev/null && break; sleep 0.2; done; python3 -c "import time;print(time.time())" > /tmp/recstart; fi
             ARGS=""; for t in $(echo $2 | tr ',' ' '); do ARGS="$ARGS -only-testing:URROXUITests/QATests/$t"; done
-            TEST_RUNNER_QA_LANG=ar TEST_RUNNER_QA_LOOK=$3 xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) \
+            TEST_RUNNER_QA_SHA=$GITHUB_SHA TEST_RUNNER_QA_LANG=ar TEST_RUNNER_QA_LOOK=$3 xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) \
               -destination "id=$U" $ARGS 2>&1 | grep --line-buffered -E "^QA\||Test Case.*(passed|failed)|Terminating app|crashed|Crash|error:" | cut -c1-2600 || true
             if [ -n "$RP" ]; then kill -INT $RP || true; wait $RP || true; fi
             echo "--- exits"; xcrun simctl spawn $U log show --last 25m --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd") AND eventMessage CONTAINS "com.urrox.player" AND (eventMessage CONTAINS[c] "exited" OR eventMessage CONTAINS "termination")' 2>/dev/null | cut -c1-330 | tail -12 || true
@@ -162,6 +162,7 @@ jobs:
         if: always()
         run: |
           [ -s /tmp/qa.mp4 ] && [ -s /tmp/qa_marks.txt ] || { echo "no recording requested"; exit 0; }
+          if grep -q '^end_' /tmp/qa_marks.txt; then python3 -m pip install -q --break-system-packages numpy 2>/dev/null || pip3 install -q numpy; python3 ios/QA/dismiss_frames.py /tmp/qa.mp4 /tmp/qa_marks.txt /tmp/recstart; rm -f /tmp/qa.mp4; exit 0; fi
           S=$(cat /tmp/recstart)
           while read n t; do o=$(python3 -c "print(max(0,$t-$S))"); echo "## $n @ $o"
             ffmpeg -v error -ss $o -t 2.4 -i /tmp/qa.mp4 -vf "scale=120:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=/tmp/y.txt" -f null - 
@@ -197,7 +198,7 @@ jobs:
           xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 && RC=0 || RC=$?
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -20; [ $RC = 0 ] || exit $RC
-          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1); /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1); /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' -c 'Print BuildCommit' "$APP/Info.plist"
           strings "$APP/URROX" | grep -c qa_app.json || echo "QA probe not in Release"
           mkdir Payload && cp -R "$APP" Payload/ && zip -qry URROX-audit.ipa Payload && ls -lh URROX-audit.ipa && shasum -a 256 URROX-audit.ipa
       - if: env.GO == '1'

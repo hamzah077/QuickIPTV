@@ -57,6 +57,7 @@ targets:
         CFBundleDisplayName: "URROX Player"
         TMDBKey: "$(TMDB_API_KEY)"
         TMDBProxyHost: "$(TMDB_PROXY_HOST)"
+        BuildCommit: "$(BUILD_COMMIT)"
         # اللغات: العربي (الأساسي) والإنجليزي — يطلع خيار اللغة في إعدادات الجوال ← URROX
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar, en]

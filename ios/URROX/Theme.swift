@@ -225,7 +225,7 @@ struct VodPoster: View {
     static func url(_ v: Vod) -> String { v.icon }
 
     var body: some View {
-        Poster(url: Self.url(vod), radius: radius)
+        Poster(url: Self.url(vod), radius: radius).posterZoomSource()
     }
 }
 

@@ -2,6 +2,8 @@
 # يكتب Config/Secrets.xcconfig قبل توليد مشروع Xcode. ما يطبع المفتاح أبدا.
 # الأولوية: ملف محلي موجود ← متغير البيئة TMDB_API_KEY (سر GitHub) ← مؤقتا: المفتاح الموجود بكود الأندرويد
 cd "$(dirname "$0")" || exit 0
+# رقم الـ commit يطلع بالإعدادات ← الإصدار: نعرف أي نسخة مثبتة بالضبط
+printf 'BUILD_COMMIT = %s\n' "$(git rev-parse --short=7 HEAD 2>/dev/null)" > Build.xcconfig
 OUT=Secrets.xcconfig
 [ -f $OUT ] && grep -qE '^TMDB_(API_KEY|PROXY_HOST) = ..' $OUT && exit 0
 K="$TMDB_API_KEY"

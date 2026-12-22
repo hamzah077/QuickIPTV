@@ -142,9 +142,14 @@ private final class BenchWatch: NSObject, URLSessionDownloadDelegate, @unchecked
                 return String(format: "open=%.1fs app: %dKB in %.1fs (first %.1fs) | plain: %dKB in %.1fs", open, got / 1024, mine, first, (d?.0.count ?? 0) / 1024, plain)
             }.value
         case "exts": return Dictionary(grouping: m.movies, by: { $0.ext.lowercased() }).map { "\($0.key)=\($0.value.count)" }.sorted().joined(separator: ",")
-        case "pull": PullCard.Control.current?.pull?(CGFloat(Double(a) ?? 0)); return "ok"
-        case "dismissReset": DismissTrace.reset(); return "ok"
-        case "dismiss": return DismissTrace.summary()
+        case "slow":                // كل حركات النظام أبطأ: فريمات أكثر للتحليل
+            for w in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows) { w.layer.speed = Float(a) ?? 1 }; return "ok"
+        case "commit": return SettingsView.version
+        case "shrink":              // نصغر القوائم بالذاكرة: رجوع العدد الكامل = وصل من السيرفر فعلا مو من المحفوظ
+            m.channels = Array(m.channels.prefix(1)); m.movies = Array(m.movies.prefix(1)); m.seriesList = Array(m.seriesList.prefix(1)); return "ok"
+        case "netlog": return NetLog.take().joined(separator: " ; ")
+        case "steps": return "\(m.updating)|\(m.updTotal)|\(m.updPopup)|" + m.updSteps.map { "\($0.state):\($0.count):\($0.why)" }.joined(separator: "|") + "|\(m.channels.count),\(m.movies.count),\(m.seriesList.count)"
+        case "update": m.popupUpdate(); return "ok"
         case "bgBench":             // نفس الرابط: جلسة الخلفية الفعلية (زي التحميل)، ثم معها رؤوس الطلب نفسه، ثم جلسة عادية برؤوس المشغل. كود الرد وكم بايت وصل
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
             let e = m.seriesList.first == nil ? nil : try? await m.api?.seriesInfo(m.seriesList[0].id).seasons.values.first?.first

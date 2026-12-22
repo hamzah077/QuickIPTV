@@ -168,6 +168,9 @@ class H(BaseHTTPRequestHandler):
             a = q.get("action", "login"); tag = a + ("#" + (q.get("vod_id") or q.get("series_id")) if "info" in a else "")
             with lock: stats["api"][tag] = stats["api"].get(tag, 0) + 1; flush()
             if mode().get("api_down"): return self.out(b"", code=503)
+            m = mode()          # رفض عنوان واحد (Host) أو طلب واحد
+            if a != "login" and (m.get("deny") and self.headers.get("Host", "").startswith(m["deny"]) or a == m.get("deny_action")): return self.out(b"", code=m.get("deny_code", 403))
+            if m.get("empty") and a in BODY: return self.out([])
             if a == "login":
                 ok = q.get("password") in PASS
                 return self.out({"user_info": dict(username=q.get("username"), auth=1 if ok else 0, status="Active", exp_date="1900000000", created_at="1700000000", max_connections="1", active_cons="0")})
