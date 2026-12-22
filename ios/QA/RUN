@@ -1,8 +1,8 @@
 # خطة التشغيل: أي تعديل هنا على فرع iphone-audit يشغل المحاكي (أجهزة بالتوازي)
 # BASE_SHARDS = أجهزة تبني الكود الأصلي (نقطة الاسترجاع) عشان قياس «قبل»
-RUN_ID=round-11
-BASE_SHARDS=B
-BIG_A=test09_Rotation,test03_Movie
-BIG_B=test09_Rotation,test03_Movie
-RELEASE=0
+RUN_ID=round-12
+BASE_SHARDS=
+BIG_A=test03_Movie,test09_Rotation
+SMALL_A=test09_Rotation
+RELEASE=1
 VIDEO=0

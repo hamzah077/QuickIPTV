@@ -1203,6 +1203,9 @@ struct DetailsView: View {
             }
             .font(.title3.weight(.semibold))
             .environment(\.layoutDirection, .leftToRight)
+            // قارئ الشاشة كان يقول «١د» بس
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: String(localized: "متابعة") + " · " + fmtLeft(max(0, h.dur - h.pos))))
         } else {
             Label(primaryTitle, systemImage: "play.fill").font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
         }
