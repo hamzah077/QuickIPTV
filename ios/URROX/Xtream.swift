@@ -32,6 +32,7 @@ final class Xtream: @unchecked Sendable {
         cfg.httpMaximumConnectionsPerHost = 6
         cfg.httpAdditionalHeaders = ["User-Agent": "IPTVSmartersPro"]
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil                      // الروابط فيها كلمة المرور: ما تنحفظ بكاش الشبكة على الجهاز
         session = URLSession(configuration: cfg)
     }
 

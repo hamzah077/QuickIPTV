@@ -3,8 +3,13 @@ import Foundation
 /// بوسترات بجودة عالية من TMDB (قاعدة بيانات الأفلام) للأماكن الكبيرة: الإعلان بالرئيسية وصورة صفحة الفيلم/المسلسل.
 /// رقم TMDB من تفاصيل السيرفر لو موجود، غير كذا بحث بالاسم (منظف) والسنة. النتيجة تنحفظ بالجهاز (طلب واحد لكل فيلم).
 enum TMDB {
-    private static let key = "599a510a95f29db82d61797ac9b73b16"
-    private static let base = "https://api.themoviedb.org/3"
+    /// ما فيه مفتاح مكتوب بالكود: يجي وقت البناء من Secrets.xcconfig أو سر GitHub (شوف ios/Config/README.md).
+    /// (تنبيه: أي مفتاح داخل تطبيق منشور ينقدر يستخرج منه — الحل الكامل خادم وسيط: TMDB_PROXY_HOST)
+    private static func conf(_ k: String) -> String { (Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "").trimmingCharacters(in: .whitespaces) }
+    private static let key = conf("TMDBKey")
+    private static let proxy = conf("TMDBProxyHost")
+    private static let base = proxy.isEmpty ? "https://api.themoviedb.org/3" : "https://\(proxy)/3"
+    static var configured: Bool { !key.isEmpty || !proxy.isEmpty }
     private static let storeKey = "tmdbPosters4"      // (2: نسخة أولى كانت تحفظ «ما لقينا» حتى لو النت فشل)
     private static let lock = NSLock()
     /// "movie:123" → رابط البوستر ("" = ما لقينا)
@@ -53,6 +58,14 @@ enum TMDB {
         }
     }
     nonisolated(unsafe) private static var dirty = false
+    #if DEBUG
+    /// للاختبار: يعبي الذاكرة ويرجع كم بقي وهل آخر واحد موجود
+    static func qaFill(_ n: Int) -> (left: Int, last: Bool) {
+        let old = mem; defer { lock.withLock { mem = old } }
+        for i in 0..<n { save("qa:\(i)", "x") }
+        return lock.withLock { (mem.count, mem["qa:\(n - 1)"] != nil) }
+    }
+    #endif
 
     /// رابط البوستر بأعلى جودة (أو nil لو ما لقينا) — [info] تفاصيل السيرفر (للرقم والسنة) لو موجودة
     static func poster(_ vod: Vod, info: [String: Any]? = nil) async -> String? {
@@ -333,7 +346,8 @@ enum TMDB {
 
     private static func get(_ p: String, _ q: [String: String], lang: String = "en-US") async -> [String: Any]? {
         var c = URLComponents(string: base + p)
-        c?.queryItems = [URLQueryItem(name: "api_key", value: key), URLQueryItem(name: "language", value: lang)]
+        guard configured else { return nil }
+        c?.queryItems = (proxy.isEmpty ? [URLQueryItem(name: "api_key", value: key)] : []) + [URLQueryItem(name: "language", value: lang)]
             + q.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let u = c?.url, let res = try? await URLSession.shared.data(from: u),
               (res.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }

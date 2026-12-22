@@ -66,7 +66,7 @@ final class QATests: XCTestCase {
         act(); pause(s); perf(label)
     }
     func perf(_ label: String) {
-        note("PERF \(label): mem=\(Int(num("mem")))MB worstStall=\(Int(num("worst")))ms totalStall=\(Int(num("stall")))ms stalls=\(Int(num("stalls")))")
+        note("PERF \(label): mem=\(Int(num("mem")))MB worstStall=\(Int(num("worst")))ms totalStall=\(Int(num("stall")))ms stalls=\(Int(num("stalls"))) | mainCPU max=\(f1(num("cpuMax")))ms sum=\(Int(num("cpuSum")))ms turns=\(Int(num("turns"))) >8.3=\(Int(num("over8"))) >16.7=\(Int(num("over16"))) >50=\(Int(num("over50"))) bodies=\(st["bodies"] as? [String: Int] ?? [:])")
     }
 
     /// فحص الشاشة نصيا: أزرار أصغر من ٤٤، أزرار متداخلة، عناصر طالعة برا الشاشة — وقائمة العناصر لو list
@@ -441,5 +441,209 @@ final class QATests: XCTestCase {
     func test17_Trailer() {
         launch(["-heroTrailer", "YES"]); ready(); pause(15); layout("trailer", list: true); perf("trailer")
         tab(1); pause(2); tab(0); pause(3); check(app.state == .runningForeground, "التيزر ما يطيح التطبيق"); perf("trailer-back")
+    }
+
+    // MARK: أوامر داخل التطبيق (QAHooks)
+
+    func cmd(_ c: String, _ a: String = "", _ w: Double = 25) -> String {
+        let id = Int(Date().timeIntervalSince1970 * 1000) % 1_000_000_000
+        try? JSONSerialization.data(withJSONObject: ["id": id, "cmd": c, "arg": a]).write(to: URL(fileURLWithPath: "/tmp/qa_cmd.json"), options: .atomic)
+        guard wait(w, { ((self.st["cmd"] as? [String: Any])?["id"] as? Int) == id }) else { return "TIMEOUT" }
+        return (st["cmd"] as? [String: Any])?["r"] as? String ?? "?"
+    }
+    var np: [String: Any] { st["np"] as? [String: Any] ?? [:] }
+    func npNum(_ k: String) -> Double { (np[k] as? NSNumber)?.doubleValue ?? -99 }
+    func npFlag(_ k: String) -> Bool { np[k] as? Bool ?? false }
+
+    // MARK: 20 ترحيل كلمات المرور إلى Keychain
+
+    func test20_Keychain() {
+        launch(); ready()
+        var a = cmd("accounts"); check(a.contains("|true|0|1|1|"), "حساب جديد: كلمة المرور بالـ Keychain وما فيه نص صريح (\(a))")
+        let ids = a.components(separatedBy: "|").last!, h = num("hcount"), fav = "movie:1000"
+        if cmd("fav", fav) == "false" { _ = cmd("favDuringSync", fav) }
+        // نسخة قديمة بحسابين
+        check(cmd("seedPlain") == "2", "تجهيز حالة النسخة القديمة (حسابين نص صريح)"); a = cmd("accounts"); note("قبل الترحيل: \(a)")
+        app.terminate(); launch(); ready(); a = cmd("accounts")
+        check(a.hasPrefix("2|true|0|2|1|") && a.contains(ids), "الترحيل: حسابين بكلماتهم، صفر نص صريح، ونفس أرقام الحسابات (\(a))")
+        check(num("hcount") == h && cmd("fav", fav) == "true", "السجل والمفضلة باقين (\(Int(h)) → \(Int(num("hcount"))))")
+        app.terminate(); launch(); ready(); check(cmd("accounts").hasPrefix("2|true|0|2|1|"), "إعادة التشغيل: نفس الحالة بدون ترحيل ثاني")
+        // انقطع بالنص
+        _ = cmd("seedPlain", "half"); app.terminate(); launch(); ready(); a = cmd("accounts")
+        check(a.hasPrefix("2|true|0|2|1|"), "ترحيل انقطع بالنص يكمل (\(a))")
+        // Keychain يرفض
+        _ = cmd("seedPlain"); app.terminate(); launch(["-qaKeychainFail"]); ready(); a = cmd("accounts")
+        check(a.hasPrefix("2|true|2|0|0|"), "Keychain يرفض: الحسابات تشتغل والنص القديم ما ينمسح (\(a))")
+        app.terminate(); launch(); ready(); a = cmd("accounts"); check(a.hasPrefix("2|true|0|2|1|"), "Keychain رجع: الترحيل يكمل (\(a))")
+        // تعديل وحذف وتبديل
+        check(cmd("editPass", "S3cret/P+w d") == "ok", "تعديل كلمة المرور"); wait(60) { !self.flag("updating") }; a = cmd("accounts"); check(a.hasPrefix("2|true|0|2|1|"), "الجديدة بالـ Keychain (\(a))")
+        check(cmd("editPass", "test") == "ok", "ترجيع كلمة المرور"); wait(60) { !self.flag("updating") }
+        check(cmd("open", "QA-B") == "ok" && wait(40) { self.str("account") == "QA-B" && self.num("movies") > 1000 }, "التبديل للحساب الثاني")
+        check(cmd("removeAcc", "QA-B") == "gone", "حذف الحساب يمسح كلمة مروره"); a = cmd("accounts"); check(a.hasPrefix("1|true|0|1|"), "باقي حساب واحد (\(a))")
+        // جهاز رجع من نسخة بدون Keychain
+        _ = cmd("dropKeychain"); app.terminate(); launch(login: false)
+        check(wait(20) { self.flag("needPass") }, "بدون Keychain: يطلب كلمة المرور"); pause(1); layout("need-password", list: true)
+        tap(btn("إظهار كلمة المرور")); pause(0.5); let pf = app.textFields.element(boundBy: 2); pf.tap(); pause(0.5); pf.typeText("test\n"); pause(0.5); app.typeText("\n")
+        check(wait(60) { !self.flag("needPass") && self.num("movies") > 1000 && !self.flag("updating") }, "يكتبها مرة ويرجع كل شي"); check(num("hcount") == h, "السجل باقي (\(Int(num("hcount"))))")
+    }
+
+    // MARK: 21 كلمة المرور ما تبقى بأي ملف
+
+    func test21_NoLeaks() {
+        launch(); ready()
+        let secret = "S3cret/P+w d"
+        check(cmd("add", "LEAK|leak|\(secret)", 60) == "ok", "حساب بكلمة مرور فيها رموز (/ + مسافة)"); check(wait(90) { self.num("movies") > 20000 && !self.flag("updating") }, "المكتبة")
+        search("Sintel", open: "Sintel"); play(); check(wait(30) { self.num("pos") > 1 }, "الرابط المرمز يشتغل"); wait(20) { self.num("pos") > 34 }; closePlayer()
+        tap(btn("تحميل")); wait(8) { self.dl("movie:1000") == "running" }; pause(1.5); tap(btnHas("جار التحميل")); pause(1.5)
+        XCUIDevice.shared.press(.home); pause(3); app.activate(); pause(2)
+        let r = cmd("scan", secret, 40); check(r.hasSuffix("|clean"), "ما فيه كلمة مرور بأي ملف (\(r))")
+        check(cmd("mask") == "true|true|true|true", "الروابط تتقنع وترجع، والرموز مرمزة، ورابط الخادم القديم يتحول (\(cmd("mask")))")
+        check(cmd("backup") == "true|true|true", "نسخة بدون بيانات الحساب: ما فيها كلمة المرور وترجع تشتغل (\(cmd("backup")))")
+        app.terminate(); launch(); ready(); search("Sintel", open: "Sintel"); play(); check(wait(30) { self.num("pos") > 1 }, "بعد إعادة التشغيل السجل يشتغل"); closePlayer()
+        check(cmd("removeAcc", "LEAK") == "gone", "حذف الحساب")
+    }
+
+    // MARK: 22 شاشة القفل مع MPV
+
+    func test22_NowPlaying() {
+        launch(); ready(); search("Sintel", open: "Sintel"); play()
+        check(wait(30) { self.str("engine") == "mpv" && self.num("pos") > 1 }, "MPV"); pause(1)
+        check((np["title"] as? String ?? "").contains("Sintel") && npNum("dur") > 100 && npNum("rate") == 1, "الاسم والمدة والحالة (\(np["title"] ?? "") \(Int(npNum("dur")))ث rate=\(npNum("rate")))")
+        check(wait(8) { self.npFlag("art") }, "الصورة"); check(npFlag("seekOn") && Int(npNum("targets")) == 8, "الأزرار مسجلة مرة وحدة (\(Int(npNum("targets"))))")
+        let p = num("pos"); check(abs(npNum("pos") - p) < 20, "الوقت")
+        _ = cmd("remote", "pause"); check(wait(4) { !self.flag("playing") && self.npNum("rate") == 0 }, "إيقاف من شاشة القفل")
+        _ = cmd("remote", "pause"); pause(1); check(!flag("playing"), "أمر إيقاف مكرر ما يعكس الحالة")
+        _ = cmd("remote", "play"); check(wait(6) { self.flag("playing") && self.npNum("rate") == 1 }, "تشغيل من شاشة القفل")
+        _ = cmd("seek", "60"); check(wait(12) { self.num("pos") >= 59 && self.num("pos") < 75 && self.npNum("pos") >= 58 }, "القفزة توصل للشاشة (\(Int(npNum("pos"))))")
+        // مكالمة وسحب السماعة (نفس إشعارات النظام)
+        _ = cmd("interrupt", "began"); check(wait(4) { !self.flag("playing") }, "مكالمة = يوقف"); _ = cmd("interrupt", "ended"); check(wait(6) { self.flag("playing") }, "خلصت = يكمل")
+        _ = cmd("interrupt", "unplug"); check(wait(4) { !self.flag("playing") }, "سحب السماعة = يوقف"); _ = cmd("interrupt", "began"); _ = cmd("interrupt", "ended"); pause(2); check(!flag("playing"), "وقفه المستخدم قبل المكالمة = يبقى موقوف")
+        // بالخلفية: الصوت يكمل
+        _ = cmd("remote", "play"); wait(6) { self.flag("playing") }; XCUIDevice.shared.press(.home); pause(2); let b = num("pos"); pause(4); check(num("pos") > b + 2 && npNum("rate") == 1, "بالخلفية: الصوت والوقت يمشون (\(f1(b)) → \(f1(num("pos"))))"); app.activate(); pause(2)
+        closePlayer(); check((np["title"] as? String ?? "x").isEmpty && Int(npNum("targets")) == 0, "الإغلاق ينظف شاشة القفل (\(np["title"] ?? "") \(Int(npNum("targets"))))")
+        tap(btn("رجوع"), 3); pause(1.5); search("Series 2", open: "Series 2"); play(); check(wait(30) { self.num("pos") > 0.5 }, "حلقة"); pause(1)
+        check(!(np["artist"] as? String ?? "").isEmpty && npFlag("nextOn"), "الحلقة: اسم المسلسل والموسم، وزر التالية (\(np["title"] ?? "") / \(np["artist"] ?? ""))"); closePlayer()
+        tap(btn("رجوع"), 3); pause(1.5); tap(btn("إلغاء"), 1); if !app.tabBars.firstMatch.exists { tap(btn("مسح"), 1); app.typeText("\n"); pause(1) }
+        app.terminate(); launch(); ready(); tab(1); tap(btnHas("كل القنوات")); pause(1); tap(btnHas("قناة 3")); check(wait(30) { self.str("key").hasPrefix("live:") && self.flag("playing") }, "قناة (\(str("engine")))"); pause(1)
+        check(!npFlag("seekOn") && !npFlag("nextOn"), "المباشر: أزرار التقديم مقفلة"); closePlayer()
+    }
+
+    // MARK: 23 الإصلاحات اللي كانت مراجعة كود بس
+
+    func test23_StaticFixes() {
+        launch(); ready()
+        // A04
+        mode(["api_latency": 1.5]); check(cmd("add", "SEC|second|test", 90) == "ok", "حساب ثاني بمكتبة مختلفة"); wait(90) { !self.flag("updating") }; _ = cmd("open", "QA", 60); mode(["api_latency": 1.5])
+        check(cmd("switchDuringUpdate", "SEC", 90) == "ok", "A04 تبديل والتحديث شغال"); wait(60) { !self.flag("updating") && !self.flag("loading") }; pause(3); mode([:])
+        var r = cmd("libs"); check(r.hasPrefix("SEC|") && r.contains("|1500|") && r.contains("SECOND"), "A04 القوائم لصاحبها (\(r))")
+        _ = cmd("open", "QA", 60); r = cmd("libs"); check(r.hasPrefix("QA|") && !r.contains("SECOND"), "A04 الحساب الأول نظيف (\(r))"); _ = cmd("removeAcc", "SEC")
+        // A06 / A07
+        mode(["sync_latency": 2]); r = cmd("favDuringSync", "movie:1004"); mode([:]); pause(5)
+        let favs = (((try? Data(contentsOf: URL(string: "http://127.0.0.1:8000/qa/sync")!)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?["favs"] as? [String: Any])?["movie:1004"] as? [String: Any]
+        check(r == "busy=true" && favs?["on"] as? Bool == true, "A06 تغيير وقت المزامنة يوصل السيرفر (\(r) \(favs ?? [:]))")
+        r = cmd("restoreDeleted"); check(r == "true|true", "A07 المسترجع يبقى بعد المزامنة (\(r))")
+        // A16 / A18 / A32 / A08
+        r = cmd("bigImage", "a"); check(r == "267x400", "A16 بوستر ٢٠٠٠×٣٠٠٠ ينفك مصغر (\(r))")
+        mode(["img": "500"]); let e = cmd("bigImage", "b"); mode([:]); r = cmd("bigImage", "b"); check(e == "nil" && r == "267x400", "A16 صورة فشلت ترجع بعد ما يصلح السيرفر (\(e) → \(r))")
+        r = cmd("tmdbFill"); let left = Int(r.components(separatedBy: "|")[0]) ?? 0; check(left > 4000 && left <= 6000 && r.hasSuffix("true"), "A18 الذاكرة تنقص ربع مو كلها (\(r))")
+        check(cmd("notify") == "true", "A32 مستقبل التنبيهات معين من الإقلاع")
+        r = cmd("guide", "", 60); check((Int(r) ?? 0) > 0, "A08 الدليل تحمل (\(r) برنامج)"); perf("guide-load")
+        // A13
+        search("Sintel", open: "Sintel"); play(); check(wait(30) { self.num("pos") > 1 }, "تشغيل"); _ = cmd("seekStorm"); pause(5); let p = num("pos"); pause(2.5)
+        check(num("pos") > p + 1.5 && p >= 44 && p < 70, "A13 بعد ٨ قفزات ورا بعض الشريط يمشي (\(f1(p)) → \(f1(num("pos"))))"); closePlayer()
+        // A17: الكاش فضى والبوسترات ظاهرة
+        app.terminate(); launch(); ready(); tab(2); app.swipeUp(); pause(3)
+        let b0 = avgColor(); _ = cmd("purgeImages"); pause(1.5); app.swipeUp(velocity: 200); app.swipeDown(velocity: 200); pause(1.5); let b1 = avgColor(); note("A17 لون البوسترات قبل \(b0) وبعد \(b1)")
+        check(b1.sat > b0.sat * 0.6, "A17 البوسترات ما تصير رمادية بعد ما يفضى الكاش")
+    }
+
+    /// متوسط لون نص الشاشة (الصورة بالذاكرة بس، ما تنحفظ)
+    func avgColor() -> (lum: Int, sat: Int) {
+        guard let cg = XCUIScreen.main.screenshot().image.cgImage else { return (0, 0) }
+        var px = [UInt8](repeating: 0, count: 32 * 64 * 4)
+        let c = CGContext(data: &px, width: 32, height: 64, bitsPerComponent: 8, bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        c.draw(cg, in: CGRect(x: 0, y: 0, width: 32, height: 64))
+        var l = 0, s = 0
+        for i in stride(from: 32 * 4 * 16, to: 32 * 4 * 52, by: 4) { let v = [Int(px[i]), Int(px[i + 1]), Int(px[i + 2])]; l += v.reduce(0, +) / 3; s += v.max()! - v.min()! }
+        return (l / (32 * 36), s / (32 * 36))
+    }
+
+    // MARK: 24 حذف حساب وقائمة الحلقة وكلمات البحث
+
+    func test24_Interactions() {
+        launch(); ready(); tab(0); tap(btn("الحساب والإعدادات")); pause(1.5)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'QA'")).firstMatch
+        row.swipeLeft(); pause(0.8); tap(btn("حذف"), 3); pause(1); layout("delete-confirm", list: true)
+        check(cmd("accounts").hasPrefix("1|"), "A21 السحبة ما تحذف قبل التأكيد"); check(app.alerts.firstMatch.exists || app.sheets.firstMatch.exists || btn("إلغاء").exists, "A21 يطلع تأكيد"); tap(btn("إلغاء"), 2); pause(0.8)
+        check(cmd("accounts").hasPrefix("1|"), "A21 الإلغاء يبقي الحساب"); app.terminate()
+        launch(); ready(); search("Series 2", open: "Series 2"); app.swipeUp(); pause(1.5)
+        let dots = app.buttons.matching(NSPredicate(format: "label CONTAINS 'خيارات' OR label CONTAINS 'المزيد' OR identifier == 'ellipsis'")).allElementsBoundByIndex.filter { $0.isHittable }
+        if let d = dots.first { d.tap(); pause(1.2); check(str("key").isEmpty, "A22 «···» ما تشغل الحلقة"); layout("episode-menu", list: true); pt(0.5, 0.08).tap(); pause(0.8) } else { layout("episode-menu-miss", list: true); check(false, "A22 زر «···» ظاهر") }
+        app.terminate(); launch(); ready()
+        search("Cosmos", open: "Cosmos"); tap(btn("رجوع"), 3); pause(1.6); let x = btn("مسح"); if x.exists { x.tap() }; pause(1.2)
+        check(app.staticTexts["Cosmos"].exists || btnHas("Cosmos").exists, "A29 الكلمة انحفظت بالأخيرة بدون ضغط «بحث»"); layout("search-recent", list: true)
+    }
+
+    // MARK: 25 التحميل: انقطاع، نقص، تكرار
+
+    func test25_DownloadFaults() {
+        launch(extraBg); ready()
+        mode(["rate": 1_200_000]); search("Cosmos", open: "Cosmos"); tap(btn("تحميل")); check(wait(12) { self.dl("movie:1005") == "running" }, "بدأ (\(dl("movie:1005")) \(str("dlerr")))"); pause(2)
+        let m0 = srvNum("media"); mode(["media": "cut"]); pause(1); mode(["media": "down"]); pause(3); note("وقت الانقطاع: \(dl("movie:1005")) \(str("dlerr"))"); mode(["rate": 3_000_000])
+        check(wait(90) { self.dl("movie:1005") == "done" }, "انقطع السيرفر ورجع: يكمل لحاله (\(dl("movie:1005")) \(str("dlerr")))"); note("طلبات التحميل بعد الانقطاع: \(srvNum("media") - m0)")
+        mode(["media": "down", "api_down": true]); play(); check(wait(15) { self.num("pos") > 0.5 }, "المحمّل يشتغل بدون سيرفر"); closePlayer(); mode([:]); tap(btn("رجوع"), 3); pause(1.5)
+        // بالخلفية ثم إغلاق بالقوة
+        mode(["rate": 1_000_000]); search("Tears", open: "Tears"); tap(btn("تحميل")); check(wait(12) { self.dl("movie:1001") == "running" }, "تحميل ثاني"); pause(2)
+        XCUIDevice.shared.press(.home); pause(6); app.activate(); pause(2); note("بعد الخلفية: \(dl("movie:1001")) \((st["downloads"] as? [[String: Any]])?.first ?? [:])")
+        app.terminate(); mode(["rate": 3_000_000]); launch(extraBg); ready(); pause(5)
+        let s = dl("movie:1001"); check(["running", "paused", "done"].contains(s), "بعد الإغلاق: حالة سليمة (\(s))")
+        if s == "paused" { search("Tears", open: "Tears"); tap(btnHas("التحميل متوقف")) }; check(wait(60) { self.dl("movie:1001") == "done" }, "يكمل للنهاية (\(dl("movie:1001")))")
+    }
+    var extraBg: [String] { env["QA_BG"] == "1" ? ["-qaBackground"] : [] }
+
+    // MARK: 26 ضغط: ٢٠ فيلم، ٢٠ مسلسل، ١٠ تشغيل، ١٠ تدوير، تبويبات
+
+    func test26_Endurance() {
+        launch(); ready(); pause(4); perf("start"); let m0 = num("mem")
+        for (t, pred, tag) in [(2, "label CONTAINS 'Film Number' OR label CONTAINS 'فيلم رقم'", "movies"), (3, "label BEGINSWITH 'Series' OR label BEGINSWITH 'مسلسل '", "series")] {
+            tab(t); app.swipeUp(); pause(1.2); let ps = app.buttons.matching(NSPredicate(format: pred)); var n = 0
+            for i in 0..<20 { if let e = ps.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.minY > 140 && $0.frame.width < 200 && $0.frame.height > 60 }) { e.tap(); pause(1.3); if num("path") > 0 { n += 1; tap(btn("رجوع"), 3); pause(0.9) } }; if i % 5 == 4 { perf("\(tag) x\(i + 1)") } }
+            check(n >= 18, "\(tag): فتح وإغلاق \(n)/20"); let base = num("mem"); pause(5); note("MEM \(tag) بعد الهدوء \(Int(base)) → \(Int(num("mem")))")
+        }
+        search("Sintel", open: "Sintel"); var play10: [Int] = []
+        for _ in 0..<10 { play(); wait(20) { self.num("pos") > 0.5 }; closePlayer(); pause(1); play10.append(Int(num("mem"))) }; note("MEM playback x10 \(play10)")
+        play(); wait(20) { self.num("pos") > 0.5 }; let r0 = srvNum("media"); var rot: [Int] = []
+        for i in 0..<10 { XCUIDevice.shared.orientation = i % 2 == 0 ? .landscapeLeft : .portrait; pause(1.4); rot.append(Int(num("mem"))) }; note("MEM rotation x10 \(rot)")
+        check(srvNum("media") - r0 <= 1, "١٠ تدويرات بدون إعادة فتح البث"); closePlayer(); tap(btn("رجوع"), 3); pause(1)
+        app.terminate(); launch(); ready(); for i in 0..<15 { tab(i % 5) }; perf("tabs x15")
+        check(play10.suffix(5).max()! - play10.prefix(5).max()! < 40, "الذاكرة ما تكبر مع تكرار التشغيل (\(play10))"); note("MEM start=\(Int(m0))")
+    }
+
+    // MARK: 27 شغل الواجهة وقت الحركات (وقت المعالج، مو سرعة رسم المحاكي)
+
+    func test27_MotionCost() {
+        launch(); ready(); tab(2); app.swipeUp(); pause(2)
+        let ps = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Film Number'"))
+        guard let e = ps.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.minY > 140 }) else { check(false, "بوستر"); return }
+        let c = CGVector(dx: e.frame.midX, dy: e.frame.midY), z = app.coordinate(withNormalizedOffset: .zero)
+        quiet("open", 2.5) { z.withOffset(c).tap() }
+        quiet("dragCancel", 1.2) { pt(0.5, 0.25).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.36), withVelocity: 120, thenHoldForDuration: 0.3) }
+        quiet("dragLong", 1.2) { pt(0.5, 0.2).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.36), withVelocity: 60, thenHoldForDuration: 0.2) }
+        quiet("detailsScroll", 1) { for _ in 0..<3 { pt(0.5, 0.8).press(forDuration: 0.03, thenDragTo: pt(0.5, 0.3)) }; for _ in 0..<4 { pt(0.5, 0.35).press(forDuration: 0.03, thenDragTo: pt(0.5, 0.85)) } }
+        if num("path") == 0 { quiet("reopen", 2.5) { z.withOffset(c).tap() } }
+        quiet("dragClose", 1.8) { pt(0.5, 0.2).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.7), withVelocity: 500, thenHoldForDuration: 0) }
+        check(num("path") == 0, "الإغلاق بالسحب"); search("Sintel", open: "Sintel")
+        let b = playButton.frame; quiet("playerOpen", 4) { z.withOffset(CGVector(dx: b.midX, dy: b.midY)).tap() }; check(wait(20) { self.num("pos") > 0.5 }, "تشغيل")
+        quiet("playerDragCancel", 1.2) { pt(0.5, 0.3).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.39), withVelocity: 100, thenHoldForDuration: 0.3) }; check(!str("key").isEmpty, "سحبة ناقصة: المشغل يبقى")
+        quiet("playerDragClose", 1.8) { pt(0.5, 0.3).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.75), withVelocity: 700, thenHoldForDuration: 0) }; check(wait(4) { self.str("key").isEmpty }, "سحبة كاملة: يقفل")
+    }
+
+    // MARK: 28 وصول: خط كبير، تباين، زجاج معتم
+
+    func test28_Accessibility() {
+        launch(); ready(); note("contrast=\(flag("contrast"))"); pause(2); layout("ax-home", list: true); tab(2); layout("ax-movies"); tab(4); layout("ax-search")
+        search("Sintel", open: "Sintel"); layout("ax-details", list: true); play(); wait(20) { self.num("pos") > 1 }; showControls(); layout("ax-player", list: true); pt(0.5, 0.2).tap(); pause(1)
+        check(btn("إظهار أزرار التشغيل").exists || btn("إخفاء أزرار التشغيل").exists, "A23 زر إظهار الأزرار موجود لقارئ الشاشة"); closePlayer()
+        if #available(iOS 17, *) { tap(btn("رجوع"), 3); pause(1); do { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { i in self.note("AUDIT \(i.auditType.rawValue) \(i.compactDescription) | \(i.element?.label.prefix(30) ?? "")"); return true } } catch { note("AUDIT err \(error)") } }
     }
 }

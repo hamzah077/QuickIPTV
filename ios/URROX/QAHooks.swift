@@ -1,0 +1,131 @@
+#if DEBUG
+import AVFoundation
+import SwiftUI
+import UserNotifications
+
+/// أوامر الاختبار داخل التطبيق (Debug ومع ‎-qaProbe فقط): الاختبار يكتب /tmp/qa_cmd.json والتطبيق ينفذ الكود الفعلي ويرجع النتيجة.
+/// تستخدم للي ما ينوصل له من الواجهة: ترحيل كلمات المرور، انقطاع الصوت، التزامن بين الحسابات والمزامنة.
+@MainActor enum QAHooks {
+    private static var lastId = 0
+    private static var results: [String: Any] = [:]
+
+    static func install() {
+        guard QAProbe.on else { return }
+        try? FileManager.default.removeItem(atPath: "/tmp/qa_cmd.json")
+        QAProbe.extra = {
+            poll()
+            return ["cmd": results, "np": NowPlaying.shared.probe, "paused": PlayerController.shared.paused, "needPass": AppModel.shared.needsPassword != nil,
+                    "vo": UIAccessibility.isVoiceOverRunning, "contrast": UIAccessibility.isDarkerSystemColorsEnabled, "tmdb": TMDB.configured]
+        }
+    }
+
+    private static func poll() {
+        guard let d = try? Data(contentsOf: URL(fileURLWithPath: "/tmp/qa_cmd.json")), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let id = o["id"] as? Int, id != lastId, let c = o["cmd"] as? String else { return }
+        lastId = id
+        let a = o["arg"] as? String ?? ""
+        Task { let r = await run(c, a); results = ["id": id, "r": r] }
+    }
+
+    private static func run(_ c: String, _ a: String) async -> String {
+        let m = AppModel.shared, pc = PlayerController.shared
+        switch c {
+        // MARK: الحسابات
+        case "seedPlain":           // نرجع الجهاز لحالة النسخة القديمة: كلمات المرور نص صريح وما فيه Keychain. ‎half = الترحيل انقطع بعد أول حساب
+            var l = m.accounts
+            if l.count < 2 { l.append(Account(id: "qa-two", name: "QA-B", server: l[0].server, username: "second", password: "test")) }
+            Persist.save(AccountStore.key, l); UserDefaults.standard.removeObject(forKey: AccountStore.versionKey)
+            for x in l { Secrets.delete(x.id) }
+            if a == "half" { _ = Secrets.save(l[0].id, l[0].password) }
+            return "\(l.count)"
+        case "dropKeychain": for x in m.accounts { Secrets.delete(x.id) }; return "ok"          // نسخة جهاز بدون Keychain
+        case "accounts":            // عدد | كلهم لهم كلمة مرور بالذاكرة | نص صريح بالجهاز | بالـ Keychain | رقم الترحيل
+            let raw = (Persist.load(AccountStore.key) ?? [Account]())
+            let kc = m.accounts.filter { Secrets.read($0.id) == .found($0.password) }.count
+            return "\(m.accounts.count)|\(m.accounts.allSatisfy { !$0.password.isEmpty })|\(raw.filter { !$0.password.isEmpty }.count)|\(kc)|\(UserDefaults.standard.integer(forKey: AccountStore.versionKey))|\(m.accounts.map(\.id).joined(separator: ","))"
+        case "add":                 // اسم|مستخدم|مرور
+            let p = a.components(separatedBy: "|")
+            do { try await m.addAccount(Account(id: "qa-\(p[0])", name: p[0], server: m.accounts.first?.server ?? "http://127.0.0.1:8000", username: p[1], password: p[2])); return "ok" } catch { return "ERR \(error)" }
+        case "editPass":
+            guard var x = m.current else { return "ERR" }; x.password = a
+            do { try await m.updateAccount(x); return "ok" } catch { return "ERR" }
+        case "open": guard let x = m.accounts.first(where: { $0.name == a }) else { return "ERR" }; m.open(x); await m.loadAll(); return "ok"
+        case "removeAcc": guard let x = m.accounts.first(where: { $0.name == a }) else { return "ERR" }; m.removeAccount(x); return Secrets.read(x.id) == .missing ? "gone" : "left"
+        case "scan": return scan(a)
+        case "mask":
+            let x = Account(id: "z1", name: "", server: "http://h:1", username: "u/1@x", password: "p+a s/ك"), y = Xtream(x)
+            guard let u = y.vodURL("55", ext: "mkv")?.absoluteString else { return "ERR url" }
+            let h = LinkMask.hide(u, [x]), s = LinkMask.show(h, [x])
+            return "\(s == u)|\(!h.contains("p+a") && h.hasSuffix("/55.mkv"))|\(u.components(separatedBy: "/").count == 7)|\(y.switchHost(from: URL(string: "http://old:9/movie/u/p/7.mp4")!)?.absoluteString == "http://h:1/movie/u/p/7.mp4")"
+        case "backup":              // الملف بدون بيانات الحساب ما فيه كلمة المرور بأي مكان
+            guard let d = m.historyBackupData(withAccount: false), let b = AppModel.readHistoryBackup(d) else { return "ERR" }
+            let t = String(decoding: d, as: UTF8.self).replacingOccurrences(of: "\\/", with: "/"), leak = t.contains("/" + (m.current?.password ?? "?") + "/") || t.contains("\"password\"")
+            let live = LinkMask.show(b.history.first?.url ?? "", [], fallback: m.current)
+            return "\(!leak)|\(b.history.count == m.history.count)|\(live == m.history.first?.url)"
+
+        // MARK: السجل والمزامنة
+        case "switchDuringUpdate":  // تحديث الحساب الحالي ثم تبديل بالنص
+            m.popupUpdate(); try? await Task.sleep(for: .milliseconds(700))
+            guard m.updating, let x = m.accounts.first(where: { $0.name == a }) else { return "ERR updating=\(m.updating)" }
+            m.open(x); await m.loadAll(); return "ok"
+        case "libs": return "\(m.current?.name ?? "")|\(m.channels.count)|\(m.movies.count)|\(m.seriesList.count)|\(m.movies.first?.name ?? "")"
+        case "favDuringSync":       // المزامنة شغالة (السيرفر بطيء) ونضيف مفضلة: لازم توصل السيرفر بدون أي تغيير ثاني
+            let t = Task { await SyncService.shared.run() }; try? await Task.sleep(for: .milliseconds(400))
+            let busy = SyncService.shared.busy; if !m.isFav(a) { m.toggleFav(a) }; SyncService.shared.kick(after: 0.05); _ = await t.value; return "busy=\(busy)"
+        case "fav": return "\(m.isFav(a))"
+        case "restoreDeleted":      // حذف ← استرجاع نسخة ← مزامنة: يبقى
+            guard let h = m.history.first(where: { $0.type == "movie" }) else { return "ERR" }
+            m.removeHistory(h); _ = await SyncService.shared.run(); let gone = !m.history.contains { $0.key == h.key }
+            m.mergeHistory([h]); _ = await SyncService.shared.run(); try? await Task.sleep(for: .seconds(1)); _ = await SyncService.shared.run()
+            return "\(gone)|\(m.history.contains { $0.key == h.key })"
+
+        // MARK: المشغل
+        case "interrupt":           // نفس إشعارات النظام (مكالمة / سحب السماعة)
+            let n = NotificationCenter.default, S = AVAudioSession.self
+            if a == "unplug" { n.post(name: S.routeChangeNotification, object: nil, userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue]) }
+            else if a == "began" { n.post(name: S.interruptionNotification, object: nil, userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue]) }
+            else { n.post(name: S.interruptionNotification, object: nil, userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue, AVAudioSessionInterruptionOptionKey: a == "ended" ? AVAudioSession.InterruptionOptions.shouldResume.rawValue : 0]) }
+            return "ok"
+        case "remote": pc.remote(play: a == "play"); NowPlaying.shared.sync(force: true); return "ok"
+        case "seekStorm": for i in 0..<8 { pc.seek(to: Double(10 + i * 5)); try? await Task.sleep(for: .milliseconds(60)) }; return "\(pc.position)"
+        case "seek": pc.seek(to: Double(a) ?? 0); return "ok"
+
+        // MARK: الصور والكاش والتنبيهات
+        case "bigImage":            // بوستر ٢٠٠٠×٣٠٠٠ يتصغر وقت الفك، ورد الخطأ ما ينحفظ
+            guard let i = await ImageStore.shared.load(URL(string: "http://127.0.0.1:8000/big/\(a)")!, px: 400) else { return "nil" }
+            return "\(Int(i.size.width * i.scale))x\(Int(i.size.height * i.scale))"
+        case "purgeImages": ImageStore.shared.qaPurge(); m.liveCats = m.liveCats; return "ok"
+        case "tmdbFill": let r = TMDB.qaFill(6500); return "\(r.left)|\(r.last)"
+        case "notify":
+            let c = UNUserNotificationCenter.current()
+            return "\(c.delegate === ForegroundNotifications.shared)"
+        case "guide":               // دليل البرامج: نقيس أطول شغل على الواجهة وقت ما يتحمل ويترتب
+            QAProbe.resetStalls(); Guide.shared.add("http://127.0.0.1:8000/epg.xml"); await Guide.shared.load(); try? await Task.sleep(for: .seconds(2))
+            return "\(Guide.shared.programs(for: m.channels.first { $0.epgId == "ch5.sa" } ?? m.channels[0]).count)"
+        default: return "ERR unknown"
+        }
+    }
+
+    /// يدور كلمة مرور بكل ملفات التطبيق (بأشكالها المرمزة): يرجع أسماء الملفات بس
+    private static func scan(_ pass: String) -> String {
+        let enc = pass.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? pass
+        let path = pass.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? pass
+        let twice = enc.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? enc
+        let needles = Set([pass, enc, path, twice, pass.replacingOccurrences(of: "/", with: "\\/"), Data(pass.utf8).base64EncodedString()]).flatMap { [Data($0.utf8), $0.data(using: .utf16LittleEndian)!] }
+        UserDefaults.standard.synchronize()
+        var hit: [String] = [], n = 0
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        for case let f as URL in FileManager.default.enumerator(at: home, includingPropertiesForKeys: [.isRegularFileKey])! {
+            guard (try? f.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true, let d = try? Data(contentsOf: f, options: .mappedIfSafe) else { continue }
+            n += 1
+            if needles.contains(where: { d.range(of: $0) != nil }) { hit.append(f.path.replacingOccurrences(of: home.path, with: "")) }
+        }
+        // (التفضيلات ممكن ما انكتبت بالملف: نفحص القيم نفسها، والبيانات داخلها)
+        for (k, v) in UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:] {
+            let d = (v as? Data) ?? Data(String(describing: v).utf8)
+            if needles.contains(where: { d.range(of: $0) != nil }) { hit.append("defaults:\(k)") }
+        }
+        return "\(n) files|" + (hit.isEmpty ? "clean" : hit.prefix(12).joined(separator: ","))
+    }
+}
+#endif

@@ -647,7 +647,10 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
         d.append(Self.magic)
         put(total); put(UInt32(edge.count)); put(UInt32(Self.chunk))
-        let fs = Data((fin?.absoluteString ?? "").utf8)
+        // الرابط بعد التحويل فيه كلمة مرور الحساب؟ ما ينكتب بالجهاز (يتجدد من السيرفر)
+        let parts = url.pathComponents, secret = parts.count >= 4 ? parts[parts.count - 2] : ""
+        let keep = fin.map { secret.isEmpty || !($0.absoluteString.removingPercentEncoding ?? $0.absoluteString).contains(secret) } ?? false
+        let fs = Data((keep ? fin!.absoluteString : "").utf8)
         put(UInt64(Date().timeIntervalSince1970)); put(UInt32(fs.count)); d.append(fs)
         for (i, c) in edge.sorted(by: { $0.key < $1.key }) { put(i); put(UInt32(c.count)); d.append(c) }
         let file = diskFile

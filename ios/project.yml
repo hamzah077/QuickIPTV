@@ -8,6 +8,8 @@ options:
     icon:
       file: true
       buildPhase: resources
+  # مفتاح TMDB ينكتب وقت التوليد بملف محلي ما ينرفع (Config/Secrets.xcconfig)
+  preGenCommand: sh Config/make-secrets.sh
   deploymentTarget:
     iOS: "26.0"
   developmentLanguage: ar
@@ -16,6 +18,9 @@ packages:
   MPVKit:
     url: https://github.com/mpvkit/MPVKit
     exactVersion: 1.0.0
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.10"
@@ -50,6 +55,8 @@ targets:
       path: URROX/Info.plist
       properties:
         CFBundleDisplayName: "URROX Player"
+        TMDBKey: "$(TMDB_API_KEY)"
+        TMDBProxyHost: "$(TMDB_PROXY_HOST)"
         # اللغات: العربي (الأساسي) والإنجليزي — يطلع خيار اللغة في إعدادات الجوال ← URROX
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar, en]

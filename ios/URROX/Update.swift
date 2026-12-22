@@ -72,10 +72,14 @@ struct UpdateFullView: View {
             UpdateRows(big: true)
             Spacer()
             // السيرفر بطيء؟ تقدر تدخل والتحديث يكمل بالخلفية
-            Button("تخط — أكمل في الخلفية") { model.updFull = false }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                .background(Color.primary.opacity(0.1), in: Capsule())
+            Button { model.updFull = false } label: {
+                Text("تخط — أكمل في الخلفية")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    .padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(Color.primary.opacity(0.1), in: Capsule())
+                    .touch44()               // قبل: النص بس ينضغط (٢٠ نقطة)
+            }
+            .buttonStyle(.plain)
                 .padding(.bottom, 10)
             Text("في المرة الأولى فقط — بعدها يفتح مباشرة").font(.footnote).foregroundStyle(Theme.muted).padding(.bottom, 24)
         }

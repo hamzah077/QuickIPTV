@@ -188,37 +188,14 @@ struct DetailsStack<Root: View>: View {
 struct DetailsPage: View {
     let item: DetailsNav.Item
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tint: Color?
-    /// السحب لتحت: الصفحة تنزل مع إصبعك
-    @State private var pull: CGFloat = 0
-    @State private var pulling = false
-    /// الإصبع على الشاشة؟ (يرجع false لحاله حتى لو النظام قطع السحبة بدون onEnded)
-    @GestureState private var touching = false
-    /// مكان الصفحة على الشاشة (للحساب لين البوستر)
-    @State private var frame: CGRect = .zero
-    /// الرجوع للبوستر: الصفحة تطير من مكانها (حتى لو مسحوبة) لين البوستر بالضبط، وتذوب فيه — بعدها تنشال
-    @State private var flying = false
-    @State private var faded = false
-
-    private static var screen: CGSize {
-        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).size
-    }
+    @State private var card = PullCard.Control()
 
     var body: some View {
-        let W = max(frame.width, 1), H = max(frame.height, 1)
-        let src = item.source ?? .zero
-        let fs = min(max(src.width / W, 0.05), 0.95)
-        let srcH = min(src.height, src.width * 1.5)       // البوستر بس (بدون اسم الفيلم تحته)
-        let pullScale = reduceMotion ? 1 : 1 - min(pull / H, 1) * 0.4
-        let scale = flying ? fs : pullScale
-        // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
-        let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
-        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.9)
-        let card = flying || pull > 0
-
-        DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { close() })
+        #if DEBUG
+        let _ = QAProbe.count("DetailsPage")
+        #endif
+        DetailsView(vod: item.vod, autoplayKey: item.autoplayKey, onBack: { card.close() })
             .id(item.id)
             .background {
                 ZStack(alignment: .top) {
@@ -231,55 +208,94 @@ struct DetailsPage: View {
             .task(id: item.vod.icon) { tint = await PosterTint.color(url: item.vod.icon, dark: scheme == .dark) }
             .ignoresSafeArea(.container, edges: .vertical)      // فوق وتحت بس (بالعرض: حواف الشاشة تبقى محمية)
             .toolbar(.hidden, for: .navigationBar)
-            // الزوايا الدائرية وقت السحب بس — غير كذا القص يتمدد برا الشاشة
+            .modifier(PullCard(item: item, control: card))
+    }
+}
+
+/// سحبة الإغلاق وحركة الرجوع للبوستر. حالة السحب هنا لحالها: الإصبع يتحرك = تنحسب الإزاحة والتصغير بس.
+/// (قبل: الحالة كانت بالصفحة نفسها، فكل حركة إصبع تعيد بناء صفحة الفيلم كاملة = تقطيع)
+struct PullCard: ViewModifier {
+    /// زر الرجوع داخل الصفحة ينادي نفس الإغلاق
+    @MainActor final class Control { var action: (() -> Void)?; func close() { action?() } }
+
+    let item: DetailsNav.Item
+    let control: Control
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// السحب لتحت: الصفحة تنزل مع إصبعك
+    @State private var pull: CGFloat = 0
+    @State private var pulling = false
+    /// الإصبع على الشاشة؟ (يرجع false لحاله حتى لو النظام قطع السحبة بدون onEnded)
+    @GestureState private var touching = false
+    /// مكان الصفحة على الشاشة (للحساب لين البوستر)
+    @State private var frame: CGRect = .zero
+    /// الرجوع للبوستر: الصفحة تطير من مكانها (حتى لو مسحوبة) لين البوستر بالضبط، وتذوب فيه — بعدها تنشال
+    @State private var flying = false
+    @State private var faded = false
+
+    func body(content: Content) -> some View {
+        let W = max(frame.width, 1), H = max(frame.height, 1)
+        let src = item.source ?? .zero
+        let fs = min(max(src.width / W, 0.05), 0.95)
+        let srcH = min(src.height, src.width * 1.5)       // البوستر بس (بدون اسم الفيلم تحته)
+        let pullScale = reduceMotion ? 1 : 1 - min(pull / H, 1) * 0.4
+        let scale = flying ? fs : pullScale
+        // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
+        let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
+        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.9)
+        let card = flying || pull > 0
+
+        content
+            // الزوايا الدائرية وقت السحب بس (تتدور بالتدريج مع أول السحبة) — غير كذا القص يتمدد برا الشاشة
             .mask(alignment: .top) {
-                RoundedRectangle(cornerRadius: flying ? 12 / fs : (pull > 0 ? 40 : 0), style: .continuous)
+                RoundedRectangle(cornerRadius: flying ? 12 / fs : min(40, pull * 1.5), style: .continuous)
                     .frame(height: flying ? min(srcH / fs, H) : (card ? H : H + 2000))
                     .offset(y: card ? 0 : -1000)
             }
             .scaleEffect(scale, anchor: .center)
             .offset(x: dx, y: dy)
             .opacity(faded ? 0 : 1)
-            .shadow(color: .black.opacity(pull > 0 && !flying ? 0.5 : 0), radius: 30)
+            .shadow(color: .black.opacity(flying ? 0 : min(0.5, Double(pull) / 80)), radius: 30)
             .allowsHitTesting(!flying && !faded)
+            .onAppear { control.action = close }
             // مكان الصفحة: بس لما تكون بمقاسها الكامل
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
-                if !flying, abs(r.width - Self.screen.width) < 2, r != frame { frame = r }
+                if !flying, pull == 0, abs(r.width - Screen.window.width) < 2, r != frame { frame = r }
             }
             .simultaneousGesture(
-                DragGesture(minimumDistance: 14)
+                DragGesture(minimumDistance: 14, coordinateSpace: .global)
                     .updating($touching) { _, s, _ in s = true }
                     .onChanged { d in
                         guard !flying else { return }
                         let dy = d.translation.height
                         if !pulling {
                             // تبدأ السحبة لتحت من البوستر فوق بس، والصفحة بأولها (مو متمررة)، وسحبة واضحة مستقيمة (٣٠ نقطة)
-                            let header = d.startLocation.y < Self.screen.width * 1.5 - 60
+                            let header = d.startLocation.y < Screen.window.width * 1.5 - 60
                             guard dy > 30, abs(dy) > abs(d.translation.width) * 2, header, DetailsNav.shared.atTop else { return }
                             pulling = true
                             DetailsNav.shared.closing = true
                         }
-                        pull = max(0, dy - 30)
+                        // يتبع الإصبع، وسرعته تنحفظ: النابض بعد ما تفلت يكمل من نفس السرعة
+                        var t = Transaction(); t.tracksVelocity = true
+                        withTransaction(t) { pull = max(0, dy - 30) }
                     }
                     .onEnded { d in
-                        DetailsNav.shared.closing = false
-                        guard !flying, pulling else { return }
+                        guard !flying, pulling else { DetailsNav.shared.closing = false; return }
                         pulling = false
                         // تقفل بس لو سحبت مسافة واضحة، أو سحبة سريعة بعد مسافة معقولة
-                        if pull > 170 || (pull > 70 && d.predictedEndTranslation.height > 520) {
-                            close()
-                        } else {
-                            withAnimation(.calm(.spring(duration: 0.45, bounce: 0.2))) { pull = 0 }
-                        }
+                        if pull > 170 || (pull > 70 && d.predictedEndTranslation.height > 520) { DetailsNav.shared.closing = false; close() } else { settle() }
                     }
             )
             // النظام قطع السحبة (مكالمة، مركز التحكم، إصبع ثاني): الصفحة كانت تبقى مصغرة ومعلقة بمكانها
             .onChange(of: touching) { _, t in
                 guard !t, pulling, !flying else { return }
-                pulling = false; DetailsNav.shared.closing = false
-                withAnimation(.calm(.spring(duration: 0.45, bounce: 0.2))) { pull = 0 }
+                pulling = false; settle()
             }
             .sensoryFeedback(.impact(weight: .light), trigger: pull > 120)
+    }
+
+    private func settle() {
+        DetailsNav.shared.closing = false
+        withAnimation(.calm(.spring(duration: 0.45, bounce: 0.2))) { pull = 0 }
     }
 
     /// الرجوع: من بوستر = تطير له وتذوب فيه بحركة محددة الوقت، غير كذا الرجوع العادي
@@ -1149,8 +1165,7 @@ struct PhoneHomeTV: View {
         return min(w * 0.62, Self.screenH * 0.8)
     }
     static var screenW: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).width
+        Screen.window.width
     }
 
     /// عنصر بالإعلان اللي فوق: آخر شي تتابعه، وبعده أحدث الأفلام والمسلسلات
@@ -1326,7 +1341,7 @@ struct PhoneHomeTV: View {
         .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")") {
             let all = features
             // بالترتيب (الأول أول): رابط البوستر من TMDB، وبعده تحميل الصورة نفسها بمقاس الإعلان (لما تقلب تطلع على طول)
-            let px = max(pageW > 0 ? pageW : UIScreen.main.bounds.width, heroH) * UIScreen.main.scale * 1.6
+            let px = max(pageW > 0 ? pageW : Screen.window.width, heroH) * Screen.scale * 1.6
             for f in all where !f.vod.id.isEmpty {
                 if Task.isCancelled { return }
                 let k = Self.infoKey(f.vod)
@@ -1720,7 +1735,7 @@ struct PhoneHomeTV: View {
             .foregroundStyle(main ? Theme.bg : Color.primary)
             .padding(.horizontal, 16).frame(height: 38)
             .background(main ? Color.primary : Theme.surface, in: Capsule())
-            .contentShape(Capsule())
+            .touch44()
     }
 
     @ViewBuilder private var shelves: some View {
@@ -1795,11 +1810,11 @@ struct PhoneHomeTV: View {
                 Text(t).font(.title2.weight(.semibold))
                 Image(systemName: "chevron.forward").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
             }
-            .contentShape(Rectangle())
+            .padding(.vertical, 8).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
-        .padding(.horizontal, ShelfSize.margin).padding(.top, 22).padding(.bottom, 10)
+        .padding(.horizontal, ShelfSize.margin).padding(.top, 14).padding(.bottom, 2)
     }
 
     @ViewBuilder private func posterShelf(_ title: String, _ items: [Vod]) -> some View {
@@ -1814,11 +1829,11 @@ struct PhoneHomeTV: View {
                     Text(title).font(.title2.weight(.semibold))
                     Image(systemName: "chevron.forward").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
                 }
-                .contentShape(Rectangle())
+                .padding(.vertical, 8).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(.isHeader)
-            .padding(.horizontal, ShelfSize.margin).padding(.top, 22).padding(.bottom, 10)
+            .padding(.horizontal, ShelfSize.margin).padding(.top, 14).padding(.bottom, 2)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: ShelfSize.gap) { ForEach(items) { v in RecentPoster(v: v) } }
                     .scrollTargetLayout().padding(.horizontal, ShelfSize.margin)
@@ -2119,8 +2134,7 @@ extension AnyTransition {
     /// ‎.move(edge: .bottom) يحركها بمقدار طولها بس — والأجزاء اللي ترسم برا حدودها (خلف الساعة/الشريط)
     /// كانت تبقى طالعة شريط تحت الشاشة لين يخلص النابض (بان بالمحاكي)
     @MainActor static var slideFromBottom: AnyTransition {
-        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-        let h = (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).height
+        let h = Screen.window.height
         return .offset(y: h + 60)
     }
 }

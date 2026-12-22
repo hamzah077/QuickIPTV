@@ -35,6 +35,8 @@ struct BackupView: View {
             }
         }
         .navigationTitle("النسخة الاحتياطية")
+        // ممكن فيه كلمة المرور: ما يبقى بالجهاز بعد ما تطلع من الصفحة
+        .onDisappear { if let u = exportURL { try? FileManager.default.removeItem(at: u); exportURL = nil } }
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(model.history.count)-\(model.favs.count)-\(withAccount)") { makeFile() }
         .modifier(RestoreAlert(pending: $pending) { b in
@@ -61,7 +63,7 @@ struct BackupView: View {
         guard let d = model.historyBackupData(withAccount: withAccount) else { exportURL = nil; return }
         let day = Date().formatted(.iso8601.year().month().day())
         let u = FileManager.default.temporaryDirectory.appendingPathComponent("URROX-backup-\(day).json")
-        do { try d.write(to: u, options: .atomic); exportURL = u } catch { exportURL = nil }
+        do { try d.write(to: u, options: [.atomic, .completeFileProtection]); exportURL = u } catch { exportURL = nil }
     }
 }
 

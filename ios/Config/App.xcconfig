@@ -1,0 +1,4 @@
+// إعدادات عامة بدون أي أسرار. القيم الفعلية من Secrets.xcconfig (محلي، ما ينرفع)
+TMDB_API_KEY =
+TMDB_PROXY_HOST =
+#include? "Secrets.xcconfig"

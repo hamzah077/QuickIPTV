@@ -309,6 +309,7 @@ struct LiveView: View {
                 // الآيفون (أسلوب Apple TV): المختار كبسولة بلون الكتابة والكتابة عكسها
                 .foregroundStyle(on ? Theme.bg : Color.primary)
                 .background(on ? Color.primary : Theme.surface, in: Capsule())
+                .touch44()
         }
         .buttonStyle(.plain)
         // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جدا على iOS 26 — إرشادات آبل: الزجاج بقلة)
@@ -527,7 +528,7 @@ struct LiveView: View {
                     if on { Capsule().fill(Color.primary).matchedGeometryEffect(id: "liveChip", in: chipNS) }
                     else { Capsule().fill(Theme.surface) }
                 }
-                .contentShape(Capsule())
+                .touch44()
         }
         .buttonStyle(PressCard(scale: 0.94))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -824,6 +825,7 @@ struct VodGridView: View {
                 // الآيفون (أسلوب Apple TV): المختار كبسولة بلون الكتابة والكتابة عكسها
                 .foregroundStyle(on ? Theme.bg : Color.primary)
                 .background(on ? Color.primary : Theme.surface, in: Capsule())
+                .touch44()
         }
         .buttonStyle(.plain)
         // (بدون زجاج: عشرات الأزرار الزجاجية بصف واحد ثقيلة جدا على iOS 26 — إرشادات آبل: الزجاج بقلة)
@@ -926,8 +928,8 @@ struct DetailsView: View {
     /** البحث بـ TMDB خلص وما لقى (أو النت فشل): بعدها بس نعرض صورة السيرفر */
     @State private var tmdbDone = false
     /// كم انسحبت الصفحة لتحت وهي بأولها (تكبير صورة الواجهة) — iOS 18+
-    @State private var overPull: CGFloat = 0
-    private var over: CGFloat { DetailsNav.shared.closing ? 0 : overPull }
+    /// (بصندوق لحاله: يتغير مع كل بكسل، والصفحة كلها كانت تنبني من جديد معه — الحين يقراه تأثير الصورة بس)
+    @State private var over = PullBox()
     /// تفاصيل الفيلم/المسلسل ما وصلت من السيرفر: سطر «إعادة المحاولة» مكان القصة
     @State private var infoFailed = false
     @MainActor static var extraCache: [String: DetailsExtra] = [:]
@@ -1022,6 +1024,9 @@ struct DetailsView: View {
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = QAProbe.count("DetailsView")
+        #endif
         Group {
             // الآيباد بنفس تصميم الآيفون (أسلوب Apple TV) — بإعلان عريض
             if (PlayerController.phone || isPad) && !inPanel { phoneBody } else { classicBody }
@@ -1081,7 +1086,7 @@ struct DetailsView: View {
             .environment(\.layoutDirection, landscapeLayout ? .leftToRight : AppLang.direction)      // أفقي: كل شي من اليسار
             // سحبة الإغلاق: ارتداد التمرير (rubber band) كان ينزّل المحتوى والبوستر لحالهم داخل الصفحة ويبان فراغ أسود فوقهم.
             // نلغي هالإزاحة = البوستر والمحتوى يثبتون مع الصفحة والصفحة كلها هي اللي تتحرك
-            .offset(y: DetailsNav.shared.closing ? -overPull : 0)
+            .modifier(HoldWhileClosing(box: over))
         }
         .scrollIndicators(.hidden)
         // عرض الصفحة من الحاوية نفسها (مو من المحتوى): قبل كان يقيس عرض المحتوى اللي هو نفسه بعرض الإعلان (= عرض الشاشة كامل)
@@ -1091,7 +1096,7 @@ struct DetailsView: View {
             var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageW = w }      // فوراً: البوستر يعبي المكان من أول لحظة
         })
         .sharedScroll(key, restore: false)
-        .modifier(OverPull(value: $overPull))
+        .modifier(OverPull(box: over))
         .modifier(SideEdgeClear())              // الآيباد: الشعار والأزرار جنب القائمة الجانبية واضحة
         .opacity(ready ? 1 : 0)
         .task { await prepareOpen() }
@@ -1112,7 +1117,7 @@ struct DetailsView: View {
     /// يجهز المهم قبل ما تطلع الصفحة: البوستر الكبير (النسخة السريعة) وشعار الاسم — جاهزين بالذاكرة = يطلعون مع الصفحة بدون رمشة
     private func prepareOpen() async {
         if ready { return }
-        let W = Self.screenW, sc = UIScreen.main.scale
+        let W = Self.screenW, sc = Screen.scale
         // الاثنين بالتوازي، وننتظرهم لين ١٫٥ ث بس (اللي ما خلص يكمل تحميل ويطلع لما يوصل)
         let poster = Task { () -> Void in
             if isPad {
@@ -1144,12 +1149,10 @@ struct DetailsView: View {
         return scene?.windows.first { $0.isKeyWindow }?.safeAreaInsets.top ?? 47
     }
     static var screenW: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).width
+        Screen.window.width
     }
     static var winH: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).height
+        Screen.window.height
     }
     /// الوضع الأفقي: الآيفون (ارتفاع مضغوط) أو الآيباد لما العرض أكبر من الطول — العنوان والبوستر والمحتوى كله يبدأ من اليسار
     private var landscapeLayout: Bool {
@@ -1501,10 +1504,7 @@ struct DetailsView: View {
         // (ما يبان آخرها فوق ولا فراغ — زي Apple TV). المسافة من التمرير نفسه (مو الشاشة) = ما تتأثر بحركات الصفحة
         // المسافة = كم انسحبت الصفحة لتحت فعلا (من التمرير نفسه) — صفر وهي واقفة، وصفر وقت سحبة الإغلاق
         // (قبل: من مكانها بالشاشة = الصورة تكبر وهي واقفة، وتكبر جدا وقت سحبة الإغلاق)
-        .visualEffect { [over] c, p in
-            let h = max(p.size.height, 1)
-            return c.scaleEffect((h + over) / h, anchor: .bottom)
-        }
+        .modifier(StretchUp(box: over))
         .allowsHitTesting(false)
     }
 
@@ -2437,12 +2437,32 @@ struct DetailsView: View {
 }
 
 /// كم انسحب التمرير لتحت عن أوله (السحب وأنت فوق) — iOS 18+ (قبله: صفر)
+@MainActor @Observable final class PullBox { var v: CGFloat = 0 }
+
+/// سحبة الإغلاق: نلغي إزاحة الارتداد عشان المحتوى يثبت مع الصفحة
+private struct HoldWhileClosing: ViewModifier {
+    let box: PullBox
+    func body(content: Content) -> some View { content.offset(y: DetailsNav.shared.closing ? -box.v : 0) }
+}
+
+/// صورة الواجهة تكبر لفوق بقد السحب
+private struct StretchUp: ViewModifier {
+    let box: PullBox
+    func body(content: Content) -> some View {
+        let over = DetailsNav.shared.closing ? 0 : box.v
+        content.visualEffect { c, p in
+            let h = max(p.size.height, 1)
+            return c.scaleEffect((h + over) / h, anchor: .bottom)
+        }
+    }
+}
+
 struct OverPull: ViewModifier {
-    @Binding var value: CGFloat
+    let box: PullBox
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: CGFloat.self, of: { max(0, -($0.contentOffset.y + $0.contentInsets.top)).rounded() }) { _, v in
-                if v != value { value = v }
+                if v != box.v { box.v = v }
             }
         } else { content }
     }
@@ -2787,8 +2807,10 @@ struct SearchView: View {
     private static func emphasized(_ s: String, _ q: String) -> Text {
         let t = q.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty, let r = s.range(of: t, options: .caseInsensitive) else { return Text(s).foregroundStyle(.secondary) }
-        let a = Text(String(s[..<r.lowerBound])).foregroundStyle(.secondary), b = Text(String(s[r])).foregroundStyle(.primary)
-        return a + b + Text(String(s[r.upperBound...])).foregroundStyle(.secondary)
+        var a = AttributedString(s)
+        a.swiftUI.foregroundColor = .secondary
+        if let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) { a[lo..<hi].swiftUI.foregroundColor = .primary }
+        return Text(a)
     }
 
     // MARK: البطاقات
@@ -3534,8 +3556,7 @@ struct ZoomFrom: ViewModifier {
 
     /// الطول للقص (أكبر من اللازم ما يضر)
     private static var screenH: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).height
+        Screen.window.height
     }
 
     /// الحساب بـ visualEffect (يقرا مكان الصفحة بدون ما يغلفها).
@@ -3543,7 +3564,7 @@ struct ZoomFrom: ViewModifier {
     /// = الصورة والعنوان يقفزون لفوق آخر الحركة
     func body(content: Content) -> some View {
         let rect = rect, on = on, H0 = Self.screenH
-        let s0 = min(max(rect.width / max(UIScreen.main.bounds.width, 1), 0.05), 0.95)
+        let s0 = min(max(rect.width / max(Screen.window.width, 1), 0.05), 0.95)
         return content
             .environment(\.layoutDirection, dir)          // الصفحة نفسها بلغتها (عربي/إنجليزي)
             .mask(alignment: .top) {
@@ -3589,8 +3610,7 @@ struct DetailsOverlay: View {
 
     private var size: CGSize { frame.size }
     private static var screen: CGSize {
-        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-        return (scene?.windows.first { $0.isKeyWindow }?.bounds ?? UIScreen.main.bounds).size
+        Screen.window
     }
 
     var body: some View {

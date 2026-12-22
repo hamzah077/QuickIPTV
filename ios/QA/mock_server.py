@@ -60,7 +60,8 @@ def xmltv():
     for i in range(1, 400):
         for j in range(12): out.append(f'<programme start="{f(base + j * 1800)}" stop="{f(base + (j + 1) * 1800)}" channel="ch{i}.sa"><title>برنامج {j + 1} على القناة {i}</title></programme>')
     return ("".join(out) + "</tv>").encode()
-EPG = xmltv()
+EPG = xmltv(); BIG = png(2000, 3000, (200, 60, 60), (20, 20, 90)); PASS = {"test", "S3cret/P+w d"}
+BODY2 = {"get_vod_streams": json.dumps([dict(v, name="SECOND " + v["name"]) for v in vods[:1500]], ensure_ascii=False).encode(), "get_live_streams": json.dumps(live[:700], ensure_ascii=False).encode(), "get_series": json.dumps(series[:300], ensure_ascii=False).encode()}
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -112,6 +113,7 @@ class H(BaseHTTPRequestHandler):
     def do_HEAD(self): self.do_GET()
     def do_PUT(self):
         b = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if mode().get("sync_latency"): time.sleep(mode()["sync_latency"])
         with lock:
             stats["sync"] += 1
             for k, t in (b.get("removed") or {}).items(): sync["removed"][k] = max(t, sync["removed"].get(k, 0))
@@ -133,6 +135,10 @@ class H(BaseHTTPRequestHandler):
                 return self.out({})
             if p == "/qa/stats": return self.out(stats)
             if p.startswith("/v1/sync/"): return self.out({"unchanged": True, "updated": sync["updated"]})
+            if p == "/qa/sync": return self.out(sync)
+            if p.startswith("/big/"):
+                if mode().get("img") == "500": return self.out(b"", code=500)
+                return self.out(BIG, "image/png")
             if p.startswith("/img/"):
                 stats["img"] += 1; return self.out(img(int(p.split("/")[-1].split(".")[0])), "image/png")
             if p == "/epg.xml": return self.out(EPG, "application/xml")
@@ -149,8 +155,10 @@ class H(BaseHTTPRequestHandler):
             with lock: stats["api"][tag] = stats["api"].get(tag, 0) + 1; flush()
             if mode().get("api_down"): return self.out(b"", code=503)
             if a == "login":
-                ok = q.get("password") == "test"
+                ok = q.get("password") in PASS
                 return self.out({"user_info": dict(username=q.get("username"), auth=1 if ok else 0, status="Active", exp_date="1900000000", created_at="1700000000", max_connections="1", active_cons="0")})
+            if mode().get("api_latency"): time.sleep(mode()["api_latency"])
+            if q.get("username") == "second" and a in BODY2: return self.out(BODY2[a])
             if a in BODY: return self.out(BODY[a])
             if a == "get_series_info":
                 sid = int(q["series_id"]); eps = {str(s): [dict(id=str(sid * 100 + s * 10 + e), episode_num=e, title=f"الحلقة {e}", container_extension="mp4", season=s, info=dict(movie_image=f"{HOST}/img/{e + s}.png", duration="00:00:24", plot="قصة الحلقة")) for e in range(1, 6)] for s in (1, 2)}

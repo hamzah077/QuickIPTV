@@ -42,6 +42,8 @@ final class PlayerController {
     var cwTray = false
     /// ملء الشاشة: سحب الإغلاق لتحت — الفيديو يتبع إصبعك (نقاط)
     var dismissDy: CGFloat = 0
+    /// سرعة إصبعك لحظة ما فلت (نقطة/ثانية): الإغلاق يكمل منها
+    @ObservationIgnored var dismissV: CGFloat = 0
     /// المشغل الصغير تحت (الجوال): سحبت الصفحة لتحت أو طلعت من المباشر وهو شغال
     var mini = false { didSet { if mini { openSource = nil } } }
     /// المباشر (الآيفون): مكان شعار القناة اللي ضغطتها على الشاشة — صفحة التشغيل تكبر منه وترجع له لما تسكر
@@ -168,6 +170,7 @@ final class PlayerController {
         saveNow()
         failed = nil
         req = r
+        NowPlaying.shared.begin(r)
         // السجل بعد ما تفتح الصفحة: الضغطة والحركة ما تنتظر الرئيسية (متابعة المشاهدة) تنرسم من جديد
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(700))
@@ -275,6 +278,7 @@ final class PlayerController {
         clearTracks()
         engine = .mpv
         userPaused = false
+        Task.detached(priority: .userInitiated) { try? AVAudioSession.sharedInstance().setActive(true) }     // عشان أزرار شاشة القفل تتبع MPV
         lastMpvT = -1; mpvTracksLoaded = false
         lastTick = nil; maxTickGap = 0
         mpv.onEnd = { [weak self] error in
@@ -389,6 +393,7 @@ final class PlayerController {
         }
         if Date().timeIntervalSince(lastSave) > 10 { saveNow() }
         checkSkips()
+        NowPlaying.shared.sync()
     }
 
     // MARK: سرعة الفتح
@@ -503,9 +508,20 @@ final class PlayerController {
         if player.currentItem != nil { ConnGate.avReleased() }
         player.replaceCurrentItem(with: nil)
         req = nil
+        NowPlaying.shared.end()
         fullscreen = false
         waitTask?.cancel(); avStartTask?.cancel()
         isPlaying = false; buffering = false
+    }
+
+    /// موقوف (من المستخدم أو من النظام)؟
+    var paused: Bool { engine == .mpv ? mpv.paused : player.timeControlStatus == .paused }
+    /// أمر من شاشة القفل/السماعة: الأمر المكرر ما يعكس الحالة
+    func remote(play: Bool) {
+        guard paused == play else { return }
+        if play { try? AVAudioSession.sharedInstance().setActive(true) }
+        resumeAfterCall = false
+        togglePlay()
     }
 
     func togglePlay() {
@@ -630,6 +646,7 @@ final class PlayerController {
         if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0, d != duration { duration = d }
         if Date().timeIntervalSince(lastSave) > 10 { saveNow() }
         checkSkips()
+        NowPlaying.shared.sync()
     }
 
     func saveNow() {

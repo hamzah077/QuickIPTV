@@ -9,6 +9,7 @@ func get(_ p: String) -> [String: Any] {
 func mode(_ m: [String: Any]) { try! JSONSerialization.data(withJSONObject: m).write(to: URL(fileURLWithPath: "/tmp/qa_mode.json")) }
 func wipe() { try? FileManager.default.removeItem(at: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("urrox-stream")); let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("urrox-stream"); try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
 var nonce = 0
+setvbuf(stdout, nil, _IOLBF, 0)
 func url(_ fast: Bool) -> URL { nonce += 1; return URL(string: "http://127.0.0.1:8000/movie/test/test/\(fast ? "fast" : "tail")\(nonce).mp4")! }
 
 /// نفس قراءة MPV لملف MP4: أول ٦٤ ك، (الفهرس بالآخر؟ يقفز له ويقراه)، يرجع لأول الصورة ويقرا متتابع، وبعدها قفزة لمكان بعيد
@@ -28,7 +29,7 @@ func mpvLike(_ u: URL, tail: Bool) -> (ok: Bool, start: Double, seek: Double) {
 }
 func med(_ a: [Double]) -> Double { a.sorted()[a.count / 2] }
 
-let N = 7
+let N = 5
 for (name, m) in [("normal", [:]), ("latency150ms", ["latency": 0.15]), ("slow400KBs", ["rate": 400_000, "latency": 0.1])] as [(String, [String: Any])] {
     for tail in [true, false] {
         for (vn, gap, probe) in [("current", 0.0, 0), ("gap60", 0.06, 0), ("gap150", 0.15, 0), ("probe256K", 0.0, 262_144), ("probe256K+gap60", 0.06, 262_144)] as [(String, Double, Int64)] {

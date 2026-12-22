@@ -186,7 +186,7 @@ struct HeroTrailer: UIViewRepresentable {
 
     /// مشغل يوتيوب بنسخة الكمبيوتر: بدون أزرار فوق الفيديو (نسخة الجوال تحط زر إيقاف بالنص أول ما يبدأ،
     /// وما نقدر نضغط داخل يوتيوب من التطبيق — الآيفون يمنع اللمس الوهمي داخل صفحات المواقع الثانية)
-    static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+    nonisolated static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 
     /// تجهيز مسبق: أول متصفح بالتطبيق ياخذ وقت (تشغيل محرك الويب + تحميل سكربت يوتيوب) — نسويه مرة وحدة بالخلفية
     /// قبل ما يثبت الإعلان، فلما يجي وقت التريلر يبدأ أسرع

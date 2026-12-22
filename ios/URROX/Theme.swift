@@ -127,6 +127,25 @@ struct SectionHeader: View {
 }
 
 extension View {
+    /// الشكل يبقى مثل ما هو ومساحة اللمس ٤٤ نقطة على الأقل. [keep]: الارتفاع الظاهر (الزيادة ما تحرك اللي حولها)
+    func touch44(keep h: CGFloat? = nil) -> some View {
+        frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .padding(.vertical, h.map { -max(0, (44 - $0) / 2) } ?? 0)
+    }
+}
+
+/// مقاسات النافذة والشاشة من المشهد نفسه (بدل UIScreen.main المهملة)
+@MainActor enum Screen {
+    static var scene: UIWindowScene? {
+        let all = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return all.first { $0.activationState == .foregroundActive } ?? all.first
+    }
+    /// نافذة التطبيق (تتغير مع التدوير)
+    static var window: CGSize { (scene?.windows.first { $0.isKeyWindow }?.bounds ?? scene?.screen.bounds)?.size ?? CGSize(width: 402, height: 874) }
+    /// الشاشة كاملة
+    static var full: CGSize { scene?.screen.bounds.size ?? window }
+    static var scale: CGFloat { scene?.screen.scale ?? 3 }
+    static var nativeScale: CGFloat { scene?.screen.nativeScale ?? 3 }
 }
 
 /// مقاسات الأزرار الموحدة (الآيباد) — كل الأزرار من هالأرقام بس
@@ -236,6 +255,10 @@ final class ImageStore: @unchecked Sendable {
         return CGImageSourceCreateThumbnailAtIndex(src, 0, o as CFDictionary).map { UIImage(cgImage: $0) }
     }
 
+    #if DEBUG
+    func qaPurge() { mem.removeAllObjects() }
+    #endif
+
     func cached(_ key: String) -> UIImage? { mem.object(forKey: key as NSString) }
 
     func load(_ url: URL, px: CGFloat) async -> UIImage? {
@@ -294,7 +317,7 @@ struct CachedImage: View {
     /// روابط صور السيرفر أحيانا فيها مسافات أو حروف عربية أو فراغ بالآخر = URL(string:) يرجع nil والصورة ما تطلع
     /// صور الواجهة الكبيرة (فوق الصفحات): TMDB يرسل مقاس صغير (w185/w500…) — نطلب الأصلي بأعلى جودة.
     /// غير TMDB: نفس الرابط (جودته من السيرفر)
-    static func hiRes(_ raw: String) -> String {
+    nonisolated static func hiRes(_ raw: String) -> String {
         guard raw.contains("image.tmdb.org/t/p/"),
               let r = raw.range(of: #"/t/p/[^/]+/"#, options: .regularExpression) else { return raw }
         return raw.replacingCharacters(in: r, with: "/t/p/original/")

@@ -34,7 +34,7 @@ struct URROXApp: App {
             SyncService.shared.foreground = (p == .active)
             // وين وقفت يوصل للأجهزة الثانية (نطلب من النظام ثواني تكفي الطلب — كان التطبيق يتجمد قبل ما يوصل)
             if p != .active { model.flushHistory(); if p == .background { SyncService.shared.syncInBackground() } }
-            else { SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
+            else { model.unlockAccounts(); SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
         }
     }
 }
@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // تذكير البرامج يطلع والتطبيق مفتوح حتى بعد إعادة فتحه (كان يتعين بس وقت ما تضغط الجرس)
         UNUserNotificationCenter.current().delegate = ForegroundNotifications.shared
         #if DEBUG
-        MainActor.assumeIsolated { QAProbe.start() }
+        MainActor.assumeIsolated { QAHooks.install(); QAProbe.start() }
         #endif
         return true
     }
@@ -220,6 +220,8 @@ struct RootView: View {
         Group {
             if model.current == nil {
                 LoginView()
+            } else if let a = model.needsPassword {
+                LoginView(edit: a)          // الحساب موجود وكلمة مروره مو بالجهاز: تكتبها مرة وحدة
             } else if model.updFull {
                 UpdateFullView()            // أول دخول: نجهز القوائم بعداد
             } else if isPad {      // الشكل حسب الجهاز (مو حسب العرض): الآيفون الكبير بالعرض يبقى بشكل الآيفون
@@ -369,7 +371,7 @@ struct DemoLoginShell: View {
             .task {
                 let u = DebugFlags.value("-loginUser") ?? "test", p = DebugFlags.value("-loginPass") ?? "test"
                 let hosts = ServerCodes.resolve(server)
-                func log(_ s: String) { dbg("DEMO login " + s); lines.append(s) }
+                @MainActor func log(_ s: String) { dbg("DEMO login " + s); lines.append(s) }
                 log("hosts=\(hosts.count)")
                 for h in hosts {
                     var c = URLComponents(string: "\(h)/player_api.php")!

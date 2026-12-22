@@ -121,14 +121,32 @@ final class AppModel {
     private(set) var favs: Set<String> = []
 
     init() {
-        accounts = Persist.load("accounts") ?? []
+        (accounts, lockedPass) = AccountStore.load()
+        CredentialCleanup.run()
         currentId = UserDefaults.standard.string(forKey: "current") ?? ""
         if let a = current { open(a) }
         refreshChannelLogos()
     }
 
+    /// حسابات كلمة مرورها في Keychain بس ما انقرت (الجهاز لسا مقفل بعد إعادة تشغيله)
+    @ObservationIgnored private var lockedPass: Set<String> = []
+    /// رجعت للتطبيق: نقرا اللي ما قدرنا نقراه
+    func unlockAccounts() {
+        guard !lockedPass.isEmpty else { return }
+        for i in accounts.indices where lockedPass.contains(accounts[i].id) {
+            guard case .found(let p) = Secrets.read(accounts[i].id) else { continue }
+            accounts[i].password = p; lockedPass.remove(accounts[i].id)
+            if accounts[i].id == currentId { open(accounts[i]); Task { await loadAll() } }
+        }
+    }
+    /// حساب بدون كلمة مرور (الجوال رجع من نسخة غير مشفرة): نطلبها بدل ما يفشل كل شي بصمت
+    var needsPassword: Account? {
+        guard let a = current, a.password.isEmpty, !lockedPass.contains(a.id) else { return nil }
+        return a
+    }
+
     private func saveAccounts() {
-        Persist.save("accounts", accounts)
+        AccountStore.save(accounts, locked: lockedPass)
         UserDefaults.standard.set(currentId, forKey: "current")
     }
 
@@ -139,7 +157,7 @@ final class AppModel {
         UserDefaults.standard.set(currentId, forKey: "current")
         api = Xtream(a)
         historyOwner = a.id
-        history = Persist.load("history:\(a.id)") ?? []
+        history = (Persist.load("history:\(a.id)") ?? [HistoryItem]()).map { var h = $0; h.url = LinkMask.show(h.url, accounts, fallback: a); return h }
         favs = Set(Persist.load("favs:\(a.id)") ?? [String]())
         liveCats = []; channels = []; movieCats = []; movies = []; seriesCats = []; seriesList = []
     }
@@ -160,12 +178,14 @@ final class AppModel {
         let creds = old.server != a.server || old.username != a.username || old.password != a.password
         if creds { _ = try await Xtream(a).login() }
         accounts[i] = a
+        lockedPass.remove(a.id)
         saveAccounts()
         if creds && a.id == currentId { open(a); firstUpdate() }
     }
 
     func removeAccount(_ a: Account) {
         accounts.removeAll { $0.id == a.id }
+        Secrets.delete(a.id); lockedPass.remove(a.id)
         if currentId == a.id { if let f = accounts.first { open(f) } else {
             historySave?.cancel(); historySave = nil; historyOwner = ""
             currentId = ""; api = nil; history = []; favs = []
@@ -305,8 +325,10 @@ final class AppModel {
     /// يحفظ على طول (التطبيق راح للخلفية)
     func flushHistory() {
         historySave?.cancel(); historySave = nil
-        if !historyOwner.isEmpty { Persist.save("history:\(historyOwner)", history) }
+        if !historyOwner.isEmpty { Persist.save("history:\(historyOwner)", masked(history)) }
     }
+
+    private func masked(_ l: [HistoryItem]) -> [HistoryItem] { l.map { var h = $0; h.url = LinkMask.hide(h.url, accounts); return h } }
 
     /// السجل: حذف (ضغط مطول). المسلسل ينحذف كامل (السجل يعرضه سطر واحد).
     /// المحذوف ينحفظ بوقته عشان المزامنة ما ترجعه — يرجع بس لو شغلته من جديد بعدها
@@ -353,7 +375,7 @@ final class AppModel {
 
     /// ملف النسخة: سجل المشاهدة للحساب الحالي
     func historyBackupData(withAccount: Bool = UserDefaults.standard.object(forKey: "backupWithAcc") as? Bool ?? true) -> Data? {
-        var b = HistoryBackup(created: Date(), account: current?.name ?? "", history: history)
+        var b = HistoryBackup(created: Date(), account: current?.name ?? "", history: withAccount ? history : masked(history))       // بدون بيانات الحساب = ولا بالروابط
         b.version = 2
         b.favs = Array(favs)
         b.settings = ["autoUpdDays": String(autoUpdateDays)]
@@ -434,6 +456,7 @@ final class AppModel {
     /// يدمج النسخة مع السجل الحالي: ما ينحذف شي، ولو نفس العمل موجود ناخذ الأحدث
     @discardableResult
     func mergeHistory(_ items: [HistoryItem]) -> Int {
+        let items = items.map { h -> HistoryItem in var h = h; h.url = LinkMask.show(h.url, accounts, fallback: current); return h }
         var byKey: [String: HistoryItem] = [:]
         for h in history { byKey[h.key] = h }
         var added = 0
@@ -571,4 +594,24 @@ struct ContentCache: Codable, Sendable {
 
 enum ContentPart: Sendable {
     case liveCats([Category]), channels([Channel]), movieCats([Category]), movies([Vod]), seriesCats([Category]), series([Vod])
+}
+
+/// مرة وحدة بعد التحديث: ننظف نسخ بيانات الدخول القديمة من الجهاز (روابط السجل والتحميلات تنكتب من جديد بدونها)
+enum CredentialCleanup {
+    private static let flag = "credCleanup"
+    static func run() {
+        guard UserDefaults.standard.integer(forKey: flag) < 1 else { return }
+        UserDefaults.standard.set(1, forKey: flag)
+        // كاش الشبكة المشترك كان يحفظ روابط السيرفر (فيها الاسم وكلمة المرور)
+        URLCache.shared.removeAllCachedResponses()
+        if let e = UserDefaults.standard.string(forKey: MPVEngine.crashKey) { UserDefaults.standard.set(LinkMask.scrub(e), forKey: MPVEngine.crashKey) }
+        let d = UserDefaults.standard, all: [Account] = AccountStore.load().accounts
+        for k in d.dictionaryRepresentation().keys where k.hasPrefix("history:") {
+            guard let l: [HistoryItem] = Persist.load(k) else { continue }
+            Persist.save(k, l.map { var h = $0; h.url = LinkMask.hide(h.url, all); return h })
+        }
+        // ملفات نسخ احتياطية بقيت بالمجلد المؤقت
+        for u in (try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+        where u.lastPathComponent.hasPrefix("URROX-backup-") { try? FileManager.default.removeItem(at: u) }
+    }
 }

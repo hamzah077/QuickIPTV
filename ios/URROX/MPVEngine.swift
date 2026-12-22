@@ -34,7 +34,7 @@ final class MPVView: UIView {
     let metal = MPVMetalLayer()
     /// المقاس الثابت (نقاط): الشاشة بالعرض
     static let fixed: CGSize = {
-        let b = UIScreen.main.bounds.size
+        let b = Screen.full
         return CGSize(width: max(b.width, b.height), height: min(b.width, b.height))
     }()
     override init(frame: CGRect) {
@@ -42,7 +42,7 @@ final class MPVView: UIView {
         backgroundColor = .black
         isUserInteractionEnabled = false
         clipsToBounds = true
-        metal.contentsScale = UIScreen.main.nativeScale
+        metal.contentsScale = Screen.nativeScale
         metal.framebufferOnly = true
         metal.backgroundColor = UIColor.black.cgColor
         metal.bounds = CGRect(origin: .zero, size: Self.fixed)
@@ -93,7 +93,8 @@ final class MPVEngine {
         if let txt = try? String(contentsOfFile: logPath, encoding: .utf8) {
             tail = txt.split(separator: "\n").suffix(6).joined(separator: "\n")
         }
-        d.set("طفى عند: \(stage)" + (tail.isEmpty ? "" : "\n" + tail), forKey: crashKey)
+        d.set("طفى عند: \(stage)" + (tail.isEmpty ? "" : "\n" + LinkMask.scrub(tail)), forKey: crashKey)
+        try? FileManager.default.removeItem(atPath: logPath)
     }
     private func mark(_ stage: String?) {
         if let stage { UserDefaults.standard.set(stage, forKey: Self.pendingKey) }
@@ -125,7 +126,7 @@ final class MPVEngine {
         mpv = m
         try? FileManager.default.removeItem(atPath: Self.logPath)
         opt("log-file", Self.logPath)
-        opt("msg-level", "all=warn")                 // السجل للأخطاء بس (أخف)
+        opt("msg-level", "all=warn,cplayer=no,stream=no,ffmpeg=no,demux=no,lavf=no")      // الأخطاء بس، وبدون الأقسام اللي تكتب رابط البث (فيه كلمة المرور)
         // شيدرات العرض تنحفظ: أول تشغيل بس يجهزها، بعدها يفتح على طول
         let cache = (NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()) + "/mpv-shaders"
         try? FileManager.default.createDirectory(atPath: cache, withIntermediateDirectories: true)

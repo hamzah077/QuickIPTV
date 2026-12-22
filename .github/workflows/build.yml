@@ -97,6 +97,7 @@ jobs:
           if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
           xcodebuild -version
       - name: Generate project
+        env: { TMDB_API_KEY: "${{ secrets.TMDB_API_KEY }}", TMDB_PROXY_HOST: "${{ vars.TMDB_PROXY_HOST }}" }      # فاضي = make-secrets.sh يتصرف
         run: |
           brew install xcodegen && cd ios && xcodegen
           # أيقونة Icon Composer: نوع الملف لازم يكون folder.iconcomposer.icon عشان Xcode يبنيها (XcodeGen ما يعرفه دايما)

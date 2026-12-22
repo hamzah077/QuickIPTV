@@ -17,6 +17,8 @@ import SwiftUI
     /// وقت المعالج على الخيط الرئيسي لكل لفة (مو وقت الساعة): يفصل شغل التطبيق عن بطء رسم المحاكي
     private static var cpu0: UInt64 = 0, over8 = 0, over16 = 0, over50 = 0, cpuMax = 0.0, cpuSum = 0.0, turns = 0
     private static var firstFrame = 0.0, libAt = 0.0, libCPU = 0.0, bodies: [String: Int] = [:]
+    /// إضافات من ملفات ثانية (النسخة الأصلية ما فيها)
+    static var extra: (() -> [String: Any])?
     static func count(_ k: String) { if on { bodies[k, default: 0] += 1 } }
     private static func watchLoop() {
         let act = CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
@@ -79,7 +81,7 @@ import SwiftUI
         if FileManager.default.fileExists(atPath: "/tmp/qa_reset") { resetStalls(); try? FileManager.default.removeItem(atPath: "/tmp/qa_reset") }
         var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
-        let o: [String: Any] = [
+        var o: [String: Any] = [
             "t": Date().timeIntervalSince1970, "up": Date().timeIntervalSince(born),
             "engine": pc.engine == .mpv ? "mpv" : "av", "key": pc.req?.key ?? "", "playing": pc.isPlaying, "buffering": pc.buffering,
             "pos": pc.position, "dur": pc.duration, "failed": pc.failed ?? "", "full": pc.fullscreen, "mini": pc.mini,
@@ -93,6 +95,7 @@ import SwiftUI
             "firstFrame": firstFrame, "libAt": libAt, "libCPU": libCPU, "cpu": Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9,
             "over8": over8, "over16": over16, "over50": over50, "cpuMax": cpuMax, "cpuSum": cpuSum, "turns": turns, "bodies": bodies,
             "path": (DetailsNav.shared.paths.values.map(\.count).max() ?? 0)]
+        if let x = extra?() { o.merge(x) { $1 } }
         if let d = try? JSONSerialization.data(withJSONObject: o) { try? d.write(to: URL(fileURLWithPath: "/tmp/qa_app.json"), options: .atomic) }
     }
     static func resetStalls() { link.gaps = []; link.worst = 0; link.total = 0; over8 = 0; over16 = 0; over50 = 0; cpuMax = 0; cpuSum = 0; turns = 0; bodies = [:] }

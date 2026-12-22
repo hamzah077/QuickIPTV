@@ -297,7 +297,7 @@ struct LiveChannelPage: View {
                 .foregroundStyle(on ? Color.primary : Theme.muted)
                 .frame(maxWidth: .infinity).frame(height: 38)
                 .background { if on { Capsule().fill(Color.primary.opacity(0.14)) } }
-                .contentShape(Capsule())
+                .touch44(keep: 38)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

@@ -22,6 +22,8 @@ final class Downloads: NSObject {
         var status: String = "running"      // running | paused | done | failed
         var received: Int64 = 0
         var total: Int64 = 0
+        /// ليش فشل (يطلع بالقائمة)
+        var why: String? = nil
         var id: String { key }
         var frac: Double { total > 0 ? Double(received) / Double(total) : 0 }
         /// السيرفر ما يرسل حجم الملف (كثير من سيرفرات IPTV) — النسبة ما تنحسب، نعرض كم نزل بدلها
@@ -41,7 +43,13 @@ final class Downloads: NSObject {
     // لو الاشتراك يسمح باتصال واحد بس، أي تحميل شغال وقت المشاهدة ياخذ اتصال المشاهدة ويقطع البث.
     // فأول ما يبدأ التشغيل نوقف التحميلات (تكمل من مكانها)، ولما تخلص المشاهدة تكمل لحالها
     @ObservationIgnored private var watching = false
-    @ObservationIgnored private var queued: Set<String> = []       // موقوفة بسبب المشاهدة
+    /// موقوفة بسبب المشاهدة (محفوظة: لو انقفل التطبيق وقتها تكمل بالفتحة الجاية بدل ما تبقى متوقفة)
+    @ObservationIgnored private var queued: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "dlQueued") ?? []) {
+        didSet { if queued != oldValue { UserDefaults.standard.set(Array(queued), forKey: "dlQueued") } }
+    }
+    /// إعادة تلقائية محدودة لما ينقطع النت (كانت تبقى «متوقف» لين تضغط)
+    @ObservationIgnored private var retries: [String: Int] = [:]
+    @ObservationIgnored private var lastSaved = Date.distantPast
     @ObservationIgnored private var netBusy: Set<String> = []      // لسا فيها اتصال شغال على الشبكة
 
     private var singleConnection: Bool {
@@ -81,9 +89,11 @@ final class Downloads: NSObject {
         var c = URLSessionConfiguration.background(withIdentifier: "com.urrox.player.downloads")
         #if DEBUG
         // المحاكي بدون توقيع يرفض جلسات الخلفية (NSURLErrorDomain -1): الاختبارات تستخدم جلسة عادية، والتطبيق الفعلي ما يتغير
-        if ProcessInfo.processInfo.arguments.contains("-qaProbe") { c = .default }
+        if ProcessInfo.processInfo.arguments.contains("-qaProbe"), !ProcessInfo.processInfo.arguments.contains("-qaBackground") { c = .default }
         #endif
         c.isDiscretionary = false
+        c.waitsForConnectivity = true           // النت مقطوع؟ ينتظر بدل ما يفشل
+        c.urlCache = nil
         c.sessionSendsLaunchEvents = true
         c.httpAdditionalHeaders = ["User-Agent": "IPTVSmartersPro"]
         return URLSession(configuration: c, delegate: self, delegateQueue: .main)
@@ -105,10 +115,18 @@ final class Downloads: NSObject {
         // نربط المهام اللي كانت شغالة قبل ما ينقفل التطبيق
         session.getAllTasks { all in
             Task { @MainActor in
-                for t in all { if let k = t.taskDescription, let dt = t as? URLSessionDownloadTask { self.tasks[k] = dt } }
+                for t in all {
+                    // مهمة لشي انحذف، أو مكررة لنفس الفيلم: تنلغي (اتصال زايد على السيرفر)
+                    guard let k = t.taskDescription, let dt = t as? URLSessionDownloadTask, t.state != .completed, t.state != .canceling else { continue }
+                    guard self.item(k)?.status == "running", self.tasks[k] == nil else { if self.tasks[k] !== dt { dt.cancel() }; continue }
+                    self.tasks[k] = dt; self.netBusy.insert(k)
+                }
+                self.syncGate()
                 // «جار التحميل» وما لها مهمة (التطبيق انقفل بالقوة): تصير متوقفة وتكمل بضغطة — كانت تبقى تدور للأبد
                 try? await Task.sleep(for: .seconds(3))          // أحداث النظام المتأخرة (خلص/فشل) توصل أول
                 for it in self.items where it.status == "running" && self.tasks[it.key] == nil { self.update(it.key) { $0.status = "paused" } }
+                // اللي وقفناها عشان المشاهدة وانقفل التطبيق قبل ما ترجع
+                if !self.watching { let q = self.queued; self.queued = []; for k in q where self.item(k)?.status == "paused" { self.resume(k) } }
             }
         }
     }
@@ -127,9 +145,13 @@ final class Downloads: NSObject {
     func start(_ r: PlayRequest) {
         if let it = item(r.key), it.status != "failed" { if it.status == "paused" { resume(r.key) }; return }
         items.removeAll { $0.key == r.key }
-        items.insert(Item(key: r.key, title: r.title, sub: r.sub, image: r.image, url: r.url.absoluteString, type: r.type,
+        try? FileManager.default.removeItem(at: Self.resumeFile(r.key))
+        retries[r.key] = nil
+        // الرابط ينحفظ بدون اسم المستخدم وكلمة المرور
+        items.insert(Item(key: r.key, title: r.title, sub: r.sub, image: r.image, url: LinkMask.hide(r.url.absoluteString, AppModel.shared.accounts), type: r.type,
                           seriesId: r.seriesId, season: r.season, epNum: r.epNum), at: 0)
         save()
+        guard Self.hasSpace() else { update(r.key) { $0.status = "failed"; $0.why = String(localized: "المساحة بالجهاز لا تكفي") }; return }
         if blocked { queued.insert(r.key); update(r.key) { $0.status = "paused" }; return }       // يبدأ بعد المشاهدة
         let t = session.downloadTask(with: r.url)
         t.taskDescription = r.key
@@ -138,37 +160,45 @@ final class Downloads: NSObject {
         t.resume()
     }
 
+    /// أقل من ٥٠٠ ميقا فاضية: ما نبدأ (التحميل يفشل بآخره والجهاز يمتلي)
+    nonisolated private static func hasSpace() -> Bool {
+        let v = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        guard let n = v?.volumeAvailableCapacityForImportantUsage, n > 0 else { return true }
+        return n > 500 * 1024 * 1024
+    }
+
     func pause(_ key: String) {
         guard let t = tasks[key] else { return }
-        tasks[key] = nil
+        tasks[key] = nil; retries[key] = nil
         update(key) { $0.status = "paused" }
         t.cancel(byProducingResumeData: { data in
             Task { @MainActor in
                 // حذفته أو كملته قبل ما توصل بيانات الاستكمال؟ ما نكتب شي قديم
                 guard let data, self.tasks[key] == nil, self.item(key)?.status == "paused" else { return }
-                try? data.write(to: Self.resumeFile(key))
+                Self.saveResume(data, key)
             }
         })
     }
 
     func resume(_ key: String) {
-        guard let it = item(key) else { return }
+        guard let it = item(key), it.status != "done", tasks[key] == nil else { return }          // شغال أصلا؟ ما نفتح طلب ثاني
+        guard Self.hasSpace() else { update(key) { $0.status = "failed"; $0.why = String(localized: "المساحة بالجهاز لا تكفي") }; return }
         if blocked { queued.insert(key); update(key) { $0.status = "paused" }; return }          // يكمل بعد المشاهدة
         queued.remove(key)
         let rf = Self.resumeFile(key)
         let t: URLSessionDownloadTask
         if let data = try? Data(contentsOf: rf) { t = session.downloadTask(withResumeData: data); try? FileManager.default.removeItem(at: rf) }
-        else if let u = URL(string: it.url) { t = session.downloadTask(with: u) }
+        else if let u = URL(string: LinkMask.show(it.url, AppModel.shared.accounts, fallback: AppModel.shared.current)) { t = session.downloadTask(with: u) }
         else { return }
         t.taskDescription = key
         tasks[key] = t
         netBusy.insert(key); syncGate()
-        update(key) { $0.status = "running" }
+        update(key) { $0.status = "running"; $0.why = nil }
         t.resume()
     }
 
     func remove(_ key: String) {
-        queued.remove(key)
+        queued.remove(key); retries[key] = nil
         tasks[key]?.cancel(); tasks[key] = nil
         if let it = item(key), !it.file.isEmpty { try? FileManager.default.removeItem(at: Self.dir.appendingPathComponent(it.file)) }
         try? FileManager.default.removeItem(at: Self.resumeFile(key))
@@ -177,6 +207,8 @@ final class Downloads: NSObject {
     }
 
     nonisolated private static func resumeFile(_ key: String) -> URL { dir.appendingPathComponent(safe(key) + ".resume") }
+    /// بيانات الاستكمال فيها الرابط الكامل: ما تدخل نسخة الجهاز الاحتياطية
+    nonisolated private static func saveResume(_ d: Data, _ key: String) { let f = resumeFile(key); try? d.write(to: f, options: .atomic); skipBackup(f) }
     nonisolated private static func safe(_ key: String) -> String { key.replacingOccurrences(of: ":", with: "_").replacingOccurrences(of: "/", with: "_") }
 
     private func update(_ key: String, _ f: (inout Item) -> Void) {
@@ -191,22 +223,35 @@ final class Downloads: NSObject {
         lastUI[key] = Date()
         guard let i = items.firstIndex(where: { $0.key == key }) else { return }
         items[i].received = got; items[i].total = total
+        // التقدم ينحفظ كل ١٠ ثواني (كان يضيع لو انقفل التطبيق)
+        if Date().timeIntervalSince(lastSaved) > 10 { lastSaved = Date(); save() }
     }
 
     fileprivate func finished(_ key: String, file: String, size: Int64) {
         netBusy.remove(key); syncGate()
-        update(key) { $0.status = "done"; $0.file = file; $0.received = size; $0.total = size }
-        tasks[key] = nil
+        update(key) { $0.status = "done"; $0.file = file; $0.received = size; $0.total = size; $0.why = nil }
+        tasks[key] = nil; retries[key] = nil
+        try? FileManager.default.removeItem(at: Self.resumeFile(key))
     }
 
     /// [task]: المهمة اللي انتهت — لو بدأت مهمة جديدة لنفس الفيلم (إيقاف ثم استكمال سريع) ما نلمسها
-    fileprivate func failed(_ key: String, task: Int, resume: Data?) {
+    fileprivate func failed(_ key: String, task: Int, resume: Data?, why: String? = nil, retry: Bool = false) {
         if let cur = tasks[key], cur.taskIdentifier != task { return }
         netBusy.remove(key); syncGate()
         guard item(key) != nil else { return }            // انحذف: لا ملف استكمال يتيم
-        if let resume { try? resume.write(to: Self.resumeFile(key)); update(key) { $0.status = "paused" } }
-        else if item(key)?.status == "running" { update(key) { $0.status = "failed" } }
+        let running = item(key)?.status == "running"
         tasks[key] = nil
+        if let resume { Self.saveResume(resume, key) }
+        if running || resume != nil { update(key) { $0.status = resume != nil ? "paused" : "failed"; $0.why = why } }
+        // انقطع النت بالنص: نعيد لحالنا ٥ مرات بالكثير بتأخير يزيد (وقفته بنفسك؟ ما نلمسه)
+        let n = retries[key] ?? 0
+        guard running, retry, n < 5 else { return }
+        retries[key] = n + 1
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds([3, 10, 30, 60, 120][n]))
+            guard let it = self.item(key), self.tasks[key] == nil, it.status == "paused" || it.status == "failed", self.retries[key] == n + 1 else { return }
+            self.resume(key)
+        }
     }
 
     nonisolated fileprivate static func moveFile(_ tmp: URL, key: String, url: String) -> (String, Int64)? {
@@ -224,6 +269,14 @@ final class Downloads: NSObject {
 }
 
 extension Downloads: URLSessionDownloadDelegate {
+    /// حجم الملف الكامل حسب السيرفر (الاستكمال: من Content-Range)
+    nonisolated fileprivate static func expected(_ h: HTTPURLResponse?) -> Int64? {
+        guard let h, h.value(forHTTPHeaderField: "Content-Encoding") == nil else { return nil }
+        if h.statusCode == 206 { return h.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) } }
+        return h.value(forHTTPHeaderField: "Content-Length").flatMap { Int64($0) }
+    }
+    nonisolated fileprivate static func dropFile(_ name: String) { try? FileManager.default.removeItem(at: dir.appendingPathComponent(name)) }
+
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten w: Int64, totalBytesExpectedToWrite e: Int64) {
         guard let k = t.taskDescription else { return }
         MainActor.assumeIsolated { self.progress(k, w, e) }
@@ -237,12 +290,18 @@ extension Downloads: URLSessionDownloadDelegate {
         let bad = http.map { $0.statusCode >= 400 || ($0.mimeType ?? "").hasPrefix("text/") } ?? false
         let id = t.taskIdentifier
         // لازم ننقل الملف هنا قبل ما النظام يحذفه
-        let moved = bad ? nil : Downloads.moveFile(loc, key: k, url: url)
+        var moved = bad ? nil : Downloads.moveFile(loc, key: k, url: url)
+        var why = bad ? String(localized: "رفض الخادم التحميل (\(http?.statusCode ?? 0))") : moved == nil ? String(localized: "تعذر حفظ الملف") : nil
+        // الملف أقصر من اللي وعد فيه السيرفر = ناقص، ما نعتبره جاهز
+        if let m = moved, let want = Downloads.expected(http), m.1 < want {
+            Downloads.dropFile(m.0); moved = nil
+            why = String(localized: "الملف وصل ناقصا")
+        }
         #if DEBUG
         if moved == nil { UserDefaults.standard.set("http \(http?.statusCode ?? -1) \(http?.mimeType ?? "-")", forKey: "qaDlErr") }
         #endif
         MainActor.assumeIsolated {
-            if let m = moved { self.finished(k, file: m.0, size: m.1) } else { self.failed(k, task: id, resume: nil) }
+            if let m = moved { self.finished(k, file: m.0, size: m.1) } else { self.failed(k, task: id, resume: nil, why: why) }
         }
     }
 
@@ -253,7 +312,11 @@ extension Downloads: URLSessionDownloadDelegate {
         #if DEBUG
         UserDefaults.standard.set("\((error as NSError).domain) \((error as NSError).code)", forKey: "qaDlErr")
         #endif
-        MainActor.assumeIsolated { self.failed(k, task: id, resume: resume) }
+        let e = error as NSError
+        let net = e.domain == NSURLErrorDomain && [NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut, NSURLErrorNotConnectedToInternet, NSURLErrorCannotConnectToHost].contains(e.code)
+        let full = (e.domain == NSPOSIXErrorDomain && e.code == Int(ENOSPC)) || (e.domain == NSCocoaErrorDomain && e.code == NSFileWriteOutOfSpaceError) || (e.domain == NSURLErrorDomain && e.code == NSURLErrorCannotWriteToFile)
+        let why: String? = net ? String(localized: "انقطع الاتصال") : full ? String(localized: "المساحة بالجهاز لا تكفي") : nil
+        MainActor.assumeIsolated { self.failed(k, task: id, resume: resume, why: why, retry: net) }
     }
 
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession s: URLSession) {
@@ -336,7 +399,7 @@ struct DownloadsView: View {
                             if !it.sub.isEmpty { Text(it.sub).font(.caption).foregroundStyle(Theme.muted) }
                             switch it.status {
                             case "done": Text("جاهز · \(ByteCountFormatter.string(fromByteCount: it.total, countStyle: .file))").font(.caption).foregroundStyle(.green.opacity(0.8))
-                            case "failed": Text("فشل — اضغط إعادة المحاولة").font(.caption).foregroundStyle(Theme.red)
+                            case "failed": Text(verbatim: it.why.map { $0 + " · " + String(localized: "إعادة المحاولة") } ?? String(localized: "فشل — اضغط إعادة المحاولة")).font(.caption).foregroundStyle(Theme.red)
                             default:
                                 if !it.sizeUnknown { ProgressView(value: it.frac).tint(Color.primary) }
                                 Text(it.status == "paused" ? String(localized: "متوقف · \(it.progressText)") : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)

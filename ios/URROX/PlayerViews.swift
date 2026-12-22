@@ -199,8 +199,10 @@ struct PlayerOverlay: View {
                 if !compact, dismissing {
                     dismissing = false
                     if dy > 110 || d.predictedEndTranslation.height > 260 {
+                        pc.dismissV = d.velocity.height
                         (onDismissDrag ?? onFullscreen)()
-                        withAnimation(.calm(.smooth(duration: 0.55))) { pc.dismissDy = 0 }
+                        // عمودي: يكمل نازل من مكانه (كان يرجع لفوق وهو ينزل = حركتين عكس بعض). الأفقي يلف أول، فيرجع لمكانه
+                        if !(pc.appleFull && vsize == .regular) { withAnimation(.calm(.smooth(duration: 0.55))) { pc.dismissDy = 0 } }
                     } else {
                         withAnimation(.calm(.spring(duration: 0.5, bounce: 0.12))) { pc.dismissDy = 0 }
                     }
@@ -337,7 +339,7 @@ struct PlayerOverlay: View {
                             iconButton("gearshape") { menu = .main }
                         }
                         if !compact, PiP.shared.available, pc.engine == .av || pc.canPipHandoff { iconButton("pip.enter") { pc.pipButton() } }
-                        AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
+                        AirPlayButton().frame(width: 44, height: 44)
                             .accessibilityLabel("AirPlay")
                     }
                     .padding(.horizontal, 6).playerGlass(23)
@@ -399,7 +401,7 @@ struct PlayerOverlay: View {
                     .accessibilityLabel(String(localized: "إغلاق"))
                     HStack(spacing: 2) {
                         if PiP.shared.available, pc.engine == .av || pc.canPipHandoff { iconButton("pip.enter") { pc.pipButton() } }
-                        AirPlayButton().frame(width: 30, height: 30).frame(width: 44, height: 44)
+                        AirPlayButton().frame(width: 44, height: 44)
                             .accessibilityLabel("AirPlay")
                         // الأفلام والحلقات (زي Apple TV): صورة داخل صورة · AirPlay · مشاركة، والإعدادات «⋯» تحت جنب الاسم
                         if isVod { iconButton("square.and.arrow.up") { shareCurrent() } }
@@ -522,7 +524,7 @@ struct PlayerOverlay: View {
                         Circle().fill(behind ? Color(white: 0.75) : Theme.red).frame(width: 7, height: 7)
                         Text(behind ? String(localized: "رجوع للمباشر") : String(localized: "مباشر")).font(.subheadline.weight(.bold))
                     }
-                    .padding(.horizontal, 14).frame(height: 40)
+                    .padding(.horizontal, 14).frame(height: 44)
                 }
                 .buttonStyle(GlassPress(radius: 20, clear: true))
             }
@@ -634,7 +636,7 @@ struct PlayerOverlay: View {
 
     /// مواضع لوح المتابعة عمودي (نسب من طول الشاشة، مقاسة من تسجيل المرجع): مركز الصورة والأزرار ٠٫٢٧، وأول الشرائح ٠٫٤٤
     private var trayPads: (top: CGFloat, bottom: CGFloat) {
-        let H = UIScreen.main.bounds.height
+        let H = Screen.window.height
         let start = Self.safe.top + 6 + 46 + 14            // تحت الشريط العلوي + حشوة اللوح
         let top = max(16, 0.27 * H - start - 36)           // نص ارتفاع الأزرار (٧٢)
         let bottom = max(14, 0.44 * H - start - top - 72 - 14)
@@ -727,7 +729,7 @@ struct PlayerOverlay: View {
             VStack(spacing: 8) {
                 Button { pc.seek(to: 0); vtab = nil; scheduleHide() } label: {
                     Label(String(localized: "من البداية"), systemImage: "play.fill").font(.footnote.weight(.semibold))
-                        .frame(width: 150, height: 40)
+                        .frame(width: 150, height: 44)
                 }
                 .buttonStyle(GlassPress(radius: 14, clear: true))
                 Button {
@@ -736,7 +738,7 @@ struct PlayerOverlay: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { DetailsNav.open(v) }
                 } label: {
                     Label(String(localized: "إلى صفحة العمل"), systemImage: "info.circle").font(.footnote.weight(.semibold))
-                        .frame(width: 150, height: 40)
+                        .frame(width: 150, height: 44)
                 }
                 .buttonStyle(GlassPress(radius: 14, clear: true))
             }
@@ -777,7 +779,7 @@ struct PlayerOverlay: View {
                     Text(verbatim: "\(String(localized: "الموسم")) \(epSeasonNow)").font(.subheadline.weight(.semibold))
                     Image(systemName: "chevron.down").font(.caption.weight(.bold))
                 }
-                .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 40).contentShape(Capsule())
+                .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 44).contentShape(Capsule())
             }
             .buttonStyle(GlassPress(radius: 20, clear: true))
         }
@@ -904,7 +906,7 @@ struct PlayerOverlay: View {
     /// أفقي (نفس المشغل الجديد): الأزرار الوسط تختفي، والخلفية تغمق من تحت، ورف بطاقات ١٦:٩ (ارتفاعه ٠٫٣٦ من الشاشة) فوق الشرائح
     private var landscapeShelf: some View {
         let rows = vtab == .episodes ? episodeRows : recentRows
-        let shelfH = 0.36 * UIScreen.main.bounds.height
+        let shelfH = 0.36 * Screen.window.height
         let thumbH = max(80, shelfH - 56)
         let pad = max(28, max(Self.safe.left, Self.safe.right) + 8)
         return VStack(alignment: .leading, spacing: 10) {
@@ -1045,8 +1047,7 @@ struct PlayerOverlay: View {
                     // ● مباشر (أحمر) = على اللحظة الحالية، ↻ مباشر (رمادي) = متأخر — تضغطه يرجعك للحظة الحالية
                     let behind = pc.liveBehind
                     Button { pc.goLive() } label: {
-                        (behind ? Text("↻  مباشر").foregroundColor(Color(white: 0.79))
-                         : Text(verbatim: "●  ").foregroundColor(Theme.red) + Text("مباشر").foregroundColor(.white))
+                        liveWord(behind)
                             .font(.caption.weight(.bold))      // كلمة "مباشر" بالأبيض والنقطة بس حمراء
                             .padding(.horizontal, 10).padding(.vertical, 6)
                     }
@@ -1072,6 +1073,15 @@ struct PlayerOverlay: View {
         .background { if !compact { Color.clear.playerGlass(22).padding(.horizontal, 8) } }
         .padding(.bottom, compact ? 0 : 8)
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    /// «● مباشر» (النقطة حمراء) أو «↻ مباشر» رمادي لو متأخر
+    private func liveWord(_ behind: Bool) -> some View {
+        HStack(spacing: 5) {
+            Text(verbatim: behind ? "↻" : "●").foregroundStyle(behind ? Color(white: 0.79) : Theme.red)
+            Text("مباشر").foregroundStyle(behind ? Color(white: 0.79) : .white)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// ملء الشاشة: لوح زجاج تحت — الاسم فوق (فيلم/حلقة) وتحته الوقت وشريط التقدم (أسلوب Apple TV)
@@ -1105,8 +1115,7 @@ struct PlayerOverlay: View {
             if pc.isLive {
                 let behind = pc.liveBehind
                 Button { pc.goLive() } label: {
-                    (behind ? Text("↻  مباشر").foregroundColor(Color(white: 0.79))
-                         : Text(verbatim: "●  ").foregroundColor(Theme.red) + Text("مباشر").foregroundColor(.white))
+                    liveWord(behind)
                         .font(.caption.weight(.bold))      // كلمة "مباشر" بالأبيض والنقطة بس حمراء
                         .padding(.horizontal, 6).frame(height: 44)
                 }
@@ -1155,7 +1164,7 @@ struct PlayerOverlay: View {
             guard dy > abs(dx), !showEpisodes, !showChannels, menu == nil else { return }
             dismissing = true
         }
-        var t = Transaction(); t.disablesAnimations = true
+        var t = Transaction(); t.disablesAnimations = true; t.tracksVelocity = true
         withTransaction(t) { pc.dismissDy = max(0, dy) }
     }
 
@@ -1498,7 +1507,7 @@ struct PlayerOverlay: View {
                                 .foregroundStyle(it.on ? Color.black : Color.white)
                                 .padding(.horizontal, 14).frame(height: 34)
                                 .background(it.on ? Color.white : Color.white.opacity(0.16), in: Capsule())
-                                .contentShape(Capsule())
+                                .touch44()
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(it.on ? .isSelected : [])
@@ -1710,6 +1719,9 @@ struct FullscreenPlayer: View {
     @State private var exiting = false
 
     var body: some View {
+        #if DEBUG
+        let _ = QAProbe.count("FullscreenPlayer")
+        #endif
         GeometryReader { g in
             let W = g.size.width, H = g.size.height
             // الواجهة نفسها تلف أفقي (لفة النظام) — ما نلف الفيديو بأنفسنا
@@ -1739,13 +1751,12 @@ struct FullscreenPlayer: View {
                 }
                 .frame(width: cw, height: ch)
                 // أسلوب Apple TV: يطلع من زر التشغيل بزواياه (كبسولة) ويرجع له ويذوب فيه
-                .clipShape(RoundedRectangle(cornerRadius: max(slide ? 0 : (pc.appleFull ? (1 - p) * min(f.height / 2, 26) : 0), min(pc.dismissDy / 5, 36)), style: .continuous))
-                .scaleEffect(1 - min(pc.dismissDy / max(H, 1), 1) * 0.14)
+                .modifier(DismissFollow(pc: pc, H: H, corner: slide ? 0 : (pc.appleFull ? (1 - p) * min(f.height / 2, 26) : 0)))
                 .opacity(slide ? 1 : (pc.appleFull ? 0.2 + 0.8 * min(1, p * 2) : 1))
                 // اتجاه الصفحة (عربي يمين لليسار / إنجليزي يسار لليمين) يعكس اللفة — نثبتها يمين بالاثنين
                 .rotationEffect(.degrees(rot ? angle * p * (layoutDirection == .rightToLeft ? 1 : -1) : 0))
                 .position(x: slide ? W / 2 : f.midX + (W / 2 - f.midX) * p,
-                          y: (slide ? H / 2 + (1 - p) * (H + 20) : f.midY + (H / 2 - f.midY) * p) + pc.dismissDy)
+                          y: (slide ? H / 2 + (1 - p) * (H + 20) : f.midY + (H / 2 - f.midY) * p))
             }
         }
         .ignoresSafeArea()
@@ -1792,6 +1803,18 @@ struct FullscreenPlayer: View {
         }
     }
 
+    /// سحبة الإغلاق: يقرا المسافة لحاله — المشغل وأزراره ما تنبني من جديد مع كل حركة إصبع
+    private struct DismissFollow: ViewModifier {
+        let pc: PlayerController
+        let H: CGFloat, corner: CGFloat
+        func body(content: Content) -> some View {
+            content
+                .clipShape(RoundedRectangle(cornerRadius: max(corner, min(pc.dismissDy / 5, 36)), style: .continuous))
+                .scaleEffect(1 - min(pc.dismissDy / max(H, 1), 1) * 0.14)
+                .offset(y: pc.dismissDy)
+        }
+    }
+
     /// الخروج من ملء الشاشة (السهم فوق أو السحب لتحت).
     /// الآيفون والواجهة أفقي: نرجعها عمودي أول والفيديو ماليها (لفة النظام الناعمة)، وبعد ما تخلص اللفة
     /// يصغر الفيديو لمكانه بالصفحة — قبل كان يصغر وهو أفقي لمكان محسوب للعمودي وبعدين يلف = لقلقة
@@ -1806,11 +1829,13 @@ struct FullscreenPlayer: View {
             // يتصغر لصورة الفلم ويذوب فيها (نفس حركة الفتح بالعكس)، وبعد الحركة يوقف ويقفل — الإنهاء بوقت ثابت
             // وهو أفقي: يرجع عمودي أول (لفة النظام)، بعدين يصغر لمكان الصورة (مكانها محسوب على العمودي)
             let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-            let wasLandscape = PlayerController.phone && scene?.interfaceOrientation.isLandscape == true
+            let wasLandscape = PlayerController.phone && scene?.effectiveGeometry.interfaceOrientation.isLandscape == true
             if wasLandscape { Orientation.set(.portrait) }
             Task { @MainActor in
                 if wasLandscape { try? await Task.sleep(for: .milliseconds(420)) }
-                withAnimation(.calm(.spring(duration: 0.28, bounce: 0))) { shown = false }
+                // بعد سحبة: يكمل بسرعة إصبعك (بدون نتشة لحظة ما تفلت)
+                let v = min(8, max(0, pc.dismissV / max(Screen.window.height, 1))); pc.dismissV = 0
+                withAnimation(.calm(v > 0.2 ? .interpolatingSpring(duration: 0.28, bounce: 0, initialVelocity: v) : .spring(duration: 0.28, bounce: 0))) { shown = false }
                 try? await Task.sleep(for: .milliseconds(320))
                 pc.stop()
                 var t = Transaction(); t.disablesAnimations = true
@@ -1823,7 +1848,7 @@ struct FullscreenPlayer: View {
             return
         }
         let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-        if PlayerController.phone, scene?.interfaceOrientation.isLandscape == true {
+        if PlayerController.phone, scene?.effectiveGeometry.interfaceOrientation.isLandscape == true {
             Orientation.set(.portrait)
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(420))       // مدة لفة النظام
@@ -1837,6 +1862,7 @@ struct FullscreenPlayer: View {
     private func shrink() {
         // أسلوب Apple TV: ✕ يقفل التشغيل ويرجعك للصفحة (الفيلم من صفحته، والمباشر كذلك) — بدون مشغل صغير
         let apple = pc.appleFull
+        pc.dismissV = 0
         withAnimation(.calm(.spring(duration: 0.28, bounce: 0))) { shown = false }
         // الإنهاء بعد مدة الحركة (مو على «انتهت الحركة»: لو انقطعت الحركة ما كان ينقفل = ✕ ما يسوي شي)
         Task { @MainActor in
@@ -2017,7 +2043,6 @@ struct PlaybackTimes: View {
 struct VolumeHost: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
         let v = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
-        v.showsRouteButton = false
         SystemVolume.shared.host = v
         return v
     }

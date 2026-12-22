@@ -3988,6 +3988,56 @@
           }
         }
       }
+    },
+    "المساحة بالجهاز لا تكفي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough storage on this device"
+          }
+        }
+      }
+    },
+    "رفض الخادم التحميل (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the download (%lld)"
+          }
+        }
+      }
+    },
+    "تعذر حفظ الملف": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the file"
+          }
+        }
+      }
+    },
+    "الملف وصل ناقصا": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file arrived incomplete"
+          }
+        }
+      }
+    },
+    "انقطع الاتصال": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection lost"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

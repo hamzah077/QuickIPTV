@@ -13,8 +13,9 @@ final class Guide {
     private static let urlsKey = "epgUrls"
 
     /// روابط الأدلة (تنضاف يدوي من الإعدادات ← دليل البرامج)
-    var urls: [String] = UserDefaults.standard.stringArray(forKey: Guide.urlsKey) ?? [] {
-        didSet { UserDefaults.standard.set(urls, forKey: Guide.urlsKey) }
+    /// (رابط دليل السيرفر فيه كلمة المرور: بالجهاز ينحفظ بدونها)
+    var urls: [String] = (UserDefaults.standard.stringArray(forKey: Guide.urlsKey) ?? []).map { LinkMask.show($0, AppModel.shared.accounts) } {
+        didSet { UserDefaults.standard.set(urls.map { LinkMask.hide($0, AppModel.shared.accounts) }, forKey: Guide.urlsKey) }
     }
     /// وقت آخر تعديل على الروابط (للمزامنة: الأحدث يفوز) — روابط قديمة بدون وقت = 1، ولا شي = 0
     var urlsTs: Int64 {
@@ -35,6 +36,9 @@ final class Guide {
     /// حالة الدليل للإعدادات
     private(set) var status = ""
     private(set) var busy = false
+
+    /// بدون كاش على الجهاز (الرابط ممكن فيه كلمة المرور)
+    nonisolated private static let net: URLSession = { let c = URLSessionConfiguration.default; c.urlCache = nil; return URLSession(configuration: c) }()
 
     func add(_ u: String) {
         let t = u.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -130,7 +134,7 @@ final class Guide {
                 if force || age > Guide.ttl, let url = URL(string: u) {
                     var req = URLRequest(url: url, timeoutInterval: 90)
                     req.cachePolicy = .reloadIgnoringLocalCacheData
-                    if let res = try? await URLSession.shared.data(for: req),
+                    if let res = try? await Guide.net.data(for: req),
                        ((res.1 as? HTTPURLResponse)?.statusCode ?? 200) < 400, res.0.count > 100 {
                         try? Guide.unzip(res.0).write(to: file, options: .atomic)
                     }
