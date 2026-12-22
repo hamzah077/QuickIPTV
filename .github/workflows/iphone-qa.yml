@@ -20,7 +20,7 @@ jobs:
   qa:
     needs: plan
     runs-on: ${{ needs.plan.outputs.os }}
-    timeout-minutes: 100
+    timeout-minutes: 170
     strategy: { fail-fast: false, max-parallel: 2, matrix: { shard: "${{ fromJson(needs.plan.outputs.shards) }}" } }
     steps:
       - uses: actions/checkout@v4

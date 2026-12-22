@@ -8,7 +8,7 @@ enum Theme {
     static let surface = Color.primary.opacity(0.07)
     /// بطاقة «حول» بصفحة الفيلم (رمادي النظام: #1C1C1E بالداكن)
     static let aboutBG = Color(uiColor: .secondarySystemBackground)
-    static let muted = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.66, green: 0.68, blue: 0.72, alpha: 1) : .secondaryLabel })
+    static let muted = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.66, green: 0.68, blue: 0.72, alpha: 1) : UIColor(red: 0.39, green: 0.39, blue: 0.42, alpha: 1) })      // الفاتح: ٥٫٩ إلى ١ على الأبيض (رمادي النظام ٣٫٤ — خفيف على النص الصغير)
     static let red = Color(red: 0.898, green: 0.282, blue: 0.302)         // #E5484D (التقدم والمباشر)
     static let current = Color.primary.opacity(0.12)
     /// الخيار المختار (التصنيف/الموسم/الترتيب): رمادي أوضح والكتابة بلونها — مو أبيض بالليلي (كان يطلع فاقع)

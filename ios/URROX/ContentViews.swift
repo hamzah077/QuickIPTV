@@ -1404,7 +1404,7 @@ struct DetailsView: View {
             .padding(.bottom, 18)
         }
         .frame(width: W)
-        .background(alignment: .top) { heroArt(W) }
+        .background(alignment: .top) { heroArt(W).accessibilityHidden(true) }          // صورة ديكور: الاسم والتفاصيل مكتوبة
         // التيزر ورا البوستر الكبير (زي الرئيسية): يبدأ بعد ما تستقر الصفحة، ويوقف لو شغلت شي
         .task(id: "teaser|\(heroTrailerOn)|\(pc.req == nil)") {
             if teaser != nil { withAnimation(.calm(.smooth(duration: 0.54))) { teaser = nil; teaserShown = false } }
@@ -1639,6 +1639,7 @@ struct DetailsView: View {
                                     .frame(width: d, height: d)
                                     .overlay { Text(verbatim: Self.initials(p.0)).font(.system(size: d * 0.3, weight: .semibold)).foregroundStyle(.secondary) }
                                     .overlay { if !p.2.isEmpty { Poster(url: p.2, radius: d / 2, placeholder: false).frame(width: d, height: d) } }
+                                    .accessibilityHidden(true)
                                 Text(verbatim: p.0).font(.subheadline).lineLimit(1)
                                 Text(p.1).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                             }
@@ -1716,6 +1717,7 @@ struct DetailsView: View {
                 .background(Theme.aboutBG, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .onTapGesture { withAnimation(.calm(.snappy)) { aboutOpen.toggle() } }
+                .accessibilityElement(children: .combine)          // بطاقة وحدة (كان كل سطر زر لحاله)
                 .accessibilityAddTraits(.isButton)
             }
         }
