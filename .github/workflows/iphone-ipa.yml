@@ -1,0 +1,104 @@
+name: URROX • Build iPhone IPA
+run-name: IPA • ${{ inputs.version }} • ${{ inputs.machine }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: اختر نسخة الآيفون (إلزامي)
+        required: true
+        type: choice
+        options:
+          - اختر النسخة
+          - iphone-audit
+          - main
+          - ios-rebuild
+          - gptbuild
+          - iphone-download-resume-wip
+      machine:
+        description: جهاز البناء
+        required: true
+        type: choice
+        options:
+          - GitHub
+          - My-Mac
+permissions:
+  contents: read
+jobs:
+  invalid:
+    if: inputs.version == 'اختر النسخة' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::اترك فرع التشغيل main واختر النسخة من القائمة الثانية"
+          exit 1
+  ipa:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      contains(fromJSON('["iphone-audit","main","ios-rebuild","gptbuild","iphone-download-resume-wip"]'), inputs.version)
+    runs-on: ${{ fromJSON(inputs.machine == 'My-Mac' && '["self-hosted","macOS","urrox-ios"]' || '["macos-15"]') }}
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version }}
+      MACHINE: ${{ inputs.machine }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/${{ inputs.version }}
+          persist-credentials: false
+      - name: Select project and Xcode
+        shell: bash
+        run: |
+          case "$VERSION" in
+            gptbuild) dir=gptbuild; scheme=URROXGPT ;;
+            main|iphone-audit|ios-rebuild|iphone-download-resume-wip) dir=ios; scheme=URROX ;;
+            *) exit 1 ;;
+          esac
+          test -f "$dir/project.yml"
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          xc=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          if [[ -n "$xc" ]]; then
+            export DEVELOPER_DIR="$xc/Contents/Developer"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
+          xcodebuild -version
+          test "$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)" -ge 26
+          command -v xcodegen || brew install xcodegen
+          dd="$RUNNER_TEMP/DerivedData"
+          if [[ "$MACHINE" == My-Mac ]]; then
+            dd="$HOME/Library/Developer/URROX/$VERSION/DerivedData"
+          fi
+          echo "DD=$dd" >> "$GITHUB_ENV"
+          echo "SCHEME=$scheme" >> "$GITHUB_ENV"
+          echo "DIR=$dir" >> "$GITHUB_ENV"
+          echo "NAME=URROX-$VERSION-$(git rev-parse --short HEAD)-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "$VERSION • $(git rev-parse HEAD) • $dir/$scheme" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build for iPhone
+        shell: bash
+        run: |
+          cd "$DIR"
+          xcodegen generate
+          xcodebuild -quiet -project "$SCHEME.xcodeproj" -scheme "$SCHEME" \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DD" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          app="$DD/Build/Products/Release-iphoneos/$SCHEME.app"
+          test -x "$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          cd "$(mktemp -d)"
+          mkdir Payload
+          ditto "$app" "Payload/$SCHEME.app"
+          zip -qry "$RUNNER_TEMP/$NAME.ipa" Payload
+          unzip -tq "$RUNNER_TEMP/$NAME.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}-unsigned
+          path: ${{ runner.temp }}/${{ env.NAME }}.ipa
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
