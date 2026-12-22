@@ -1,6 +1,56 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "يبدأ بعد المشاهدة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts after you finish watching"
+          }
+        }
+      }
+    },
+    "بالانتظار": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting"
+          }
+        }
+      }
+    },
+    "رابط التحميل غير صالح": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid download link"
+          }
+        }
+      }
+    },
+    "الخادم ما أرسل ملف فيديو": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not send a video file"
+          }
+        }
+      }
+    },
+    "الخادم ما يرد": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server is not responding"
+          }
+        }
+      }
+    },
     "الحلقات": {
       "localizations": {
         "en": {

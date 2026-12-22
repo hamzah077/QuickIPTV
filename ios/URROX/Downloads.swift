@@ -87,7 +87,8 @@ final class Downloads: NSObject {
     /// ليش ما يبدأ الحين؟ (nil = يبدأ)
     private func waitReason(_ key: String) -> String? {
         if blocked { return String(localized: "يبدأ بعد المشاهدة") }
-        if singleConnection, items.contains(where: { $0.key != key && active($0.key) }) { return String(localized: "بالانتظار") }
+        if singleConnection, items.contains(where: { $0.key != key && active($0.key) }) || live.keys.contains(where: { $0 != key }) {          // ملف ثاني يحمّل، أو اتصاله لسا ما قفل
+            return String(localized: "بالانتظار") }
         return nil
     }
 
@@ -203,9 +204,13 @@ final class Downloads: NSObject {
     // MARK: أوامر المستخدم
 
     func start(_ r: PlayRequest) {
-        if let it = item(r.key), it.status != "failed" { if it.status == "paused" { resume(r.key) }; return }
+        if let it = item(r.key) {
+            // فشل قبل: يكمل على اللي نزل (وبالرابط الجديد)، مو من الصفر
+            if it.status == "failed" { retries[r.key] = nil; update(r.key) { $0.url = LinkMask.hide(r.url.absoluteString, AppModel.shared.accounts) } }
+            if it.status == "failed" || it.status == "paused" { resume(r.key) }
+            return
+        }
         Self.log("\(r.key) start")
-        items.removeAll { $0.key == r.key }
         Self.dropParts(r.key); try? FileManager.default.removeItem(at: Self.oldResume(r.key))
         retries[r.key] = nil
         // الرابط ينحفظ بدون اسم المستخدم وكلمة المرور
@@ -285,7 +290,7 @@ final class Downloads: NSObject {
     /// يجهز الملف ويضيف اللي نزل بالخلفية. يرجع الموجود. (انقفل التطبيق بنص الإضافة؟ نقص الزايد ونعيدها — ما تنحذف إلا بعد ما تنضاف)
     nonisolated private static func merge(_ key: String) throws -> Int64 {
         let p = partFile(key), fm = FileManager.default, pre = safe(key) + ".seg"
-        for name in partNames(key) where name.hasPrefix(pre) {
+        for name in partNames(key).sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) where name.hasPrefix(pre) {
             let t = dir.appendingPathComponent(name)
             guard let from = Int64(name.dropFirst(pre.count)), from <= size(p) else { try? fm.removeItem(at: t); continue }
             if from == 0 { try? fm.removeItem(at: p); try fm.moveItem(at: t, to: p); continue }
@@ -307,7 +312,10 @@ final class Downloads: NSObject {
         guard attached, let it = item(key), it.status == "running", live[key] == nil, !active(key) else { return }
         if let why = waitReason(key) { wait(key, why); return }
         guard Self.hasSpace() else { fail(key, String(localized: "المساحة بالجهاز لا تكفي")); return }
-        guard let u = URL(string: LinkMask.show(it.url, AppModel.shared.accounts, fallback: AppModel.shared.current)), u.host != nil, u.scheme?.hasPrefix("http") == true, !u.absoluteString.contains("urrox-acc:") else {
+        let link = LinkMask.show(it.url, AppModel.shared.accounts, fallback: AppModel.shared.current)
+        // بيانات الحساب لسا ما جهزت (الجوال توه انفتح ومقفل): نعيد بدل ما نحكم عليه بالفشل
+        if link.contains("urrox-acc:") { Self.log("\(key) account not ready"); retry(key, String(localized: "رابط التحميل غير صالح"), max: 4); return }
+        guard let u = URL(string: link), u.host != nil, u.scheme?.hasPrefix("http") == true else {
             Self.log("\(key) bad link"); fail(key, String(localized: "رابط التحميل غير صالح")); return
         }
         preparing.insert(key)
@@ -396,6 +404,7 @@ final class Downloads: NSObject {
         syncGate()
         // قفل القديم ولسا المفروض يحمّل (استكمال سريع، أو تسليم بين التطبيق والنظام): الحين نفتح الجديد، مو معه
         if live[key] == nil, item(key)?.status == "running", !active(key) { begin(key) }
+        pump()          // اللي ينتظر هذا الاتصال
     }
 
     /// كيف انتهى الاتصال المباشر (والملف مقفول على القرص)
@@ -598,7 +607,7 @@ private final class StreamWriter: NSObject, URLSessionDataDelegate, @unchecked S
         }
     }
 
-    func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive r: URLResponse, completionHandler done: @escaping (URLSession.ResponseDisposition) -> Void) {
+    func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive r: URLResponse, completionHandler done: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
         var tell: (String, Int64, Int64)?
         let ok: Bool = lock.withLock {
             guard var j = jobs[t.taskIdentifier] else { return false }
@@ -628,7 +637,7 @@ private final class StreamWriter: NSObject, URLSessionDataDelegate, @unchecked S
     }
 
     /// السيرفر يحول لسيرفر ثاني: نفس الرؤوس لازم توصل (نفس المشغل)
-    func urlSession(_ s: URLSession, task t: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    func urlSession(_ s: URLSession, task t: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         var q = request
         for h in ["User-Agent", "Accept-Encoding", "Range"] { if let v = t.originalRequest?.value(forHTTPHeaderField: h) { q.setValue(v, forHTTPHeaderField: h) } }
         completionHandler(q)
