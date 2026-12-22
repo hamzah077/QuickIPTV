@@ -663,7 +663,7 @@ final class QATests: XCTestCase {
         for (t, n) in kinds {
             do { try app.performAccessibilityAudit(for: t) { i in
                 out[n, default: 0] += 1
-                let f = i.element?.frame ?? .zero; if ex.count < 14 { ex.append("\(n):\(i.element?.label.prefix(24) ?? "-")[\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))]") }
+                if ex.count < 14, let e = i.element, e.exists, let x = try? e.snapshot() { let f = x.frame; ex.append("\(n):\(x.label.prefix(24))[\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))]") }
                 return true
             } } catch { out["err-" + n] = 1 }
         }
