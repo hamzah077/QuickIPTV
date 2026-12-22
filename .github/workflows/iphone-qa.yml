@@ -10,7 +10,7 @@ jobs:
   qa:
     runs-on: macos-15
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { shard: [A, B] } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { shard: [A, B] } }
     steps:
       - uses: actions/checkout@v4
       - name: Plan
@@ -136,6 +136,8 @@ jobs:
           rm -f /tmp/qa.mp4
   # بناء Release للجهاز (بدون توقيع) — نفس إعدادات build.yml، بدون أي نشر. الملف مرفق مؤقت بالتشغيلة فقط
   release:
+    needs: qa
+    if: always()
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4

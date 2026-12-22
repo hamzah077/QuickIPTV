@@ -167,12 +167,10 @@ final class QATests: XCTestCase {
         let tf = app.textFields
         check(tf.firstMatch.waitForExistence(timeout: 25), "شاشة الدخول")
         layout("login", list: true)
-        fill(tf.element(boundBy: 0), "QA")
-        fill(tf.element(boundBy: 1), "test")
-        // العين أول: الخانة السرية ما تقبل كتابة الاختبار على المحاكي أحيانا
+        // العين أول: الخانة السرية ما تقبل كتابة الاختبار على المحاكي أحيانا. وبعدها «التالي» بالكيبورد ينقل بين الخانات
         tap(btn("إظهار كلمة المرور")); pause(0.6)
-        fill(tf.element(boundBy: 2), "wrong")
-        fill(tf.element(boundBy: 3), "http://127.0.0.1:8000\n")
+        tf.element(boundBy: 0).tap(); pause(0.7)
+        for t in ["QA\n", "test\n", "wrong\n", "http://127.0.0.1:8000\n"] { app.typeText(t); pause(0.6) }
         check(app.staticTexts["اسم المستخدم أو كلمة المرور غير صحيحة"].waitForExistence(timeout: 15), "كلمة مرور غلط = رسالة واضحة")
         let s = tf.element(boundBy: 2)
         s.tap(); pause(0.6)
@@ -342,9 +340,9 @@ final class QATests: XCTestCase {
         app.swipeUp(); pause(1.5)
         let ps = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Film Number'"))
         guard ps.firstMatch.waitForExistence(timeout: 8),
-              let poster = ps.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.minY > 120 && $0.frame.maxY < app.frame.height - 100 }) else { check(false, "بوستر ظاهر"); return }
+              let poster = ps.allElementsBoundByIndex.first(where: { $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.minY > 120 && $0.frame.maxY < app.frame.height - 100 }) else { check(false, "بوستر ظاهر"); return }
         let title = poster.label, y0 = poster.frame.minY
-        mark("open"); poster.tap(); pause(2.4); check(num("path") == 1, "فتح الصفحة")
+        mark("open"); poster.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); pause(2.4); check(num("path") == 1, "فتح الصفحة")
         mark("cancel"); pt(0.5, 0.25).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.36), withVelocity: 200, thenHoldForDuration: 0.4); pause(1.4)
         check(num("path") == 1, "سحبة ناقصة = ترجع الصفحة")
         mark("close"); pt(0.5, 0.2).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.75), withVelocity: 900, thenHoldForDuration: 0); pause(1.8)
