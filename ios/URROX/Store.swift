@@ -456,16 +456,16 @@ final class AppModel {
     /// يدمج النسخة مع السجل الحالي: ما ينحذف شي، ولو نفس العمل موجود ناخذ الأحدث
     @discardableResult
     func mergeHistory(_ items: [HistoryItem]) -> Int {
-        let items = items.map { h -> HistoryItem in var h = h; h.url = LinkMask.show(h.url, accounts, fallback: current); return h }
         var byKey: [String: HistoryItem] = [:]
         for h in history { byKey[h.key] = h }
         var added = 0
         // استرجعت شي كنت حاذفه؟ وقته يصير بعد الحذف (بنفس الترتيب) — كانت المزامنة تحذفه من جديد بعد ثواني
         let tombs = historyTombs
         var bump = 0.0
-        let items = items.sorted { $0.ts < $1.ts }.map { h -> HistoryItem in
+        let items = items.sorted { $0.ts < $1.ts }.map { h0 -> HistoryItem in
+            var h = h0; h.url = LinkMask.show(h.url, accounts, fallback: current)          // نسخة بدون بيانات الحساب: الرابط يرجع بحسابك
             guard let t = tombs[h.key], h.ts.timeIntervalSince1970 <= t else { return h }
-            var h = h; bump += 0.01; h.ts = Date(timeIntervalSince1970: t + 1 + bump); return h
+            bump += 0.01; h.ts = Date(timeIntervalSince1970: t + 1 + bump); return h
         }
         for h in items {
             if let old = byKey[h.key] { if h.ts > old.ts { byKey[h.key] = h } }

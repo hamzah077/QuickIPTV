@@ -32,8 +32,7 @@ func med(_ a: [Double]) -> Double { a.sorted()[a.count / 2] }
 let N = 5
 for (name, m) in [("normal", [:]), ("latency150ms", ["latency": 0.15]), ("slow400KBs", ["rate": 400_000, "latency": 0.1])] as [(String, [String: Any])] {
     for tail in [true, false] {
-        for (vn, gap, probe) in [("current", 0.0, 0), ("gap60", 0.06, 0), ("gap150", 0.15, 0), ("probe256K", 0.0, 262_144), ("probe256K+gap60", 0.06, 262_144)] as [(String, Double, Int64)] {
-            PersistentStream.reopenGap = gap; PersistentStream.probeBytes = probe
+        for vn in ["current"] {       // (جربنا مهلة بين الطلبات وطلب أول محدود: ما قللت تداخل — صفر أصلا — وبطأت البداية. النتائج في AUDIT_TRACKER)
             var st: [Double] = [], sk: [Double] = [], ov: [Double] = [], oks = 0, reqs = 0, act = 0
             for _ in 0..<(name == "slow400KBs" ? 3 : N) {
                 mode(m); _ = get("/qa/reset"); wipe()
@@ -45,13 +44,12 @@ for (name, m) in [("normal", [:]), ("latency150ms", ["latency": 0.15]), ("slow40
         }
     }
 }
-PersistentStream.reopenGap = 0; PersistentStream.probeBytes = 0
 for (name, m) in [("norange", ["norange": true]), ("http500", ["media": "500"]), ("http403", ["media": "403"]), ("cut400K", ["media": "cut"])] as [(String, [String: Any])] {
-    for probe in [Int64(0), 262_144] {
-        PersistentStream.probeBytes = probe; PersistentStream.clearRejected()
+    do {
+        PersistentStream.clearRejected()
         mode(m); _ = get("/qa/reset"); wipe(); if name == "cut400K" { DispatchQueue.global().asyncAfter(deadline: .now() + 2) { mode([:]) } }
         let t = Date(), r = mpvLike(url(false), tail: true), s = get("/qa/stats")
-        print(String(format: "LAB|mpv-fault|%@|probe=%lld|ok=%@ took=%.1f reqs=%d maxActive=%d overlap=%d rejected=%@", name, probe, "\(r.ok)", Date().timeIntervalSince(t), s["media"] as? Int ?? -1, s["max_active"] as? Int ?? -1, s["overlap_ms"] as? Int ?? -1, "\(PersistentStream.rejected)"))
+        print(String(format: "LAB|mpv-fault|%@|ok=%@ took=%.1f reqs=%d maxActive=%d overlap=%d rejected=%@", name, "\(r.ok)", Date().timeIntervalSince(t), s["media"] as? Int ?? -1, s["max_active"] as? Int ?? -1, s["overlap_ms"] as? Int ?? -1, "\(PersistentStream.rejected)"))
     }
 }
 // مشغل آبل لحاله (نفس ملفات MP4) — للمقارنة فقط: مسار الأفلام بالتطبيق ما يستخدمه إلا بصورة داخل صورة
