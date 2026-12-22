@@ -9,12 +9,13 @@ permissions: { contents: read }
 jobs:
   plan:          # جهاز لينكس صغير يحدد كم ماك نحتاج (الأقسام الفاضية ما تحجز جهاز)
     runs-on: ubuntu-latest
-    outputs: { shards: "${{ steps.p.outputs.s }}", os: "${{ steps.p.outputs.os }}" }
+    outputs: { shards: "${{ steps.p.outputs.s }}", os: "${{ steps.p.outputs.os }}", release: "${{ steps.p.outputs.release }}" }
     steps:
       - uses: actions/checkout@v4
       - id: p
         run: |
           V=$(sed -n 's/^RUNNER=//p' ios/QA/RUN); echo "os=${V:-macos-15}" >> $GITHUB_OUTPUT
+          echo "release=$(sed -n 's/^RELEASE=//p' ios/QA/RUN)" >> $GITHUB_OUTPUT
           echo "s=$(grep -oE '^(BIG|SMALL)_[A-Z]=.' ios/QA/RUN | sed -E 's/^[A-Z]+_([A-Z]).*/\1/' | sort -u | python3 -c 'import sys,json;print(json.dumps(sys.stdin.read().split() or ["A"]))')" >> $GITHUB_OUTPUT
   qa:
     needs: plan
@@ -177,9 +178,9 @@ jobs:
           rm -f /tmp/qa.mp4
   # بناء Release للجهاز (بدون توقيع) — نفس إعدادات build.yml، بدون أي نشر. الملف مرفق مؤقت بالتشغيلة فقط
   release:
-    needs: qa
-    if: always()
-    runs-on: macos-15
+    needs: [plan, qa]
+    if: always() && needs.plan.outputs.release == '1'
+    runs-on: ${{ needs.plan.outputs.os }}
     steps:
       - uses: actions/checkout@v4
       - run: echo "GO=$(sed -n 's/^RELEASE=//p' ios/QA/RUN)" >> $GITHUB_ENV
