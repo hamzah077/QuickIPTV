@@ -28,7 +28,7 @@ struct TrailerPlayer: View {
         .onDisappear {
             if UIDevice.current.userInterfaceIdiom == .phone {
                 let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-                if scene?.interfaceOrientation.isLandscape == true { Orientation.set(.portrait); Orientation.unlockWhenPortrait() }
+                if scene?.effectiveGeometry.interfaceOrientation.isLandscape == true { Orientation.set(.portrait); Orientation.unlockWhenPortrait() }
             } else { Orientation.unlock() }
         }
     }

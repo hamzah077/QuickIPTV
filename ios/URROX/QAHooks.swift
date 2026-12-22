@@ -102,6 +102,25 @@ import UserNotifications
         case "guide":               // دليل البرامج: نقيس أطول شغل على الواجهة وقت ما يتحمل ويترتب
             QAProbe.resetStalls(); Guide.shared.add("http://127.0.0.1:8000/epg.xml"); await Guide.shared.load(); try? await Task.sleep(for: .seconds(2))
             return "\(Guide.shared.programs(for: m.channels.first { $0.epgId == "ch5.sa" } ?? m.channels[0])?.count ?? 0)"
+        // MARK: الحساب الفعلي (أرقام فقط — ما يرجع أي اسم أو رابط)
+        case "openVod":             // نوع:رقم:صيغة
+            let p = a.components(separatedBy: ":"), n = Int(p[1]) ?? 0
+            let l = p[0] == "s" ? m.seriesList : m.movies.filter { p[2].isEmpty || $0.ext.lowercased() == p[2] }
+            guard l.indices.contains(n) else { return "none" }
+            DetailsNav.open(l[n]); return "ok"
+        case "playLive":
+            guard m.channels.indices.contains(Int(a) ?? -1) else { return "none" }
+            pc.channels = Array(m.channels.prefix(200)); pc.playChannel(m.channels[Int(a)!]); return "ok"
+        case "nextLive": pc.next(); return "ok"
+        case "stop": pc.stop(); return "ok"
+        case "exts": return Dictionary(grouping: m.movies, by: { $0.ext.lowercased() }).map { "\($0.key)=\($0.value.count)" }.sorted().joined(separator: ",")
+        case "dlStart":
+            guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
+            Downloads.shared.start(PlayRequest(url: u, key: "movie:\(v.id)", title: v.name, sub: "", type: "movie")); return "ok"
+        case "dlState": let i = Downloads.shared.items.first; return "\(i?.status ?? "-")|\((i?.received ?? 0) / 1024)KB"
+        case "dlPause": if let k = Downloads.shared.items.first?.key { Downloads.shared.pause(k) }; return "ok"
+        case "dlResume": if let k = Downloads.shared.items.first?.key { Downloads.shared.resume(k) }; return "ok"
+        case "dlRemove": Downloads.shared.items.forEach { Downloads.shared.remove($0.key) }; return "\(Downloads.shared.items.count)"
         default: return "ERR unknown"
         }
     }

@@ -71,7 +71,7 @@ import SwiftUI
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-qaLogin"), a.indices.contains(i + 1), AppModel.shared.accounts.isEmpty {
             let p = a[i + 1].components(separatedBy: "|")
-            if p.count == 3 { Task { try? await AppModel.shared.addAccount(Account(id: "qa-main", name: "QA", server: p[0], username: p[1], password: p[2])) } }
+            if p.count == 3 { Task { try? await AppModel.shared.addAccount({ let h = ServerCodes.resolve(p[0]); return Account(id: "qa-main", name: "QA", server: h.first ?? p[0], username: p[1], password: p[2], alts: h.count > 1 ? Array(h.dropFirst()) : nil) }()) } }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in MainActor.assumeIsolated { write() } }
     }

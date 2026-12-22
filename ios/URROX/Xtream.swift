@@ -66,7 +66,7 @@ final class Xtream: @unchecked Sendable {
         for h in [cur] + hosts.filter({ $0 != cur }) {
             do {
                 let r = try await run(h)
-                lock.lock(); _base = h; lock.unlock()
+                lock.withLock { _base = h }
                 return r
             } catch {
                 if error is CancellationError { throw error }
@@ -180,7 +180,7 @@ final class Xtream: @unchecked Sendable {
             }
             throw refused ? XError.badLogin : XError.unreachable
         }
-        lock.lock(); _base = host; lock.unlock()
+        lock.withLock { _base = host }
         guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],
               let ui = o["user_info"] as? [String: Any], ui.str("auth") != "0" else { throw XError.badLogin }
         return ui

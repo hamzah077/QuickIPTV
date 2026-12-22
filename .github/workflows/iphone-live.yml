@@ -1,0 +1,43 @@
+# فحص بالحساب الفعلي (أسرار المستودع): جهاز واحد وتشغيلة وحدة بالمرة. المخرجات أرقام فقط: لا أسماء ولا روابط ولا لقطات.
+name: iPhone Live Account
+on:
+  push: { branches: [iphone-audit], paths: ["ios/QA/LIVE"] }
+permissions: { contents: read }
+concurrency: { group: iptv-live-account, cancel-in-progress: false }      # اتصال واحد بالحساب
+jobs:
+  live:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"; brew install xcodegen >/dev/null 2>&1 || true
+          NV=10 NC=10 NS=10 nohup python3 ios/QA/mock_server.py > /dev/null 2>&1 &      # للمزامنة الوهمية بس: سجل المالك ما ينلمس
+      - name: Build (Debug, optimized)
+        run: |
+          cd ios && xcodegen >/dev/null
+          python3 - <<'PY'
+          import re
+          p='URROX.xcodeproj/project.pbxproj'; s=open(p).read()
+          f=lambda m: re.sub(r'(lastKnownFileType|explicitFileType) = [^;]+; ','',m.group(0)).replace('isa = PBXFileReference; ','isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; ')
+          open(p,'w').write(re.sub(r'[^\n]*isa = PBXFileReference;[^\n]*path = AppIcon\.icon;[^\n]*',f,s))
+          PY
+          xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ../dd CODE_SIGN_IDENTITY=- SWIFT_OPTIMIZATION_LEVEL=-O ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build-for-testing > build.log 2>&1 && RC=0 || RC=$?
+          grep -E "error:|TEST BUILD" build.log | sort -u | head -40; echo "--- warnings"; grep -E "ios/URROX.*warning:" build.log | sed 's#.*/ios/##' | sort -u | head -${WARN:-25}
+          exit $RC
+      - name: Live journey
+        env:
+          TEST_RUNNER_QA_LIVE: "1"
+          TEST_RUNNER_QA_LANG: ar
+          TEST_RUNNER_QA_LIVE_SERVER: ${{ secrets.IPTV_SERVER || secrets.IPTV_CODE }}
+          TEST_RUNNER_QA_LIVE_USER: ${{ secrets.IPTV_USER }}
+          TEST_RUNNER_QA_LIVE_PASS: ${{ secrets.IPTV_PASS }}
+        run: |
+          [ -n "$TEST_RUNNER_QA_LIVE_SERVER" ] && [ -n "$TEST_RUNNER_QA_LIVE_USER" ] && [ -n "$TEST_RUNNER_QA_LIVE_PASS" ] || { echo "LIVE: secrets missing"; exit 1; }
+          for v in "$TEST_RUNNER_QA_LIVE_USER" "$TEST_RUNNER_QA_LIVE_PASS"; do echo "::add-mask::$v"; echo "::add-mask::$(python3 -c 'import sys,urllib.parse as u;print(u.quote(sys.argv[1],safe=""))' "$v")"; done
+          U=$(xcrun simctl list devices available | grep "iPhone 17 Pro Max" | tail -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null
+          xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) -destination "id=$U" -only-testing:URROXUITests/QATests/test40_LiveAccount 2>&1 \
+            | grep --line-buffered -E "^QA\|(PASS|FAIL|INFO)|Test Case.*(passed|failed)" | grep -vE "https?://|MISS" | cut -c1-600 || true
+          xcrun simctl erase all 2>/dev/null || true; rm -rf dd

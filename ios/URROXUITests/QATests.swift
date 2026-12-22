@@ -8,6 +8,8 @@ final class QATests: XCTestCase {
     var fails = 0
     let env = ProcessInfo.processInfo.environment
     var lang: String { env["QA_LANG"] ?? "ar" }
+    /// الحساب الفعلي (من أسرار المستودع): ما نطبع أي نص من الشاشة، أرقام بس
+    var live: Bool { env["QA_LIVE"] == "1" }
     var look: String { env["QA_LOOK"] ?? "dark" }
 
     override func setUp() {
@@ -24,7 +26,7 @@ final class QATests: XCTestCase {
         let l = l ?? lang
         app.launchArguments = ["-AppleLanguages", "(\(l))", "-AppleLocale", l == "ar" ? "ar_SA" : "en_US", "-syncUrl", "http://127.0.0.1:8000",
                                "-syncIntroShown2026", "YES", "-appearance", look, "-qaProbe", "1"]
-            + (login ? ["-qaLogin", "http://127.0.0.1:8000|test|test"] : [])
+            + (login ? ["-qaLogin", live ? "\(env["QA_LIVE_SERVER"] ?? "")|\(env["QA_LIVE_USER"] ?? "")|\(env["QA_LIVE_PASS"] ?? "")" : "http://127.0.0.1:8000|test|test"] : [])
             + (extra.contains("-heroTrailer") ? [] : ["-heroTrailer", "NO"]) + extra
         try? FileManager.default.removeItem(atPath: "/tmp/qa_app.json")
         app.launch()
@@ -55,7 +57,7 @@ final class QATests: XCTestCase {
         print("QA|\(ok ? "PASS" : "FAIL")|\(name)|\(what)")
         if !ok {
             fails += 1
-            if fails == 1, app != nil, app.state == .runningForeground { layout("FAIL", list: true) }
+            if fails == 1, !live, app != nil, app.state == .runningForeground { layout("FAIL", list: true) }
             XCTFail(what, file: file, line: line)
         }
     }
@@ -554,7 +556,7 @@ final class QATests: XCTestCase {
         // A17: الكاش فضى والبوسترات ظاهرة
         app.terminate(); launch(); ready(); tab(2); app.swipeUp(); pause(3)
         let b0 = avgColor(); _ = cmd("purgeImages"); pause(1.5); app.swipeUp(velocity: 200); app.swipeDown(velocity: 200); pause(1.5); let b1 = avgColor(); note("A17 لون البوسترات قبل \(b0) وبعد \(b1)")
-        check(b1.sat > b0.sat * 0.6, "A17 البوسترات ما تصير رمادية بعد ما يفضى الكاش")
+        check(Double(b1.sat) > Double(b0.sat) * 0.6, "A17 البوسترات ما تصير رمادية بعد ما يفضى الكاش")
     }
 
     /// متوسط لون نص الشاشة (الصورة بالذاكرة بس، ما تنحفظ)
@@ -645,5 +647,52 @@ final class QATests: XCTestCase {
         search("Sintel", open: "Sintel"); layout("ax-details", list: true); play(); wait(20) { self.num("pos") > 1 }; showControls(); layout("ax-player", list: true); pt(0.5, 0.2).tap(); pause(1)
         check(btn("إظهار أزرار التشغيل").exists || btn("إخفاء أزرار التشغيل").exists, "A23 زر إظهار الأزرار موجود لقارئ الشاشة"); closePlayer()
         if #available(iOS 17, *) { tap(btn("رجوع"), 3); pause(1); do { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { i in self.note("AUDIT \(i.auditType.rawValue) \(i.compactDescription) | \(i.element?.label.prefix(30) ?? "")"); return true } } catch { note("AUDIT err \(error)") } }
+    }
+
+    // MARK: 40 الحساب الفعلي: تشغيل واحد بكل مرة، وراحة بين كل تشغيل
+
+    func test40_LiveAccount() throws {
+        try XCTSkipUnless(live)
+        launch(); let t0 = Date()
+        check(wait(240) { self.num("movies") > 50 && self.num("channels") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول وتحميل المكتبة (\(f1(Date().timeIntervalSince(t0)))ث: قنوات \(Int(num("channels")))، أفلام \(Int(num("movies")))، مسلسلات \(Int(num("series"))))")
+        note("الصيغ: \(cmd("exts")) tmdb=\(flag("tmdb"))"); pause(4); perf("live-home")
+        app.terminate(); pause(2); launch(); check(wait(30) { self.num("movies") > 50 }, "الفتح الثاني من الجهاز"); note("PERF library \(f1(num("libAt")))s firstFrame \(f1(num("firstFrame")))s"); pause(4); perf("live-relaunch")
+
+        func vod(_ what: String, _ kind: String, _ ext: String) {
+            var ok = false
+            for n in 0..<3 where !ok {
+                guard cmd("openVod", "\(kind):\(n):\(ext)") == "ok" else { note("\(what): ما فيه"); return }
+                pause(4); let t = Date(); play()
+                if wait(35, { self.num("pos") > 0.5 && self.flag("playing") }) {
+                    ok = true; let p = num("pos"), s = f1(Date().timeIntervalSince(t)); pause(10)
+                    check(num("pos") > p + 7, "\(what): الوقت يمشي فعلا (\(f1(p)) → \(f1(num("pos")))، بدأ بعد \(s)ث، \(str("engine")))"); note("\(what): \(str("start")) | \(str("detail")) | صوت \(Int(num("audio"))) ترجمة \(Int(num("subs"))) مدة \(Int(num("dur")))")
+                    if num("dur") > 900 {
+                        let t1 = Date(); _ = cmd("seek", "600"); let hit = wait(40) { self.num("pos") > 601 && self.num("pos") < 660 && self.flag("playing") }
+                        check(hit, "\(what): القفزة للدقيقة ١٠ (\(f1(Date().timeIntervalSince(t1)))ث، pos=\(Int(num("pos"))))"); pause(4); let last = num("pos"); closePlayer(); pause(5)
+                        play(); check(wait(35) { self.num("pos") > last - 8 && self.num("pos") < last + 40 && self.flag("playing") }, "\(what): يكمل من مكانه (\(Int(last)) → \(Int(num("pos"))))")
+                    }
+                    perf(what)
+                } else { note("\(what) رقم \(n): ما بدأ خلال ٣٥ث (\(str("failed").isEmpty ? "بدون رسالة" : "رسالة خطأ"))") }
+                if !str("key").isEmpty { closePlayer() }; tap(btn("رجوع"), 3); pause(5)
+            }
+            if !ok { check(false, "\(what): ولا واحد من ٣ بدأ") }
+        }
+        vod("فيلم mp4", "m", "mp4"); vod("فيلم mkv", "m", "mkv"); vod("حلقة", "s", "")
+
+        var good = 0
+        for i in [0, 20, 60, 120] where good < 2 {
+            guard cmd("playLive", "\(i)") == "ok" else { continue }
+            let t = Date(); if wait(25, { self.flag("playing") }) { let p = num("pos"); pause(8); if num("pos") > p + 4 { good += 1; note("قناة: بدأت بعد \(f1(Date().timeIntervalSince(t) - 8))ث \(str("start"))") } } else { note("قناة \(i): ما بدأت") }
+            if good == 1 { _ = cmd("nextLive"); pause(2); note("التبديل للي بعدها: \(wait(25) { self.flag("playing") })") }
+            _ = cmd("stop"); pause(5)
+        }
+        check(good >= 1, "القنوات تشتغل (\(good))")
+        _ = cmd("dlStart"); pause(8); let d1 = cmd("dlState"); _ = cmd("dlPause"); pause(3); let d2 = cmd("dlState"); _ = cmd("dlResume"); pause(6); let d3 = cmd("dlState"); _ = cmd("dlRemove"); pause(2)
+        check(d1.hasPrefix("running") && !d1.hasSuffix("|0KB") && d2.hasPrefix("paused") && d3.hasPrefix("running"), "التحميل: بدأ \(d1) ← وقف \(d2) ← كمل \(d3)")
+        // MPV إجباري (المحركات ورا بعض)
+        app.terminate(); pause(5); launch(["-enginePref", "mpv"]); wait(30) { self.num("movies") > 50 }; pause(3)
+        for i in [0, 20, 60] { _ = cmd("playLive", "\(i)"); let ok = wait(25) { self.flag("playing") && self.str("engine") == "mpv" }; note("MPV مباشر \(i): \(ok) \(str("start"))"); _ = cmd("stop"); pause(5); if ok { check(true, "MPV: مباشر"); break } }
+        let u = env["QA_LIVE_PASS"] ?? "?"; let r = cmd("scan", u, 60); check(r.hasSuffix("|clean"), "كلمة المرور الفعلية مو محفوظة بأي ملف (\(r.components(separatedBy: "|").last == "clean" ? "clean" : "موجودة بـ \(r.components(separatedBy: "|").last?.components(separatedBy: ",").count ?? 0) مكان"))")
+        check(cmd("removeAcc", "QA") == "gone", "حذف الحساب من جهاز الاختبار")
     }
 }
