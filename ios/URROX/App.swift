@@ -34,7 +34,7 @@ struct URROXApp: App {
             SyncService.shared.foreground = (p == .active)
             // وين وقفت يوصل للأجهزة الثانية (نطلب من النظام ثواني تكفي الطلب — كان التطبيق يتجمد قبل ما يوصل)
             if p != .active { model.flushHistory(); if p == .background { Downloads.shared.background(); SyncService.shared.syncInBackground() } }
-            else { model.unlockAccounts(); SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
+            else { Downloads.shared.foreground(); model.unlockAccounts(); SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل
         }
     }
 }

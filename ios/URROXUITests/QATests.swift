@@ -693,39 +693,47 @@ final class QATests: XCTestCase {
 
     // MARK: 40 الحساب الفعلي: تشغيل واحد بكل مرة، وراحة بين كل تشغيل
 
-    // MARK: 30 التحميل بالأجزاء (سيرفر بدون ETag مثل السيرفر الفعلي)
+    // MARK: 30 الاستكمال من عندنا (سيرفر بدون ETag مثل السيرفر الفعلي)
 
-    func test30_PartDownloads() {
-        let part = 1_000_000, x = ["-qaPart", "\(part)"] + extraBg
-        launch(x); ready(); mode(["rate": 1_200_000]); search("Cosmos", open: "Cosmos"); let k = "movie:1005"
+    func test30_ResumeDownloads() {
+        let x = ["-qaPart", "500000"] + extraBg, bg = env["QA_BG"] == "1"
+        launch(x); ready(); mode(["rate": 700_000]); search("Cosmos", open: "Cosmos"); let k = "movie:1005"
         if dl(k) != "" { _ = cmd("dlRemove"); pause(1) }
-        let src = (try? Data(contentsOf: URL(fileURLWithPath: "/tmp/qa-media/movie.mp4"))) ?? Data(), n = (src.count + part - 1) / part
-        let hash = SHA256.hash(data: src).prefix(8).map { String(format: "%02x", $0) }.joined(); note("حجم الملف \(src.count) = \(n) جزء")
+        let src = (try? Data(contentsOf: URL(fileURLWithPath: "/tmp/qa-media/movie.mp4"))) ?? Data()
+        let hash = SHA256.hash(data: src).prefix(8).map { String(format: "%02x", $0) }.joined(); note("حجم الملف \(src.count / 1024)KB")
         func req() -> [Int] { ((srv["ranges"] as? [String]) ?? []).compactMap { $0.components(separatedBy: "bytes=").dropFirst().first?.components(separatedBy: "-").first.flatMap { Int($0) } } }
-        tap(btn("تحميل")); check(wait(40) { req().contains(2 * part) }, "تحول لأجزاء (\(dl(k)) \(str("dlerr")))")
-        _ = cmd("dlPause"); pause(2); let a = dlKB(), m0 = srvNum("media"); pause(3)
-        check(srvNum("media") == m0, "الإيقاف ما يترك طلبات شغالة"); check(cmd("dlState").hasPrefix("paused"), "متوقف عند \(a)KB")
-        _ = cmd("dlResume"); wait(15) { self.srvNum("media") > m0 }; pause(1); let r = req().last ?? 0, b = dlKB()
-        check(r >= 2 * part && b * 1024 >= a * 1024 - part, "يكمل من مكانه (من \(r / 1024)KB، \(a) → \(b)KB)")
+        tap(btn("تحميل")); check(wait(20) { self.cmd("dlRange") == "true" } && wait(15) { self.dlKB() > 1500 }, "انعرف إن السيرفر ما يسمح بالاستكمال (\(dl(k)) \(str("dlerr")))")
+        _ = cmd("dlPause"); pause(1.5); let a = dlKB(), m0 = srvNum("media"); pause(3)
+        check(srvNum("media") == m0 && cmd("dlState").hasPrefix("paused"), "الإيقاف يقفل الاتصال، متوقف عند \(a)KB")
+        _ = cmd("dlResume"); wait(15) { self.srvNum("media") > m0 }; let r = (req().last ?? 0) / 1024
+        check(abs(r - a) <= 1, "يكمل من آخر بايت بالضبط (وقف \(a)KB، طلب من \(r)KB)")
+        // إيقاف واستكمال سريع
+        pause(2); for _ in 0..<4 { _ = cmd("dlPause"); _ = cmd("dlResume") }; pause(1.5); let c = dlKB(); check(c >= a && dl(k) == "running", "إيقاف واستكمال سريع ×٤ (\(c)KB)")
         // انقطاع
-        let q0 = srvNum("media"); mode(["kill": true, "media": "down"]); pause(5); note("طلبات وقت الانقطاع (٥ث): \(srvNum("media") - q0)"); mode(["rate": 1_200_000]); let r1 = r
-        check(wait(60) { (req().last ?? 0) > r1 }, "انقطع ورجع: يكمل بدون ما يعيد من أول"); check(srvNum("max_active") <= 1 || srvNum("real_overlap_ms") < 50, "اتصال واحد بالمرة (تداخل \(srvNum("real_overlap_ms")) مللي)")
-        XCUIDevice.shared.press(.home); pause(5); let g0 = srvNum("media"); pause(4); if env["QA_BG"] == "1" { check(srvNum("media") > g0, "بالخلفية: الأجزاء تكمل (\(srvNum("media") - g0) طلب بـ ٤ث)") }; app.activate(); pause(1)
-        app.terminate(); pause(4); launch(x); ready(); mode(["rate": 4_000_000]); if cmd("dlState").hasPrefix("paused") { _ = cmd("dlResume") }
-        check(wait(120) { self.dl(k) == "done" }, "بعد إغلاق التطبيق وفتحه: خلص (\(dl(k)) \(str("dlerr")))")
-        let h = cmd("dlHash", k), f = cmd("dlFiles"); check(h == hash, "الملف مطابق لملف السيرفر بالضبط (\(h))"); check(!f.contains(".part") && !f.contains(".seg"), "ما فيه بقايا أجزاء (\(f))")
-        note("بداية الأجزاء المطلوبة: \(req().suffix(40).map { $0 / part })")
+        let q0 = srvNum("media"), d0 = dlKB(); mode(["kill": true, "media": "down"]); pause(6); note("طلبات وقت الانقطاع (٦ث): \(srvNum("media") - q0)"); mode(["rate": 700_000])
+        check(wait(40) { self.dl(k) == "running" && (req().last ?? 0) / 1024 >= d0 && self.dlKB() > d0 + 300 }, "انقطع ورجع: يكمل من مكانه (\(d0) → \(dlKB())KB، من \((req().last ?? 0) / 1024)KB)")
+        // خروج سريع ورجوع، ثم خلفية حقيقية
+        let q1 = srvNum("media"); XCUIDevice.shared.press(.home); pause(3); app.activate(); pause(1); check(srvNum("media") == q1, "طلع ورجع بسرعة: نفس الاتصال")
+        if bg {
+            XCUIDevice.shared.press(.home); let e = dlKB0(k); check(wait(25) { self.srvNum("media") > q1 }, "بالخلفية: النظام استلم الباقي من \((req().last ?? 0) / 1024)KB (كان \(e)KB)")
+        }
+        // إغلاق كامل: يرجع ويكمل
+        app.terminate(); mode(["rate": 4_000_000]); pause(3); launch(x); ready(); if cmd("dlState").hasPrefix("paused") { note("بعد الإغلاق: متوقف"); _ = cmd("dlResume") }
+        check(wait(60) { self.dl(k) == "done" }, "بعد إغلاق التطبيق وفتحه: خلص (\(dl(k)) \(str("dlerr")))")
+        let h = cmd("dlHash", k), f = cmd("dlFiles"); check(h == hash, "الملف مطابق لملف السيرفر بالضبط (\(h))"); check(!f.contains("1005.part") && !f.contains("1005.seg"), "ما فيه بقايا (\(f))")
+        note("بدايات الطلبات KB: \(req().suffix(25).map { $0 / 1024 })"); check(srvNum("real_overlap_ms") < 50, "اتصال واحد بالمرة (تداخل \(srvNum("real_overlap_ms")) مللي)")
         mode(["media": "down"]); search("Cosmos", open: "Cosmos"); play(); check(wait(15) { self.num("pos") > 0.5 }, "يشتغل من الجهاز"); closePlayer(); mode([:]); _ = cmd("dlRemove"); pause(1)
         check(!cmd("dlFiles").contains("1005"), "الحذف ينظف الملفات")
     }
+    /// بدون أمر للتطبيق (يمكن يكون بالخلفية)
+    func dlKB0(_ k: String) -> Int { ((st["dl"] as? [[String: Any]])?.first { $0["key"] as? String == k }?["got"] as? NSNumber).map { $0.intValue / 1024 } ?? 0 }
 
     func test41_LiveDownload() throws {
         try XCTSkipUnless(live)
         launch(); check(wait(240) { self.num("movies") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول")
-        note("السرعة: \(cmd("rateBench", "", 150))"); pause(3)
         let t0 = Date(); _ = cmd("dlStart"); wait(150) { self.dlKB() > 110_000 }; note("سرعة التحميل نفسه: \(dlKB())KB بـ \(f1(Date().timeIntervalSince(t0)))ث"); let a = dlKB(); _ = cmd("dlPause"); pause(2); let b = dlKB(); note("رؤوس: \(cmd("dlInfo"))")
         _ = cmd("dlResume"); wait(30) { self.cmd("dlState").hasPrefix("running") && self.dlKB() != b }; let c = dlKB()
-        note("KB قبل=\(a) وقف=\(b) أول قراءة بعد الاستكمال=\(c)"); check(b > 40_000 && c >= b - 34_000, "الاستكمال من نفس المكان (\(b) → \(c) KB)")
+        note("KB قبل=\(a) وقف=\(b) أول قراءة بعد الاستكمال=\(c)"); check(b > 40_000 && c >= b - 2, "الاستكمال من نفس المكان (\(b) → \(c) KB)")
         _ = cmd("dlRemove"); _ = cmd("removeAcc", "QA")
     }
     func dlKB() -> Int { Int(cmd("dlState").components(separatedBy: "|").last?.replacingOccurrences(of: "KB", with: "") ?? "") ?? 0 }
