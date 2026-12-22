@@ -78,7 +78,11 @@ final class Downloads: NSObject {
     }
 
     @ObservationIgnored private lazy var session: URLSession = {
-        let c = URLSessionConfiguration.background(withIdentifier: "com.urrox.player.downloads")
+        var c = URLSessionConfiguration.background(withIdentifier: "com.urrox.player.downloads")
+        #if DEBUG
+        // المحاكي بدون توقيع يرفض جلسات الخلفية (NSURLErrorDomain -1): الاختبارات تستخدم جلسة عادية، والتطبيق الفعلي ما يتغير
+        if ProcessInfo.processInfo.arguments.contains("-qaProbe") { c = .default }
+        #endif
         c.isDiscretionary = false
         c.sessionSendsLaunchEvents = true
         c.httpAdditionalHeaders = ["User-Agent": "IPTVSmartersPro"]

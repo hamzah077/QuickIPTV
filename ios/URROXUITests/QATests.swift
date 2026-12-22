@@ -241,7 +241,9 @@ final class QATests: XCTestCase {
         check(srvNum("overlap_ms") <= 300, "اتصال بث واحد بالسيرفر (تداخل \(srvNum("overlap_ms")) مللي ثانية)")
         layout("movie-resume", list: true)
         play()
-        check(wait(20) { self.num("pos") > last - 6 && self.flag("playing") }, "يكمل من نفس المكان (\(Int(num("pos"))))")
+        // (آخر ٦٠ ثانية = خلص الفيلم ويبدأ من أول، هذا تصميم التطبيق — والمقطع ١٢٠ ثانية)
+        let from = last < 58 ? last : 0
+        check(wait(20) { self.num("pos") > from - 6 && self.num("pos") > 0.5 && self.flag("playing") }, "يكمل من نفس المكان (\(Int(num("pos"))))")
         closePlayer(); perf("movie")
     }
 
@@ -309,7 +311,7 @@ final class QATests: XCTestCase {
         tap(btn("رجوع"), 3); pause(1.6)
         mode(["media": "403"]); search("Elephants", open: "Elephants"); tap(btn("تحميل"))
         wait(15) { ["failed", "done"].contains(self.dl("movie:1003")) }
-        check(dl("movie:1003") == "failed", "تحميل مرفوض (403) = فشل، مو «محمل» (الحالة: \(dl("movie:1003")))")
+        check(dl("movie:1003") == "failed", "تحميل مرفوض (403) = فشل، مو «محمل» (الحالة: \(dl("movie:1003")) \(str("dlerr")))")
         app.terminate(); mode(["rate": 1_500_000]); launch(); ready()
         check(dl("movie:1002") == "done", "المحمّل باقي بعد إعادة التشغيل")
         search("Elephants", open: "Elephants"); tap(btn("تحميل")); pause(4)
