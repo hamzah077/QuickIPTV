@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 /// رحلات المستخدم الآلية على المحاكي (مع ios/QA/mock_server.py — بيانات وهمية فقط).
@@ -691,6 +692,32 @@ final class QATests: XCTestCase {
     }
 
     // MARK: 40 الحساب الفعلي: تشغيل واحد بكل مرة، وراحة بين كل تشغيل
+
+    // MARK: 30 التحميل بالأجزاء (سيرفر بدون ETag مثل السيرفر الفعلي)
+
+    func test30_PartDownloads() {
+        let part = 1_000_000, x = ["-qaPart", "\(part)"] + extraBg
+        launch(x); ready(); mode(["rate": 1_200_000]); search("Cosmos", open: "Cosmos"); let k = "movie:1005"
+        if dl(k) != "" { _ = cmd("dlRemove"); pause(1) }
+        let src = (try? Data(contentsOf: URL(fileURLWithPath: "/tmp/qa-media/movie.mp4"))) ?? Data(), n = (src.count + part - 1) / part
+        let hash = SHA256.hash(data: src).prefix(8).map { String(format: "%02x", $0) }.joined(); note("حجم الملف \(src.count) = \(n) جزء")
+        func req() -> [Int] { ((srv["ranges"] as? [String]) ?? []).compactMap { $0.components(separatedBy: "bytes=").dropFirst().first?.components(separatedBy: "-").first.flatMap { Int($0) } } }
+        tap(btn("تحميل")); check(wait(40) { req().contains(2 * part) }, "تحول لأجزاء (\(dl(k)) \(str("dlerr")))")
+        _ = cmd("dlPause"); pause(2); let a = dlKB(), m0 = srvNum("media"); pause(3)
+        check(srvNum("media") == m0, "الإيقاف ما يترك طلبات شغالة"); check(cmd("dlState").hasPrefix("paused"), "متوقف عند \(a)KB")
+        _ = cmd("dlResume"); wait(15) { self.srvNum("media") > m0 }; pause(1); let r = req().last ?? 0, b = dlKB()
+        check(r >= 2 * part && b * 1024 >= a * 1024 - part, "يكمل من مكانه (من \(r / 1024)KB، \(a) → \(b)KB)")
+        // انقطاع
+        mode(["kill": true, "media": "down"]); pause(5); mode(["rate": 1_200_000]); let r1 = r
+        check(wait(60) { (req().last ?? 0) > r1 }, "انقطع ورجع: يكمل بدون ما يعيد من أول"); check(srvNum("max_active") <= 1 || srvNum("real_overlap_ms") < 50, "اتصال واحد بالمرة (تداخل \(srvNum("real_overlap_ms")) مللي)")
+        // المشاهدة توقف التحميل وترجعه
+        app.terminate(); pause(4); launch(x); ready(); mode(["rate": 4_000_000]); if cmd("dlState").hasPrefix("paused") { _ = cmd("dlResume") }
+        check(wait(120) { self.dl(k) == "done" }, "بعد إغلاق التطبيق وفتحه: خلص (\(dl(k)) \(str("dlerr")))")
+        let h = cmd("dlHash", k), f = cmd("dlFiles"); check(h == hash, "الملف مطابق لملف السيرفر بالضبط (\(h))"); check(!f.contains(".part") && !f.contains(".seg"), "ما فيه بقايا أجزاء (\(f))")
+        note("بداية الأجزاء المطلوبة: \(req().suffix(40).map { $0 / part })")
+        mode(["media": "down"]); search("Cosmos", open: "Cosmos"); play(); check(wait(15) { self.num("pos") > 0.5 }, "يشتغل من الجهاز"); closePlayer(); mode([:]); _ = cmd("dlRemove"); pause(1)
+        check(!cmd("dlFiles").contains("1005"), "الحذف ينظف الملفات")
+    }
 
     func test41_LiveDownload() throws {
         try XCTSkipUnless(live)
