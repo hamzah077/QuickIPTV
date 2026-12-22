@@ -529,7 +529,7 @@ final class QATests: XCTestCase {
         tap(btn("رجوع"), 3); pause(1.5); search("Series 2", open: "Series 2"); play(); check(wait(30) { self.num("pos") > 0.5 }, "حلقة"); pause(1)
         check(!(np["artist"] as? String ?? "").isEmpty && npFlag("nextOn"), "الحلقة: اسم المسلسل والموسم، وزر التالية (\(np["title"] ?? "") / \(np["artist"] ?? ""))"); closePlayer()
         app.terminate(); launch(); ready(); tab(1); tap(btnHas("كل القنوات")); pause(1); tap(btnHas("قناة 3")); check(wait(30) { self.str("key").hasPrefix("live:") && self.flag("playing") }, "قناة (\(str("engine")))"); pause(1)
-        check(!npFlag("seekOn") && !npFlag("nextOn"), "المباشر: أزرار التقديم مقفلة"); closePlayer()
+        check(!npFlag("seekOn") && !npFlag("nextOn"), "المباشر: أزرار التقديم مقفلة"); _ = cmd("stop"); check(wait(4) { self.str("key").isEmpty && Int(self.npNum("targets")) == 0 }, "إيقاف القناة ينظف شاشة القفل")
     }
 
     // MARK: 23 الإصلاحات اللي كانت مراجعة كود بس

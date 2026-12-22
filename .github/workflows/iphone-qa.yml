@@ -123,10 +123,11 @@ jobs:
                   if re.match(r'\s+\d+ Thread_',l): break
                   m=re.match(r'^([\s+!:|]*)(\d+) (.*)$',l)
                   if m: T.append((int(m[2]),re.sub(r'\s+\(in ([^)]*)\).*',r' [\1]',m[3])))
-              A={}
+              seen=set(); out=[]
               for c,f in T:
-                  if '[URROX' in f or '[WebKit' in f: A[f]=max(A.get(f,0),c)
-              open('/tmp/samples.txt','a').write(f'SAMPLE {n}\n'+'\n'.join(f'  {c}ms {f[:150]}' for f,c in sorted(A.items(),key=lambda x:-x[1]) if c>=12)[:3500]+'\n')
+                  k=f[:110]
+                  if c>=35 and k not in seen and not re.search(r'CFRunLoop|GSEvent|UIApplicationMain|start_sim|^start |_dispatch_|__CFRUNLOOP|partial apply|thunk for',f): seen.add(k); out.append(f'  {c}ms {f[:170]}')
+              open('/tmp/samples.txt','a').write(f'SAMPLE {n}\n'+'\n'.join(out[:90])+'\n')
           PY
             nohup python3 /tmp/smp.py >/dev/null 2>&1 & fi
           run() { # device tests look

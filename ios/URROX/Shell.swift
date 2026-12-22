@@ -67,7 +67,7 @@ struct PhoneShell: View {
     var body: some View {
         ZStack {
             tabs
-                .accessibilityHidden(pc.fullscreen)          // المشغل فوقها: قارئ الشاشة كان يمر على أزرار الصفحة اللي ورا
+                .accessibilityHidden(pc.fullscreen || (panelOn && !pc.mini))          // المشغل أو صفحة القناة فوقها: قارئ الشاشة كان يمر على أزرار الصفحة اللي ورا
             // (السحب كله داخل PanelHost: إصبعك يتحرك = هي بس اللي تنرسم، مو الأقسام كلها — بدون لاج)
             if panelOn {
                 PanelHost(tab: $tab)
