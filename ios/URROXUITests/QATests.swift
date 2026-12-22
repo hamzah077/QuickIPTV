@@ -112,9 +112,9 @@ final class QATests: XCTestCase {
     func ident(_ id: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "identifier == %@", id)).firstMatch }
     @discardableResult func tap(_ e: XCUIElement, _ w: Double = 8) -> Bool {
         guard e.waitForExistence(timeout: w) else { note("MISS \(e)"); return false }
-        let hit = e.exists && e.isHittable
-        guard e.exists else { note("MISS (اختفى) \(e)"); return false }
-        if hit { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        // (snapshot ترجع خطأ بدون ما تطيح الاختبار لو الزر اختفى بنفس اللحظة، مثل أزرار المشغل)
+        guard let f = try? e.snapshot().frame, f.width > 0 else { note("MISS (اختفى) \(e)"); return false }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
         return true
     }
     func pt(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
@@ -153,7 +153,7 @@ final class QATests: XCTestCase {
         let wide = app.buttons.allElementsBoundByIndex.first { $0.frame.height >= 50 && $0.frame.height < 60 && $0.frame.width > 140 }
         if let wide { wide.tap() } else { check(false, "زر التشغيل") }
     }
-    func showControls() { let c = btn("إغلاق"); if !(c.exists && c.isHittable) { pt(0.5, 0.2).tap(); pause(0.7) } }
+    func showControls() { if !btn("إغلاق").exists { pt(0.5, 0.2).tap(); pause(0.7) } }
     func closePlayer() {
         for _ in 0..<3 where !str("key").isEmpty { showControls(); tap(btn("إغلاق"), 3); wait(3) { self.str("key").isEmpty } }
         check(wait(3) { self.str("key").isEmpty }, "إغلاق المشغل يوقف التشغيل"); pause(1)
@@ -174,8 +174,8 @@ final class QATests: XCTestCase {
         check(app.staticTexts["اسم المستخدم أو كلمة المرور غير صحيحة"].waitForExistence(timeout: 15), "كلمة مرور غلط = رسالة واضحة")
         let s = tf.element(boundBy: 2)
         s.tap(); pause(0.6)
-        s.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "test")
-        tap(btn("دخول"))
+        s.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "test\n")         // «التالي» ← خانة الخادم، ثم «انتقال» = دخول (زر الدخول ورا الكيبورد على SE)
+        pause(0.6); app.typeText("\n")
         let t0 = Date()
         pause(1.2); layout("first-update", list: true)
         check(wait(120) { self.num("movies") > 20000 && self.num("channels") > 5000 && self.num("series") > 2000 && !self.flag("updating") }, "أول تحميل للمكتبة (٢٠ ألف فيلم)")
