@@ -171,6 +171,12 @@ final class Downloads: NSObject {
         guard let t = tasks[key] else { return }
         tasks[key] = nil; retries[key] = nil
         update(key) { $0.status = "paused" }
+        #if DEBUG
+        if let h = t.response as? HTTPURLResponse {          // أسماء رؤوس بس: هل السيرفر يسمح بالاستكمال؟
+            let has = { (n: String) in h.value(forHTTPHeaderField: n) != nil }
+            UserDefaults.standard.set("\(h.statusCode) etag=\(has("ETag")) modified=\(has("Last-Modified")) ranges=\(h.value(forHTTPHeaderField: "Accept-Ranges") ?? "-") length=\(has("Content-Length"))", forKey: "qaDlHdr")
+        }
+        #endif
         t.cancel(byProducingResumeData: { data in
             Task { @MainActor in
                 // حذفته أو كملته قبل ما توصل بيانات الاستكمال؟ ما نكتب شي قديم
@@ -206,6 +212,9 @@ final class Downloads: NSObject {
         save()
     }
 
+    #if DEBUG
+    func resumeSize(_ key: String) -> Int { (try? Data(contentsOf: Self.resumeFile(key)))?.count ?? 0 }
+    #endif
     nonisolated private static func resumeFile(_ key: String) -> URL { dir.appendingPathComponent(safe(key) + ".resume") }
     /// بيانات الاستكمال فيها الرابط الكامل: ما تدخل نسخة الجهاز الاحتياطية
     nonisolated private static func saveResume(_ d: Data, _ key: String) { let f = resumeFile(key); try? d.write(to: f, options: .atomic); skipBackup(f) }

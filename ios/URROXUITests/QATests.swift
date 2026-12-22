@@ -692,6 +692,16 @@ final class QATests: XCTestCase {
 
     // MARK: 40 الحساب الفعلي: تشغيل واحد بكل مرة، وراحة بين كل تشغيل
 
+    func test41_LiveDownload() throws {
+        try XCTSkipUnless(live)
+        launch(); check(wait(240) { self.num("movies") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول")
+        _ = cmd("dlStart"); wait(40) { self.dlKB() > 40_000 }; let a = dlKB(); _ = cmd("dlPause"); pause(2); let b = dlKB(); note("رؤوس: \(cmd("dlInfo"))")
+        _ = cmd("dlResume"); wait(30) { self.cmd("dlState").hasPrefix("running") && self.dlKB() != b }; let c = dlKB()
+        note("KB قبل=\(a) وقف=\(b) أول قراءة بعد الاستكمال=\(c)"); check(c >= b * 9 / 10, "الاستكمال من نفس المكان (\(b) → \(c) KB)")
+        _ = cmd("dlRemove"); _ = cmd("removeAcc", "QA")
+    }
+    func dlKB() -> Int { Int(cmd("dlState").components(separatedBy: "|").last?.replacingOccurrences(of: "KB", with: "") ?? "") ?? 0 }
+
     func test40_LiveAccount() throws {
         try XCTSkipUnless(live)
         launch(); let t0 = Date()

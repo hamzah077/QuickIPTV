@@ -138,6 +138,7 @@ import UserNotifications
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
             Downloads.shared.start(PlayRequest(url: u, key: "movie:\(v.id)", title: v.name, sub: "", type: "movie")); return "ok"
         case "dlState": let i = Downloads.shared.items.first; return "\(i?.status ?? "-")|\((i?.received ?? 0) / 1024)KB"
+        case "dlInfo": return (UserDefaults.standard.string(forKey: "qaDlHdr") ?? "-") + " | resume=\(Downloads.shared.items.first.map { Downloads.shared.resumeSize($0.key) } ?? -1)B"
         case "dlPause": if let k = Downloads.shared.items.first?.key { Downloads.shared.pause(k) }; return "ok"
         case "dlResume": if let k = Downloads.shared.items.first?.key { Downloads.shared.resume(k) }; return "ok"
         case "dlRemove": Downloads.shared.items.forEach { Downloads.shared.remove($0.key) }; return "\(Downloads.shared.items.count)"

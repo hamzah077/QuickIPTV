@@ -1,1 +1,2 @@
-RUN_ID=live-final
+RUN_ID=live-dl-1
+TEST=test41_LiveDownload
