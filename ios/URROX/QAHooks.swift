@@ -147,7 +147,7 @@ private final class BenchWatch: NSObject, URLSessionDownloadDelegate, @unchecked
         case "dismiss": return DismissTrace.summary()
         case "bgBench":             // نفس الرابط: جلسة الخلفية الفعلية (زي التحميل)، ثم معها رؤوس الطلب نفسه، ثم جلسة عادية برؤوس المشغل. كود الرد وكم بايت وصل
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
-            let e = m.series.first == nil ? nil : try? await m.api?.seriesInfo(m.series[0].id).seasons.values.first?.first
+            let e = m.seriesList.first == nil ? nil : try? await m.api?.seriesInfo(m.seriesList[0].id).seasons.values.first?.first
             let eu = e.flatMap { x in m.api?.episodeURL(x.id, ext: x.ext) }
             var o = [String]()
             for (name, link, bg, hdr) in [("bg-movie", u, true, false), ("bg-movie+hdr", u, true, true), ("fg-movie", u, false, true), ("bg-episode", eu ?? u, true, false), ("fg-episode", eu ?? u, false, true)] {
@@ -171,7 +171,7 @@ private final class BenchWatch: NSObject, URLSessionDownloadDelegate, @unchecked
         case "dlFiles": return ((try? FileManager.default.contentsOfDirectory(atPath: URL.documentsDirectory.appendingPathComponent("Downloads").path)) ?? []).sorted().joined(separator: ",")
         case "dlItem": let i = Downloads.shared.item(a); return "\(i?.status ?? "-")|\(i?.received ?? -1)|\(i?.total ?? -1)|\(i?.why ?? "-")"
         case "dlEpisode":           // أصغر حلقة من أول مسلسلات فيها حلقات
-            for x in m.series.prefix(6) { if let e = try? await m.api?.seriesInfo(x.id).seasons.values.first?.first, let u = m.api?.episodeURL(e.id, ext: e.ext) { Downloads.shared.start(PlayRequest(url: u, key: "ep:\(e.id)", title: e.title, sub: "", type: "episode")); return "ep:\(e.id)" } }
+            for x in m.seriesList.prefix(6) { if let e = try? await m.api?.seriesInfo(x.id).seasons.values.first?.first, let u = m.api?.episodeURL(e.id, ext: e.ext) { Downloads.shared.start(PlayRequest(url: u, key: "ep:\(e.id)", title: e.title, sub: "", type: "episode")); return "ep:\(e.id)" } }
             return "none"
         case "dlPlay":
             guard let i = Downloads.shared.item(a), let u = Downloads.shared.localURL(a) else { return "none" }
