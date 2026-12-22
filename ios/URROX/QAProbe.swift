@@ -7,7 +7,34 @@ import SwiftUI
     static var on: Bool { ProcessInfo.processInfo.arguments.contains("-qaProbe") }
     private static var timer: Timer?
     private static let link = Link()
-    static let born = Date()
+    /// بداية العملية نفسها (من النظام) — مو أول سطر بالكود
+    static let born: Date = {
+        var k = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, 4, &k, &n, nil, 0) == 0 else { return Date() }
+        let t = k.kp_proc.p_starttime; return Date(timeIntervalSince1970: Double(t.tv_sec) + Double(t.tv_usec) / 1e6)
+    }()
+
+    /// وقت المعالج على الخيط الرئيسي لكل لفة (مو وقت الساعة): يفصل شغل التطبيق عن بطء رسم المحاكي
+    private static var cpu0: UInt64 = 0, over8 = 0, over16 = 0, over50 = 0, cpuMax = 0.0, cpuSum = 0.0, turns = 0
+    private static var firstFrame = 0.0, libAt = 0.0, libCPU = 0.0, bodies: [String: Int] = [:]
+    static func count(_ k: String) { if on { bodies[k, default: 0] += 1 } }
+    private static func watchLoop() {
+        let act = CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
+        let o = CFRunLoopObserverCreateWithHandler(nil, act, true, 2_000_001) { _, a in
+            MainActor.assumeIsolated {
+                let now = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                if a == .afterWaiting { cpu0 = now; return }
+                guard cpu0 > 0 else { return }
+                let ms = Double(now - cpu0) / 1e6; cpu0 = 0; turns += 1; cpuSum += ms; cpuMax = max(cpuMax, ms)
+                if ms > 8.3 { over8 += 1 }; if ms > 16.7 { over16 += 1 }; if ms > 50 { over50 += 1 }
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+    }
+    fileprivate static func frame() {
+        if firstFrame == 0 { firstFrame = Date().timeIntervalSince(born) }
+        if libAt == 0, AppModel.shared.movies.count > 1000 { libAt = Date().timeIntervalSince(born); libCPU = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9 }
+    }
 
     /// أطول تعليقات للخيط الرئيسي + فجوات الفريمات (من CADisplayLink)
     private final class Link: NSObject {
@@ -16,6 +43,7 @@ import SwiftUI
         func start() { dl = CADisplayLink(target: self, selector: #selector(tick(_:))); dl?.add(to: .main, forMode: .common) }
         @objc func tick(_ l: CADisplayLink) {
             let n = CACurrentMediaTime(); defer { last = n }
+            MainActor.assumeIsolated { QAProbe.frame() }
             guard last > 0 else { return }
             let ms = Int((n - last) * 1000)
             if ms >= 100 { gaps.append(ms); total += ms; worst = max(worst, ms); if gaps.count > 400 { gaps.removeFirst() } }
@@ -24,7 +52,7 @@ import SwiftUI
 
     static func start() {
         guard on, timer == nil else { return }
-        link.start()
+        link.start(); watchLoop()
         // انهيار: نكتب المكدس نص (ما فيه تقارير انهيار على أجهزة البناء)
         NSSetUncaughtExceptionHandler { e in
             try? "EXC \(e.name.rawValue): \(e.reason ?? "")\n\(e.callStackSymbols.prefix(30).joined(separator: "\n"))\n".write(toFile: "/tmp/qa_crash_exc.txt", atomically: true, encoding: .utf8)
@@ -62,9 +90,11 @@ import SwiftUI
             "mem": Int(info.phys_footprint / 1_048_576), "worst": link.worst, "stall": link.total, "stalls": link.gaps.count,
             "downloads": Downloads.shared.items.map { ["key": $0.key, "status": $0.status, "got": $0.received] as [String: Any] },
             "tab": String(describing: DetailsNav.currentTab), "dlerr": UserDefaults.standard.string(forKey: "qaDlErr") ?? "",
+            "firstFrame": firstFrame, "libAt": libAt, "libCPU": libCPU, "cpu": Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9,
+            "over8": over8, "over16": over16, "over50": over50, "cpuMax": cpuMax, "cpuSum": cpuSum, "turns": turns, "bodies": bodies,
             "path": (DetailsNav.shared.paths.values.map(\.count).max() ?? 0)]
         if let d = try? JSONSerialization.data(withJSONObject: o) { try? d.write(to: URL(fileURLWithPath: "/tmp/qa_app.json"), options: .atomic) }
     }
-    static func resetStalls() { link.gaps = []; link.worst = 0; link.total = 0 }
+    static func resetStalls() { link.gaps = []; link.worst = 0; link.total = 0; over8 = 0; over16 = 0; over50 = 0; cpuMax = 0; cpuSum = 0; turns = 0; bodies = [:] }
 }
 #endif

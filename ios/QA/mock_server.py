@@ -1,7 +1,7 @@
 """سيرفر Xtream وهمي لاختبارات الآيفون (بيانات وهمية فقط، بدون أي حساب حقيقي).
 - مكتبة كبيرة، HTTP Range، HLS وTS، دليل XMLTV، ومزامنة محلية.
 - يعد الطلبات وأقصى عدد اتصالات بث متزامنة، ويكتبها في /tmp/qa_stats.json
-- أوضاع أعطال من /tmp/qa_mode.json : {"api_down":true} {"media":"403"|"500"|"cut"|"down"} {"rate":bytes_per_sec}
+- أوضاع أعطال من /tmp/qa_mode.json : {"api_down":true} {"media":"403"|"500"|"cut"|"down"} {"rate":bytes_per_sec} {"latency":s} {"norange":true}
 """
 import json, os, select, socket, struct, sys, threading, time, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -81,13 +81,14 @@ class H(BaseHTTPRequestHandler):
         try:
             if kind in ("403", "500"): return self.out(b"", code=int(kind))
             if kind == "down": self.close_connection = True; return
-            size = os.path.getsize(path); a, b = 0, size - 1; rng = self.headers.get("Range")
+            size = os.path.getsize(path); a, b = 0, size - 1; rng = None if m.get("norange") else self.headers.get("Range")
+            if m.get("latency"): time.sleep(m["latency"])
             if rng and rng.startswith("bytes="):
                 x, _, y = rng[6:].partition("-"); a = int(x or 0); b = min(int(y), b) if y else b
                 if a >= size: return self.out(b"", code=416, extra=[("Content-Range", f"bytes */{size}")])
                 self.send_response(206); self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
             else: self.send_response(200)
-            self.send_header("Content-Type", ct); self.send_header("Accept-Ranges", "bytes"); self.send_header("Content-Length", str(b - a + 1)); self.end_headers()
+            self.send_header("Content-Type", ct); self.send_header("Accept-Ranges", "none" if m.get("norange") else "bytes"); self.send_header("Content-Length", str(b - a + 1)); self.end_headers()
             rate = m.get("rate", 2_000_000); step = 65536
             with open(path, "rb") as f:
                 f.seek(a)
@@ -96,7 +97,9 @@ class H(BaseHTTPRequestHandler):
                     if select.select([self.connection], [], [], 0)[0] and self.connection.recv(1, socket.MSG_PEEK) == b"": self.close_connection = True; end = "client-closed"; return
                     d = f.read(min(step, b - a + 1 - sent))
                     if not d: break
-                    self.wfile.write(d); sent += len(d); stats["bytes"] += len(d); time.sleep(len(d) / rate)
+                    self.wfile.write(d); sent += len(d); stats["bytes"] += len(d)
+                    # ننتظر على الاتصال نفسه (مو نوم): إقفال التطبيق ينعرف بلحظته = قياس تداخل دقيق
+                    if select.select([self.connection], [], [], len(d) / rate)[0] and self.connection.recv(1, socket.MSG_PEEK) == b"": self.close_connection = True; end = "client-closed"; return
                     if kind == "cut" and sent > 400_000: self.close_connection = True; return
         except (BrokenPipeError, ConnectionResetError, TimeoutError) as e: self.close_connection = True; end = type(e).__name__
         finally:
@@ -125,13 +128,17 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; p = unquote(u.path)
         try:
+            if p == "/qa/reset":
+                with lock: stats.update(media=0, active=len(conns), max_active=len(conns), overlap_ms=0, ranges=[], bytes=0); flush()
+                return self.out({})
+            if p == "/qa/stats": return self.out(stats)
             if p.startswith("/v1/sync/"): return self.out({"unchanged": True, "updated": sync["updated"]})
             if p.startswith("/img/"):
                 stats["img"] += 1; return self.out(img(int(p.split("/")[-1].split(".")[0])), "image/png")
             if p == "/epg.xml": return self.out(EPG, "application/xml")
             if p.startswith("/movie/") or p.startswith("/series/"):
                 ext = p.rsplit(".", 1)[-1]
-                return self.media(f"{MEDIA}/{'episode' if p.startswith('/series/') else 'movie'}.{ext}", "video/mp4" if ext == "mp4" else "video/x-matroska")
+                return self.media(f"{MEDIA}/{'episode' if p.startswith('/series/') else 'movie_fast' if '/fast' in p else 'movie'}.{ext}", "video/mp4" if ext == "mp4" else "video/x-matroska")
             if p.startswith("/live/"):
                 n = p.rsplit("/", 1)[-1]
                 if n.endswith(".m3u8"): return self.out(open(f"{MEDIA}/index.m3u8", "rb").read(), "application/vnd.apple.mpegurl")

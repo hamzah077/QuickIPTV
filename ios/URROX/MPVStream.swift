@@ -75,6 +75,11 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
     static let fallbackChunk: Int64 = 8 * 1024 * 1024      // الطريقة الاحتياطية: قطع كبيرة متسلسلة
     static let maxAttempts = 4                             // إعادة المحاولة: ١ ث، ٢، ٤، ٨
 
+    /// بعد ما نلغي طلب بالنص (قفزة): كم ننتظر قبل ما نفتح الجديد (السيرفر يلحق يقفل القديم)
+    nonisolated(unsafe) static var reopenGap: TimeInterval = 0
+    /// أول طلب للملف: كم بايت (٠ = مفتوح لآخر الملف)
+    nonisolated(unsafe) static var probeBytes: Int64 = 0
+
     // (قديمة — الاتصال صار واحد دايم؛ باقية عشان أدوات الاختبار القديمة تنبني)
     nonisolated(unsafe) static var maxParallel = 1
     nonisolated(unsafe) static var steadyParallel = 1
@@ -230,7 +235,9 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
                 cancelTask()
             }
             pump()
-            cond.wait(until: Date().addingTimeInterval(0.1))
+            // (لو ننتظر مهلة قصيرة نصحى عندها بالضبط، مو بعد ٠٫١ ث)
+            let now = Date(), tick = now.addingTimeInterval(0.1)
+            cond.wait(until: retryAt > now ? min(tick, retryAt) : tick)
         }
     }
 
@@ -347,6 +354,7 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         reqLast = -1
         var end: Int64?
         if chunked, size > 0 { end = min(start + Self.fallbackChunk, size) - 1 }
+        else if size < 0, Self.probeBytes > 0 { end = start + Self.probeBytes - 1 }
         reqEndAsked = end
         usedFinal = finalURL != nil
         var q = URLRequest(url: finalURL ?? url)
@@ -483,7 +491,10 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         suspended = false
         let intentional = cancelling
         cancelling = false
-        if intentional || cancelled { return }
+        if intentional || cancelled {
+            if Self.reopenGap > 0 { retryAt = max(retryAt, Date().addingTimeInterval(Self.reopenGap)) }
+            return
+        }
         if let e = error as? URLError, e.code == .cancelled { return }      // انلغى من ردّ السيرفر (الحالة محدّثة فوق)
         if let error {
             failTransient(error.localizedDescription)

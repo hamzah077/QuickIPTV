@@ -1,0 +1,42 @@
+# قياسات المرحلة الثانية (نص فقط): مختبر اتصالات البث + مقارنة إقلاع بين النسخ على نفس الجهاز
+name: iPhone Bench
+on:
+  push: { branches: [iphone-audit], paths: ["ios/QA/BENCH", ".github/workflows/iphone-bench.yml"] }
+permissions: { contents: read }
+jobs:
+  lab:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          [ "$(sed -n 's/^LAB=//p' ios/QA/BENCH)" = 1 ] || exit 0
+          brew install ffmpeg >/dev/null 2>&1 || true; M=/tmp/qa-media; mkdir -p $M; R=$PWD
+          ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -b:v 900k -c:a aac $M/movie.mp4
+          ffmpeg -v error -i $M/movie.mp4 -c copy -movflags +faststart $M/movie_fast.mp4
+          NV=10 NC=10 NS=10 nohup python3 ios/QA/mock_server.py > /tmp/mock.log 2>&1 & sleep 3
+          mkdir -p /tmp/lab && cp ios/URROX/MPVStream.swift ios/QA/stream-lab/main.swift /tmp/lab/ && cd /tmp/lab && swiftc -O -swift-version 5 MPVStream.swift main.swift -o lab 2>&1 | grep error || true
+          ./lab
+  launch:
+    runs-on: macos-15
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          V=$(sed -n 's/^VARIANTS=//p' ios/QA/BENCH); N=$(sed -n 's/^ROUNDS=//p' ios/QA/BENCH); [ -n "$V" ] || exit 0
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1); sudo xcode-select -s "$X"; brew install xcodegen >/dev/null 2>&1 || true
+          W=$PWD; ARG=""
+          for v in $V; do n=${v%%:*}; c=${v#*:}; [ $c = HEAD ] && c=$GITHUB_SHA
+            git worktree add -q /tmp/w-$n $c; cp ios/URROX/QAProbe.swift /tmp/w-$n/ios/URROX/
+            python3 - /tmp/w-$n/ios/URROX/App.swift <<'PY'
+          import sys
+          p=sys.argv[1]; s=open(p).read(); a="        UIDevice.current.beginGeneratingDeviceOrientationNotifications()\n"
+          if "QAProbe.start" not in s: assert a in s; open(p,'w').write(s.replace(a,a+"        MainActor.assumeIsolated { QAProbe.start() }\n",1))
+          PY
+            (cd /tmp/w-$n/ios && xcodegen >/dev/null && xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd-$n \
+              CODE_SIGN_IDENTITY=- SWIFT_OPTIMIZATION_LEVEL=-O ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build > /tmp/b-$n.log 2>&1) || { grep error: /tmp/b-$n.log | head; exit 1; }
+            ARG="$ARG $n=/tmp/dd-$n/Build/Products/Debug-iphonesimulator/URROX.app"; echo "built $n ($c)"; done
+          mkdir -p /tmp/qa-media; nohup python3 ios/QA/mock_server.py > /tmp/mock.log 2>&1 & sleep 4
+          U=$(xcrun simctl list devices available | grep "iPhone 17 Pro Max" | tail -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null; sleep 20
+          python3 ios/QA/bench.py $U $N $ARG
