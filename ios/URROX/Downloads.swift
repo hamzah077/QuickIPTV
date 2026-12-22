@@ -384,20 +384,34 @@ final class Downloads: NSObject {
                 guard let u = URL(string: LinkMask.show(it.url, AppModel.shared.accounts, fallback: AppModel.shared.current)) else { self.update(key) { $0.status = "failed" }; return }
                 self.partGot[key] = [-1: Int64(done) * seg]
                 for i in done..<count where !missing.contains(i) { self.partGot[key]?[i] = min(seg, total - Int64(i) * seg) }
-                for i in missing {
-                    var q = URLRequest(url: u); q.setValue("bytes=\(Int64(i) * seg)-\(min(total, Int64(i + 1) * seg) - 1)", forHTTPHeaderField: "Range")
-                    let t = self.partSession.downloadTask(with: q)
-                    t.taskDescription = "\(key)#\(i)"; t.priority = i == missing[0] ? 1 : 0.5
-                    self.partTasks[key, default: [:]][i] = t; self.partLive[key, default: []].insert(t.taskIdentifier)
-                }
+                self.partNext[key] = (u, missing)
                 self.netBusy.insert(key); self.syncGate()
-                for i in missing { self.partTasks[key]?[i]?.resume() }
+                self.topUp(key, all: UIApplication.shared.applicationState == .background)
             }
         }
     }
 
+    /// الأجزاء اللي لسا ما دخلت الطابور
+    @ObservationIgnored private var partNext: [String: (URL, [Int])] = [:]
+
+    /// التطبيق مفتوح: ٣ أجزاء بالطابور بس (سيرفر طايح = ما ننهال عليه بطلبات). بالخلفية: كلها، عشان النظام يكملها والتطبيق نايم
+    private func topUp(_ key: String, all: Bool = false) {
+        guard let it = item(key), it.status == "running", let (u, list) = partNext[key] else { return }
+        let total = it.total, seg = Self.partSize(total), room = all ? list.count : max(0, 3 - (partTasks[key]?.count ?? 0))
+        let now = list.prefix(room); partNext[key] = (u, Array(list.dropFirst(room)))
+        for i in now {
+            var q = URLRequest(url: u); q.setValue("bytes=\(Int64(i) * seg)-\(min(total, Int64(i + 1) * seg) - 1)", forHTTPHeaderField: "Range")
+            let t = self.partSession.downloadTask(with: q)
+            t.taskDescription = "\(key)#\(i)"; t.priority = i == now.first ? 1 : 0.5
+            self.partTasks[key, default: [:]][i] = t; self.partLive[key, default: []].insert(t.taskIdentifier)
+        }
+        for i in now { partTasks[key]?[i]?.resume() }
+    }
+    /// التطبيق راح للخلفية
+    func background() { for k in Array(partNext.keys) { topUp(k, all: true) } }
+
     private func stopAll(_ key: String) {
-        let l = partTasks[key]; partTasks[key] = nil; tasks[key] = nil
+        let l = partTasks[key]; partTasks[key] = nil; partNext[key] = nil; tasks[key] = nil
         l?.values.forEach { $0.cancel() }
     }
 
@@ -438,8 +452,9 @@ final class Downloads: NSObject {
         retries[key] = nil
         guard attached else { return }
         partGot[key]?[i] = min(Self.partSize(it.total), it.total - Int64(i) * Self.partSize(it.total))
+        topUp(key)
         let left = !(partTasks[key] ?? [:]).isEmpty
-        if !left { partTasks[key] = nil; startParts(key); return }          // خلصت المهام: يجمع، ولو ناقص شي يطلبه
+        if !left { partTasks[key] = nil; partNext[key] = nil; startParts(key); return }          // خلصت المهام: يجمع، ولو ناقص شي يطلبه
         Self.mergeQ.async { _ = try? Self.merge(key, it.total) }
     }
     fileprivate func partClosed(_ key: String, task: Int) {

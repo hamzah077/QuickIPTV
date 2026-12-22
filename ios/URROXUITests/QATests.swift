@@ -708,9 +708,9 @@ final class QATests: XCTestCase {
         _ = cmd("dlResume"); wait(15) { self.srvNum("media") > m0 }; pause(1); let r = req().last ?? 0, b = dlKB()
         check(r >= 2 * part && b * 1024 >= a * 1024 - part, "يكمل من مكانه (من \(r / 1024)KB، \(a) → \(b)KB)")
         // انقطاع
-        mode(["kill": true, "media": "down"]); pause(5); mode(["rate": 1_200_000]); let r1 = r
+        let q0 = srvNum("media"); mode(["kill": true, "media": "down"]); pause(5); note("طلبات وقت الانقطاع (٥ث): \(srvNum("media") - q0)"); mode(["rate": 1_200_000]); let r1 = r
         check(wait(60) { (req().last ?? 0) > r1 }, "انقطع ورجع: يكمل بدون ما يعيد من أول"); check(srvNum("max_active") <= 1 || srvNum("real_overlap_ms") < 50, "اتصال واحد بالمرة (تداخل \(srvNum("real_overlap_ms")) مللي)")
-        // المشاهدة توقف التحميل وترجعه
+        XCUIDevice.shared.press(.home); pause(5); let g0 = srvNum("media"); pause(4); if env["QA_BG"] == "1" { check(srvNum("media") > g0, "بالخلفية: الأجزاء تكمل (\(srvNum("media") - g0) طلب بـ ٤ث)") }; app.activate(); pause(1)
         app.terminate(); pause(4); launch(x); ready(); mode(["rate": 4_000_000]); if cmd("dlState").hasPrefix("paused") { _ = cmd("dlResume") }
         check(wait(120) { self.dl(k) == "done" }, "بعد إغلاق التطبيق وفتحه: خلص (\(dl(k)) \(str("dlerr")))")
         let h = cmd("dlHash", k), f = cmd("dlFiles"); check(h == hash, "الملف مطابق لملف السيرفر بالضبط (\(h))"); check(!f.contains(".part") && !f.contains(".seg"), "ما فيه بقايا أجزاء (\(f))")
