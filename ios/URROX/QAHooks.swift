@@ -45,7 +45,7 @@ import UserNotifications
             return "\(l.count)"
         case "trace": let t = traceLock.withLock { let l = lines; lines = []; traceT0 = Date(); return l }; return t.joined(separator: " / ")
         case "seedHistory":
-            let api = m.api; m.mergeHistory((0..<5).map { i in HistoryItem(key: "movie:\(1000 + i)", type: "movie", title: "H\(i)", sub: "", image: "", url: api?.vodURL("\(1000 + i)", ext: "mp4")?.absoluteString ?? "", seriesId: "", pos: 300, dur: 6000) }); m.flushHistory(); return "\(m.history.count)"
+            let api = m.api; m.mergeHistory((0..<5).map { i in HistoryItem(key: "movie:\(12000 + i)", type: "movie", title: "H\(i)", sub: "", image: "", url: api?.vodURL("\(12000 + i)", ext: "mp4")?.absoluteString ?? "", seriesId: "", pos: 300, dur: 6000) }); m.flushHistory(); return "\(m.history.count)"
         case "historyLinks": let g = m.history.filter { $0.url.contains("/\(m.current?.username ?? "?")/") }.count; let raw: [HistoryItem] = Persist.load("history:\(m.currentId)") ?? []; return "\(g)|\(raw.filter { $0.url.contains("urrox-acc:") }.count)"
         case "dropKeychain": for x in m.accounts { Secrets.delete(x.id) }; return "ok"          // نسخة جهاز بدون Keychain
         case "accounts":            // عدد | كلهم لهم كلمة مرور بالذاكرة | نص صريح بالجهاز | بالـ Keychain | رقم الترحيل
@@ -122,6 +122,17 @@ import UserNotifications
             pc.channels = Array(m.channels.prefix(200)); pc.playChannel(m.channels[Int(a)!]); return "ok"
         case "nextLive": pc.next(); return "ok"
         case "stop": pc.stop(); return "ok"
+        case "tailBench":           // نفس آخر الملف (الفهرس) بطريقتين: مسار التطبيق، وطلب عادي — كم ياخذ كل واحد
+            let l = m.movies.filter { $0.ext.lowercased() == "mp4" }; guard let v = l.dropFirst(Int(a) ?? 0).first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
+            return await Task.detached(priority: .userInitiated) { () -> String in
+                let s = PersistentStream(url: u), t0 = Date(); guard s.open() else { s.close(); return "open failed" }
+                let size = s.size, from = max(0, size - 6_000_000), open = Date().timeIntervalSince(t0); var buf = [CChar](repeating: 0, count: 65536), got = 0, first = 0.0
+                _ = s.seek(from); let t1 = Date(); while true { let r = s.read(&buf, 65536); if r <= 0 { break }; if got == 0 { first = Date().timeIntervalSince(t1) }; got += Int(r) }
+                let mine = Date().timeIntervalSince(t1); s.close(); try? await Task.sleep(for: .seconds(4))
+                var q = URLRequest(url: u); q.setValue("bytes=\(from)-", forHTTPHeaderField: "Range"); q.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent")
+                let c = URLSession(configuration: .ephemeral), t2 = Date(), d = try? await c.data(for: q); let plain = Date().timeIntervalSince(t2); c.invalidateAndCancel()
+                return String(format: "open=%.1fs app: %dKB in %.1fs (first %.1fs) | plain: %dKB in %.1fs", open, got / 1024, mine, first, (d?.0.count ?? 0) / 1024, plain)
+            }.value
         case "exts": return Dictionary(grouping: m.movies, by: { $0.ext.lowercased() }).map { "\($0.key)=\($0.value.count)" }.sorted().joined(separator: ",")
         case "dlStart":
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
@@ -138,8 +149,9 @@ import UserNotifications
     private static func scan(_ pass: String) -> String {
         let enc = pass.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? pass
         let path = pass.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? pass
+        let pathTwice = path.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? path
         let twice = enc.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? enc
-        let needles = Set([pass, enc, path, twice, pass.replacingOccurrences(of: "/", with: "\\/"), Data(pass.utf8).base64EncodedString()]).flatMap { [Data($0.utf8), $0.data(using: .utf16LittleEndian)!] }
+        let needles = Set([pass, enc, path, pathTwice, twice, pass.replacingOccurrences(of: "/", with: "\\/"), Data(pass.utf8).base64EncodedString()]).flatMap { [Data($0.utf8), $0.data(using: .utf16LittleEndian)!] }
         UserDefaults.standard.synchronize()
         var hit: [String] = [], n = 0
         let home = URL(fileURLWithPath: NSHomeDirectory())

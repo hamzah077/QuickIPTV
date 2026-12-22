@@ -125,8 +125,8 @@ final class MPVEngine {
         guard let m = mpv_create() else { mark(nil); return false }
         mpv = m
         try? FileManager.default.removeItem(atPath: Self.logPath)
-        opt("log-file", Self.logPath)
-        opt("msg-level", "all=warn,cplayer=no,stream=no,ffmpeg=no,demux=no,lavf=no")      // الأخطاء بس، وبدون الأقسام اللي تكتب رابط البث (فيه كلمة المرور)
+        // (log-file يكتب كل شي ومعه رابط البث كامل مهما كان مستوى السجل = كلمة المرور بملف. الحين ناخذ التحذيرات بس وننقص منها الروابط)
+        opt("msg-level", "all=warn")                 // السجل للأخطاء بس (أخف)
         // شيدرات العرض تنحفظ: أول تشغيل بس يجهزها، بعدها يفتح على طول
         let cache = (NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()) + "/mpv-shaders"
         try? FileManager.default.createDirectory(atPath: cache, withIntermediateDirectories: true)
@@ -141,6 +141,7 @@ final class MPVEngine {
         opt("ao", "audiounit")
         for (k, v) in MPVOptions.common { opt(k, v) }
         guard mpv_initialize(m) >= 0 else { mpv_terminate_destroy(m); mpv = nil; mark(nil); return false }
+        mpv_request_log_messages(m, "warn")
         MPVStreamProtocol.register(m)            // urrox:// = التحميل المتوازي (أفلام وحلقات)
         // الحالة توصلنا من MPV بنفسه (على خيطه) — الواجهة ما تسأل وتنتظر أبدا.
         // (قبل: سؤال كل ربع ثانية من الخيط الرئيسي = يتعلق ثواني لما MPV مشغول بالفتح/تجهيز العرض)
@@ -161,6 +162,13 @@ final class MPVEngine {
         return true
     }
 
+    /// سطر تحذير بملف التشخيص (بدون أي رابط) — آخر سطوره تطلع لو MPV طيح التطبيق
+    nonisolated private static func log(_ s: String) {
+        let d = Data(LinkMask.scrub(s).utf8), u = URL(fileURLWithPath: logPath)
+        if let h = try? FileHandle(forWritingTo: u) { defer { try? h.close() }; if (try? h.seekToEnd()) ?? 0 < 100_000 { h.write(d) } }
+        else { try? d.write(to: u) }
+    }
+
     /// الأحداث بالخلفية: نهتم بنهاية الملف بس (خلص أو خطأ)
     nonisolated fileprivate func drain() {
         events.async { [weak self] in
@@ -179,6 +187,10 @@ final class MPVEngine {
                     }
                 }
                 if id == MPV_EVENT_START_FILE { self.state.begin() }
+                if id == MPV_EVENT_LOG_MESSAGE, let d = e.pointee.data {
+                    let l = d.assumingMemoryBound(to: mpv_event_log_message.self).pointee
+                    Self.log("[\(String(cString: l.prefix))] \(String(cString: l.text))")
+                }
                 if id == MPV_EVENT_FILE_LOADED {
                     let now = Date()
                     DispatchQueue.main.async { MainActor.assumeIsolated { self.loadedAt = now.timeIntervalSince(self.t0); self.loadedDate = now } }

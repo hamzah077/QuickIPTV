@@ -616,6 +616,7 @@ final class QATests: XCTestCase {
         }
         search("Sintel", open: "Sintel"); var play10: [Int] = []
         for _ in 0..<10 { play(); wait(20) { self.num("pos") > 0.5 }; closePlayer(); pause(1); play10.append(Int(num("mem"))) }; note("MEM playback x10 \(play10)")
+        play(); wait(20) { self.num("pos") > 0.5 }; var still: [Int] = []; for _ in 0..<10 { pause(1.4); still.append(Int(num("mem"))) }; note("MEM playing, no rotation x10 \(still)"); closePlayer(); pause(1)
         play(); wait(20) { self.num("pos") > 0.5 }; let r0 = srvNum("media"); var rot: [Int] = []
         for i in 0..<10 { XCUIDevice.shared.orientation = i % 2 == 0 ? .landscapeLeft : .portrait; pause(1.4); rot.append(Int(num("mem"))) }; note("MEM rotation x10 \(rot)")
         check(srvNum("media") - r0 <= 1, "١٠ تدويرات بدون إعادة فتح البث"); closePlayer(); tap(btn("رجوع"), 3); pause(1)
@@ -651,7 +652,7 @@ final class QATests: XCTestCase {
         launch(); ready(); note("contrast=\(flag("contrast"))"); pause(2); layout("ax-home", list: true); tab(2); layout("ax-movies"); tab(4); layout("ax-search")
         search("Sintel", open: "Sintel"); layout("ax-details", list: true); play(); wait(20) { self.num("pos") > 1 }; showControls(); layout("ax-player", list: true); pt(0.5, 0.2).tap(); pause(1)
         check(btn("إظهار أزرار التشغيل").exists || btn("إخفاء أزرار التشغيل").exists, "A23 زر إظهار الأزرار موجود لقارئ الشاشة"); closePlayer()
-        if #available(iOS 17, *) { tap(btn("رجوع"), 3); pause(1); do { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { i in self.note("AUDIT \(i.auditType.rawValue) \(i.compactDescription) | \(i.element?.label.prefix(30) ?? "")"); return true } } catch { note("AUDIT err \(error)") } }
+        if #available(iOS 17, *) { tap(btn("رجوع"), 3); pause(1); var nA = 0; defer { note("AUDIT issues=\(nA)") }; do { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { i in nA += 1; self.note("AUDIT \(i.auditType.rawValue) \(i.compactDescription) | \(i.element?.label.prefix(30) ?? "")"); return true } } catch { note("AUDIT err \(error)") } }
     }
 
     // MARK: 40 الحساب الفعلي: تشغيل واحد بكل مرة، وراحة بين كل تشغيل
@@ -682,6 +683,7 @@ final class QATests: XCTestCase {
             }
             if !ok { check(false, "\(what): ولا واحد من ٣ بدأ") }
         }
+        for n in [0, 2] { note("سرعة آخر الملف \(n): \(cmd("tailBench", "\(n)", 150))"); pause(4) }
         vod("فيلم mp4", "m", "mp4"); vod("فيلم mkv", "m", "mkv"); vod("حلقة", "s", "")
 
         var good = 0

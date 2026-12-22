@@ -676,9 +676,17 @@ private extension String {
 
 enum MPVStreamProtocol {
     static let scheme = "urrox"
-    /// الرابط اللي نعطيه MPV: urrox:// + الرابط الأصلي (مشفّر عشان ما يتخربط)
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var links: [(id: String, url: URL)] = []
+    /// الرابط اللي نعطيه MPV: urrox://رقم — الرابط الحقيقي (فيه بيانات الدخول) يبقى عندنا وما يطلع بأي سجل
     static func wrap(_ u: URL) -> String {
-        scheme + "://" + (u.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? u.absoluteString)
+        let id = UUID().uuidString
+        lock.withLock { links.append((id, u)); if links.count > 8 { links.removeFirst() } }
+        return scheme + "://" + id
+    }
+    static func link(_ uri: String) -> URL? {
+        let id = String(uri.dropFirst(scheme.count + 3))
+        return lock.withLock { links.last { $0.id == id }?.url }
     }
     static func register(_ m: OpaquePointer) {
         _ = mpv_stream_cb_add_ro(m, scheme, nil, mpvStreamOpen)
@@ -687,9 +695,7 @@ enum MPVStreamProtocol {
 
 private func mpvStreamOpen(_ ud: UnsafeMutableRawPointer?, _ uri: UnsafeMutablePointer<CChar>?, _ info: UnsafeMutablePointer<mpv_stream_cb_info>?) -> Int32 {
     guard let uri, let info else { return MPV_ERROR_LOADING_FAILED.rawValue }
-    let s = String(cString: uri)
-    let raw = String(s.dropFirst(MPVStreamProtocol.scheme.count + 3)).removingPercentEncoding ?? ""
-    guard let u = URL(string: raw) else { return MPV_ERROR_LOADING_FAILED.rawValue }
+    guard let u = MPVStreamProtocol.link(String(cString: uri)) else { return MPV_ERROR_LOADING_FAILED.rawValue }
     let st = PersistentStream.take(u)
     guard st.open() else {
         st.close()
