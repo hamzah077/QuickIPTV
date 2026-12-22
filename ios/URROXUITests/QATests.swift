@@ -655,6 +655,33 @@ final class QATests: XCTestCase {
         if #available(iOS 17, *) { tap(btn("رجوع"), 3); pause(1); var nA = 0; defer { note("AUDIT issues=\(nA)") }; do { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { i in nA += 1; self.note("AUDIT \(i.auditType.rawValue) \(i.compactDescription) | \(i.element?.label.prefix(30) ?? "")"); return true } } catch { note("AUDIT err \(error)") } }
     }
 
+    // MARK: 29 فحص الشكل بمدقق آبل على كل شاشة (تباين، قص، لمس، وصف) — نص فقط
+
+    func audit(_ screen: String) {
+        var out: [String: Int] = [:], ex: [String] = []
+        let kinds: [(XCUIAccessibilityAuditType, String)] = [(.contrast, "contrast"), (.textClipped, "clipped"), (.hitRegion, "hit"), (.sufficientElementDescription, "desc")]
+        for (t, n) in kinds {
+            do { try app.performAccessibilityAudit(for: t) { i in
+                out[n, default: 0] += 1
+                let f = i.element?.frame ?? .zero; if ex.count < 14 { ex.append("\(n):\(i.element?.label.prefix(24) ?? "-")[\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))]") }
+                return true
+            } } catch { out["err-" + n] = 1 }
+        }
+        note("AUDIT \(screen) \(out) \(ex)")
+    }
+    func test29_VisualAudit() {
+        launch(); ready(); pause(3); audit("home"); app.swipeUp(); pause(1.5); audit("home-shelves")
+        for (i, n) in [(1, "live"), (2, "movies"), (3, "series"), (4, "search")] { tab(i); pause(1.5); audit(n) }
+        tab(1); tap(btnHas("كل القنوات")); pause(1.5); audit("live-list"); tab(0)
+        app.swipeDown(); pause(0.5); app.swipeDown(); pause(1); tap(btn("الحساب والإعدادات")); pause(1.5); audit("settings"); layout("settings")
+        for (l, n) in [("سجل المشاهدة", "history"), ("التحميلات", "downloads"), ("النسخة الاحتياطية", "backup")] { if tap(btnHas(l), 3) { pause(1.2); audit(n); layout(n); app.navigationBars.buttons.firstMatch.tap(); pause(1) } }
+        app.terminate(); launch(); ready()
+        search("Sintel", open: "Sintel"); audit("movie"); app.swipeUp(); pause(1); audit("movie-2"); app.swipeDown(); app.swipeDown(); pause(1); if num("path") == 0 { search("Sintel", open: "Sintel") }
+        play(); wait(20) { self.num("pos") > 1 }; showControls(); audit("player"); closePlayer(); tap(btn("رجوع"), 3); pause(1.5)
+        search("Series 2", open: "Series 2"); audit("series-page"); app.swipeUp(); pause(1); audit("episodes")
+        check(app.state == .runningForeground, "فحص الشكل كمل")
+    }
+
     // MARK: 40 الحساب الفعلي: تشغيل واحد بكل مرة، وراحة بين كل تشغيل
 
     func test40_LiveAccount() throws {
