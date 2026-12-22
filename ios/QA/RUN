@@ -1,7 +1,7 @@
 # خطة التشغيل: أي تعديل هنا على فرع iphone-audit يشغل المحاكي (أجهزة بالتوازي)
 # BASE_SHARDS = أجهزة تبني نسخة سابقة (BASE_REF) عشان قياس «قبل». AX_x = إعدادات وصول. BG_x=1 = جلسة تحميل خلفية حقيقية. SAMPLE=1 = عينة مكدس
-RUN_ID=dismiss-1
-RUNNER=macos-15
+RUN_ID=dismiss-2
+RUNNER=macos-26
 BASE_SHARDS=
 BIG_A=test31_Dismiss,test10_Gestures,test27_MotionCost
 WARN=60
