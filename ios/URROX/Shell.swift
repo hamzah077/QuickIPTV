@@ -1154,7 +1154,7 @@ struct PhoneHomeTV: View {
                 if !i.meta.isEmpty { meta = i.meta }
                 plot = i.plot
             }
-            out.append(Feature(id: "v:\(v.isSeries ? "s" : "m"):\(v.id)", title: TMDB.displayName(v.name),
+            out.append(Feature(id: "v:\(v.isSeries ? "s" : "m"):\(v.id)", title: TMDB.title(v),
                                kicker: v.isSeries ? String(localized: "مسلسل جديد") : String(localized: "فيلم جديد"),
                                image: CachedImage.hiRes(image), vod: v, autoplayKey: v.isSeries ? nil : "movie:\(v.id)",
                                favKey: v.isSeries ? "series:\(v.id)" : "movie:\(v.id)", progress: nil, meta: meta, plot: plot))
@@ -1250,7 +1250,7 @@ struct PhoneHomeTV: View {
         .onChange(of: rankKey, initial: true) { top = topWatched }
         .task(id: "\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")") { await loadHeroInfo() }
         // بوسترات الإعلان من TMDB مباشرة (الرئيسية): ما تنتظر تفاصيل السيرفر
-        .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")") {
+        .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")|\(TMDBChanges.shared.n)") {
             let all = features
             // بالترتيب (الأول أول): رابط البوستر من TMDB، وبعده تحميل الصورة نفسها بمقاس الإعلان (لما تقلب تطلع على طول)
             let px = max(pageW > 0 ? pageW : Screen.window.width, heroH) * Screen.scale * 1.6
@@ -1258,10 +1258,11 @@ struct PhoneHomeTV: View {
                 if Task.isCancelled { return }
                 let k = Self.infoKey(f.vod)
                 // شعار الاسم (يتحمل مع البوستر عشان يطلع على طول)
-                if TMDB.cachedLogo(f.vod) == nil, let l = await TMDB.logo(f.vod), let u = URL(string: l) {
+                if TMDB.cachedLogos(f.vod) == nil, let l = await TMDB.logos(f.vod)?.first, let u = URL(string: l) {
                     _ = await ImageStore.shared.load(u, px: TitleLogo<EmptyView>.px)
                 }
-                if let t = Self.tmdbHero[k], !t.isEmpty { continue }
+                // (تصحح رقم العمل = بوستره القديم يتبدل)
+                if let t = Self.tmdbHero[k], !t.isEmpty, t == (isPad ? TMDB.cachedBackdrop(f.vod) : TMDB.cachedPoster(f.vod)) { continue }
                 // الآيباد (عريض زي Apple TV): خلفية عريضة بدون كتابة — الآيفون: البوستر
                 let p = (isPad ? await TMDB.backdrop(f.vod) : await TMDB.poster(f.vod)) ?? ""          // ما لقى (أو النت فشل) = صورة السيرفر
                 if !p.isEmpty, let u = URL(string: p) { _ = await ImageStore.shared.load(u, px: px) }      // الصورة جاهزة قبل ما تنعرض
@@ -1355,7 +1356,7 @@ struct PhoneHomeTV: View {
                                 }
                                 .zoomSource("hero" + f[i].vod.id, zoomNS)
                                 .accessibilityElement()
-                                .accessibilityLabel(Text(verbatim: TMDB.displayName(f[i].vod.name)))
+                                .accessibilityLabel(Text(verbatim: TMDB.title(f[i].vod)))
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityAction { DetailsNav.open(f[i].vod) }
                         }
@@ -2075,14 +2076,15 @@ struct TitleLogo<F: View>: View {
     var h: CGFloat = 96
     var alignLeading = false
     @ViewBuilder var fallback: () -> F
-    @State private var logo: String?
+    @State private var logo: [String]?
+    @State private var broken = false
     static var px: CGFloat { 300 * 3 }
 
     var body: some View {
-        let l = logo ?? TMDB.cachedLogo(vod)
+        let l = logo ?? TMDB.cachedLogos(vod)
         Group {
-            if let l, !l.isEmpty {
-                Poster(url: l, radius: 0, contentMode: .fit, placeholder: false, align: alignLeading ? .leading : .center)
+            if let u = l?.first, !broken {
+                Poster(url: u, radius: 0, contentMode: .fit, placeholder: false, fallbacks: Array((l ?? []).dropFirst()), onFail: { broken = true }, align: alignLeading ? .leading : .center)
                     .frame(width: maxW, height: h)
                     .shadow(color: .black.opacity(0.35), radius: 10, y: 2)
                     .accessibilityLabel(title)
@@ -2091,15 +2093,16 @@ struct TitleLogo<F: View>: View {
                 fallback().opacity(l == nil ? 0 : 1)
             }
         }
-        .task(id: vod.id) {
-            if let c = TMDB.cachedLogo(vod) { logo = c; return }
+        .task(id: "\(vod.isSeries)|\(vod.id)|\(TMDBChanges.shared.n)") {
+            broken = false
+            if let c = TMDB.cachedLogos(vod) { logo = c }          // يطلع على طول، والتأكد تحت (سجل قديم أو ناقص)
             // nil = الطلب فشل (نت/ازدحام/انلغى) مو «ما فيه شعار» — نعيد المحاولة بدل ما نعرض الاسم كتابة (كان يتغير مع كل فتحة)
             for n in 0..<4 {
                 if Task.isCancelled { return }
-                if let r = await TMDB.logo(vod) { withAnimation(.calm(.smooth(duration: 0.45))) { logo = r }; return }
+                if let r = await TMDB.logos(vod) { if r != logo { withAnimation(.calm(.smooth(duration: 0.45))) { logo = r; broken = false } }; return }
                 try? await Task.sleep(for: .seconds(1.2 * Double(n + 1)))
             }
-            if !Task.isCancelled { withAnimation(.calm(.smooth(duration: 0.45))) { logo = "" } }
+            if !Task.isCancelled { withAnimation(.calm(.smooth(duration: 0.45))) { logo = logo ?? [] } }
         }
     }
 }

@@ -73,6 +73,19 @@ struct Vod: Identifiable, Hashable, Codable {
     let added: Int
     /// النوع (أكشن، دراما…) لو السيرفر يرسله بالقائمة (المسلسلات عادة)
     var genre: String? = nil
+    /// من قائمة السيرفر لو أرسلها (اختيارية: المكتبات المحفوظة من قبل تنفتح عادي)
+    var tmdb: String? = nil
+    var year: String? = nil
+    var original: String? = nil
+
+    /// رقم TMDB مو stream_id ولا series_id: حقوله لحالها، والصفر والفاضي = ما أرسله
+    mutating func meta(_ o: [String: Any]) {
+        func first(_ ks: [String]) -> String? { ks.lazy.map { o.str($0).trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty && $0 != "0" && $0.lowercased() != "null" } }
+        tmdb = first(["tmdb", "tmdb_id"]).flatMap { Int($0) ?? Double($0).flatMap { Int(exactly: $0) } }.flatMap { $0 > 0 ? String($0) : nil }
+        year = first(isSeries ? ["releaseDate", "releasedate", "release_date", "year"] : ["year", "releasedate", "releaseDate", "release_date"])
+            .map { String($0.prefix(4)) }.flatMap { Int($0).map { (1880...2100).contains($0) } == true ? $0 : nil }
+        original = first(["original_name", "original_title", "o_name"]).flatMap { $0 == name ? nil : $0 }
+    }
 }
 
 struct Episode: Identifiable, Hashable {
@@ -84,6 +97,8 @@ struct Episode: Identifiable, Hashable {
     let plot: String
     let image: String
     let duration: String
+    /// صور ثانية للحلقة نفسها من السيرفر (احتياط)
+    var more: [String] = []
 }
 
 struct EpgItem: Identifiable, Hashable {

@@ -941,8 +941,13 @@ struct DetailsView: View {
     /// نزلت بالصفحة والمحتوى غطى البوستر/التيزر: التيزر يختفي وصوته يوقف، ويرجع لما ترجع فوق
     @State private var heroCovered = false
     @AppStorage("heroTrailer") private var heroTrailerOn = true
-    /// شعار اسم الفيلم من TMDB (نفس تصميم الاسم بالفيلم): nil = ينتظر، "" = ما فيه (الاسم كتابة)
-    @State private var logoURL: String?
+    /// شعار اسم الفيلم من TMDB (نفس تصميم الاسم بالفيلم)
+    /// بالترتيب: الأول الأنسب والباقي احتياط. nil = ينتظر، فاضية = ما فيه (الاسم كتابة)
+    @State private var logos: [String]?
+    /// كل الشعارات ما تحملت: كتابة
+    @State private var logoBroken = false
+    /// رقم TMDB اللي الصفحة مبنية عليه (٠ = لسا). تصحح الرقم = الطاقم والحلقات والصور تنعاد
+    @State private var metaID = 0
     /// الآيباد: خلفية TMDB العريضة بدون كتابة — nil = ينتظر، "" = ما فيه
     @State private var padBackdrop: String?
     /// الآيباد: عرض الصفحة الفعلي (يصغر لما تنفتح القائمة الجانبية) — الإعلان يتقاس عليه
@@ -1049,11 +1054,18 @@ struct DetailsView: View {
         }
         .onChange(of: season) { _, _ in if loaded { saveCache() } }
         // حلقات الموسم من TMDB (الصور والوصف) — كل ما تغير الموسم
-        .task(id: "tmse|\(season)|\(vod.isSeries)") {
+        // (الرقم جزء من المهمة: وصل رقم أصح من السيرفر = تنلغي وتبدأ بالصح)
+        .task(id: "tmse|\(vod.id)|\(season)|\(metaID)|\(vod.isSeries)|\(AppLang.isArabic)") {
             guard vod.isSeries, tmSeasons[season] == nil else { return }
-            let n = season
-            let m = await TMDB.season(vod, n)
-            if !m.isEmpty { withAnimation(.calm(.smooth(duration: 0.45))) { tmSeasons[n] = m } }
+            let n = season, id = metaID
+            for i in 0..<4 {
+                if let m = await TMDB.seasonOrFail(vod, n) {
+                    if !Task.isCancelled, id == metaID, !m.isEmpty { withAnimation(.calm(.smooth(duration: 0.45))) { tmSeasons[n] = m } }
+                    return
+                }
+                try? await Task.sleep(for: .seconds(1.5 * Double(i + 1)))          // فشل مؤقت
+                if Task.isCancelled { return }
+            }
         }
     }
 
@@ -1130,7 +1142,7 @@ struct DetailsView: View {
             _ = await ImageStore.shared.load(u, px: W * 1.5 * sc * 1.6)
         }
         let logo = Task { () -> Void in
-            guard let l = await TMDB.logo(vod), !l.isEmpty, let u = CachedImage.imageURL(l) else { return }
+            guard let l = await TMDB.logos(vod)?.first, let u = CachedImage.imageURL(l) else { return }
             _ = await ImageStore.shared.load(u, px: max(min(W * 0.72, 320), 100) * sc)
         }
         let waitBoth = Task { await poster.value; await logo.value }
@@ -1313,15 +1325,15 @@ struct DetailsView: View {
 
     /// الآيباد: اسم الفيلم بتصميمه بالبداية (وإذا ما فيه = كتابة)
     @ViewBuilder private func padTitleArt(compact: Bool = false) -> some View {
-        let logo = logoURL ?? TMDB.cachedLogo(vod)
-        if let logo, !logo.isEmpty {
-            Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false, align: .center)
+        let logo = logos ?? TMDB.cachedLogos(vod)
+        if let logo, let l = logo.first, !logoBroken {
+            Poster(url: l, radius: 0, contentMode: .fit, placeholder: false, fallbacks: Array(logo.dropFirst()), onFail: { logoBroken = true }, align: .center)
                 .frame(width: compact ? 240 : 360, height: compact ? 64 : 110)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
                 .accessibilityLabel(vod.name)
                 .transition(.opacity)
         } else {
-            Text(TMDB.displayName(vod.name)).font(.system(size: compact ? 30 : 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
+            Text(TMDB.title(vod)).font(.system(size: compact ? 30 : 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
                 .opacity(logo == nil ? 0 : 1)
         }
@@ -1424,16 +1436,16 @@ struct DetailsView: View {
 
     /// اسم الفيلم: شعاره من TMDB (نفس تصميمه بالفيلم) — وإذا ما فيه = كتابة
     @ViewBuilder private func titleArt(_ W: CGFloat) -> some View {
-        let logo = logoURL ?? TMDB.cachedLogo(vod)
-        if let logo, !logo.isEmpty {
-            Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false)
+        let logo = logos ?? TMDB.cachedLogos(vod)
+        if let logo, let l = logo.first, !logoBroken {
+            Poster(url: l, radius: 0, contentMode: .fit, placeholder: false, fallbacks: Array(logo.dropFirst()), onFail: { logoBroken = true })
                 .frame(width: min(W * 0.72, 320), height: 100)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(vod.name)
                 .transition(.opacity)
         } else {
-            Text(TMDB.displayName(vod.name))
+            Text(TMDB.title(vod))
                 .font(.system(size: 40, weight: .black))
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
@@ -1697,7 +1709,7 @@ struct DetailsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(String(localized: "حول"), chevron: false)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: TMDB.displayName(vod.name)).font(.title3.weight(.semibold))
+                    Text(verbatim: TMDB.title(vod)).font(.title3.weight(.semibold))
                     if !extra.allGenres.isEmpty {
                         Text(verbatim: extra.allGenres.uppercased()).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
@@ -1785,7 +1797,7 @@ struct DetailsView: View {
                             phoneHeader          // الآيفون: العنوان بالنص وزر تشغيل عريض (أسلوب Apple TV)
                         } else {
                         if !metaLine.isEmpty { Text(metaLine).font(.subheadline).foregroundStyle(Theme.muted) }
-                        Text(TMDB.displayName(vod.name)).font(.title.weight(.bold))
+                        Text(TMDB.title(vod)).font(.title.weight(.bold))
                         actions
                         }
                         if !plot.isEmpty {
@@ -1826,7 +1838,7 @@ struct DetailsView: View {
                 // أسلوب Apple TV: بدون بوستر جانبي — العنوان والمعلومات بالنص، وتحتها زر تشغيل عريض والأزرار
                 HStack(spacing: 0) {
                     VStack(alignment: .center, spacing: 14) {
-                        Text(TMDB.displayName(vod.name)).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
+                        Text(TMDB.title(vod)).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
                             .multilineTextAlignment(.center)
                         padMetaRow
                         Button { startPrimary() } label: {
@@ -1931,7 +1943,7 @@ struct DetailsView: View {
     /// الآيفون (أسلوب Apple TV): الاسم والمعلومات بالنص، تحتها زر تشغيل عريض، وتحته الأزرار الثانية
     private var phoneHeader: some View {
         VStack(spacing: 10) {
-            Text(TMDB.displayName(vod.name)).font(.title.weight(.bold)).multilineTextAlignment(.center).lineLimit(3)
+            Text(TMDB.title(vod)).font(.title.weight(.bold)).multilineTextAlignment(.center).lineLimit(3)
             if !metaLine.isEmpty {
                 Text(metaLine).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }
@@ -2107,6 +2119,12 @@ struct DetailsView: View {
         if isPad { episodeTilePad(e, frontier: frontier) } else { episodeCard(e, frontier: frontier) }
     }
 
+    /// صور الحلقة بالترتيب: لقطتها من TMDB ← من السيرفر ← صور ثانية لها ← خلفية المسلسل ← بوستره. اللي ما تتحمل نتخطاها
+    private func episodePictures(_ e: Episode, _ tm: TMDBEpisode?) -> [String] {
+        let bd = TMDB.cachedBackdrop(vod).map { $0.replacingOccurrences(of: "/t/p/original/", with: "/t/p/w780/") } ?? ""
+        return ([tm?.still ?? "", e.image] + e.more + [bd, backdropURL, bigPoster, vod.icon]).filter { !$0.isEmpty }
+    }
+
     /// الآيفون (أسلوب Apple TV): بطاقة كبيرة — اللقطة فوق وتذوب بخلفية مغبشة منها، تحتها «EPISODE N» والعنوان والقصة، وآخرها ▶ المدة و«···»
     private func episodeCard(_ e: Episode, frontier: String?) -> some View {
         let k = "ep:\(e.id)"
@@ -2117,14 +2135,14 @@ struct DetailsView: View {
         let plot = e.plot.isEmpty ? (tm?.overview ?? "") : e.plot
         let title = e.title.isEmpty || e.title.lowercased().contains("episode") ? (tm?.name.isEmpty == false ? tm!.name : e.title) : e.title
         let dur = !e.duration.isEmpty ? e.duration : ((tm?.runtime ?? 0) > 0 ? String(localized: "\(tm!.runtime) د") : "")
-        let still = tm?.still.isEmpty == false ? tm!.still : (e.image.isEmpty ? vod.icon : e.image)
+        let pics = episodePictures(e, tm), still = pics.first ?? "", rest = Array(pics.dropFirst())
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return Button { TapOrigin.rect = TapOrigin.episodes[e.id]; playEpisode(e) } label: {
             ZStack(alignment: .top) {
                 // خلفية مغبشة من اللقطة نفسها + تغميق
-                SoftBackdrop(url: still, strength: 26).overlay(Color.black.opacity(0.5))
+                SoftBackdrop(url: still, strength: 26, fallbacks: rest).overlay(Color.black.opacity(0.5))
                 // اللقطة الواضحة فوق وتذوب لتحت
-                Poster(url: still, radius: 0).frame(height: 150)
+                Poster(url: still, radius: 0, fallbacks: rest).frame(height: 150)
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                 VStack(alignment: .leading, spacing: 5) {
                     Spacer(minLength: 128)
@@ -2179,6 +2197,7 @@ struct DetailsView: View {
         let plot = e.plot.isEmpty ? (tm?.overview ?? "") : e.plot
         let title = e.title.isEmpty || e.title.lowercased().contains("episode") ? (tm?.name.isEmpty == false ? tm!.name : e.title) : e.title
         let dur = !e.duration.isEmpty ? e.duration : ((tm?.runtime ?? 0) > 0 ? String(localized: "\(tm!.runtime) د") : "")
+        let pics = episodePictures(e, tm)
         let isNew: Bool = {
             guard let a = tm?.air, let d = Self.airFmt.date(from: a) else { return false }
             return d <= Date() && Date().timeIntervalSince(d) < 14 * 86400
@@ -2186,7 +2205,7 @@ struct DetailsView: View {
         return Button { TapOrigin.rect = TapOrigin.episodes[e.id]; playEpisode(e) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Color.clear.aspectRatio(16 / 9, contentMode: .fit)
-                    .overlay { Poster(url: tm?.still.isEmpty == false ? tm!.still : (e.image.isEmpty ? vod.icon : e.image), radius: 12) }
+                    .overlay { Poster(url: pics.first ?? "", radius: 12, fallbacks: Array(pics.dropFirst())) }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TapOrigin.episodes[e.id] = $0 }
                     .overlay(alignment: .topLeading) {
                         Text(verbatim: "\(e.num)").font(.caption.weight(.bold)).foregroundStyle(.white)
@@ -2335,6 +2354,54 @@ struct DetailsView: View {
         if left > 0 { try? await Task.sleep(for: .seconds(left)) }
     }
 
+    /// يجيب صور العمل وشعاره ويحطها. ينادى مرتين: على طول، وبعد ما توصل تفاصيل السيرفر.
+    /// المصدر واحد (سجل العمل بـ TMDB): أي طلب قديم يخلص متأخر يقرا السجل الأخير، فما يرجع شي غلط فوق الصح
+    private func refreshMeta(_ info: [String: Any]?) async {
+        for n in 0..<4 {
+            let r = await TMDB.art(vod, info: info)
+            if Task.isCancelled { return }
+            applyMeta(final: r != nil)
+            if r != nil { break }
+            try? await Task.sleep(for: .seconds(1.2 * Double(n + 1)))          // فشل مؤقت (مو «ما فيه»)
+        }
+        applyMeta(final: true)
+    }
+
+    private func applyMeta(final: Bool) {
+        let r = TMDB.record(vod)
+        withAnimation(.calm(.smooth(duration: 0.45))) {
+            if let r, r.id > 0 {
+                let l = TMDB.cachedLogos(vod) ?? (final ? [] : nil)
+                if l != logos { logos = l; logoBroken = false }
+                if r.poster != tmdbPoster, !r.poster.isEmpty || r.artAt != nil { tmdbPoster = r.poster }
+                if isPad, !r.backdrop.isEmpty || final, r.backdrop != padBackdrop { padBackdrop = r.backdrop }
+            } else if final {
+                if logos == nil { logos = [] }
+                if isPad, padBackdrop == nil { padBackdrop = "" }
+            }
+            if final { tmdbDone = true }
+        }
+        guard let r, r.id > 0, r.id != metaID else { return }
+        // أول رقم، أو رقم أصح: التفاصيل المبنية على القديم تنشال
+        if metaID != 0 { tmSeasons = [:]; tmPlot = nil }
+        metaID = r.id
+        Task { await loadExtras(r.id) }
+    }
+
+    /// الطاقم والمقاطع والسلسلة والقصة من TMDB
+    private func loadExtras(_ id: Int) async {
+        async let c = TMDB.credits(vod)
+        async let v = TMDB.videos(vod)
+        async let col = TMDB.collection(vod)
+        async let ov = TMDB.overview(vod)
+        let (cc, vv, co, o) = await (c, v, col, ov)
+        guard id == metaID else { return }          // تصحح الرقم والطلب شغال
+        withAnimation(.calm(.smooth(duration: 0.45))) {
+            tmCast = cc; tmVideos = vv; tmCollection = co
+            if let o { tmPlot = o; plot = o }
+        }
+    }
+
     private func load() async {
         if !didLoad {
             if let c = Self.infoCache[key] { genres = c.genres; year = c.year; duration = c.duration; rating = c.rating }
@@ -2343,31 +2410,8 @@ struct DetailsView: View {
         guard let api = model.api, !didLoad else { return }
         didLoad = true
         infoFailed = false
-        Task {
-            async let c = TMDB.credits(vod)
-            async let v = TMDB.videos(vod)
-            async let col = TMDB.collection(vod)
-            async let ov = TMDB.overview(vod)
-            let (cc, vv, co, o) = await (c, v, col, ov)
-            withAnimation(.calm(.smooth(duration: 0.45))) {
-                tmCast = cc; tmVideos = vv; tmCollection = co
-                if let o { tmPlot = o; plot = o }
-            }
-        }
-        if isPad, padBackdrop == nil { Task { let b = await TMDB.backdrop(vod) ?? ""; withAnimation(.calm(.smooth(duration: 0.54))) { padBackdrop = b } } }
-        // شعار اسم الفيلم من TMDB
-        if logoURL == nil { Task {
-            // nil = فشل الطلب (مو «ما فيه شعار»): نعيد المحاولة قبل ما نعرض الاسم كتابة
-            for n in 0..<4 {
-                if let l = await TMDB.logo(vod) { withAnimation(.calm(.smooth(duration: 0.45))) { logoURL = l }; return }
-                try? await Task.sleep(for: .seconds(1.2 * Double(n + 1)))
-            }
-            withAnimation(.calm(.smooth(duration: 0.45))) { logoURL = "" }
-        } }
-        // البوستر الكبير من TMDB على طول (ما ينتظر تفاصيل السيرفر)
-        if tmdbPoster.isEmpty && !tmdbDone {
-            Task { if let p = await TMDB.poster(vod) { tmdbPoster = p }; tmdbDone = true }
-        }
+        // الصور والشعار والتفاصيل من TMDB على طول باللي نعرفه (ما تنتظر تفاصيل السيرفر)
+        Task { await refreshMeta(nil) }
         if loaded {
             if !vod.isSeries, let r = movieRequest() { ParallelStream.prewarm(r.url) }
             if vod.isSeries, let e = resumeEpisode()?.0, let r = episodeRequest(e) { ParallelStream.prewarm(r.url) }
@@ -2385,7 +2429,7 @@ struct DetailsView: View {
                 plot = info.str("plot")
                 if let t = tmPlot { plot = t }      // القصة بلغة التطبيق (TMDB) لها الأولوية
                 bigPoster = PhoneHomeTV.bigPoster(info)
-                if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod, info: info) { tmdbPoster = p } } }      // ما لقى بالاسم: برقم TMDB من السيرفر
+                Task { await refreshMeta(info) }          // رقم TMDB والسنة من السيرفر: لو أصح من بحثنا يتبدل كل شي
                 let srvTrailer = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
                 Task { let l = await TMDB.trailerList(vod, info: info, server: srvTrailer); if !l.isEmpty { trailer = l; Self.trailers[key] = l } }
                 backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
@@ -2402,7 +2446,7 @@ struct DetailsView: View {
             plot = info.str("plot").isEmpty ? info.str("description") : info.str("plot")
             if let t = tmPlot { plot = t }      // القصة بلغة التطبيق (TMDB) لها الأولوية
             bigPoster = PhoneHomeTV.bigPoster(info)
-            if tmdbPoster.isEmpty { Task { if let p = await TMDB.poster(vod, info: info) { tmdbPoster = p } } }          // ما لقى بالاسم: برقم TMDB من السيرفر
+            Task { await refreshMeta(info) }          // رقم TMDB والسنة من السيرفر: لو أصح من بحثنا يتبدل كل شي
             let srvTrailer = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
             Task { let l = await TMDB.trailerList(vod, info: info, server: srvTrailer); if !l.isEmpty { trailer = l; Self.trailers[key] = l } }
             backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
@@ -2889,7 +2933,7 @@ private struct SearchRow: View {
 
     private var key: String { (vod.isSeries ? "series:" : "movie:") + vod.id }
     private var meta: String {
-        let year = TMDB.clean(vod.name).1
+        let year = TMDB.clean(vod.name).1 ?? vod.year
         return [vod.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), genre, year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -2900,7 +2944,7 @@ private struct SearchRow: View {
                     VodPoster(vod: vod, radius: 6).frame(width: 44, height: 66)
                         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(TMDB.clean(vod.name).0).font(.body).lineLimit(1)
+                        Text(TMDB.displayName(vod.name)).font(.body).lineLimit(1)
                         Text(meta).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)

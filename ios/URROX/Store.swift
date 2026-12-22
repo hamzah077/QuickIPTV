@@ -155,6 +155,7 @@ final class AppModel {
         if historySave != nil { flushHistory() }
         currentId = a.id
         UserDefaults.standard.set(currentId, forKey: "current")
+        TMDB.use(server: Xtream.normalize(a.server))          // محفوظ الصور لكل مزود لحاله
         api = Xtream(a)
         historyOwner = a.id
         history = (Persist.load("history:\(a.id)") ?? [HistoryItem]()).map { var h = $0; h.url = LinkMask.show(h.url, accounts, fallback: a); return h }

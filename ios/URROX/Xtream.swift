@@ -214,17 +214,19 @@ final class Xtream: @unchecked Sendable {
         try await list(series ? "get_series_categories" : "get_vod_categories").map { Category(id: $0.str("category_id"), name: $0.str("category_name")) }.uniqued()
     }
     func movies(progress: Progress? = nil) async throws -> [Vod] {
-        try await list("get_vod_streams", progress: progress).map {
-            Vod(id: $0.str("stream_id"), name: $0.str("name"), icon: $0.str("stream_icon"), categoryId: $0.str("category_id"),
-                ext: $0.str("container_extension").isEmpty ? "mp4" : $0.str("container_extension"), rating: $0.str("rating"),
-                isSeries: false, added: $0.int("added"), genre: $0.str("genre").isEmpty ? nil : $0.str("genre"))
+        try await list("get_vod_streams", progress: progress).map { (o: [String: Any]) -> Vod in
+            var v = Vod(id: o.str("stream_id"), name: o.str("name"), icon: o.str("stream_icon"), categoryId: o.str("category_id"),
+                ext: o.str("container_extension").isEmpty ? "mp4" : o.str("container_extension"), rating: o.str("rating"),
+                isSeries: false, added: o.int("added"), genre: o.str("genre").isEmpty ? nil : o.str("genre"))
+            v.meta(o); return v
         }.uniqued()
     }
     func series(progress: Progress? = nil) async throws -> [Vod] {
-        try await list("get_series", progress: progress).map {
-            Vod(id: $0.str("series_id"), name: $0.str("name"), icon: $0.str("cover"), categoryId: $0.str("category_id"),
-                ext: "", rating: $0.str("rating"), isSeries: true, added: $0.int("last_modified"),
-                genre: $0.str("genre").isEmpty ? nil : $0.str("genre"))
+        try await list("get_series", progress: progress).map { (o: [String: Any]) -> Vod in
+            var v = Vod(id: o.str("series_id"), name: o.str("name"), icon: o.str("cover"), categoryId: o.str("category_id"),
+                ext: "", rating: o.str("rating"), isSeries: true, added: o.int("last_modified"),
+                genre: o.str("genre").isEmpty ? nil : o.str("genre"))
+            v.meta(o); return v
         }.uniqued()
     }
 
@@ -260,6 +262,14 @@ final class Xtream: @unchecked Sendable {
         return r
     }
 
+    /// رابط صورة صالح من السيرفر (نص أو قائمة). "/abc.jpg" = مسار TMDB
+    static func picture(_ x: Any?) -> String? {
+        let s = ((x as? String) ?? (x as? [Any])?.first as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("//") { return "https:" + s }
+        if s.hasPrefix("/"), s.range(of: #"^/[A-Za-z0-9]{12,}\.(jpg|jpeg|png|webp)$"#, options: [.regularExpression, .caseInsensitive]) != nil { return "https://image.tmdb.org/t/p/w780" + s }
+        return s.lowercased().hasPrefix("http") && CachedImage.imageURL(s) != nil ? s : nil
+    }
+
     private func fetchSeriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
         guard let o = try await api("get_series_info", ["series_id": id]) as? [String: Any] else { return ([:], [:]) }
         let info = o["info"] as? [String: Any] ?? [:]
@@ -268,10 +278,13 @@ final class Xtream: @unchecked Sendable {
             for e in arr {
                 let inf = e["info"] as? [String: Any] ?? [:]
                 let s = e.int("season") > 0 ? e.int("season") : season
+                // السيرفر ما أرسل رقم الحلقة؟ من اسمها (S01E05 / الحلقة 5) — مو من ترتيبها
+                let num = e.int("episode_num") > 0 ? e.int("episode_num") : TitleMatch.episodeNumber(e.str("title")) ?? 0
+                let pics = [inf["movie_image"], inf["still_path"], inf["cover_big"], inf["cover"], inf["thumbnail"], inf["image"], e["movie_image"], e["cover"], e["still_path"]].compactMap { Self.picture($0) }
                 out[s, default: []].append(Episode(
-                    id: e.str("id"), season: s, num: e.int("episode_num"), title: e.str("title"),
+                    id: e.str("id"), season: s, num: num, title: e.str("title"),
                     ext: e.str("container_extension").isEmpty ? "mp4" : e.str("container_extension"),
-                    plot: inf.str("plot"), image: inf.str("movie_image"), duration: inf.str("duration")))
+                    plot: inf.str("plot"), image: pics.first ?? "", duration: inf.str("duration"), more: Array(pics.dropFirst())))
             }
         }
         if let eps = o["episodes"] as? [String: Any] {

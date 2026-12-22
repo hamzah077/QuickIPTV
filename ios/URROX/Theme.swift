@@ -93,6 +93,10 @@ struct Poster: View {
     var contentMode: ContentMode = .fill
     /// false = شفاف لين تتحمل (طبقة فوق صورة ثانية: ما يطلع رمادي بينهم)
     var placeholder = true
+    /// لو الأولى ما تحملت أو خربانة: اللي بعدها بالترتيب
+    var fallbacks: [String] = []
+    /// ولا وحدة اشتغلت
+    var onFail: (() -> Void)? = nil
     /// مكان الصورة داخل الإطار (fit): بالنص، أو بالبداية (شعار الاسم بالآيباد)
     var align: Alignment = .center
 
@@ -101,7 +105,7 @@ struct Poster: View {
         Color.clear
             .overlay {
                 GeometryReader { g in
-                    CachedImage(url: url, size: g.size, contentMode: contentMode, placeholder: placeholder, align: align)
+                    CachedImage(url: url, size: g.size, contentMode: contentMode, placeholder: placeholder, fallbacks: fallbacks, onFail: onFail, align: align)
                 }
                 // الصورة المعباة تطلع برا الإطار (مقصوصة بالشكل بس): كانت تسرق اللمس من البوستر اللي جنبها
                 .allowsHitTesting(false)
@@ -259,6 +263,15 @@ final class ImageStore: @unchecked Sendable {
     func qaPurge() { mem.removeAllObjects() }
     #endif
 
+    /// روابط ثابت إنها خربانة (404 أو ملف مو صورة): نتخطاها نص ساعة. انقطاع النت ما ينحسب
+    private var broken: [String: Date] = [:]
+    func isBroken(_ url: String) -> Bool { lock.withLock { broken[url].map { Date().timeIntervalSince($0) < 1800 } ?? false } }
+    private func markBroken(_ u: URL, _ why: String) {
+        lock.withLock { if broken.count > 500 { broken = [:] }; broken[u.absoluteString] = Date() }
+        session.configuration.urlCache?.removeCachedResponse(for: URLRequest(url: u))
+        TMDB.log("image failed: \(why) \(u.host == "image.tmdb.org" ? u.path : "server image")")
+    }
+
     func cached(_ key: String) -> UIImage? { mem.object(forKey: key as NSString) }
 
     func load(_ url: URL, px: CGFloat) async -> UIImage? {
@@ -270,12 +283,12 @@ final class ImageStore: @unchecked Sendable {
             guard let (data, resp) = try? await session.data(from: url) else { return nil }
             if let c = (resp as? HTTPURLResponse)?.statusCode, c >= 400 {
                 // خطأ مؤقت من السيرفر ما ينحفظ (الكاش يرجع المحفوظ دايم = الصورة ما كانت ترجع أبدا)
-                session.configuration.urlCache?.removeCachedResponse(for: URLRequest(url: url))
+                self.markBroken(url, "http \(c)")
                 return nil
             }
             // تصغير وقت الفك نفسه: بوستر TMDB الأصلي (٢٠٠٠×٣٠٠٠) كان ينفك كامل بالذاكرة (~٢٤ ميقا للصورة) وبعدها يتصغر
             if let small = Self.downsample(data, px: px) { return small }
-            guard let img = UIImage(data: data) else { return nil }
+            guard let img = UIImage(data: data) else { self.markBroken(url, "decode"); return nil }
             let scale = px / max(img.size.width, img.size.height)
             let out = scale < 1 ? (await img.byPreparingThumbnail(ofSize: CGSize(width: img.size.width * scale, height: img.size.height * scale)) ?? img)
                                 : (await img.byPreparingForDisplay() ?? img)
@@ -298,11 +311,12 @@ struct SoftBackdrop: View {
     /// نفس قيمة البلور القديم (بالنقاط على الشاشة الكاملة)
     var strength: CGFloat = 40
     var opaque = false
+    var fallbacks: [String] = []
     private let base: CGFloat = 80
     var body: some View {
         GeometryReader { g in
             let k = max(g.size.width, 1) / base
-            Poster(url: url, radius: 0)
+            Poster(url: url, radius: 0, fallbacks: fallbacks)
                 .frame(width: base, height: max(g.size.height / k, 1))
                 .blur(radius: strength / k, opaque: opaque)
                 .scaleEffect(k, anchor: .topLeading)
@@ -336,6 +350,8 @@ struct CachedImage: View {
     let size: CGSize
     var contentMode: ContentMode = .fill
     var placeholder = true
+    var fallbacks: [String] = []
+    var onFail: (() -> Void)? = nil
     var align: Alignment = .center
     @Environment(\.displayScale) private var scale
     @State private var img: UIImage?
@@ -345,11 +361,21 @@ struct CachedImage: View {
         let v = max(size.width, size.height) * scale * (contentMode == .fill ? 1.6 : 1)
         return v.isFinite ? min(max(v, 0), 8000) : 0          // مقاس غريب (لا نهائي) كان يطيح Int(px)
     }
-    private var key: String { "\(url)#\(Int(px))" }
+    /// روابط الصورة الظاهرة الحين: وصل رابط أحسن لنفس الشي (لقطة الحلقة بدل بوستر المسلسل) = القديمة تبقى لين يتحمل، بدون ومضة
+    @State private var shown: Set<String> = []
+    private var same: Bool { !fallbacks.isEmpty && !shown.isDisjoint(with: urls) }
+    /// أول رابط مو معروف إنه خربان
+    private var urls: [String] { var seen = Set<String>(); return ([url] + fallbacks).filter { !$0.isEmpty && seen.insert($0).inserted } }
+    private func key(_ u: String) -> String { "\(u)#\(Int(px))" }
+    private var key: String { fallbacks.isEmpty ? key(url) : urls.joined(separator: "|") + "#\(Int(px))" }
+    private var ready: UIImage? {
+        if fallbacks.isEmpty { return ImageStore.shared.cached(key) }
+        return urls.first { !ImageStore.shared.isBroken($0) }.flatMap { ImageStore.shared.cached(key($0)) }
+    }
 
     var body: some View {
         ZStack {
-            if let img = (imgKey == key ? img : nil) ?? ImageStore.shared.cached(key) {
+            if let img = (imgKey == key || same ? img : nil) ?? ready {
                 Image(uiImage: img).resizable().aspectRatio(contentMode: contentMode)
                     .frame(width: size.width, height: size.height, alignment: align)
             } else if placeholder {
@@ -360,13 +386,19 @@ struct CachedImage: View {
         }
         .frame(width: size.width, height: size.height)
         .task(id: key) {
-            if imgKey != key { img = nil; imgKey = key }
+            if imgKey != key { if !same { img = nil }; imgKey = key; shown = Set(urls) }
             // جاهزة بالكاش: نمسكها هنا كمان — لو الكاش فضى (ذاكرة) والبطاقة لسا ظاهرة كانت تصير رمادية
-            if let c = ImageStore.shared.cached(key) { if img == nil { img = c }; return }
-            guard size.width > 1, let u = Self.imageURL(url) else { return }
+            if let c = ready { if img == nil || !fallbacks.isEmpty { img = c }; return }
+            guard size.width > 1 else { return }
             let k = key
-            let loaded = await ImageStore.shared.load(u, px: px)
-            if !Task.isCancelled, k == imgKey { withAnimation(.calm(.easeOut(duration: 0.15))) { img = loaded } }
+            var loaded: UIImage?
+            for s in urls where !ImageStore.shared.isBroken(s) {
+                guard let u = Self.imageURL(s) else { continue }
+                loaded = await ImageStore.shared.load(u, px: px)
+                if loaded != nil || Task.isCancelled { break }
+            }
+            if loaded == nil, !Task.isCancelled, k == imgKey { onFail?() }
+            if !Task.isCancelled, k == imgKey { withAnimation(.calm(.easeOut(duration: 0.15))) { img = loaded ?? (fallbacks.isEmpty ? nil : img) } }
         }
     }
 }
