@@ -137,13 +137,13 @@ import UserNotifications
         case "rateBench":           // سرعة الملف: من أوله بدون Range، من أوله بـ Range، ومن نصه، وجزء محدد (٦ ثواني لكل واحد، ورا بعض)
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
             var o = [String]()
-            for r in [nil, "bytes=0-", "bytes=250000000-", "bytes=500000000-563999999"] as [String?] {
+            for r in ["bytes=700000000-731999999", "bytes=700000000-", "bytes=800000000-831999999", "bytes=900000000-", nil, "bytes=1000000000-1199999999", "bytes=0-31999999", "bytes=0-"] as [String?] {
                 var q = URLRequest(url: u); if let r { q.setValue(r, forHTTPHeaderField: "Range") }
                 let c = URLSession(configuration: .ephemeral), t0 = Date(); var n: Int64 = 0, code = 0, first = 0.0
                 let t = c.downloadTask(with: q); t.resume()
-                while Date().timeIntervalSince(t0) < 10 { try? await Task.sleep(for: .milliseconds(100)); n = t.countOfBytesReceived; code = (t.response as? HTTPURLResponse)?.statusCode ?? 0; if n > 0 && first == 0 { first = Date().timeIntervalSince(t0) }; if first > 0 && Date().timeIntervalSince(t0) - first > 6 { break } }
+                while Date().timeIntervalSince(t0) < 10 { try? await Task.sleep(for: .milliseconds(100)); n = t.countOfBytesReceived; code = (t.response as? HTTPURLResponse)?.statusCode ?? 0; if n > 0 && first == 0 { first = Date().timeIntervalSince(t0) }; if first > 0 && Date().timeIntervalSince(t0) - first > 5 || t.state == .completed { break } }
                 let d = max(0.1, Date().timeIntervalSince(t0) - first); t.cancel(); c.invalidateAndCancel()
-                o.append("\(r?.prefix(16) ?? "plain") \(code) first=\(String(format: "%.1f", first))s \(String(format: "%.1f", Double(n) / 1e6 / d))MB/s"); try? await Task.sleep(for: .seconds(4))
+                o.append("\(r?.dropFirst(6) ?? "plain") \(code) \(n / 1_000_000)MB first=\(String(format: "%.1f", first))s \(String(format: "%.1f", Double(n) / 1e6 / d))MB/s"); try? await Task.sleep(for: .seconds(3))
             }
             return o.joined(separator: " | ")
         case "exts": return Dictionary(grouping: m.movies, by: { $0.ext.lowercased() }).map { "\($0.key)=\($0.value.count)" }.sorted().joined(separator: ",")

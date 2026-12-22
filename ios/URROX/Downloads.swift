@@ -322,12 +322,12 @@ final class Downloads: NSObject {
     /// يجهز الملف قبل ما يطلب الأجزاء الناقصة
     @ObservationIgnored private var merging: Set<String> = []
 
-    /// ٦٤ ميقا للجزء، وأكبر للملفات الضخمة (بالكثير ~١٠٠ جزء). ثابت للملف الواحد: ينحسب من حجمه
+    /// ٣٢ ميقا للجزء، وأكبر للملفات الضخمة (بالكثير ~١٥٠ جزء). ثابت للملف الواحد: ينحسب من حجمه
     nonisolated private static func partSize(_ total: Int64) -> Int64 {
         #if DEBUG
         let t = Int64(UserDefaults.standard.integer(forKey: "qaPart")); if t > 0 { return t }
         #endif
-        return max(64 << 20, (((total / 100) >> 20) + 1) << 20)
+        return max(32 << 20, (((total / 150) >> 20) + 1) << 20)
     }
     nonisolated private static func partID(_ d: String?) -> (String, Int)? {
         guard let d, let h = d.lastIndex(of: "#"), let i = Int(d[d.index(after: h)...]) else { return nil }
