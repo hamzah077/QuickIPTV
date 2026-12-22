@@ -695,6 +695,7 @@ final class QATests: XCTestCase {
     func test41_LiveDownload() throws {
         try XCTSkipUnless(live)
         launch(); check(wait(240) { self.num("movies") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول")
+        note("السرعة: \(cmd("rateBench", "", 90))"); pause(3)
         _ = cmd("dlStart"); wait(40) { self.dlKB() > 40_000 }; let a = dlKB(); _ = cmd("dlPause"); pause(2); let b = dlKB(); note("رؤوس: \(cmd("dlInfo"))")
         _ = cmd("dlResume"); wait(30) { self.cmd("dlState").hasPrefix("running") && self.dlKB() != b }; let c = dlKB()
         note("KB قبل=\(a) وقف=\(b) أول قراءة بعد الاستكمال=\(c)"); check(c >= b * 9 / 10, "الاستكمال من نفس المكان (\(b) → \(c) KB)")
