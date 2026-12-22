@@ -1,4 +1,4 @@
-# بناء فقط للجهاز (Release، بدون توقيع): يتأكد إن الكود ينبني. بدون محاكي وبدون نشر
+# بناء للجهاز (Release، بدون توقيع) وملف IPA مرفق بالتشغيلة. بدون محاكي وبدون نشر
 name: iPhone Build Check
 on:
   push: { branches: [iphone-audit], paths: ["ios/QA/BUILD"] }
@@ -21,3 +21,8 @@ jobs:
           xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 && RC=0 || RC=$?
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -20; [ $RC = 0 ] || exit $RC
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1); for k in CFBundleIdentifier BuildCommit; do /usr/libexec/PlistBuddy -c "Print $k" "$APP/Info.plist"; done
+          strings "$APP/URROX" | grep -c -E "qa_app.json|qa_cmd.json" || echo "no QA hooks in Release"
+          mkdir Payload && cp -R "$APP" Payload/ && zip -qry URROX-iPhone.ipa Payload && ls -lh URROX-iPhone.ipa && shasum -a 256 URROX-iPhone.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: URROX-iPhone-ipa, path: ios/URROX-iPhone.ipa, retention-days: 14 }
