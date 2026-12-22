@@ -101,7 +101,7 @@ import UserNotifications
             return "\(c.delegate === ForegroundNotifications.shared)"
         case "guide":               // دليل البرامج: نقيس أطول شغل على الواجهة وقت ما يتحمل ويترتب
             QAProbe.resetStalls(); Guide.shared.add("http://127.0.0.1:8000/epg.xml"); await Guide.shared.load(); try? await Task.sleep(for: .seconds(2))
-            return "\(Guide.shared.programs(for: m.channels.first { $0.epgId == "ch5.sa" } ?? m.channels[0]).count)"
+            return "\(Guide.shared.programs(for: m.channels.first { $0.epgId == "ch5.sa" } ?? m.channels[0])?.count ?? 0)"
         default: return "ERR unknown"
         }
     }
