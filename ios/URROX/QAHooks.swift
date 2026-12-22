@@ -1,6 +1,5 @@
 #if DEBUG
 import AVFoundation
-import CryptoKit
 import SwiftUI
 import UserNotifications
 
@@ -134,29 +133,11 @@ import UserNotifications
                 let c = URLSession(configuration: .ephemeral), t2 = Date(), d = try? await c.data(for: q); let plain = Date().timeIntervalSince(t2); c.invalidateAndCancel()
                 return String(format: "open=%.1fs app: %dKB in %.1fs (first %.1fs) | plain: %dKB in %.1fs", open, got / 1024, mine, first, (d?.0.count ?? 0) / 1024, plain)
             }.value
-        case "rateBench":           // سرعة الملف: من أوله بدون Range، من أوله بـ Range، ومن نصه، وجزء محدد (٦ ثواني لكل واحد، ورا بعض)
-            guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
-            var o = [String]()
-            for r in ["bytes=700000000-731999999", "bytes=700000000-", "bytes=800000000-831999999", "bytes=900000000-", nil, "bytes=1000000000-1199999999", "bytes=0-31999999", "bytes=0-"] as [String?] {
-                var q = URLRequest(url: u); if let r { q.setValue(r, forHTTPHeaderField: "Range") }
-                let c = URLSession(configuration: .ephemeral), t0 = Date(); var n: Int64 = 0, code = 0, first = 0.0
-                let t = c.downloadTask(with: q); t.resume()
-                while Date().timeIntervalSince(t0) < 10 { try? await Task.sleep(for: .milliseconds(100)); n = t.countOfBytesReceived; code = (t.response as? HTTPURLResponse)?.statusCode ?? 0; if n > 0 && first == 0 { first = Date().timeIntervalSince(t0) }; if first > 0 && Date().timeIntervalSince(t0) - first > 5 || t.state == .completed { break } }
-                let d = max(0.1, Date().timeIntervalSince(t0) - first); t.cancel(); c.invalidateAndCancel()
-                o.append("\(r?.dropFirst(6) ?? "plain") \(code) \(n / 1_000_000)MB first=\(String(format: "%.1f", first))s \(String(format: "%.1f", Double(n) / 1e6 / d))MB/s"); try? await Task.sleep(for: .seconds(3))
-            }
-            return o.joined(separator: " | ")
         case "exts": return Dictionary(grouping: m.movies, by: { $0.ext.lowercased() }).map { "\($0.key)=\($0.value.count)" }.sorted().joined(separator: ",")
         case "dlStart":
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
             Downloads.shared.start(PlayRequest(url: u, key: "movie:\(v.id)", title: v.name, sub: "", type: "movie")); return "ok"
         case "dlState": let i = Downloads.shared.items.first; return "\(i?.status ?? "-")|\((i?.received ?? 0) / 1024)KB"
-        case "dlHash":              // بصمة الملف المحمّل: نفس ملف السيرفر بالضبط؟
-            guard let u = Downloads.shared.localURL(a) else { return "none" }
-            return await Task.detached { (try? Data(contentsOf: u, options: .mappedIfSafe)).map { SHA256.hash(data: $0).prefix(8).map { String(format: "%02x", $0) }.joined() } ?? "err" }.value
-        case "dlFiles": return ((try? FileManager.default.contentsOfDirectory(atPath: URL.documentsDirectory.appendingPathComponent("Downloads").path)) ?? []).sorted().joined(separator: ",")
-        case "dlRange": return "\(Downloads.shared.items.first?.parts.map { "\($0)" } ?? "-")"
-        case "dlInfo": return (UserDefaults.standard.string(forKey: "qaDlHdr") ?? "-") + " | resume=\(Downloads.shared.items.first.map { Downloads.shared.resumeSize($0.key) } ?? -1)B"
         case "dlPause": if let k = Downloads.shared.items.first?.key { Downloads.shared.pause(k) }; return "ok"
         case "dlResume": if let k = Downloads.shared.items.first?.key { Downloads.shared.resume(k) }; return "ok"
         case "dlRemove": Downloads.shared.items.forEach { Downloads.shared.remove($0.key) }; return "\(Downloads.shared.items.count)"
