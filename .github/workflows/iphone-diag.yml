@@ -1,0 +1,17 @@
+# تشخيص طلبات القوائم من السيرفر بالحساب الفعلي (بدون ماك ولا محاكي). المخرجات أرقام فقط
+name: iPhone Server Diag
+on:
+  push: { branches: [iphone-audit], paths: ["ios/QA/DIAG"] }
+permissions: { contents: read }
+concurrency: { group: iptv-live-account, cancel-in-progress: false }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          SRV: ${{ secrets.IPTV_SERVER || secrets.IPTV_CODE }}
+          USR: ${{ secrets.IPTV_USER }}
+          PWD_: ${{ secrets.IPTV_PASS }}
+        run: python3 ios/QA/server_diag.py 2>&1 | grep '^DIAG|'
