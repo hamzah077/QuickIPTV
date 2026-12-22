@@ -1,0 +1,23 @@
+# بناء فقط للجهاز (Release، بدون توقيع): يتأكد إن الكود ينبني. بدون محاكي وبدون نشر
+name: iPhone Build Check
+on:
+  push: { branches: [iphone-audit], paths: ["ios/QA/BUILD"] }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version
+          brew install xcodegen >/dev/null 2>&1; cd ios && xcodegen >/dev/null
+          python3 - <<'PY'
+          import re
+          p='URROX.xcodeproj/project.pbxproj'; s=open(p).read()
+          def fix(m): return re.sub(r'(lastKnownFileType|explicitFileType) = [^;]+; ','',m.group(0)).replace('isa = PBXFileReference; ','isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; ')
+          open(p,'w').write(re.sub(r'[^\n]*isa = PBXFileReference;[^\n]*path = AppIcon\.icon;[^\n]*',fix,s))
+          PY
+          xcodebuild -project URROX.xcodeproj -scheme URROX -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 && RC=0 || RC=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -20; [ $RC = 0 ] || exit $RC
