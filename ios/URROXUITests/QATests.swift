@@ -772,6 +772,20 @@ final class QATests: XCTestCase {
 
     // MARK: 40 الحساب الفعلي: تشغيل واحد بكل مرة، وراحة بين كل تشغيل
 
+    func dlKB() -> Int { Int(cmd("dlState").components(separatedBy: "|").last?.replacingOccurrences(of: "KB", with: "") ?? "") ?? 0 }
+
+    /// التحميل الفعلي بجلسة الخلفية الفعلية وبالحساب الفعلي: قبل المشاهدة وبعدها
+    func test42_LiveBackgroundSession() throws {
+        try XCTSkipUnless(live)
+        launch(["-qaBackground"]); check(wait(240) { self.num("movies") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول")
+        note("المقارنة: \(cmd("bgBench", "", 200))"); pause(4)
+        _ = cmd("dlStart"); let t0 = Date(); let ok = wait(40) { self.dlKB() > 0 }; note("قبل المشاهدة: \(ok) أول بايت بعد \(f1(Date().timeIntervalSince(t0)))ث \(cmd("dlState")) \(str("dlerr"))"); check(ok, "التحميل يبدأ فعلا")
+        _ = cmd("dlRemove"); pause(4)
+        if cmd("openVod", "m:0:mkv") == "ok" { pause(4); play(); check(wait(40) { self.num("pos") > 1 }, "تشغيل"); pause(4); closePlayer(); pause(1)
+            _ = cmd("dlStart"); let t1 = Date(); let k = wait(40) { self.dlKB() > 0 }; note("بعد المشاهدة: \(k) \(f1(Date().timeIntervalSince(t1)))ث \(cmd("dlState")) \(str("dlerr"))"); check(k, "التحميل يبدأ بعد المشاهدة") }
+        _ = cmd("dlRemove"); _ = cmd("removeAcc", "QA")
+    }
+
     func test40_LiveAccount() throws {
         try XCTSkipUnless(live)
         launch(); let t0 = Date()

@@ -3,6 +3,13 @@ import AVFoundation
 import SwiftUI
 import UserNotifications
 
+private final class BenchWatch: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    var got: Int64 = 0, calls = 0, first: Date?, err: String?, code = 0
+    func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten w: Int64, totalBytesExpectedToWrite _: Int64) { got = w; calls += 1; if first == nil { first = Date() } }
+    func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo _: URL) { code = (t.response as? HTTPURLResponse)?.statusCode ?? 0; err = "finished" }
+    func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError e: Error?) { if let e { err = "\((e as NSError).domain) \((e as NSError).code)" } }
+}
+
 /// أوامر الاختبار داخل التطبيق (Debug ومع ‎-qaProbe فقط): الاختبار يكتب /tmp/qa_cmd.json والتطبيق ينفذ الكود الفعلي ويرجع النتيجة.
 /// تستخدم للي ما ينوصل له من الواجهة: ترحيل كلمات المرور، انقطاع الصوت، التزامن بين الحسابات والمزامنة.
 @MainActor enum QAHooks {
@@ -137,6 +144,21 @@ import UserNotifications
         case "pull": PullCard.Control.current?.pull?(CGFloat(Double(a) ?? 0)); return "ok"
         case "dismissReset": DismissTrace.reset(); return "ok"
         case "dismiss": return DismissTrace.summary()
+        case "bgBench":             // نفس الرابط: جلسة الخلفية الفعلية (زي التحميل)، ثم معها رؤوس الطلب نفسه، ثم جلسة عادية برؤوس المشغل. كود الرد وكم بايت وصل
+            guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
+            let e = m.series.first == nil ? nil : try? await m.api?.seriesInfo(m.series[0].id).seasons.values.first?.first
+            let eu = e.flatMap { x in m.api?.episodeURL(x.id, ext: x.ext) }
+            var o = [String]()
+            for (name, link, bg, hdr) in [("bg-movie", u, true, false), ("bg-movie+hdr", u, true, true), ("fg-movie", u, false, true), ("bg-episode", eu ?? u, true, false), ("fg-episode", eu ?? u, false, true)] {
+                let c = bg ? URLSessionConfiguration.background(withIdentifier: "qa.\(UUID().uuidString)") : .ephemeral
+                c.isDiscretionary = false; c.httpAdditionalHeaders = ["User-Agent": "IPTVSmartersPro"]
+                var q = URLRequest(url: link); if hdr { q.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent"); q.setValue("identity", forHTTPHeaderField: "Accept-Encoding"); q.setValue("bytes=0-", forHTTPHeaderField: "Range") }
+                let w = BenchWatch(), s = URLSession(configuration: c, delegate: w, delegateQueue: nil), t = s.downloadTask(with: q), t0 = Date(); t.resume()
+                while Date().timeIntervalSince(t0) < 25, w.got < 5_000_000, w.err == nil { try? await Task.sleep(for: .milliseconds(200)) }
+                o.append("\(name): \((t.response as? HTTPURLResponse)?.statusCode ?? w.code) first=\(w.first.map { String(format: "%.1f", $0.timeIntervalSince(t0)) } ?? "-")s \(w.got / 1000)KB calls=\(w.calls) err=\(w.err ?? "-") host=\(t.currentRequest?.url?.host == link.host ? "same" : "moved")")
+                t.cancel(); s.invalidateAndCancel(); try? await Task.sleep(for: .seconds(4))
+            }
+            return o.joined(separator: " | ")
         case "dlStart":
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
             Downloads.shared.start(PlayRequest(url: u, key: "movie:\(v.id)", title: v.name, sub: "", type: "movie")); return "ok"

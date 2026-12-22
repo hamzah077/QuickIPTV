@@ -1,2 +1,2 @@
-RUN_ID=live-dl-5
-TEST=test41_LiveDownload
+RUN_ID=dl-diag-1
+TEST=test42_LiveBackgroundSession
