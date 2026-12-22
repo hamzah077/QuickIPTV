@@ -8,10 +8,15 @@ import UserNotifications
 @MainActor enum QAHooks {
     private static var lastId = 0
     private static var results: [String: Any] = [:]
+    nonisolated private static let traceLock = NSLock()
+    nonisolated(unsafe) private static var lines: [String] = []
+    nonisolated(unsafe) private static var traceT0 = Date()
 
     static func install() {
         guard QAProbe.on else { return }
         try? FileManager.default.removeItem(atPath: "/tmp/qa_cmd.json")
+        // خط زمن طلبات البث (أرقام وأكواد بس، ما فيه روابط)
+        PersistentStream.trace = { s in let t = Date(); traceLock.withLock { lines.append("\(String(format: "%.1f", t.timeIntervalSince(traceT0))) \(s.prefix(70))"); if lines.count > 40 { lines.removeFirst() } } }
         QAProbe.extra = {
             poll()
             return ["cmd": results, "np": NowPlaying.shared.probe, "paused": PlayerController.shared.paused, "needPass": AppModel.shared.needsPassword != nil,
@@ -38,6 +43,10 @@ import UserNotifications
             for x in l { Secrets.delete(x.id) }
             if a == "half" { _ = Secrets.save(l[0].id, l[0].password) }
             return "\(l.count)"
+        case "trace": let t = traceLock.withLock { let l = lines; lines = []; traceT0 = Date(); return l }; return t.joined(separator: " / ")
+        case "seedHistory":
+            let api = m.api; m.mergeHistory((0..<5).map { i in HistoryItem(key: "movie:\(1000 + i)", type: "movie", title: "H\(i)", sub: "", image: "", url: api?.vodURL("\(1000 + i)", ext: "mp4")?.absoluteString ?? "", seriesId: "", pos: 300, dur: 6000) }); m.flushHistory(); return "\(m.history.count)"
+        case "historyLinks": let g = m.history.filter { $0.url.contains("/\(m.current?.username ?? "?")/") }.count; let raw: [HistoryItem] = Persist.load("history:\(m.currentId)") ?? []; return "\(g)|\(raw.filter { $0.url.contains("urrox-acc:") }.count)"
         case "dropKeychain": for x in m.accounts { Secrets.delete(x.id) }; return "ok"          // نسخة جهاز بدون Keychain
         case "accounts":            // عدد | كلهم لهم كلمة مرور بالذاكرة | نص صريح بالجهاز | بالـ Keychain | رقم الترحيل
             let raw = (Persist.load(AccountStore.key) ?? [Account]())

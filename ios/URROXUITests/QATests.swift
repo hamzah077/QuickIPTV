@@ -67,6 +67,8 @@ final class QATests: XCTestCase {
         FileManager.default.createFile(atPath: "/tmp/qa_reset", contents: Data()); pause(1.1)
         act(); pause(s); perf(label)
     }
+    /// يطلب من الجهاز المضيف عينة لمكدس الواجهة للثواني الجاية (وين يروح الوقت) — SAMPLE=1 بخطة التشغيل
+    func sample(_ l: String) { guard env["QA_SAMPLE"] == "1" else { return }; try? Data(l.utf8).write(to: URL(fileURLWithPath: "/tmp/qa_sample")); pause(0.6) }
     func perf(_ label: String) {
         note("PERF \(label): mem=\(Int(num("mem")))MB worstStall=\(Int(num("worst")))ms totalStall=\(Int(num("stall")))ms stalls=\(Int(num("stalls"))) | mainCPU max=\(f1(num("cpuMax")))ms sum=\(Int(num("cpuSum")))ms turns=\(Int(num("turns"))) >8.3=\(Int(num("over8"))) >16.7=\(Int(num("over16"))) >50=\(Int(num("over50"))) bodies=\(st["bodies"] as? [String: Int] ?? [:])")
     }
@@ -462,7 +464,7 @@ final class QATests: XCTestCase {
     func test20_Keychain() {
         launch(); ready()
         var a = cmd("accounts"); check(a.contains("|true|0|1|1|"), "حساب جديد: كلمة المرور بالـ Keychain وما فيه نص صريح (\(a))")
-        let ids = a.components(separatedBy: "|").last!, h = num("hcount"), fav = "movie:1000"
+        let ids = a.components(separatedBy: "|").last!; check(cmd("seedHistory") == "5", "سجل فيه ٥ عناصر"); pause(1); let h = num("hcount"), fav = "movie:1000"
         if cmd("fav", fav) == "false" { _ = cmd("favDuringSync", fav) }
         // نسخة قديمة بحسابين
         check(cmd("seedPlain") == "2", "تجهيز حالة النسخة القديمة (حسابين نص صريح)"); a = cmd("accounts"); note("قبل الترحيل: \(a)")
@@ -470,6 +472,7 @@ final class QATests: XCTestCase {
         check(a.hasPrefix("2|true|0|2|1|") && a.contains(ids), "الترحيل: حسابين بكلماتهم، صفر نص صريح، ونفس أرقام الحسابات (\(a))")
         check(num("hcount") == h && cmd("fav", fav) == "true", "السجل والمفضلة باقين (\(Int(h)) → \(Int(num("hcount"))))")
         app.terminate(); launch(); ready(); check(cmd("accounts").hasPrefix("2|true|0|2|1|"), "إعادة التشغيل: نفس الحالة بدون ترحيل ثاني")
+        a = cmd("historyLinks"); check(a == "5|5", "روابط السجل: كاملة بالذاكرة ومقنعة بالجهاز (\(a))")
         // انقطع بالنص
         _ = cmd("seedPlain", "half"); app.terminate(); launch(); ready(); a = cmd("accounts")
         check(a.hasPrefix("2|true|0|2|1|"), "ترحيل انقطع بالنص يكمل (\(a))")
@@ -525,7 +528,6 @@ final class QATests: XCTestCase {
         closePlayer(); check((np["title"] as? String ?? "x").isEmpty && Int(npNum("targets")) == 0, "الإغلاق ينظف شاشة القفل (\(np["title"] ?? "") \(Int(npNum("targets"))))")
         tap(btn("رجوع"), 3); pause(1.5); search("Series 2", open: "Series 2"); play(); check(wait(30) { self.num("pos") > 0.5 }, "حلقة"); pause(1)
         check(!(np["artist"] as? String ?? "").isEmpty && npFlag("nextOn"), "الحلقة: اسم المسلسل والموسم، وزر التالية (\(np["title"] ?? "") / \(np["artist"] ?? ""))"); closePlayer()
-        tap(btn("رجوع"), 3); pause(1.5); tap(btn("إلغاء"), 1); if !app.tabBars.firstMatch.exists { tap(btn("مسح"), 1); app.typeText("\n"); pause(1) }
         app.terminate(); launch(); ready(); tab(1); tap(btnHas("كل القنوات")); pause(1); tap(btnHas("قناة 3")); check(wait(30) { self.str("key").hasPrefix("live:") && self.flag("playing") }, "قناة (\(str("engine")))"); pause(1)
         check(!npFlag("seekOn") && !npFlag("nextOn"), "المباشر: أزرار التقديم مقفلة"); closePlayer()
     }
@@ -624,18 +626,21 @@ final class QATests: XCTestCase {
     // MARK: 27 شغل الواجهة وقت الحركات (وقت المعالج، مو سرعة رسم المحاكي)
 
     func test27_MotionCost() {
-        launch(); ready(); tab(2); app.swipeUp(); pause(2)
+        launch(); ready(); pause(3)
+        let bar = (0..<5).map { app.tabBars.buttons.element(boundBy: $0).frame }, o = app.coordinate(withNormalizedOffset: .zero)
+        for i in [1, 2, 3, 4, 0, 2] { sample("tab-\(i)"); quiet("tab-\(i)", 2) { o.withOffset(CGVector(dx: bar[i].midX, dy: bar[i].midY)).tap() } }
+        tab(2); app.swipeUp(); pause(2)
         let ps = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Film Number'"))
         guard let e = ps.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.minY > 140 }) else { check(false, "بوستر"); return }
         let c = CGVector(dx: e.frame.midX, dy: e.frame.midY), z = app.coordinate(withNormalizedOffset: .zero)
-        quiet("open", 2.5) { z.withOffset(c).tap() }
+        sample("open"); quiet("open", 2.5) { z.withOffset(c).tap() }
         quiet("dragCancel", 1.2) { pt(0.5, 0.25).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.36), withVelocity: 120, thenHoldForDuration: 0.3) }
         quiet("dragLong", 1.2) { pt(0.5, 0.2).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.36), withVelocity: 60, thenHoldForDuration: 0.2) }
         quiet("detailsScroll", 1) { for _ in 0..<3 { pt(0.5, 0.8).press(forDuration: 0.03, thenDragTo: pt(0.5, 0.3)) }; for _ in 0..<4 { pt(0.5, 0.35).press(forDuration: 0.03, thenDragTo: pt(0.5, 0.85)) } }
         if num("path") == 0 { quiet("reopen", 2.5) { z.withOffset(c).tap() } }
         quiet("dragClose", 1.8) { pt(0.5, 0.2).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.7), withVelocity: 500, thenHoldForDuration: 0) }
         check(num("path") == 0, "الإغلاق بالسحب"); search("Sintel", open: "Sintel")
-        let b = playButton.frame; quiet("playerOpen", 4) { z.withOffset(CGVector(dx: b.midX, dy: b.midY)).tap() }; check(wait(20) { self.num("pos") > 0.5 }, "تشغيل")
+        let b = playButton.frame; sample("playerOpen"); quiet("playerOpen", 4) { z.withOffset(CGVector(dx: b.midX, dy: b.midY)).tap() }; check(wait(20) { self.num("pos") > 0.5 }, "تشغيل")
         quiet("playerDragCancel", 1.2) { pt(0.5, 0.3).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.39), withVelocity: 100, thenHoldForDuration: 0.3) }; check(!str("key").isEmpty, "سحبة ناقصة: المشغل يبقى")
         quiet("playerDragClose", 1.8) { pt(0.5, 0.3).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.75), withVelocity: 700, thenHoldForDuration: 0) }; check(wait(4) { self.str("key").isEmpty }, "سحبة كاملة: يقفل")
     }
@@ -655,16 +660,16 @@ final class QATests: XCTestCase {
         try XCTSkipUnless(live)
         launch(); let t0 = Date()
         check(wait(240) { self.num("movies") > 50 && self.num("channels") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول وتحميل المكتبة (\(f1(Date().timeIntervalSince(t0)))ث: قنوات \(Int(num("channels")))، أفلام \(Int(num("movies")))، مسلسلات \(Int(num("series"))))")
-        note("الصيغ: \(cmd("exts")) tmdb=\(flag("tmdb"))"); pause(4); perf("live-home")
+        _ = cmd("trace"); note("الصيغ: \(cmd("exts")) tmdb=\(flag("tmdb"))"); pause(4); perf("live-home")
         app.terminate(); pause(2); launch(); check(wait(30) { self.num("movies") > 50 }, "الفتح الثاني من الجهاز"); note("PERF library \(f1(num("libAt")))s firstFrame \(f1(num("firstFrame")))s"); pause(4); perf("live-relaunch")
 
         func vod(_ what: String, _ kind: String, _ ext: String) {
             var ok = false
             for n in 0..<3 where !ok {
                 guard cmd("openVod", "\(kind):\(n):\(ext)") == "ok" else { note("\(what): ما فيه"); return }
-                pause(4); let t = Date(); play()
+                pause(4); _ = cmd("trace"); let t = Date(); play()
                 if wait(35, { self.num("pos") > 0.5 && self.flag("playing") }) {
-                    ok = true; let p = num("pos"), s = f1(Date().timeIntervalSince(t)); pause(10)
+                    ok = true; note("\(what) TRACE \(cmd("trace"))"); let p = num("pos"), s = f1(Date().timeIntervalSince(t)); pause(10)
                     check(num("pos") > p + 7, "\(what): الوقت يمشي فعلا (\(f1(p)) → \(f1(num("pos")))، بدأ بعد \(s)ث، \(str("engine")))"); note("\(what): \(str("start")) | \(str("detail")) | صوت \(Int(num("audio"))) ترجمة \(Int(num("subs"))) مدة \(Int(num("dur")))")
                     if num("dur") > 900 {
                         let t1 = Date(); _ = cmd("seek", "600"); let hit = wait(40) { self.num("pos") > 601 && self.num("pos") < 660 && self.flag("playing") }
@@ -692,7 +697,7 @@ final class QATests: XCTestCase {
         // MPV إجباري (المحركات ورا بعض)
         app.terminate(); pause(5); launch(["-enginePref", "mpv"]); wait(30) { self.num("movies") > 50 }; pause(3)
         for i in [0, 20, 60] { _ = cmd("playLive", "\(i)"); let ok = wait(25) { self.flag("playing") && self.str("engine") == "mpv" }; note("MPV مباشر \(i): \(ok) \(str("start"))"); _ = cmd("stop"); pause(5); if ok { check(true, "MPV: مباشر"); break } }
-        let u = env["QA_LIVE_PASS"] ?? "?"; let r = cmd("scan", u, 60); check(r.hasSuffix("|clean"), "كلمة المرور الفعلية مو محفوظة بأي ملف (\(r.components(separatedBy: "|").last == "clean" ? "clean" : "موجودة بـ \(r.components(separatedBy: "|").last?.components(separatedBy: ",").count ?? 0) مكان"))")
+        let u = env["QA_LIVE_PASS"] ?? "?"; let r = cmd("scan", u, 60); check(r.hasSuffix("|clean"), "كلمة المرور الفعلية مو محفوظة بأي ملف (\(String(r.components(separatedBy: "|").last ?? "").replacingOccurrences(of: "[0-9]{4,}", with: "#", options: .regularExpression)))")
         check(cmd("removeAcc", "QA") == "gone", "حذف الحساب من جهاز الاختبار")
     }
 }

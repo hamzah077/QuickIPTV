@@ -101,6 +101,26 @@ jobs:
               open('/tmp/hang.txt','a').write(f'HANG stale={time.time()-t:.0f}s lines={j}\n'+'\n'.join(L[:6]+K+L[max(j-14,6):j])[:6000]+'\n'); n+=1
           PY
           rm -f /tmp/hang.txt; nohup python3 /tmp/watch.py >/dev/null 2>&1 &
+          if [ "${SAMPLE:-0}" = 1 ]; then export TEST_RUNNER_QA_SAMPLE=1; cat > /tmp/smp.py <<'PY'
+          import os,re,subprocess,time
+          while True:
+              time.sleep(0.1)
+              try: n=open('/tmp/qa_sample').read(); os.remove('/tmp/qa_sample')
+              except OSError: continue
+              p=subprocess.run('pgrep -x URROX',shell=True,capture_output=True,text=True).stdout.split()
+              if not p: continue
+              o=subprocess.run(['sample',p[-1],'4','1','-mayDie'],capture_output=True,text=True).stdout.split('\n')
+              i=next((k for k,l in enumerate(o) if 'main-thread' in l or 'Main Thread' in l or 'com.apple.main' in l),0); T=[]
+              for l in o[i+1:]:
+                  if re.match(r'\s+\d+ Thread_',l): break
+                  m=re.match(r'^([\s+!:|]*)(\d+) (.*)$',l)
+                  if m: T.append((int(m[2]),re.sub(r'\s+\(in ([^)]*)\).*',r' [\1]',m[3])))
+              A={}
+              for c,f in T:
+                  if '[URROX' in f or '[WebKit' in f: A[f]=max(A.get(f,0),c)
+              open('/tmp/samples.txt','a').write(f'SAMPLE {n}\n'+'\n'.join(f'  {c}ms {f[:150]}' for f,c in sorted(A.items(),key=lambda x:-x[1]) if c>=12)[:3500]+'\n')
+          PY
+            nohup python3 /tmp/smp.py >/dev/null 2>&1 & fi
           run() { # device tests look
             U=$(grep "^$1 " /tmp/devs | cut -d' ' -f2); N=$(grep "^$1 " /tmp/devs | cut -d' ' -f3-); echo "=== $N | $3 | $2"
             xcrun simctl boot $U 2>/dev/null || true; xcrun simctl bootstatus $U -b >/dev/null
@@ -118,6 +138,7 @@ jobs:
           }
           if [ -n "$BIG" ]; then run big "$BIG" dark; fi
           if [ -n "$SMALL" ]; then run small "$SMALL" light; fi
+          cat /tmp/samples.txt 2>/dev/null | xcrun swift-demangle --simplified || true
           echo "--- server stats"; cut -c1-1800 /tmp/qa_stats.json; echo
           echo "--- crash stack"; cat /tmp/qa_crash_exc.txt /tmp/qa_crash.txt 2>/dev/null | LC_ALL=C sed -E 's/ +/ /g' | LC_ALL=C cut -c1-260 | xcrun swift-demangle --simplified | cut -c1-240 | head -90; echo "--- hangs"; cat /tmp/hang.txt 2>/dev/null || echo none; echo "--- media log"; tail -40 /tmp/qa_media.log 2>/dev/null
           echo "--- crashes"; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i urrox || echo none

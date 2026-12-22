@@ -1,11 +1,10 @@
 # خطة التشغيل: أي تعديل هنا على فرع iphone-audit يشغل المحاكي (أجهزة بالتوازي)
-# BASE_SHARDS = أجهزة تبني نسخة سابقة (BASE_REF) عشان قياس «قبل». AX_x = إعدادات وصول. BG_x=1 = جلسة تحميل خلفية حقيقية
-RUN_ID=p2-round-2
+# BASE_SHARDS = أجهزة تبني نسخة سابقة (BASE_REF) عشان قياس «قبل». AX_x = إعدادات وصول. BG_x=1 = جلسة تحميل خلفية حقيقية. SAMPLE=1 = عينة مكدس
+RUN_ID=p2-round-3
 BASE_SHARDS=
-BIG_A=test20_Keychain,test21_NoLeaks,test22_NowPlaying
-BIG_B=test23_StaticFixes,test24_Interactions,test27_MotionCost,test03_Movie
-BIG_C=test25_DownloadFaults,test26_Endurance
-BG_C=1
+BIG_A=test27_MotionCost
+BIG_B=test20_Keychain,test22_NowPlaying,test28_Accessibility
+SAMPLE=1
 WARN=60
 RELEASE=0
 VIDEO=0
