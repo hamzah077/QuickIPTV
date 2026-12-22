@@ -33,3 +33,26 @@ for i, h in enumerate(hosts):
 ACT = ["get_live_categories", "get_live_streams", "get_vod_categories", "get_vod_streams", "get_series_categories", "get_series"]
 for i in dict.fromkeys(good[:1] + ([0] if hosts else [])):      # الشغال، والأول (التطبيق يبدأ منه بعد كل فتحة)
     for a in ACT: print(f"DIAG|host{i}|{a}|{get(hosts[i], a)[0]}", flush=True); time.sleep(1)
+# نفس نمط الآيفون: اتصال ثابت يتكرر عليه الطلب (keep-alive)، طلبين مع بعض، وبعد فترة سكون
+import http.client, threading, gzip
+def ka(c, h, a, tag, hd=None):
+    u = urllib.parse.urlsplit(h); q = urllib.parse.urlencode({"username": U, "password": P, "action": a}, quote_via=urllib.parse.quote); t0 = time.time()
+    try:
+        c.request("GET", (u.path or "") + "/player_api.php?" + q, headers={"User-Agent": "IPTVSmartersPro", "Accept": "*/*", "Accept-Encoding": "gzip, deflate", "Connection": "keep-alive", **(hd or {})})
+        r = c.getresponse(); f = time.time() - t0; b = r.read()
+        if r.getheader("Content-Encoding") == "gzip": b = gzip.decompress(b)
+        try: k = f"array:{len(json.loads(b))}"
+        except ValueError: k = "NOT-JSON"
+        print(f"DIAG|{tag}|{a}|{r.status}|{k}|enc={r.getheader('Content-Encoding')}|conn={r.getheader('Connection')}|ka={r.getheader('Keep-Alive')}|te={r.getheader('Transfer-Encoding')}|first={f:.1f}s|total={time.time() - t0:.1f}s|open={c.sock is not None}", flush=True)
+    except Exception as e: print(f"DIAG|{tag}|{a}|ERR {type(e).__name__}|{time.time() - t0:.1f}s", flush=True)
+for i in good:
+    u = urllib.parse.urlsplit(hosts[i]); C = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+    mk = lambda: C(u.hostname, u.port, timeout=45)
+    a, b = mk(), mk()
+    for x, y in (("get_live_categories", "get_live_streams"), ("get_vod_categories", "get_vod_streams"), ("get_series_categories", "get_series")):
+        t = threading.Thread(target=ka, args=(a, hosts[i], x, f"host{i}|reuse-A")); t.start(); time.sleep(0.2); ka(b, hosts[i], y, f"host{i}|reuse-B"); t.join(); time.sleep(1)
+    if i == good[0]:
+        for idle in (20, 75):
+            s = a.sock; time.sleep(idle)
+            if s: ka(a, hosts[i], "get_live_categories", f"host{i}|idle{idle}s-reused={a.sock is s}")
+    a.close(); b.close(); time.sleep(1)
