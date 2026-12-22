@@ -12,8 +12,8 @@ HOST = f"http://127.0.0.1:{PORT}"
 MEDIA = os.environ.get("MEDIA", "/tmp/qa-media")
 NV, NC, NS = int(os.environ.get("NV", "20000")), int(os.environ.get("NC", "6000")), int(os.environ.get("NS", "3000"))
 lock = threading.Lock()
-conns = {}
-stats = {"api": {}, "media": 0, "active": 0, "max_active": 0, "overlap_ms": 0, "ranges": [], "img": 0, "bytes": 0, "sync": 0}
+conns = {}; socks = {}
+stats = {"api": {}, "media": 0, "active": 0, "max_active": 0, "overlap_ms": 0, "real_overlap_ms": 0, "ranges": [], "img": 0, "bytes": 0, "sync": 0}
 sync = {"history": [], "favs": {}, "removed": {}, "updated": 0}
 
 def flush():
@@ -75,7 +75,19 @@ class H(BaseHTTPRequestHandler):
 
     def media(self, path, ct):
         m = mode(); kind = m.get("media"); t0 = time.time()
+        # تداخل فعلي: فيه اتصال بث ثاني لسا مفتوح على مستوى الشبكة لحظة ما وصل هذا؟ (مو «خيطنا ما لاحظ إقفاله لسا»)
+        def shut(c):
+            try: return bool(select.select([c], [], [], 0)[0]) and c.recv(1, socket.MSG_PEEK) == b""
+            except Exception: return True
+        with lock: others = list(socks.values())
+        n = len(others)
+        while others and time.time() - t0 < 1:
+            others = [c for c in others if not shut(c)]
+            if others: time.sleep(0.001)
+        if n:
+            with lock: stats["real_overlap_ms"] = max(stats["real_overlap_ms"], int((time.time() - t0) * 1000))
         with lock:
+            socks[id(self)] = self.connection
             stats["media"] += 1; stats["active"] += 1; conns[id(self)] = t0; stats["max_active"] = max(stats["max_active"], stats["active"])
             stats["ranges"] = (stats["ranges"] + [f"{path.rsplit('/', 1)[-1]} {self.headers.get('Range')}"])[-60:]; flush()
         sent, end = 0, "full"
@@ -101,11 +113,12 @@ class H(BaseHTTPRequestHandler):
                     self.wfile.write(d); sent += len(d); stats["bytes"] += len(d)
                     # ننتظر على الاتصال نفسه (مو نوم): إقفال التطبيق ينعرف بلحظته = قياس تداخل دقيق
                     if select.select([self.connection], [], [], len(d) / rate)[0] and self.connection.recv(1, socket.MSG_PEEK) == b"": self.close_connection = True; end = "client-closed"; return
+                    if sent % 1048576 < step and mode().get("kill"): self.close_connection = True; end = "killed"; self.connection.shutdown(socket.SHUT_RDWR); return
                     if kind == "cut" and sent > 400_000: self.close_connection = True; return
         except (BrokenPipeError, ConnectionResetError, TimeoutError) as e: self.close_connection = True; end = type(e).__name__
         finally:
             with lock:
-                stats["active"] -= 1; conns.pop(id(self), None)
+                stats["active"] -= 1; conns.pop(id(self), None); socks.pop(id(self), None)
                 for t in conns.values(): stats["overlap_ms"] = max(stats["overlap_ms"], int((time.time() - max(t, t0)) * 1000))
                 flush()
                 open("/tmp/qa_media.log", "a").write(f"{t0:.1f} +{time.time() - t0:.1f}s {path[-11:]} {self.headers.get('Range')} mode={m} sent={sent} {end} UA={(self.headers.get('User-Agent') or '')[:24]}\n")
@@ -131,7 +144,7 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; p = unquote(u.path)
         try:
             if p == "/qa/reset":
-                with lock: stats.update(media=0, active=len(conns), max_active=len(conns), overlap_ms=0, ranges=[], bytes=0); flush()
+                with lock: stats.update(media=0, active=len(conns), max_active=len(conns), overlap_ms=0, real_overlap_ms=0, ranges=[], bytes=0); flush()
                 return self.out({})
             if p == "/qa/stats": return self.out(stats)
             if p.startswith("/v1/sync/"): return self.out({"unchanged": True, "updated": sync["updated"]})

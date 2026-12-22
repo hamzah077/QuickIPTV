@@ -2734,7 +2734,7 @@ struct SearchView: View {
             HStack {
                 Text("عمليات البحث الأخيرة").font(.headline)
                 Spacer()
-                if !recent.isEmpty { Button("مسح") { recent = []; saveRecent() }.font(.subheadline) }
+                if !recent.isEmpty { Button { recent = []; saveRecent() } label: { Text("مسح").font(.subheadline).touch44(keep: 20) } }
             }
             .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 6)
             if recent.isEmpty {

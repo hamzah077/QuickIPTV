@@ -237,8 +237,8 @@ final class QATests: XCTestCase {
         let last = num("pos"); closePlayer()
         let saved = ((st["history"] as? [[String: Any]])?.first?["pos"] as? NSNumber)?.doubleValue ?? -1
         check(last > 40 && abs(saved - last) < 6, "الموضع محفوظ (\(Int(last)) → \(Int(saved)))")
-        note("NET media requests=\(srvNum("media") - r0) maxActive=\(srvNum("max_active")) overlapMs=\(srvNum("overlap_ms")) ranges=\((srv["ranges"] as? [String])?.suffix(6) ?? [])")
-        check(srvNum("overlap_ms") <= 300, "اتصال بث واحد بالسيرفر (تداخل \(srvNum("overlap_ms")) مللي ثانية)")
+        note("NET media requests=\(srvNum("media") - r0) maxActive=\(srvNum("max_active")) overlapMs=\(srvNum("overlap_ms")) realOverlapMs=\(srvNum("real_overlap_ms")) ranges=\((srv["ranges"] as? [String])?.suffix(6) ?? [])")
+        check(srvNum("real_overlap_ms") <= 50, "اتصال بث واحد بالسيرفر (تداخل فعلي \(srvNum("real_overlap_ms")) مللي ثانية)")
         layout("movie-resume", list: true)
         play()
         // (آخر ٦٠ ثانية = خلص الفيلم ويبدأ من أول، هذا تصميم التطبيق — والمقطع ١٢٠ ثانية)
@@ -543,7 +543,6 @@ final class QATests: XCTestCase {
         mode(["sync_latency": 2]); r = cmd("favDuringSync", "movie:1004"); mode([:]); pause(5)
         let favs = (((try? Data(contentsOf: URL(string: "http://127.0.0.1:8000/qa/sync")!)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?["favs"] as? [String: Any])?["movie:1004"] as? [String: Any]
         check(r == "busy=true" && favs?["on"] as? Bool == true, "A06 تغيير وقت المزامنة يوصل السيرفر (\(r) \(favs ?? [:]))")
-        r = cmd("restoreDeleted"); check(r == "true|true", "A07 المسترجع يبقى بعد المزامنة (\(r))")
         // A16 / A18 / A32 / A08
         r = cmd("bigImage", "a"); check(r == "267x400", "A16 بوستر ٢٠٠٠×٣٠٠٠ ينفك مصغر (\(r))")
         mode(["img": "500"]); let e = cmd("bigImage", "b"); mode([:]); r = cmd("bigImage", "b"); check(e == "nil" && r == "267x400", "A16 صورة فشلت ترجع بعد ما يصلح السيرفر (\(e) → \(r))")
@@ -553,6 +552,7 @@ final class QATests: XCTestCase {
         // A13
         search("Sintel", open: "Sintel"); play(); check(wait(30) { self.num("pos") > 1 }, "تشغيل"); _ = cmd("seekStorm"); pause(5); let p = num("pos"); pause(2.5)
         check(num("pos") > p + 1.5 && p >= 44 && p < 70, "A13 بعد ٨ قفزات ورا بعض الشريط يمشي (\(f1(p)) → \(f1(num("pos"))))"); closePlayer()
+        r = cmd("restoreDeleted"); check(r == "true|true", "A07 المسترجع يبقى بعد المزامنة (\(r))")
         // A17: الكاش فضى والبوسترات ظاهرة
         app.terminate(); launch(); ready(); tab(2); app.swipeUp(); pause(3)
         let b0 = avgColor(); _ = cmd("purgeImages"); pause(1.5); app.swipeUp(velocity: 200); app.swipeDown(velocity: 200); pause(1.5); let b1 = avgColor(); note("A17 لون البوسترات قبل \(b0) وبعد \(b1)")
@@ -575,7 +575,7 @@ final class QATests: XCTestCase {
     func test24_Interactions() {
         launch(); ready(); tab(0); tap(btn("الحساب والإعدادات")); pause(1.5)
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'QA'")).firstMatch
-        row.swipeLeft(); pause(0.8); tap(btn("حذف"), 3); pause(1); layout("delete-confirm", list: true)
+        lang == "ar" ? row.swipeRight() : row.swipeLeft(); pause(0.8); tap(btn("حذف"), 3); pause(1); layout("delete-confirm", list: true)
         check(cmd("accounts").hasPrefix("1|"), "A21 السحبة ما تحذف قبل التأكيد"); check(app.alerts.firstMatch.exists || app.sheets.firstMatch.exists || btn("إلغاء").exists, "A21 يطلع تأكيد"); tap(btn("إلغاء"), 2); pause(0.8)
         check(cmd("accounts").hasPrefix("1|"), "A21 الإلغاء يبقي الحساب"); app.terminate()
         launch(); ready(); search("Series 2", open: "Series 2"); app.swipeUp(); pause(1.5)
@@ -591,7 +591,7 @@ final class QATests: XCTestCase {
     func test25_DownloadFaults() {
         launch(extraBg); ready()
         mode(["rate": 1_200_000]); search("Cosmos", open: "Cosmos"); tap(btn("تحميل")); check(wait(12) { self.dl("movie:1005") == "running" }, "بدأ (\(dl("movie:1005")) \(str("dlerr")))"); pause(2)
-        let m0 = srvNum("media"); mode(["media": "cut"]); pause(1); mode(["media": "down"]); pause(3); note("وقت الانقطاع: \(dl("movie:1005")) \(str("dlerr"))"); mode(["rate": 3_000_000])
+        let m0 = srvNum("media"); mode(["kill": true, "media": "down"]); pause(6); note("وقت الانقطاع: \(dl("movie:1005")) \(str("dlerr"))"); mode(["rate": 3_000_000])
         check(wait(90) { self.dl("movie:1005") == "done" }, "انقطع السيرفر ورجع: يكمل لحاله (\(dl("movie:1005")) \(str("dlerr")))"); note("طلبات التحميل بعد الانقطاع: \(srvNum("media") - m0)")
         mode(["media": "down", "api_down": true]); play(); check(wait(15) { self.num("pos") > 0.5 }, "المحمّل يشتغل بدون سيرفر"); closePlayer(); mode([:]); tap(btn("رجوع"), 3); pause(1.5)
         // بالخلفية ثم إغلاق بالقوة

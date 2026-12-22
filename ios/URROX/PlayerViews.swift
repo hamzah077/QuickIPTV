@@ -173,9 +173,9 @@ struct PlayerOverlay: View {
             .environment(\.layoutDirection, .leftToRight)
             // (المسافة بالنسبة للشاشة — المشغل نفسه يتحرك ويصغر وأنت تسحب، فلو قسناها بالنسبة له تتذبذب)
             // المشغل الصغير: السحب يبدأ يتبع إصبعك من أول حركة (نفس الأندرويد)
-            // ملء الشاشة: المشغل ملفوف (rotationEffect) فنقيس السحب بإحداثياته هو، مو الشاشة
-            // (قبل: السحب لفوق/تحت بالعرض ينحسب يمين/يسار = تتغير الحلقة)
-            .gesture(DragGesture(minimumDistance: compact ? 10 : 30, coordinateSpace: compact ? .global : .local)
+            // ملء الشاشة كذلك بإحداثيات الشاشة: النظام نفسه يلف الواجهة (ما عدنا نلف الفيديو بأنفسنا).
+            // (قبل: بإحداثيات المشغل، وهو يتحرك مع إصبعك = القياس يتذبذب، يهتز ويقفل بسحبة ناقصة)
+            .gesture(DragGesture(minimumDistance: compact ? 10 : 30, coordinateSpace: .global)
             .updating($touching) { _, s, _ in s = true }
             .onChanged { d in
                 if !compact { fsDragChanged(d); return }

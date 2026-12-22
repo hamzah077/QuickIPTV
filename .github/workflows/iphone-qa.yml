@@ -10,7 +10,7 @@ jobs:
   qa:
     runs-on: macos-15
     timeout-minutes: 100
-    strategy: { fail-fast: false, max-parallel: 5, matrix: { shard: [A, B, C, D, E] } }
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { shard: [A, B, C, D, E] } }
     steps:
       - uses: actions/checkout@v4
       - name: Plan
