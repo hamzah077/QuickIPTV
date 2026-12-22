@@ -366,6 +366,86 @@ final class QATests: XCTestCase {
         check(num("path") == 0 && app.state == .runningForeground, "فتح/إغلاق سريع متكرر (path=\(Int(num("path"))))"); perf("gestures")
     }
 
+    // MARK: 31 إغلاق صفحة الفيلم: حركة وحدة لين البوستر، والرئيسية ظاهرة تحتها (اللقطات تنقاس هنا وما تنحفظ)
+
+    /// اللقطة كشبكة رمادية ٤٤×٩٥
+    func grid() -> [Int] {
+        guard let c = XCUIScreen.main.screenshot().image.cgImage else { return [] }
+        var b = [UInt8](repeating: 0, count: 44 * 95)
+        let x = CGContext(data: &b, width: 44, height: 95, bitsPerComponent: 8, bytesPerRow: 44, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)
+        x?.interpolationQuality = .medium; x?.draw(c, in: CGRect(x: 0, y: 0, width: 44, height: 95)); return b.map(Int.init)
+    }
+    /// نسبة الخانات المختلفة، بدون شريط الحالة. rows = جزء من الشاشة
+    func differ(_ a: [Int], _ b: [Int], cols: [Int] = Array(0..<44), rows: Range<Double> = 0.07..<1) -> Double {
+        guard a.count == 4180, b.count == 4180 else { return 1 }
+        var n = 0, d = 0; for y in Int(rows.lowerBound * 95)..<Int(rows.upperBound * 95) { for x in cols { n += 1; if abs(a[y * 44 + x] - b[y * 44 + x]) > 14 { d += 1 } } }
+        return Double(d) / Double(max(1, n))
+    }
+    func visiblePoster(_ ps: XCUIElementQuery) -> XCUIElement? { ps.allElementsBoundByIndex.first { $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.minY > 130 && $0.frame.maxY < app.frame.height - 110 } }
+
+    /// [r] ملخص الحركة: فريمات|مللي|زيادة العرض|مرات كبر|أكبر قفزة|النهاية|pops|عينات
+    func judge(_ what: String, _ r: String, _ f: CGRect, up: Double = 1) {
+        let p = r.components(separatedBy: "|"); note("\(what): \(r)"); guard p.count >= 8 else { check(false, "\(what): ما فيه حركة"); return }
+        let e = p[5].components(separatedBy: ",").compactMap(Double.init)
+        check((Double(p[2]) ?? 9) <= up && (Int(p[3]) ?? 9) == 0, "\(what): البوستر يصغر بس، ما كبر ولا مرة")
+        check(e.count == 4 && abs(e[0] - f.minX) < 1.5 && abs(e[1] - f.minY) < 1.5 && abs(e[2] - f.width) < 1.5, "\(what): وصل لنفس مكان ومقاس البوستر (\(p[5]) مقابل \(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)))")
+        check(p[6] == "1", "\(what): رجوع واحد بس (\(p[6]))")
+    }
+
+    func test31_Dismiss() {
+        launch(); ready(); tab(2); pause(1); app.swipeUp(); pause(2)
+        let ps = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Film Number'"))
+        guard ps.firstMatch.waitForExistence(timeout: 8), let poster = visiblePoster(ps) else { check(false, "بوستر ظاهر"); return }
+        let title = poster.label, f = poster.frame, home = grid(), mid = CGVector(dx: 0.5, dy: 0.4)
+        func open() { btn(title).coordinate(withNormalizedOffset: mid).tap(); pause(2.2) }
+        func closed(_ w: String) {
+            check(wait(3) { self.num("path") == 0 }, "\(w): انقفلت"); pause(0.8); let g = btn(title).frame, d = differ(home, grid())
+            check(abs(g.minY - f.minY) < 1 && abs(g.minX - f.minX) < 1 && d < 0.02, "\(w): الشاشة ومكان التمرير نفسها بالضبط (فرق \(f1(d * 100))٪)")
+        }
+        open(); check(num("path") == 1, "فتح"); let full = grid()
+        // ثابتة بنص السحب: الشاشة اللي تحت ظاهرة، مو سوداء
+        for y in ["60", "200", "360"] { _ = cmd("pull", y); pause(0.5); let g = grid(), low = differ(home, g, rows: 0.86..<0.99), all = differ(home, g); note("سحبة \(y): أسفل الشاشة يختلف عن الرئيسية \(f1(low * 100))٪، الكل \(f1(all * 100))٪"); if y != "60" { check(low < 0.06, "سحبة \(y): الرئيسية ظاهرة تحت الصفحة") } }
+        _ = cmd("pull", "0"); pause(1); let back = differ(full, grid()); check(num("path") == 1 && back < 0.05, "الإلغاء رجع الصفحة كاملة (فرق \(f1(back * 100))٪)")
+        // زر الرجوع
+        _ = cmd("dismissReset"); tap(btn("رجوع")); closed("زر الرجوع"); judge("زر الرجوع", cmd("dismiss"), f)
+        // سحبة بطيئة، سريعة، ملغية، ومن الطرف
+        open(); _ = cmd("dismissReset"); pt(0.5, 0.2).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.62), withVelocity: 260, thenHoldForDuration: 0.3); closed("سحبة بطيئة"); judge("سحبة بطيئة", cmd("dismiss"), f)
+        open(); _ = cmd("dismissReset"); pt(0.5, 0.2).press(forDuration: 0.02, thenDragTo: pt(0.52, 0.6), withVelocity: 2600, thenHoldForDuration: 0); closed("سحبة سريعة"); judge("سحبة سريعة", cmd("dismiss"), f, up: 25)
+        open(); let before = grid()
+        for i in 0..<3 { pt(0.5, 0.25).press(forDuration: 0.05, thenDragTo: pt(0.5, 0.35), withVelocity: 200, thenHoldForDuration: 0.3); pause(1); check(num("path") == 1, "ملغية \(i + 1): الصفحة باقية") }
+        let c = differ(before, grid()); check(c < 0.05, "بعد ٣ سحبات ملغية: الصفحة نفسها (فرق \(f1(c * 100))٪)")
+        _ = cmd("dismissReset"); pt(lang == "ar" ? 0.99 : 0.01, 0.6).press(forDuration: 0.03, thenDragTo: pt(0.35, 0.62), withVelocity: 700, thenHoldForDuration: 0.1); closed("من الطرف"); judge("من الطرف", cmd("dismiss"), f)
+        // زر الرجوع والصفحة متمررة
+        open(); app.swipeUp(); pause(1.2); _ = cmd("dismissReset"); tap(btn("رجوع")); closed("رجوع وهي متمررة"); judge("رجوع وهي متمررة", cmd("dismiss"), f)
+        // نفس التبويب
+        open(); _ = cmd("dismissReset"); tab(2); closed("ضغطة التبويب"); judge("ضغطة التبويب", cmd("dismiss"), f)
+        // متكرر وسريع
+        for _ in 0..<8 { btn(title).coordinate(withNormalizedOffset: mid).tap(); pause(0.3); let b = btn("رجوع"); if b.exists { b.tap() }; pause(0.5) }
+        pause(1.5); if num("path") > 0 { tap(btn("رجوع"), 2); pause(1) }; closed("٨ مرات سريعة")
+        // بطيئة ٨ مرات: لقطات وسط الحركة
+        app.terminate(); launch(["-qaSlow", "8"]); ready(); tab(2); pause(1); app.swipeUp(); pause(2)
+        guard let q = visiblePoster(ps) else { check(false, "بوستر ثاني"); return }
+        let t2 = q.label, f2 = q.frame, h2 = grid(); q.coordinate(withNormalizedOffset: mid).tap(); pause(2.2); _ = cmd("dismissReset"); btn("رجوع").tap()
+        var out = [Double](); let t0 = Date(); while Date().timeIntervalSince(t0) < 4.5 { out.append(differ(h2, grid())) }
+        note("اختلاف الشاشة عن الرئيسية وقت الإغلاق ٪: \(out.map { Int($0 * 100) })"); check(out.count > 4 && (out.last ?? 1) < 0.02 && zip(out, out.dropFirst()).allSatisfy { $1 <= $0 + 0.04 }, "الرئيسية تنكشف بالتدريج بدون ومضة ولا رجوع")
+        check(abs(btn(t2).frame.minY - f2.minY) < 1, "نفس المكان"); judge("بطيئة", cmd("dismiss"), f2)
+        // باقي الأماكن: مسلسل، بحث، صفحة داخل صفحة، والإعلان الكبير
+        app.terminate(); launch(); ready()
+        tab(3); pause(1); app.swipeUp(); pause(1.5); let ss = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Series'"))
+        if let x = visiblePoster(ss) { let r = x.frame; x.coordinate(withNormalizedOffset: mid).tap(); pause(2.2); _ = cmd("dismissReset"); tap(btn("رجوع")); check(wait(3) { self.num("path") == 0 }, "مسلسل: انقفل"); judge("مسلسل", cmd("dismiss"), r) } else { note("مسلسل: ما فيه بوستر ظاهر") }
+        tab(2); pause(1); app.swipeUp(); pause(1.5)
+        if let x = visiblePoster(ps) {
+            x.coordinate(withNormalizedOffset: mid).tap(); pause(2.2); app.swipeUp(); pause(0.8); app.swipeUp(); pause(1.2)
+            if let y = visiblePoster(ps) { let r = y.frame; y.coordinate(withNormalizedOffset: mid).tap(); pause(2.2)
+                if num("path") == 2 { _ = cmd("dismissReset"); tap(btn("رجوع")); check(wait(3) { self.num("path") == 1 }, "صفحة داخل صفحة: رجعت للأولى"); judge("صفحة داخل صفحة", cmd("dismiss"), r) } else { note("داخل صفحة: path=\(num("path"))") } } else { note("ذات صلة: ما ظهر") }
+            tab(2); pause(1.5)
+        }
+        app.terminate(); launch(); ready(); pause(1); let h0 = grid(); pt(0.5, 0.3).tap(); pause(2.2)
+        if num("path") == 1 { _ = cmd("dismissReset"); tap(btn("رجوع")); check(wait(3) { self.num("path") == 0 }, "الإعلان الكبير: انقفل"); note("الإعلان: \(cmd("dismiss"))، فرق \(Int(differ(h0, grid()) * 100))٪ (يتبدل لحاله)") } else { note("الإعلان: ما انفتح") }
+        // فتح من جديد وتشغيل: ما تأثر شي
+        search("Sintel", open: "Sintel"); play(); check(wait(25) { self.num("pos") > 0.5 }, "التشغيل بعد كل هذا شغال"); closePlayer(); _ = cmd("dismissReset"); tap(btn("رجوع"), 3); check(wait(3) { self.num("path") == 0 }, "إغلاق من البحث"); note("بحث: \(cmd("dismiss"))")
+    }
+
     // MARK: 11 المحركات
 
     func test11_Engines() {

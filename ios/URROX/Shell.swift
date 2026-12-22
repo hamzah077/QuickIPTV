@@ -9,7 +9,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         interactivePopGestureRecognizer?.delegate = self
     }
     public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        g == interactivePopGestureRecognizer ? viewControllers.count > 1 : true
+        g == interactivePopGestureRecognizer ? viewControllers.count > 1 && !Underlay.owns(topViewController) : true          // صفحة الفيلم: السحب من الطرف له نفس حركة إغلاقها
     }
 }
 
@@ -113,7 +113,9 @@ struct PhoneShell: View {
     /// نفس الجديد: ضغطة على التبويب اللي أنت فيه ترجعك لأوله (تقفل صفحة الفيلم المفتوحة)
     private var tabSelection: Binding<AppSection> {
         Binding(get: { tab }, set: { t in
-            if t == tab, !(nav.paths[t] ?? []).isEmpty { nav.paths[t] = [] }
+            if t == tab, let p = nav.paths[t], !p.isEmpty {
+                if p.count == 1, p[0].grid == nil, let c = nav.closer { c.close() } else { nav.paths[t] = [] }
+            }
             tab = t
         })
     }
@@ -185,7 +187,7 @@ struct DetailsStack<Root: View>: View {
 }
 
 /// صفحة الفيلم داخل المسار: خلفية بلون البوستر (تذوب للخلفية العادية) والصفحة تمتد فوق وتحت
-/// السحب لتحت والرجوع: نفس حركة الصفحة القديمة بالضبط — الصفحة تصغر لبطاقة تتبع إصبعك، وتفلتها = تطير للبوستر وتذوب فيه
+/// السحب لتحت والرجوع: DetailsDismiss.swift
 struct DetailsPage: View {
     let item: DetailsNav.Item
     @Environment(\.colorScheme) private var scheme
@@ -218,104 +220,6 @@ struct DetailsPage: View {
 /// لحالها عشان فتح المشغل ما يعيد بناء الصفحة
 private struct BehindPlayer: ViewModifier {
     func body(content: Content) -> some View { content.accessibilityHidden(PlayerController.shared.fullscreen) }
-}
-
-/// سحبة الإغلاق وحركة الرجوع للبوستر. حالة السحب هنا لحالها: الإصبع يتحرك = تنحسب الإزاحة والتصغير بس.
-/// (قبل: الحالة كانت بالصفحة نفسها، فكل حركة إصبع تعيد بناء صفحة الفيلم كاملة = تقطيع)
-struct PullCard: ViewModifier {
-    /// زر الرجوع داخل الصفحة ينادي نفس الإغلاق
-    @MainActor final class Control { var action: (() -> Void)?; func close() { action?() } }
-
-    let item: DetailsNav.Item
-    let control: Control
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// السحب لتحت: الصفحة تنزل مع إصبعك
-    @State private var pull: CGFloat = 0
-    @State private var pulling = false
-    /// الإصبع على الشاشة؟ (يرجع false لحاله حتى لو النظام قطع السحبة بدون onEnded)
-    @GestureState private var touching = false
-    /// مكان الصفحة على الشاشة (للحساب لين البوستر)
-    @State private var frame: CGRect = .zero
-    /// الرجوع للبوستر: الصفحة تطير من مكانها (حتى لو مسحوبة) لين البوستر بالضبط، وتذوب فيه — بعدها تنشال
-    @State private var flying = false
-    @State private var faded = false
-
-    func body(content: Content) -> some View {
-        let W = max(frame.width, 1), H = max(frame.height, 1)
-        let src = item.source ?? .zero
-        let fs = min(max(src.width / W, 0.05), 0.95)
-        let srcH = min(src.height, src.width * 1.5)       // البوستر بس (بدون اسم الفيلم تحته)
-        let pullScale = reduceMotion ? 1 : 1 - min(pull / H, 1) * 0.4
-        let scale = flying ? fs : pullScale
-        // مركز الارتكاز بالنص: نحرك الصفحة المصغرة لين تنطبق زاويتها فوق على زاوية البوستر
-        let dx = flying ? src.minX - frame.minX - W / 2 + fs * W / 2 : 0
-        let dy = flying ? src.minY - frame.minY - H / 2 + fs * H / 2 : (reduceMotion ? pull : pull * 0.9)
-        let card = flying || pull > 0
-
-        content
-            // الزوايا الدائرية وقت السحب بس (تتدور بالتدريج مع أول السحبة) — غير كذا القص يتمدد برا الشاشة
-            .mask(alignment: .top) {
-                RoundedRectangle(cornerRadius: flying ? 12 / fs : min(40, pull * 1.5), style: .continuous)
-                    .frame(height: flying ? min(srcH / fs, H) : (card ? H : H + 2000))
-                    .offset(y: card ? 0 : -1000)
-            }
-            .scaleEffect(scale, anchor: .center)
-            .offset(x: dx, y: dy)
-            .opacity(faded ? 0 : 1)
-            .shadow(color: .black.opacity(flying ? 0 : min(0.5, Double(pull) / 80)), radius: 30)
-            .allowsHitTesting(!flying && !faded)
-            .onAppear { control.action = close }
-            // مكان الصفحة: بس لما تكون بمقاسها الكامل
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
-                if !flying, pull == 0, abs(r.width - Screen.window.width) < 2, r != frame { frame = r }
-            }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 14, coordinateSpace: .global)
-                    .updating($touching) { _, s, _ in s = true }
-                    .onChanged { d in
-                        guard !flying else { return }
-                        let dy = d.translation.height
-                        if !pulling {
-                            // تبدأ السحبة لتحت من البوستر فوق بس، والصفحة بأولها (مو متمررة)، وسحبة واضحة مستقيمة (٣٠ نقطة)
-                            let header = d.startLocation.y < Screen.window.width * 1.5 - 60
-                            guard dy > 30, abs(dy) > abs(d.translation.width) * 2, header, DetailsNav.shared.atTop else { return }
-                            pulling = true
-                            DetailsNav.shared.closing = true
-                        }
-                        // يتبع الإصبع، وسرعته تنحفظ: النابض بعد ما تفلت يكمل من نفس السرعة
-                        var t = Transaction(); t.tracksVelocity = true
-                        withTransaction(t) { pull = max(0, dy - 30) }
-                    }
-                    .onEnded { d in
-                        guard !flying, pulling else { DetailsNav.shared.closing = false; return }
-                        pulling = false
-                        // تقفل بس لو سحبت مسافة واضحة، أو سحبة سريعة بعد مسافة معقولة
-                        if pull > 170 || (pull > 70 && d.predictedEndTranslation.height > 520) { DetailsNav.shared.closing = false; close() } else { settle() }
-                    }
-            )
-            // النظام قطع السحبة (مكالمة، مركز التحكم، إصبع ثاني): الصفحة كانت تبقى مصغرة ومعلقة بمكانها
-            .onChange(of: touching) { _, t in
-                guard !t, pulling, !flying else { return }
-                pulling = false; settle()
-            }
-            .sensoryFeedback(.impact(weight: .light), trigger: pull > 120)
-    }
-
-    private func settle() {
-        DetailsNav.shared.closing = false
-        withAnimation(.calm(.spring(duration: 0.45, bounce: 0.2))) { pull = 0 }
-    }
-
-    /// الرجوع: من بوستر = تطير له وتذوب فيه بحركة محددة الوقت، غير كذا الرجوع العادي
-    private func close() {
-        guard item.source != nil, item.heroImage == nil, !reduceMotion, frame.width > 1 else { DetailsNav.close(ifLast: item); return }
-        guard !flying, !faded else { return }
-        withAnimation(.calm(.spring(duration: 0.3, bounce: 0))) { flying = true }
-        // تذوب بآخر الطريق (فوق البوستر نفسه) — وأول ما تختفي تنشال
-        withAnimation(.calm(.easeIn(duration: 0.14).delay(0.14))) { faded = true } completion: {
-            DetailsNav.close(ifLast: item)
-        }
-    }
 }
 
 /// انزلاق من جنب الشاشة (إحداثيات فعلية، مو معكوسة بالعربي — الاتجاه نحدده من اللغة)

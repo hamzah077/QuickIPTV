@@ -3343,11 +3343,16 @@ struct HistoryDestination: View {
     @ObservationIgnored var atTop = true
     /// سحبة الإغلاق شغالة (صورة الواجهة ما تكبر وقتها)
     var closing = false
+    /// صفحة الفيلم الظاهرة: إغلاقها بحركتها (ضغطة على نفس التبويب)
+    @ObservationIgnored weak var closer: PullCard.Control?
+    /// البوستر اللي انفتحت منه كل صفحة (مكانه الحالي، ويختفي وقت ما «يرجع» له البوستر الكبير)
+    struct Source { weak var box: FrameBox? }
+    @ObservationIgnored var sources: [UUID: Source] = [:]
     /// سحبة الرجوع من الطرف (صفحة الإعلان): كم نزحت الصفحة بعرض الشاشة — الصفحة اللي تحتها تتحرك معها
     var edgeX: CGFloat = 0
 
     /// [heroImage]: صورة الإعلان الكبير (الحركة تبدأ منها بنفس مقاسها ومكانها)
-    @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil, heroImage: String? = nil) {
+    @MainActor static func open(_ vod: Vod, autoplayKey: String? = nil, from source: CGRect? = nil, heroImage: String? = nil, box: FrameBox? = nil) {
         Keyboard.hide()                     // فتحت الفيلم من البحث: الكيبورد ينزل
         // البوستر الكبير يبدأ يتحمل من لحظة الضغط (وقت حركة الفتح) — يوصل والصفحة جاهزة
         if let sc = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen {
@@ -3357,7 +3362,10 @@ struct HistoryDestination: View {
         if UserDefaults.standard.object(forKey: "heroTrailer") as? Bool ?? true { Task { _ = await TMDB.trailers(vod, teaserFirst: true) } }
         shared.atTop = true
         if stackMode {
-            shared.paths[currentTab ?? .home, default: []].append(Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage))
+            let it = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage)
+            if let box { shared.sources = shared.sources.filter { $0.value.box != nil }; shared.sources[it.id] = Source(box: box) }
+            Underlay.topAtOpen = Underlay.currentTop()
+            shared.paths[currentTab ?? .home, default: []].append(it)
             return
         }
         // من بوستر: نابض هادي (بدون ارتداد) — غير كذا نفس الحركة القديمة
@@ -3366,9 +3374,14 @@ struct HistoryDestination: View {
         withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
     }
     /// يقفل صفحة الفيلم [item] بس لو هي لسا آخر صفحة بالمسار (سحبة الإغلاق: النظام ممكن يكون سبقنا)
-    @MainActor static func close(ifLast item: Item) {
+    @MainActor static func close(ifLast item: Item, animated: Bool = true) {
         guard stackMode, shared.paths[item.tab ?? currentTab ?? .home]?.last?.id == item.id else { return }
-        close()
+        #if DEBUG
+        DismissTrace.pops += 1
+        #endif
+        if animated { close(); return }
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { _ = shared.paths[item.tab ?? currentTab ?? .home]?.removeLast() }
     }
     @MainActor static func close(animated: Bool = true) {
         if stackMode {
@@ -3407,7 +3420,7 @@ struct DetailsLink<L: View>: View {
 
     var body: some View {
         // الآيفون والآيباد: نفس الحركة (الصفحة تكبر من البوستر، أسلوب Apple TV)
-        Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect) } label: { label() }
+        Button { DetailsNav.open(vod, autoplayKey: autoplayKey, from: box.rect, box: box) } label: { label().modifier(SourceHide(box: box)) }
             .buttonStyle(LiftPress())          // البوستر يرتفع بظل لحظة الضغط (زي Apple TV)
             .zoomSource(vod.id, zoomNS)        // الصفحة تكبر من هذا البوستر (حركة النظام)
             // مكان البوستر ينحفظ بدون ما يعيد رسم الرابط (التمرير ما يصير فيه لاق)
@@ -3417,7 +3430,16 @@ struct DetailsLink<L: View>: View {
 }
 
 /// مكان البوستر على الشاشة — كلاس عادي (مو مراقب): تغيّره مع التمرير ما يرسم شي من جديد
-final class FrameBox { var rect: CGRect? = nil }
+@Observable final class FrameBox {
+    @ObservationIgnored var rect: CGRect? = nil
+    /// البوستر الكبير راجع لهذا المكان: يختفي لين يوصل (يعيد رسم هالبوستر بس)
+    var hidden = false
+}
+
+private struct SourceHide: ViewModifier {
+    let box: FrameBox
+    func body(content: Content) -> some View { content.opacity(box.hidden ? 0 : 1) }
+}
 
 /// علامة «خلص» بسيطة بين مهمتين (تجهيز صفحة الفيلم)
 final class DoneFlag: @unchecked Sendable { var v = false }

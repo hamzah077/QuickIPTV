@@ -134,6 +134,9 @@ import UserNotifications
                 return String(format: "open=%.1fs app: %dKB in %.1fs (first %.1fs) | plain: %dKB in %.1fs", open, got / 1024, mine, first, (d?.0.count ?? 0) / 1024, plain)
             }.value
         case "exts": return Dictionary(grouping: m.movies, by: { $0.ext.lowercased() }).map { "\($0.key)=\($0.value.count)" }.sorted().joined(separator: ",")
+        case "pull": PullCard.Control.current?.pull?(CGFloat(Double(a) ?? 0)); return "ok"
+        case "dismissReset": DismissTrace.reset(); return "ok"
+        case "dismiss": return DismissTrace.summary()
         case "dlStart":
             guard let v = m.movies.first, let u = m.api?.vodURL(v.id, ext: v.ext) else { return "none" }
             Downloads.shared.start(PlayRequest(url: u, key: "movie:\(v.id)", title: v.name, sub: "", type: "movie")); return "ok"
