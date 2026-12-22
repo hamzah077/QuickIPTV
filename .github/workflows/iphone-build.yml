@@ -5,7 +5,8 @@ on:
 permissions: { contents: read }
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }      # أول جهاز يفضى
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -25,4 +26,4 @@ jobs:
           strings "$APP/URROX" | grep -c -E "qa_app.json|qa_cmd.json" || echo "no QA hooks in Release"
           mkdir Payload && cp -R "$APP" Payload/ && zip -qry URROX-iPhone.ipa Payload && ls -lh URROX-iPhone.ipa && shasum -a 256 URROX-iPhone.ipa
       - uses: actions/upload-artifact@v4
-        with: { name: URROX-iPhone-ipa, path: ios/URROX-iPhone.ipa, retention-days: 14 }
+        with: { name: "URROX-iPhone-ipa-${{ matrix.os }}", path: ios/URROX-iPhone.ipa, retention-days: 14 }
