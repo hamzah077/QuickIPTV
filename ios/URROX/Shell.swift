@@ -1227,7 +1227,16 @@ struct PhoneHomeTV: View {
                     }
                     .animation(.calm(.smooth(duration: 0.45)), value: trailerPlaying)
                 if let e = model.error, model.movies.isEmpty {
-                    Text(e).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 12)
+                    // كان السبب مكتوب لحاله بدون أي زر
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(e).font(.footnote).foregroundStyle(Theme.muted)
+                        Button { Task { await model.loadAll(force: true) } } label: {
+                            Label("إعادة المحاولة", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16).frame(minHeight: 44).background(Color.primary.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 16).padding(.top, 12)
                 }
                 if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 24) }
                 Group { if kind == .all { shelves } else { kindShelves } }

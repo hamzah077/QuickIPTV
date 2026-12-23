@@ -27,7 +27,8 @@ final class Xtream: @unchecked Sendable {
         self.acc = acc
         let hs = acc.servers.isEmpty ? [Xtream.normalize(acc.server)] : acc.servers
         hosts = hs
-        _base = hs[0]
+        // العنوان اللي نجح قبل بهالجلسة يبقى (بعد الدخول أو التبديل كنا نرجع للأول ولو كان ميت = ٤٥ ثانية انتظار لكل طلب)
+        _base = Self.goodLock.withLock({ Self.good[Self.hostKey(hs)] }).flatMap { hs.contains($0) ? $0 : nil } ?? hs[0]
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 45                  // قوائم الأفلام كبيرة على بعض السيرفرات
         cfg.httpMaximumConnectionsPerHost = 6
@@ -36,6 +37,18 @@ final class Xtream: @unchecked Sendable {
         cfg.urlCache = nil                      // الروابط فيها كلمة المرور: ما تنحفظ بكاش الشبكة على الجهاز
         session = URLSession(configuration: cfg)
     }
+
+    /// آخر عنوان نجح لكل مجموعة عناوين (بالذاكرة: كل تشغيل للتطبيق يبدأ من الأساسي)
+    nonisolated(unsafe) private static var good: [String: String] = [:]
+    private static let goodLock = NSLock()
+    private static func hostKey(_ hs: [String]) -> String { hs.joined(separator: "|") }
+    private func use(_ h: String) {
+        lock.withLock { _base = h }
+        Self.goodLock.withLock { Self.good[Self.hostKey(hosts)] = h }
+    }
+
+    /// الاتصالات المفتوحة ماتت (رجعنا من خلفية طويلة أو تبدلت الشبكة): الطلب الجاي يفتح اتصال جديد بدل ما ينتظر على الميت
+    func freshConnections() async { await session.flush() }
 
     private var up: String {
         // «/» داخل الاسم أو كلمة المرور لازم تترمز، وإلا الرابط ينقسم غلط
@@ -56,7 +69,7 @@ final class Xtream: @unchecked Sendable {
         guard hosts.count > 1, let i = hosts.firstIndex(of: cur) else { return nil }
         let next = hosts[(i + 1) % hosts.count]
         guard next != cur else { return nil }
-        lock.lock(); _base = next; lock.unlock()
+        use(next)
         return URL(string: next + s.dropFirst(cur.count))
     }
 
@@ -70,16 +83,21 @@ final class Xtream: @unchecked Sendable {
         for h in [cur] + hosts.filter({ $0 != cur }) {
             do {
                 try Task.checkCancellation()
-                let r = try await run(h)
-                lock.withLock { _base = h }
+                let r: T
+                do { r = try await run(h) } catch let e as URLError where e.code == .networkConnectionLost {
+                    // اتصال محفوظ قفله السيرفر وإحنا ساكتين: مرة ثانية على نفس العنوان باتصال جديد (مو عطل بالعنوان)
+                    try Task.checkCancellation(); await freshConnections(); r = try await run(h)
+                }
+                use(h)
                 return r
             } catch {
                 if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
                 if let xe = error as? XError {
                     let next: Bool = switch xe {
                     case .http(let c): c >= 500 || (library && c != 429)
-                    case .notLibrary: library
-                    default: false          // دخول غلط مؤكد من السيرفر نفسه
+                    // «مرفوض» من عنوان واحد بالقوائم: نجرب الباقي (الدخول نفسه نجح قبل، فممكن العنوان قديم)
+                    case .notLibrary, .badLogin: library
+                    default: false
                     }
                     guard next else { throw error }
                     last = error; continue
@@ -104,13 +122,13 @@ final class Xtream: @unchecked Sendable {
         guard !acc.password.isEmpty else { throw XError.noPassword }          // Keychain لسا مقفل: السيرفر بيرفض أكيد، فما نطلب
         // تفاصيل فيلم/مسلسل: نخزنها بالجهاز ٢٤ ساعة (الإعلان والتريلر والصفحة كلهم يطلبون نفس الشي) + ما نكرر الطلب لو فشل قبل شوي
         let cacheable = progress == nil && (action == "get_vod_info" || action == "get_series_info")
-        let key = "\(acc.id)|\(action ?? "")|\(extra.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&"))"
+        let key = "\(acc.id)|\(hosts[0])|\(acc.username)|\(action ?? "")|\(extra.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&"))"
         if cacheable {
             if let c = InfoCache.read(key) { return c }
             if InfoCache.recentlyFailed(key) { throw XError.badServer }
         }
         // كل الطلبات تمر من بوابة: أقصى طلبين بنفس الوقت وبينها فاصل صغير — بعض السيرفرات تحظر الحساب لو كثرت الطلبات
-        await RequestGate.shared.enter(first: library)
+        try await RequestGate.shared.enter(first: library)
         defer { Task { await RequestGate.shared.leave() } }
         do {
             let r = try await failover(library: library) { h in
@@ -185,7 +203,7 @@ final class Xtream: @unchecked Sendable {
     private static func rows(_ v: Any) throws -> [[String: Any]] {
         if let a = v as? [[String: Any]] { return a }
         if let a = v as? [Any] { return a.compactMap { $0 as? [String: Any] } }
-        if let o = v as? [String: Any], let ui = o["user_info"] as? [String: Any], ui.str("auth") == "0" { throw XError.badLogin }
+        if let o = v as? [String: Any], let ui = o["user_info"] as? [String: Any], !accepted(ui) { throw XError.badLogin }
         throw XError.notLibrary
     }
 
@@ -204,20 +222,39 @@ final class Xtream: @unchecked Sendable {
                     do { return .success((h, try await self.loginData(h))) } catch { return .failure(error) }
                 }
             }
-            var refused = false          // سيرفر رد بس رفض البيانات (401/403/404) = الاسم أو كلمة المرور غلط، مو انقطاع
+            // الناجح = سيرفر أكد الدخول نفسه (auth). رد «مرفوض» من واحد ما يوقف الباقي: ممكن عنوان قديم أو قاعدة بياناته متأخرة
+            var why: [XError] = []
             for try await r in g {
                 switch r {
                 case .success(let v): g.cancelAll(); return v
-                case .failure(let e): if case XError.http(let c) = e, (400..<500).contains(c) { refused = true }
+                case .failure(let e): if let x = e as? XError { why.append(x) }
                 }
             }
-            throw refused ? XError.badLogin : XError.unreachable
+            try Task.checkCancellation()
+            throw Self.reason(why)
         }
-        lock.withLock { _base = host }
+        use(host)
         guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],
-              let ui = o["user_info"] as? [String: Any], ui.str("auth") != "0" else { throw XError.badLogin }
+              let ui = o["user_info"] as? [String: Any] else { throw XError.badLogin }
         return ui
     }
+
+    /// كل العناوين فشلت: السبب الأوضح للمستخدم. رفض صريح للدخول، ثم زحمة، ثم أي رد خطأ، ثم ما فيه اتصال
+    static func reason(_ all: [XError]) -> XError {
+        func rank(_ e: XError) -> Int {
+            switch e {
+            case .badLogin, .http(401), .http(403), .http(404): return 0          // لوحات كثيرة ترد 404 على الدخول الغلط
+            case .http(429): return 1
+            case .http: return 2
+            default: return 3
+            }
+        }
+        guard let e = all.min(by: { rank($0) < rank($1) }) else { return .unreachable }
+        return rank(e) == 0 ? .badLogin : e
+    }
+
+    /// السيرفر قبل الدخول؟ (بعضهم يرسل auth رقم، وبعضهم نص أو true، وبعضهم ما يرسله)
+    static func accepted(_ ui: [String: Any]) -> Bool { !["0", "false"].contains(ui.str("auth").lowercased()) }
 
     /// رد سيرفر واحد لتسجيل الدخول (يرمي خطأ لو ما رد، أو رد بشي مو حساب Xtream)
     private func loginData(_ host: String) async throws -> Data {
@@ -230,7 +267,8 @@ final class Xtream: @unchecked Sendable {
         let (data, resp) = try await session.data(for: req)
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw XError.http(h.statusCode) }
         guard let o = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any],
-              o["user_info"] is [String: Any] else { throw XError.badServer }
+              let ui = o["user_info"] as? [String: Any] else { throw XError.badServer }
+        guard Self.accepted(ui) else { throw XError.badLogin }
         return data
     }
 
@@ -368,7 +406,7 @@ final class Xtream: @unchecked Sendable {
 }
 
 enum XError: LocalizedError {
-    case badServer, badLogin, http(Int), unreachable, notLibrary, noPassword
+    case badServer, badLogin, http(Int), unreachable, notLibrary, noPassword, noCategories
     var errorDescription: String? {
         switch self {
         case .badServer: return String(localized: "عنوان الخادم غير صحيح")
@@ -378,6 +416,7 @@ enum XError: LocalizedError {
         case .http(let c): return String(localized: "رد الخادم بخطأ (\(c))")
         case .notLibrary: return String(localized: "رد السيرفر مو مفهوم")
         case .noPassword: return String(localized: "كلمة المرور مقفلة — اقفل الجوال وافتحه")
+        case .noCategories: return String(localized: "وصلت القائمة بدون أقسامها")
         case .unreachable: return String(localized: "ما رد أي سيرفر — تأكد من الاتصال أو جرّب بعد شوي")
         }
     }
@@ -432,16 +471,33 @@ actor RequestGate {
     static let shared = RequestGate()
     private var running = 0
     private var last = Date.distantPast
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [(id: UUID, go: CheckedContinuation<Bool, Never>)] = []
     /// [first]: قوائم المكتبة قدام طلبات التفاصيل اللي تنتظر (نفس العدد: اثنين بس بنفس الوقت)
-    func enter(first: Bool = false) async {
-        if running >= 2 { await withCheckedContinuation { if first { waiters.insert($0, at: 0) } else { waiters.append($0) } } } else { running += 1 }
+    /// يرمي CancellationError لو انلغى الطلب وهو ينتظر (سكرت الصفحة): كان يبقى بالطابور وياخذ دور وينطلب على الفاضي
+    func enter(first: Bool = false) async throws {
+        try Task.checkCancellation()
+        if running >= 2 {
+            let id = UUID()
+            let mine = await withTaskCancellationHandler {
+                await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+                    if Task.isCancelled { c.resume(returning: false); return }
+                    if first { waiters.insert((id, c), at: 0) } else { waiters.append((id, c)) }
+                }
+            } onCancel: { Task { await self.drop(id) } }
+            guard mine else { throw CancellationError() }
+        } else { running += 1 }
         let wait = 0.2 - Date().timeIntervalSince(last)
         last = Date().addingTimeInterval(max(wait, 0))
         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+        // وصل دوره بنفس لحظة الإلغاء: يرجع الدور (المنادي ما يرجعه لأن الدخول فشل)
+        if Task.isCancelled { leave(); throw CancellationError() }
+    }
+    private func drop(_ id: UUID) {
+        guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: i).go.resume(returning: false)
     }
     func leave() {
-        if waiters.isEmpty { running -= 1 } else { waiters.removeFirst().resume() }
+        if waiters.isEmpty { running -= 1 } else { waiters.removeFirst().go.resume(returning: true) }
     }
 }
 

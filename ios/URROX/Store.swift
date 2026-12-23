@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 
 /// حالة التطبيق كلها (حسابات، قوائم المحتوى، السجل، المفضلة)
@@ -58,6 +59,31 @@ final class AppModel {
         return Date().timeIntervalSince1970 - last >= Double(autoUpdateDays) * 86_400
     }
 
+    /// أقسام ما وصلت بآخر تحديث (0 المباشر، 1 الأفلام، 2 المسلسلات) — محفوظة لكل حساب: نطلبها لحالها بعدين، مو المكتبة كلها
+    private func missing(_ acc: String) -> Set<Int> { Set(UserDefaults.standard.array(forKey: "missing:\(acc)") as? [Int] ?? []) }
+    private func setMissing(_ v: Set<Int>, _ acc: String) {
+        if v.isEmpty { UserDefaults.standard.removeObject(forKey: "missing:\(acc)") } else { UserDefaults.standard.set(v.sorted(), forKey: "missing:\(acc)") }
+    }
+    @ObservationIgnored private var lastRetry = Date.distantPast
+    /// رجع النت أو رجعت للتطبيق: نكمل الناقص بس (مرة بالدقيقة بالكثير)
+    func retryMissing() {
+        guard let id = current?.id, !missing(id).isEmpty || (channels.isEmpty && movies.isEmpty && !loading), !updating, Date().timeIntervalSince(lastRetry) > 60 else { return }
+        lastRetry = Date()
+        Task { await loadAll() }
+    }
+    /// التطبيق كان بالخلفية أو تبدلت الشبكة: الاتصالات المفتوحة غالبا ماتت
+    func reconnect() { if let api { Task { await api.freshConnections(); retryMissing() } } }
+
+    // الجلب والترتيب والشعارات بالخلفية (آلاف العناصر: كانت بخطوات التحديث على الواجهة)
+    nonisolated private static func fetchLive(_ api: Xtream, _ p: Xtream.Progress? = nil) async throws -> [Channel] {
+        let l = try await api.liveStreams(progress: p)
+        return ChannelLogos.apply(l)
+    }
+    nonisolated private static func fetchVods(_ api: Xtream, series: Bool, _ p: Xtream.Progress? = nil) async throws -> [Vod] {
+        let l = try await (series ? api.series(progress: p) : api.movies(progress: p))
+        return l.sorted { $0.added > $1.added }
+    }
+
     /// أول دخول بعد تسجيل الحساب
     func firstUpdate() { updFull = true; Task { await runUpdate() } }
     /// زر "تحديث المحتوى" بالإعدادات
@@ -76,22 +102,34 @@ final class AppModel {
         let mine = { @MainActor [weak self] in self?.current?.id == acc.id }
         for i in updSteps.indices where !retry || updSteps[i].state != 2 { updSteps[i] = UpdStep(id: i, title: updSteps[i].title, unit: updSteps[i].unit) }
         stopRest = nil
-        // القائمة أول ثم أقسامها (طلب واحد بالمرة). فشلت الأقسام = تبقى المحفوظة
-        await step(0, had: !channels.isEmpty) { p in
-            let v = try await api.liveStreams(progress: p), cats = (try? await api.liveCategories()) ?? []
-            let withLogos = ChannelLogos.apply(v.uniqued())
-            await MainActor.run { guard mine() else { return }; if !cats.isEmpty { self.liveCats = cats.uniqued() }; if !v.isEmpty { self.channels = withLogos } }
-            return v.count
+        if !retry { gotCount = [:] }
+        // القائمة أول ثم أقسامها (طلب واحد بالمرة). وصلت القائمة وفشلت أقسامها = تنحفظ، والخطوة «ما كملت»، وإعادة المحاولة تطلب الأقسام بس
+        await step(0, had: !channels.isEmpty) { @MainActor [weak self] p in
+            guard let self else { return 0 }
+            if self.gotCount[0] == nil {
+                let v = try await Self.fetchLive(api, p)
+                guard mine() else { return v.count }
+                if !v.isEmpty { self.channels = v; self.gotCount[0] = v.count }
+            }
+            let c = try await api.liveCategories()
+            guard mine() else { return self.gotCount[0] ?? 0 }
+            if !c.isEmpty { self.liveCats = c } else if !self.liveCats.isEmpty { throw XError.noCategories }
+            return self.gotCount[0] ?? 0
         }
-        await step(1, had: !movies.isEmpty) { p in
-            let v = try await api.movies(progress: p).sorted { $0.added > $1.added }, cats = (try? await api.vodCategories(series: false)) ?? []
-            await MainActor.run { guard mine() else { return }; if !cats.isEmpty { self.movieCats = cats }; if !v.isEmpty { self.movies = v } }
-            return v.count
-        }
-        await step(2, had: !seriesList.isEmpty) { p in
-            let v = try await api.series(progress: p).sorted { $0.added > $1.added }, cats = (try? await api.vodCategories(series: true)) ?? []
-            await MainActor.run { guard mine() else { return }; if !cats.isEmpty { self.seriesCats = cats }; if !v.isEmpty { self.seriesList = v } }
-            return v.count
+        for (i, series) in [(1, false), (2, true)] {
+            await step(i, had: !(series ? seriesList : movies).isEmpty) { @MainActor [weak self] p in
+                guard let self else { return 0 }
+                if self.gotCount[i] == nil {
+                    let v = try await Self.fetchVods(api, series: series, p)
+                    guard mine() else { return v.count }
+                    if !v.isEmpty { if series { self.seriesList = v } else { self.movies = v }; self.gotCount[i] = v.count }
+                }
+                let c = try await api.vodCategories(series: series)
+                guard mine() else { return self.gotCount[i] ?? 0 }
+                if !c.isEmpty { if series { self.seriesCats = c } else { self.movieCats = c } }
+                else if !(series ? self.seriesCats : self.movieCats).isEmpty { throw XError.noCategories }
+                return self.gotCount[i] ?? 0
+            }
         }
         updating = false
         guard current?.id == acc.id else {
@@ -100,15 +138,10 @@ final class AppModel {
             await loadAll()
             return
         }
-        let failed = updSteps.contains { $0.state == 3 }
-        if !failed { markUpdated(acc.id) }          // ناقص = التحديث التلقائي يحاول الفتحة الجاية (كان يعتبره محدّث)
-        // ما نكتب فوق المحفوظ قائمة فاضية لأن طلبها فشل
-        let hole = updSteps[0].state == 3 && channels.isEmpty || updSteps[1].state == 3 && movies.isEmpty || updSteps[2].state == 3 && seriesList.isEmpty
-        if updSteps.contains(where: { $0.state == 2 }), !hole {
-            let c = ContentCache(liveCats: liveCats, channels: channels, movieCats: movieCats, movies: movies, seriesCats: seriesCats, seriesList: seriesList)
-            let file = ContentCache.url(acc.id)
-            Task.detached(priority: .utility) { ContentCache.write(c, file) }
-        }
+        let bad = Set(updSteps.filter { $0.state == 3 }.map(\.id)), failed = !bad.isEmpty
+        setMissing(bad, acc.id)
+        // ناقص؟ اللي فشل محفوظ إنه ناقص وينطلب لحاله. ولو ما وصل شي أبدا: التحديث التلقائي يحاول الفتحة الجاية
+        if bad.count < 3 { markUpdated(acc.id); saveContent(acc.id) }
         if failed { return }                         // تبقى مفتوحة: السبب وإعادة المحاولة
         // خلص: الصفحة الكاملة تدخلك التطبيق، والنافذة تتقفل بعد لحظة
         try? await Task.sleep(for: .milliseconds(updFull ? 500 : 1200))
@@ -141,6 +174,15 @@ final class AppModel {
         }
     }
     @ObservationIgnored private var stopRest: String?
+    /// قوائم وصلت بهالتحديث (كم عنصر): إعادة المحاولة ما تطلبها مرة ثانية
+    @ObservationIgnored private var gotCount: [Int: Int] = [:]
+    /// نسخة بالجهاز للمرة الجاية (بالخلفية). قسم ناقص يبقى مكتوب إنه ناقص (missing)
+    private func saveContent(_ acc: String) {
+        guard !(channels.isEmpty && movies.isEmpty && seriesList.isEmpty) else { return }
+        let c = ContentCache(liveCats: liveCats, channels: channels, movieCats: movieCats, movies: movies, seriesCats: seriesCats, seriesList: seriesList)
+        let file = ContentCache.url(acc)
+        Task.detached(priority: .utility) { ContentCache.write(c, file) }
+    }
 
     // MARK: السجل والمفضلة (لكل حساب لحاله)
     private(set) var history: [HistoryItem] = []
@@ -152,6 +194,20 @@ final class AppModel {
         currentId = UserDefaults.standard.string(forKey: "current") ?? ""
         if let a = current { open(a) }
         refreshChannelLogos()
+        net.pathUpdateHandler = { [weak self] p in
+            let now = p.status == .satisfied ? p.availableInterfaces.first?.name ?? "net" : nil
+            Task { @MainActor in self?.netChanged(now) }
+        }
+        net.start(queue: .global(qos: .utility))
+    }
+    @ObservationIgnored private let net = NWPathMonitor()
+    /// الشبكة الحالية (واي فاي/جوال)، nil = مقطوع
+    @ObservationIgnored private var netNow: String?
+    @ObservationIgnored private var netKnown = false
+    private func netChanged(_ now: String?) {
+        let old = netNow; netNow = now
+        guard netKnown else { netKnown = true; return }          // أول خبر = الوضع الحالي بس
+        if now != nil, now != old { reconnect() }
     }
 
     /// حسابات كلمة مرورها في Keychain بس ما انقرت (الجهاز لسا مقفل بعد إعادة تشغيله)
@@ -207,12 +263,21 @@ final class AppModel {
         accounts[i] = a
         lockedPass.remove(a.id)
         saveAccounts()
+        // السيرفر أو الاشتراك تغير: مكتبة القديم ما تنعرض على الجديد لو ما كمل التحديث
+        if creds { forgetContent(a.id) }
         if creds && a.id == currentId { open(a); firstUpdate() }
+    }
+
+    /// مكتبة الحساب المحفوظة (تنعاد من السيرفر). السجل والمفضلة ما تنلمس
+    private func forgetContent(_ id: String) {
+        try? FileManager.default.removeItem(at: ContentCache.url(id))
+        setMissing([], id)
+        for k in ["lastUpd:", "acctInfo:"] { UserDefaults.standard.removeObject(forKey: k + id) }
     }
 
     func removeAccount(_ a: Account) {
         accounts.removeAll { $0.id == a.id }
-        Secrets.delete(a.id); lockedPass.remove(a.id)
+        Secrets.delete(a.id); lockedPass.remove(a.id); forgetContent(a.id)
         if currentId == a.id { if let f = accounts.first { open(f) } else {
             historySave?.cancel(); historySave = nil; historyOwner = ""
             currentId = ""; api = nil; history = []; favs = []
@@ -233,7 +298,7 @@ final class AppModel {
     @ObservationIgnored private var loadTasks: [String: Task<Void, Never>] = [:]
 
     private func performLoad(force: Bool) async {
-        guard let api, let acc = current, !updating, !updFull, force || channels.isEmpty || movies.isEmpty else { return }
+        guard let api, let acc = current, !updating, !updFull, force || channels.isEmpty || movies.isEmpty || !missing(acc.id).isEmpty else { return }
         error = nil
         let file = ContentCache.url(acc.id)
 
@@ -251,44 +316,58 @@ final class AppModel {
         let hadCache = !(channels.isEmpty && movies.isEmpty)
         loading = !hadCache
         // عندنا نسخة محفوظة وما جا موعد التحديث التلقائي: ما نطلب من السيرفر
-        if hadCache && !force && !autoDue(acc.id) { loading = false; return }
+        // (وفيه قسم ما وصل آخر مرة؟ نطلبه لحاله)
+        let want: Set<Int> = !hadCache || force || autoDue(acc.id) ? [0, 1, 2] : missing(acc.id)
+        if want.isEmpty { loading = false; return }
 
         // ٢) من السيرفر بالخلفية: كل قائمة تطلع أول ما توصل (ما ننتظر الكل)
-        var firstError: Error?
-        await withTaskGroup(of: ContentPart.self) { g in
-            func add(_ f: @escaping @Sendable () async throws -> ContentPart) { g.addTask { do { return try await f() } catch { return .failed(error) } } }
-            add { .liveCats(try await api.liveCategories()) }
-            add { .channels(ChannelLogos.apply(try await api.liveStreams().uniqued())) }
-            add { .movieCats(try await api.vodCategories(series: false)) }
-            add { .movies(try await api.movies().sorted { $0.added > $1.added }) }
-            add { .seriesCats(try await api.vodCategories(series: true)) }
-            add { .series(try await api.series().sorted { $0.added > $1.added }) }
-            for await part in g {
+        var why: [Int: String] = [:]
+        await withTaskGroup(of: (Int, ContentPart).self) { g in
+            func add(_ i: Int, _ f: @escaping @Sendable () async throws -> ContentPart) {
+                guard want.contains(i) else { return }
+                g.addTask { do { return (i, try await f()) } catch { return (i, .failed(error)) } }
+            }
+            add(0) { .liveCats(try await api.liveCategories()) }
+            add(0) { .channels(try await Self.fetchLive(api)) }
+            add(1) { .movieCats(try await api.vodCategories(series: false)) }
+            add(1) { .movies(try await Self.fetchVods(api, series: false)) }
+            add(2) { .seriesCats(try await api.vodCategories(series: true)) }
+            add(2) { .series(try await Self.fetchVods(api, series: true)) }
+            for await (i, part) in g {
                 guard current?.id == acc.id else { continue }            // غيرت الحساب بالنص؟ نتجاهل
-                switch part {                                            // فاضي = فشل الطلب: نخلي المحفوظ
-                case .liveCats(let v): if !v.isEmpty { liveCats = v.uniqued() }
-                case .channels(let v): if !v.isEmpty { channels = v }
-                case .movieCats(let v): if !v.isEmpty { movieCats = v }
-                case .movies(let v): if !v.isEmpty { movies = v }
-                case .seriesCats(let v): if !v.isEmpty { seriesCats = v }
-                case .series(let v): if !v.isEmpty { seriesList = v }
-                case .failed(let e): if firstError == nil { firstError = e }
+                // رد فاضي وعندنا قائمة = ما وصل شي: نخلي المحفوظ وما نعتبره تحديث
+                let empty = String(localized: "السيرفر أرسل قائمة فاضية"), cats = XError.noCategories.localizedDescription
+                switch part {
+                case .liveCats(let v): if !v.isEmpty { liveCats = v } else if !liveCats.isEmpty { why[i] = why[i] ?? cats }
+                case .channels(let v): if !v.isEmpty { channels = v } else if !channels.isEmpty { why[i] = empty }
+                case .movieCats(let v): if !v.isEmpty { movieCats = v } else if !movieCats.isEmpty { why[i] = why[i] ?? cats }
+                case .movies(let v): if !v.isEmpty { movies = v } else if !movies.isEmpty { why[i] = empty }
+                case .seriesCats(let v): if !v.isEmpty { seriesCats = v } else if !seriesCats.isEmpty { why[i] = why[i] ?? cats }
+                case .series(let v): if !v.isEmpty { seriesList = v } else if !seriesList.isEmpty { why[i] = empty }
+                case .failed(let e): why[i] = whyFailed(e)
                 }
                 if loading && (!channels.isEmpty || !movies.isEmpty || !seriesList.isEmpty) { loading = false }
             }
         }
         guard current?.id == acc.id else { return }
         loading = false
-        SearchNorm.warm(channels.map(\.name) + movies.map(\.name) + seriesList.map(\.name))   // أول بحث يكون سريع
-        if channels.isEmpty && movies.isEmpty && seriesList.isEmpty { error = firstError.map(whyFailed) ?? String(localized: "تعذر تحميل المحتوى. تأكد من الاتصال والاشتراك."); return }
-
-        // فشل شي؟ ما نعتبرها محدّثة ولا نكتب نسخة ناقصة فوق المحفوظة (كان المحفوظ ينحسب «تحديث ناجح»)
-        guard firstError == nil else { Guide.shared.warm(channels); return }
-        markUpdated(acc.id)
+        // أقسام ما طلبناها هالمرة وكانت ناقصة تبقى ناقصة
+        setMissing(missing(acc.id).subtracting(want).union(why.keys), acc.id)
+        if channels.isEmpty && movies.isEmpty && seriesList.isEmpty { error = why.sorted { $0.key < $1.key }.first?.value ?? String(localized: "تعذر تحميل المحتوى. تأكد من الاتصال والاشتراك."); return }
         Guide.shared.warm(channels)
-        // ٣) نحفظ نسخة بالجهاز للمرة الجاية (بالخلفية)
-        let c = ContentCache(liveCats: liveCats, channels: channels, movieCats: movieCats, movies: movies, seriesCats: seriesCats, seriesList: seriesList)
-        Task.detached(priority: .utility) { ContentCache.write(c, file) }
+        if why.count < want.count { markUpdated(acc.id); saveContent(acc.id) }
+        // سحبت للتحديث وما كمل؟ كان ينتهي كأنه نجح. نفس نافذة التحديث: السبب وإعادة اللي فشل بس
+        if force, !why.isEmpty {
+            let n = [channels.count, movies.count, seriesList.count]
+            gotCount = [:]
+            for i in updSteps.indices {
+                var u = UpdStep(id: i, title: updSteps[i].title, unit: updSteps[i].unit)
+                if let w = why[i] { u.state = 3; u.why = w } else { u.state = 2; u.frac = 1; u.count = n[i] }
+                updSteps[i] = u
+            }
+            updPopup = true
+        }
+        SearchNorm.warm(channels.map(\.name) + movies.map(\.name) + seriesList.map(\.name))   // أول بحث يكون سريع
     }
 
     /// شعارات القنوات (iptv-org): الفهرس المحفوظ أول، ولو تحدث من النت نطبقه على القنوات اللي معنا

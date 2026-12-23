@@ -7,6 +7,8 @@ struct URROXApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var model = AppModel.shared
     @Environment(\.scenePhase) private var phase
+    /// متى راح للخلفية
+    @State private var away: Date?
 
     init() { MPVEngine.recoverFromCrash() }       // MPV طيّح التطبيق المرة اللي فاتت؟ يرجع «تلقائي»
 
@@ -32,6 +34,9 @@ struct URROXApp: App {
         // طلعت من التطبيق: السجل ينحفظ على طول (الحفظ العادي مؤجل ثانية)
         .onChange(of: phase) { _, p in
             SyncService.shared.foreground = (p == .active)
+            if p == .background { away = Date() }
+            // نص دقيقة وأكثر بالخلفية: السيرفر قفل اتصالاتنا والنظام ما يدري، فأول طلب كان يعلق لين تخلص مهلته
+            if p == .active, let t = away { away = nil; if Date().timeIntervalSince(t) > 30 { model.reconnect() } else { model.retryMissing() } }
             // وين وقفت يوصل للأجهزة الثانية (نطلب من النظام ثواني تكفي الطلب — كان التطبيق يتجمد قبل ما يوصل)
             if p != .active { model.flushHistory(); if p == .background { Downloads.shared.background(); SyncService.shared.syncInBackground() } }
             else if p == .active { Downloads.shared.foreground(); model.unlockAccounts(); SyncService.shared.model = model; SyncService.shared.kick(after: 0.3) }   // نسحب آخر سجل

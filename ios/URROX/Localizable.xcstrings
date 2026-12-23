@@ -4198,6 +4198,16 @@
           }
         }
       }
+    },
+    "وصلت القائمة بدون أقسامها": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list arrived without its categories"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
