@@ -962,6 +962,8 @@ struct DetailsView: View {
     @State private var tmVideos: [TMDBVideo] = []
     @State private var tmCollection: TMDBCollection?
     @State private var showCollection = false
+    /// جزء اخترته من السلسلة: ينفتح بعد ما تختفي قائمتها
+    @State private var partPicked: Vod?
     /// الإعلان اللي ضغطته من الصف (nil = الأول)
     @State private var pickedTrailer: String?
     /// التريلر (يوتيوب) من بيانات السيرفر
@@ -1695,7 +1697,7 @@ struct DetailsView: View {
                 }
                 .buttonStyle(PressCard())
             }
-            .sheet(isPresented: $showCollection) { CollectionSheet(collection: c, current: vod) }
+            .sheet(isPresented: $showCollection, onDismiss: { if let v = partPicked { partPicked = nil; DetailsNav.open(v) } }) { CollectionSheet(collection: c, current: vod) { partPicked = $0 } }
         }
     }
 
@@ -3376,7 +3378,8 @@ struct HistoryDestination: View {
         }
         /// مصدر الحركة: نفس البوستر اللي ضغطته بالضبط (أو الإعلان الكبير). رقم الفيلم لحاله ما يكفي: نفسه يطلع برفين،
         /// ورقم فيلم ممكن يطابق رقم مسلسل = كان ممكن يرجع لبوستر ثاني
-        var zoomID: String { heroImage != nil ? "hero" + vod.id : origin ?? vod.id }
+        var zoomID: String { heroImage != nil ? Self.heroID(vod) : origin ?? vod.id }
+        static func heroID(_ v: Vod) -> String { "hero:\(v.isSeries ? "s" : "m"):\(v.id)" }
     }
     /// الآيفون: الصفحة تنفتح بدفع (NavigationStack) لكل تبويب وبحركة zoom النظام، والرجوع بسحبة النظام — الآيباد يبقى بالطريقة القديمة
     @MainActor static var stackMode = false
@@ -3410,6 +3413,11 @@ struct HistoryDestination: View {
         // من الإعلان الكبير: انزلاق من الجنب (دفع صفحة عادي زي Apple TV)
         let a: Animation = (heroImage != nil || source != nil) ? .spring(duration: 0.32, bounce: 0) : .smooth(duration: 0.35)
         withAnimation(.calm(a)) { shared.item = Item(vod: vod, autoplayKey: autoplayKey, source: source, tab: currentTab, heroImage: heroImage) }
+    }
+    /// من المشغل أو من قائمة: يفتح صفحة العمل، إلا لو هي نفسها اللي تحت (كانت تنفتح نسخة ثانية فوقها)
+    @MainActor static func show(_ vod: Vod) {
+        if stackMode, let top = shared.paths[currentTab ?? .home]?.last, top.grid == nil, top.vod.id == vod.id, top.vod.isSeries == vod.isSeries { return }
+        open(vod)
     }
     /// يقفل صفحة الفيلم [item] بس لو هي لسا آخر صفحة بالمسار (سحبة النظام ممكن سبقتنا). الحركة كلها zoom النظام
     @MainActor static func close(ifLast item: Item) {
@@ -3466,6 +3474,17 @@ final class FrameBox {
     /// هوية هالبوستر بالذات (مو الفيلم)
     let id = UUID().uuidString
     var rect: CGRect? = nil
+}
+
+/// حركة وبعدها شغل: على نهاية الحركة الفعلية، مو على مدة نخمنها (الجهاز المشغول كان يقص الحركة قبل ما تخلص).
+/// [cap]: لو انقطعت الحركة وما وصل خبر نهايتها ننهي على أي حال، والشغل ينفذ مرة وحدة بس
+@MainActor enum Motion {
+    static func run(_ a: Animation, until: AnimationCompletionCriteria = .logicallyComplete, cap: Double, _ body: @escaping () -> Void, then: @escaping @MainActor () -> Void) {
+        let once = DoneFlag()
+        let end: @MainActor () -> Void = { if !once.v { once.v = true; then() } }
+        withAnimation(a, completionCriteria: until) { body() } completion: { end() }
+        Task { @MainActor in try? await Task.sleep(for: .seconds(cap)); end() }
+    }
 }
 
 /// علامة «خلص» بسيطة بين مهمتين (تجهيز صفحة الفيلم)
@@ -4015,6 +4034,7 @@ private struct TrackScrolled: ViewModifier {
 struct CollectionSheet: View {
     let collection: TMDBCollection
     let current: Vod
+    let onPick: (Vod) -> Void
     /// الأجزاء الموجودة بالسيرفر (nil = لسا ندور)
     @State private var found: [String: Vod]?
     @Environment(AppModel.self) private var model
@@ -4028,8 +4048,8 @@ struct CollectionSheet: View {
                     let mine = v?.id == current.id
                     Button {
                         guard let v, !mine else { return }
+                        onPick(v)          // الصفحة تنفتح بعد ما تختفي القائمة فعلا (onDismiss)
                         dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { DetailsNav.open(v) }
                     } label: {
                         HStack(spacing: 12) {
                             Poster(url: p.poster, radius: 8).frame(width: 54, height: 81)

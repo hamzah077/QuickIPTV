@@ -489,11 +489,7 @@ final class PlayerController {
 
     /// إغلاق المشغل المصغر (X): يتلاشى مكانه. mini يبقى لين يختفي (لو رجع false تكبر النافذة وهي تختفي)
     func closeMini() {
-        withAnimation(.calm(.smooth(duration: 0.4))) { stop(keepMini: true) }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
-            if req == nil { mini = false }
-        }
+        Motion.run(.calm(.smooth(duration: 0.4)), cap: 0.7) { self.stop(keepMini: true) } then: { if self.req == nil { self.mini = false } }
     }
 
     func stop(keepMini: Bool = false) {
@@ -534,6 +530,9 @@ final class PlayerController {
     var rate: Float = 1
     /// السحب لفوق للتكبير: 0…1 وأنت تسحب (nil = ما فيه سحب)
     var fsDrag: CGFloat?
+    /// شغل ينتظر لين يقفل المشغل فعلا (فتح صفحة العمل)
+    @ObservationIgnored var afterExit: (@MainActor () -> Void)?
+    func exited() { let f = afterExit; afterExit = nil; f?() }
     /// سحب لفوق (زي يوتيوب): الفيديو يكبر شوي مع إصبعك، وتتركه = ملء الشاشة
     var fsPull: CGFloat = 0
     var playRate: Float { isLive ? 1 : rate }

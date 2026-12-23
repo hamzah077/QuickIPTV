@@ -84,6 +84,22 @@ enum Orientation {
         scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 
+    /// ينتظر لين تخلص لفة النظام فعلا (الاتجاه تغير، والنافذة أخذت مقاسها، وحركة اللف انتهت) — مو مدة ثابتة
+    @MainActor
+    static func settle(portrait: Bool, cap: Double = 1.2) async {
+        let end = Date().addingTimeInterval(cap)
+        var calm = 0
+        while Date() < end, !Task.isCancelled {
+            guard let scene = Screen.scene, let root = scene.keyWindow?.rootViewController else { return }
+            let b = scene.keyWindow?.bounds.size ?? .zero
+            let there = scene.effectiveGeometry.interfaceOrientation.isPortrait == portrait && (b.height >= b.width) == portrait
+            // لقطتين ورا بعض بدون حركة: أول لقطة ممكن تكون قبل ما تبدأ
+            calm = there && root.transitionCoordinator == nil ? calm + 1 : 0
+            if calm >= 2 { return }
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
     /// يقفل الاتجاه بدون ما يلف الشاشة (حركتنا هي اللي تلف الفيديو)
     @MainActor
     static func lock(_ mask: UIInterfaceOrientationMask) {

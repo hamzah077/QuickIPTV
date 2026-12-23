@@ -204,7 +204,6 @@ struct DetailsStack<Root: View>: View {
 }
 
 /// صفحة الفيلم داخل المسار: خلفية بلون البوستر (تذوب للخلفية العادية) والصفحة تمتد فوق وتحت
-/// السحب لتحت والرجوع: DetailsDismiss.swift
 struct DetailsPage: View {
     let item: DetailsNav.Item
     @Environment(\.colorScheme) private var scheme
@@ -1156,7 +1155,9 @@ struct PhoneHomeTV: View {
         }
         let src: [Vod] = kind == .movies ? Array(model.movies.prefix(6)) : kind == .series ? Array(model.seriesList.prefix(6))
             : Array(model.movies.prefix(6)) + Array(model.seriesList.prefix(6))
-        let rec = src.sorted { $0.added > $1.added }.prefix(kind == .all ? 5 : 6)
+        // اللي تكمله موجود أول الإعلان: ما يتكرر بعده (مصدرين لحركة وحدة = الصفحة ممكن ترجع للبوستر الغلط)
+        let first = out.first?.vod
+        let rec = src.sorted { $0.added > $1.added }.filter { $0.id != first?.id || $0.isSeries != first?.isSeries }.prefix(kind == .all ? 5 : 6)
         _ = infoTick
         for v in rec {
             var meta = [v.isSeries ? String(localized: "مسلسل") : String(localized: "فيلم"), v.genre ?? ""]
@@ -1384,7 +1385,7 @@ struct PhoneHomeTV: View {
                                     if !isPad, let r = heroBox.rect, r.width > 1 { DetailsNav.open(f[i].vod, from: r, heroImage: f[i].image) }
                                     else { DetailsNav.open(f[i].vod, from: TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint() }) }
                                 }
-                                .zoomSource("hero" + f[i].vod.id, zoomNS)
+                                .zoomSource(DetailsNav.Item.heroID(f[i].vod), zoomNS)
                                 .accessibilityElement()
                                 .accessibilityLabel(Text(verbatim: TMDB.title(f[i].vod)))
                                 .accessibilityAddTraits(.isButton)

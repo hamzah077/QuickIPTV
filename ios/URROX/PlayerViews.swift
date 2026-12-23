@@ -734,8 +734,8 @@ struct PlayerOverlay: View {
                 .buttonStyle(GlassPress(radius: 14, clear: true))
                 Button {
                     guard let v = curVod else { return }
+                    pc.afterExit = { DetailsNav.show(v) }
                     onFullscreen()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { DetailsNav.open(v) }
                 } label: {
                     Label(String(localized: "إلى صفحة العمل"), systemImage: "info.circle").font(.footnote.weight(.semibold))
                         .frame(width: 150, height: 44)
@@ -841,8 +841,8 @@ struct PlayerOverlay: View {
     private func openDetails(_ v: Vod?) {
         guard let v else { return }
         vtab = nil
+        pc.afterExit = { DetailsNav.show(v) }          // بعد ما يقفل المشغل ويخلص اللف (كان بعد ٠٫٤ ث: بالعرض تنفتح وسط اللفة)
         onFullscreen()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { DetailsNav.open(v) }
     }
 
     private func rowMenu(_ r: RecentRow) -> some View {
@@ -1697,7 +1697,7 @@ extension InlinePlayer {
             return
         }
         if v > 0.3 {
-            withAnimation(PanelHost.ease(1 - v)) { t = 1 } completion: {
+            Motion.run(PanelHost.ease(1 - v), cap: 0.9) { t = 1 } then: {
                 var tr = Transaction(); tr.disablesAnimations = true
                 withTransaction(tr) { pc.mini = true; t = 0; from = .zero }     // النافذة العائمة تطلع بنفس المكان بالضبط
             }
@@ -1794,9 +1794,8 @@ struct FullscreenPlayer: View {
             if pc.fsDrag != nil { shown = true; settled = true }
             else {
                 // نابض هادي بدون ارتداد (أنعم): يبدأ سريع ويهدى بالتدريج
-                withAnimation(.calm(.spring(duration: 0.32, bounce: 0))) { shown = true }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(260))
+                Motion.run(.calm(.spring(duration: 0.32, bounce: 0)), cap: 0.6) { shown = true } then: {
+                    guard !exiting else { return }          // قفلته وهو يفتح: الأزرار كانت تطلع وهو نازل
                     withAnimation(.calm(.smooth(duration: 0.25))) { settled = true }
                 }
             }
@@ -1832,18 +1831,19 @@ struct FullscreenPlayer: View {
             let wasLandscape = PlayerController.phone && scene?.effectiveGeometry.interfaceOrientation.isLandscape == true
             if wasLandscape { Orientation.set(.portrait) }
             Task { @MainActor in
-                if wasLandscape { try? await Task.sleep(for: .milliseconds(420)) }
+                if wasLandscape { await Orientation.settle(portrait: true) }
                 // بعد سحبة: يكمل بسرعة إصبعك (بدون نتشة لحظة ما تفلت)
                 let v = min(8, max(0, pc.dismissV / max(Screen.window.height, 1))); pc.dismissV = 0
-                withAnimation(.calm(v > 0.2 ? .interpolatingSpring(duration: 0.28, bounce: 0, initialVelocity: v) : .spring(duration: 0.28, bounce: 0))) { shown = false }
-                try? await Task.sleep(for: .milliseconds(320))
-                pc.stop()
-                var t = Transaction(); t.disablesAnimations = true
-                withTransaction(t) { pc.fullscreen = false }
-                pc.autoFullscreen = false
-                pc.appleFull = false
-                exiting = false
-                if PlayerController.phone { Orientation.set(.portrait); Orientation.unlockWhenPortrait() } else { Orientation.unlock() }
+                Motion.run(.calm(v > 0.2 ? .interpolatingSpring(duration: 0.28, bounce: 0, initialVelocity: v) : .spring(duration: 0.28, bounce: 0)), cap: 0.6) { shown = false } then: {
+                    var t = Transaction(); t.disablesAnimations = true
+                    pc.stop()
+                    withTransaction(t) { pc.fullscreen = false }
+                    pc.autoFullscreen = false
+                    pc.appleFull = false
+                    exiting = false
+                    if PlayerController.phone { Orientation.set(.portrait); Orientation.unlockWhenPortrait() } else { Orientation.unlock() }
+                    pc.exited()
+                }
             }
             return
         }
@@ -1851,7 +1851,7 @@ struct FullscreenPlayer: View {
         if PlayerController.phone, scene?.effectiveGeometry.interfaceOrientation.isLandscape == true {
             Orientation.set(.portrait)
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(420))       // مدة لفة النظام
+                await Orientation.settle(portrait: true)
                 shrink()
             }
         } else {
@@ -1863,11 +1863,9 @@ struct FullscreenPlayer: View {
         // أسلوب Apple TV: ✕ يقفل التشغيل ويرجعك للصفحة (الفيلم من صفحته، والمباشر كذلك) — بدون مشغل صغير
         let apple = pc.appleFull
         pc.dismissV = 0
-        withAnimation(.calm(.spring(duration: 0.28, bounce: 0))) { shown = false }
-        // الإنهاء بعد مدة الحركة (مو على «انتهت الحركة»: لو انقطعت الحركة ما كان ينقفل = ✕ ما يسوي شي)
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(320))
-            guard pc.fullscreen else { exiting = false; return }
+        // الإنهاء على نهاية الحركة، ومعه سقف: لو انقطعت الحركة ينقفل على أي حال (كان ✕ ما يسوي شي)
+        Motion.run(.calm(.spring(duration: 0.28, bounce: 0)), until: .removed, cap: 0.45) { shown = false } then: {
+            guard pc.fullscreen else { exiting = false; pc.exited(); return }
             pc.fullscreen = false
             pc.autoFullscreen = false
             pc.appleFull = false
@@ -1884,6 +1882,7 @@ struct FullscreenPlayer: View {
             } else {
                 Orientation.unlock()
             }
+            pc.exited()
         }
     }
 }
