@@ -67,6 +67,14 @@ private final class BenchWatch: NSObject, URLSessionDownloadDelegate, @unchecked
             guard var x = m.current else { return "ERR" }; x.password = a
             do { try await m.updateAccount(x); return "ok" } catch { return "ERR" }
         case "open": guard let x = m.accounts.first(where: { $0.name == a }) else { return "ERR" }; m.open(x); await m.loadAll(); return "ok"
+        case "loginRace":           // خادم|خادم…: كل العناوين مع بعض. الناجح لازم يكون اللي أكد الدخول، ويبقى بعد فتح اتصال جديد
+            let h = a.components(separatedBy: "|"), x = Account(id: "race", name: "", server: h[0], username: "test", password: "test", alts: Array(h.dropFirst())), y = Xtream(x)
+            do { _ = try await y.login(); return "ok|\(y.base)|\(Xtream(x).base)" } catch { return "ERR|\(error.localizedDescription)" }
+        case "syncWire":            // اللي يروح للخادم: ما فيه رابط ولا بيانات دخول
+            let l = m.history.map { SyncService.wire($0, m.accounts) }, t = String(describing: l)
+            return "\(l.count)|\(l.allSatisfy { ($0["url"] as? String) == "" })|\(l.contains { ($0["ext"] as? String)?.isEmpty == false })|\(t.contains("/movie/") || t.contains("/series/") || t.contains("/live/"))"
+        case "eps": let r = try? await m.api?.seriesInfo(a); return "\(r?.seasons.values.reduce(0) { $0 + $1.count } ?? -1)"
+        case "dlOwners": return Downloads.shared.items.map { "\($0.id)=\($0.acc ?? "-")=\(Downloads.shared.mine($0))" }.joined(separator: ",")
         case "removeAcc": guard let x = m.accounts.first(where: { $0.name == a }) else { return "ERR" }; m.removeAccount(x); return Secrets.read(x.id) == .missing ? "gone" : "left"
         case "scan": return scan(a)
         case "mask":

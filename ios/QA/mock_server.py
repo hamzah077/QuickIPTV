@@ -2,6 +2,7 @@
 - مكتبة كبيرة، HTTP Range، HLS وTS، دليل XMLTV، ومزامنة محلية.
 - يعد الطلبات وأقصى عدد اتصالات بث متزامنة، ويكتبها في /tmp/qa_stats.json
 - أوضاع أعطال من /tmp/qa_mode.json : {"api_down":true} {"media":"403"|"500"|"cut"|"down"} {"rate":bytes_per_sec} {"latency":s} {"norange":true}
+  {"auth0":host} {"login_slow":host} {"no_episodes":true} {"deny_action":...}
 """
 import json, os, select, socket, struct, sys, threading, time, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -172,12 +173,14 @@ class H(BaseHTTPRequestHandler):
             if a != "login" and (m.get("deny") and self.headers.get("Host", "").startswith(m["deny"]) or a == m.get("deny_action")): return self.out(b"", code=m.get("deny_code", 403))
             if m.get("empty") and a in BODY: return self.out([])
             if a == "login":
-                ok = q.get("password") in PASS
+                ok = q.get("password") in PASS and not (m.get("auth0") and self.headers.get("Host", "").startswith(m["auth0"]))          # عنوان يرد بسرعة «auth=0» والثاني سليم
+                if m.get("login_slow") and self.headers.get("Host", "").startswith(m["login_slow"]): time.sleep(1.5)
                 return self.out({"user_info": dict(username=q.get("username"), auth=1 if ok else 0, status="Active", exp_date="1900000000", created_at="1700000000", max_connections="1", active_cons="0")})
             if mode().get("api_latency"): time.sleep(mode()["api_latency"])
             if q.get("username") == "second" and a in BODY2: return self.out(BODY2[a])
             if a in BODY: return self.out(BODY[a])
             if a == "get_series_info":
+                if m.get("no_episodes"): return self.out(dict(info=dict(name="x", plot="قصة"), episodes=[]))
                 sid = int(q["series_id"]); eps = {str(s): [dict(id=str(sid * 100 + s * 10 + e), episode_num=e, title=f"الحلقة {e}", container_extension="mp4", season=s, info=dict(movie_image=f"{HOST}/img/{e + s}.png", duration="00:00:24", plot="قصة الحلقة")) for e in range(1, 6)] for s in (1, 2)}
                 return self.out(dict(info=dict(name="x", plot="قصة المسلسل التجريبي للاختبار", genre="دراما, أكشن", releaseDate="2025-01-01", rating="8"), episodes=eps))
             if a == "get_vod_info":

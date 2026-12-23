@@ -455,6 +455,43 @@ final class QATests: XCTestCase {
     }
 
     /// الحساب الفعلي: القوائم توصل من السيرفر فعلا (أرقام وأكواد بس)
+    // MARK: 45–48 المزامنة، الدخول، الحلقات، وعزل الحسابات
+
+    func syncStore() -> String { (try? String(contentsOf: URL(string: "http://127.0.0.1:8000/qa/sync")!, encoding: .utf8)) ?? "" }
+
+    func test45_SyncPrivacy() {
+        mode([:]); launch(["-qaReset"]); ready(); _ = cmd("seedHistory"); let w = cmd("syncWire")
+        check(w.hasPrefix("5|true|true|false"), "الحمولة بدون روابط ومعها الصيغة (\(w))")
+        _ = cmd("restoreDeleted"); pause(2); let s = syncStore()
+        check(s.contains("movie:1200") && !s.contains("/movie/test/test/"), "الخادم وصله السجل بدون بيانات الدخول")
+        check(cmd("historyLinks").hasPrefix("5|"), "السجل المحلي روابطه تنبني بالحساب بعد المزامنة (\(cmd("historyLinks")))")
+        let b = cmd("backup"); check(b == "true|true|true", "النسخة الاحتياطية بدون بيانات الدخول (\(b))")
+    }
+
+    func test46_LoginRace() {
+        mode(["auth0": "127.0.0.1", "login_slow": "localhost"]); launch(["-qaReset"], login: false); pause(3)
+        var r = cmd("loginRace", "http://127.0.0.1:8000|http://localhost:8000")
+        check(r == "ok|http://localhost:8000|http://localhost:8000", "عنوان يرد auth=0 أول: ما يفوز، والسليم يبقى للجلسة (\(r))")
+        mode(["auth0": "127.0.0.1"]); r = cmd("loginRace", "http://127.0.0.1:8000"); check(r.hasPrefix("ERR|"), "كلهم رفضوا = خطأ (\(r))"); mode([:])
+    }
+
+    func test47_EpisodesAndPartial() {
+        mode([:]); launch(["-qaReset"]); ready(); pause(1)
+        mode(["no_episodes": true]); let e0 = cmd("eps", "50010"); mode([:]); let e1 = cmd("eps", "50010"); check(e0 == "0" && e1 == "10", "رد بدون حلقات ما ينحفظ: المرة الثانية توصل (\(e0) → \(e1))")
+        // القائمة وصلت وأقسامها لا: ما نقول «نجح»، والإعادة تطلب الأقسام بس
+        mode(["deny_action": "get_vod_categories", "deny_code": 500]); var r = refresh(); check(r[4].hasPrefix("3:") && r[2] == "true", "أقسام الأفلام فشلت: ناقص (\(r))")
+        let v = api("get_vod_streams"), l = api("get_live_streams"); mode([:]); tap(btnHas(lang == "ar" ? "إعادة المحاولة" : "Try Again")); pause(0.7); wait(30) { !self.flag("updating") }; r = steps()
+        check(r[1] == "100" && api("get_vod_streams") == v && api("get_live_streams") == l, "الإعادة ما نزلت المكتبة من جديد (\(r))")
+    }
+
+    func test48_AccountIsolation() {
+        mode(["rate": 200_000]); launch(["-qaReset"]); ready(); _ = cmd("dlStart"); wait(15) { self.dlKB() > 0 }; let a = cmd("dlOwners")
+        check(a.hasSuffix("=qa-main=true"), "التحميل باسم حسابه (\(a))"); let k = a.components(separatedBy: "@").first ?? ""
+        check(cmd("add", "SEC|second|test", 90) == "ok", "حساب ثاني"); wait(90) { !self.flag("updating") }
+        check(cmd("dlItem", k).hasPrefix("-|"), "نفس الرقم بالحساب الثاني مو محمل (\(cmd("dlItem", k)))"); check(cmd("dlOwners").hasSuffix("=false"), "تحميل الأول باقي بالقائمة")
+        _ = cmd("dlRemove"); _ = cmd("removeAcc", "SEC"); mode([:])
+    }
+
     func test44_LiveRefresh() throws {
         try XCTSkipUnless(live)
         launch(["-qaReset"]); check(wait(240) { self.num("movies") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول والتحديث الأول"); note("الأول: \(steps()) || \(cmd("netlog"))"); pause(3)

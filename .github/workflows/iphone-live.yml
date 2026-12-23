@@ -38,6 +38,5 @@ jobs:
           [ -n "$TEST_RUNNER_QA_LIVE_SERVER" ] && [ -n "$TEST_RUNNER_QA_LIVE_USER" ] && [ -n "$TEST_RUNNER_QA_LIVE_PASS" ] || { echo "LIVE: secrets missing"; exit 1; }
           for v in "$TEST_RUNNER_QA_LIVE_USER" "$TEST_RUNNER_QA_LIVE_PASS"; do echo "::add-mask::$v"; echo "::add-mask::$(python3 -c 'import sys,urllib.parse as u;print(u.quote(sys.argv[1],safe=""))' "$v")"; done
           U=$(xcrun simctl list devices available | grep "iPhone 17 Pro Max" | tail -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null
-          xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) -destination "id=$U" -only-testing:URROXUITests/QATests/$(sed -n 's/^TEST=//p' ios/QA/LIVE) 2>&1 \
-            | grep --line-buffered -E "^QA\|(PASS|FAIL|INFO)|Test Case.*(passed|failed)" | grep -vE "https?://|MISS" | cut -c1-600 || true
-          xcrun simctl erase all 2>/dev/null || true; rm -rf dd
+          RC=0; bash ios/QA/run_xctest.sh 1 "^QA\|(PASS|FAIL|INFO)|Test Case.*(passed|failed)" "https?://|MISS" xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) -destination "id=$U" -only-testing:URROXUITests/QATests/$(sed -n 's/^TEST=//p' ios/QA/LIVE) || RC=$?
+          xcrun simctl erase all 2>/dev/null || true; rm -rf dd; exit $RC          # المسح أول (فيه بيانات الحساب)، ثم النتيجة

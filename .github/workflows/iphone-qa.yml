@@ -133,6 +133,7 @@ jobs:
               open('/tmp/samples.txt','a').write(f'SAMPLE {n}\n'+'\n'.join(out[:90])+'\n')
           PY
             nohup python3 /tmp/smp.py >/dev/null 2>&1 & fi
+          FAILED=""
           run() { # device tests look
             U=$(grep "^$1 " /tmp/devs | cut -d' ' -f2); N=$(grep "^$1 " /tmp/devs | cut -d' ' -f3-); echo "=== $N | $3 | $2"
             xcrun simctl boot $U 2>/dev/null || true; xcrun simctl bootstatus $U -b >/dev/null
@@ -141,8 +142,9 @@ jobs:
             RP=""; if [ "${VIDEO:-0}" = 1 ] && [ "$1" = big ]; then rm -f /tmp/qa_marks.txt /tmp/qa.mp4; xcrun simctl io $U recordVideo --codec h264 --force /tmp/qa.mp4 2>/tmp/rec.txt & RP=$!
               for _ in $(seq 60); do grep -q started /tmp/rec.txt 2>/dev/null && break; sleep 0.2; done; python3 -c "import time;print(time.time())" > /tmp/recstart; fi
             ARGS=""; for t in $(echo $2 | tr ',' ' '); do ARGS="$ARGS -only-testing:URROXUITests/QATests/$t"; done
-            TEST_RUNNER_QA_SHA=$GITHUB_SHA TEST_RUNNER_QA_LANG=ar TEST_RUNNER_QA_LOOK=$3 xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) \
-              -destination "id=$U" $ARGS 2>&1 | grep --line-buffered -E "^QA\||Test Case.*(passed|failed)|Terminating app|crashed|Crash|error:" | cut -c1-2600 || true
+            # الفشل ينحفظ ونكمل (التشخيص تحت ينفع)، والخطوة ترجع خطأ بآخرها
+            TEST_RUNNER_QA_SHA=$GITHUB_SHA TEST_RUNNER_QA_LANG=ar TEST_RUNNER_QA_LOOK=$3 bash ios/QA/run_xctest.sh $(echo $2 | tr ',' ' ' | wc -w) "^QA\||Test Case.*(passed|failed)|Terminating app|crashed|Crash|error:" - xcodebuild test-without-building -xctestrun $(ls dd/Build/Products/*.xctestrun | head -1) \
+              -destination "id=$U" $ARGS || FAILED="$FAILED $1"
             if [ -n "$RP" ]; then kill -INT $RP || true; wait $RP || true; fi
             echo "--- exits"; xcrun simctl spawn $U log show --last 25m --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd") AND eventMessage CONTAINS "com.urrox.player" AND (eventMessage CONTAINS[c] "exited" OR eventMessage CONTAINS "termination")' 2>/dev/null | cut -c1-330 | tail -12 || true
             kill $LG || true; echo "--- app error log (top)"; sed -E 's/^.{24}//; s/0x[0-9a-f]+/0x/g; s/[0-9]{3,}/N/g' /tmp/log-$1.txt | cut -c1-220 | sort | uniq -c | sort -rn | head -${LOGN:-14}
@@ -158,11 +160,16 @@ jobs:
           import json,sys
           j=json.loads(open(sys.argv[1]).read().split('\n',1)[1]); print(j.get('exception'),j.get('asi')); th=j['threads'][j.get('faultingThread',0)]
           for f in th['frames'][:22]: print(' ',j['usedImages'][f['imageIndex']].get('name'),f.get('symbol'),f.get('sourceLine'))" $f; done
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -qi "^urrox" && FAILED="$FAILED crash"
+          [ -z "$FAILED" ] || { echo "FAILED:$FAILED"; exit 1; }
       - name: Motion analysis (text only, video stays on the runner and is deleted)
-        if: always()
+        if: always() && env.SKIP != '1'
         run: |
-          [ -s /tmp/qa.mp4 ] && [ -s /tmp/qa_marks.txt ] || { echo "no recording requested"; exit 0; }
-          if grep -q '^end_' /tmp/qa_marks.txt; then python3 -m pip install -q --break-system-packages numpy 2>/dev/null || pip3 install -q numpy; python3 ios/QA/dismiss_frames.py /tmp/qa.mp4 /tmp/qa_marks.txt /tmp/recstart; rm -f /tmp/qa.mp4; exit 0; fi
+          trap 'rm -f /tmp/qa.mp4' EXIT          # التسجيل ينمسح نجح الفحص أو فشل
+          if [ "${VIDEO:-0}" != 1 ] || [ -z "$BIG" ]; then echo "no recording requested"; exit 0; fi
+          # اختبارات الإغلاق طلبت تسجيل وما طلع؟ فشل، مو «ما فيه شي»
+          case ",$BIG," in *Dismiss*) [ -s /tmp/qa.mp4 ] && [ -s /tmp/qa_marks.txt ] || { echo "FAIL: recording or marks missing"; exit 1; };; *) [ -s /tmp/qa.mp4 ] && [ -s /tmp/qa_marks.txt ] || { echo "no marks in this run"; exit 0; };; esac
+          case ",$BIG," in *Dismiss*) python3 -m pip install -q --break-system-packages numpy 2>/dev/null || pip3 install -q numpy; python3 ios/QA/dismiss_frames.py /tmp/qa.mp4 /tmp/qa_marks.txt /tmp/recstart; exit $?;; esac
           S=$(cat /tmp/recstart)
           while read n t; do o=$(python3 -c "print(max(0,$t-$S))"); echo "## $n @ $o"
             ffmpeg -v error -ss $o -t 2.4 -i /tmp/qa.mp4 -vf "scale=120:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=/tmp/y.txt" -f null - 
@@ -176,11 +183,10 @@ jobs:
           print('diff', ' '.join(f'{t:.2f}:{v:.1f}' for t,v in d if v>16.2)[:900])
           PY
           done < /tmp/qa_marks.txt
-          rm -f /tmp/qa.mp4
   # بناء Release للجهاز (بدون توقيع) — نفس إعدادات build.yml، بدون أي نشر. الملف مرفق مؤقت بالتشغيلة فقط
   release:
     needs: [plan, qa]
-    if: always() && needs.plan.outputs.release == '1'
+    if: needs.plan.outputs.release == '1'          # بعد ما تنجح الاختبارات بس (كان يبني حتى لو فشلت)
     runs-on: ${{ needs.plan.outputs.os }}
     steps:
       - uses: actions/checkout@v4
