@@ -497,7 +497,7 @@ final class QATests: XCTestCase {
         mode([:]); launch(["-qaReset"]); ready(); _ = cmd("seedHistory"); pause(1)
         let i = app.buttons["cwInfo"].firstMatch; check(wait(10) { i.exists }, "زر التفاصيل ظاهر")
         check(i.frame.width >= 44 && i.frame.height >= 44, "مساحة اللمس ٤٤ (\(i.frame.size))")
-        i.tap(); pause(2); check(!i.isHittable && num("pos") == 0 && str("engine").isEmpty, "التفاصيل انفتحت بدون تشغيل"); layout("cw-details")
+        i.tap(); pause(2); check(!i.isHittable && !flag("full") && str("key").isEmpty, "التفاصيل انفتحت بدون تشغيل"); layout("cw-details")
     }
 
     /// واي فاي فقط: ينتظر بدون ما يفشل، ويكمل لحاله، واللي وقفته بيدك ما يكمل
