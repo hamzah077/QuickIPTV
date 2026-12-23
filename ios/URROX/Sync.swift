@@ -69,7 +69,8 @@ final class SyncService {
 
     // MARK: المزامنة المباشرة
     /// آخر نسخة للخادم عرفناها (وقتها بالميلي ثانية) — الاستعلام الخفيف يقارن فيها
-    @ObservationIgnored private var serverUpdated: Int64 = UserDefaults.standard.object(forKey: "syncServerTs") as? Int64 ?? 0
+    /// لكل حساب لحاله: رقم حساب ثاني كان يخلي الخادم يقول «ما تغير شي» بعد التبديل، وما توصل تغييرات الجهاز الثاني
+    private func stampKey(_ acc: String) -> String { "syncServerTs:\(acc)" }
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     var foreground = true
 
@@ -98,13 +99,21 @@ final class SyncService {
     private func pollOnce() async {
         guard let m = model, let acc = m.current else { return }
         let base = url.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let u = URL(string: "\(base)/v1/sync/\(Self.syncId(server: acc.server, username: acc.username, password: acc.password))?since=\(serverUpdated)") else { return }
+        let since = (UserDefaults.standard.object(forKey: stampKey(acc.id)) as? NSNumber)?.int64Value ?? 0
+        guard let u = URL(string: "\(base)/v1/sync/\(Self.syncId(server: acc.server, username: acc.username, password: acc.password))?since=\(since)") else { return }
         var req = URLRequest(url: u, timeoutInterval: 8)
         req.setValue(Self.appKey, forHTTPHeaderField: "X-URROX-Key")
         guard let res = try? await URLSession.shared.data(for: req), ((res.1 as? HTTPURLResponse)?.statusCode ?? 0) < 300,
               let o = (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any] else { return }
         if o["unchanged"] as? Bool == true { return }
         await run()                                   // تغير شي بجهاز ثاني: ندمج
+    }
+
+    /// عنصر السجل بصيغة الخادم، بدون أي بيانات دخول
+    static func wire(_ h: HistoryItem, _ accounts: [Account]) -> [String: Any] {
+        ["key": h.key, "type": h.type, "title": h.title, "sub": h.sub, "image": PlayLink.sensitive(h.image, accounts) ? "" : h.image,
+         "url": "", "ext": PlayLink.ext(h.url) ?? "", "seriesId": h.seriesId,
+         "pos": Int64(h.pos), "dur": Int64(h.dur), "ts": Int64(h.ts.timeIntervalSince1970 * 1000), "season": h.season, "ep": h.epNum]
     }
 
     /// تغير شي والمزامنة شغالة؟ نعيدها بعد ما تخلص (كان التغيير يضيع لين تغيير ثاني)
@@ -119,17 +128,17 @@ final class SyncService {
         busy = true
         defer { busy = false; if again { again = false; kick(after: 0.5) } }
         // اللي عندنا بصيغة الخادم (ts بالميلي ثانية)
-        let hist: [[String: Any]] = m.history.map { h in
-            ["key": h.key, "type": h.type, "title": h.title, "sub": h.sub, "image": h.image, "url": h.url, "seriesId": h.seriesId,
-             "pos": Int64(h.pos), "dur": Int64(h.dur), "ts": Int64(h.ts.timeIntervalSince1970 * 1000), "season": h.season, "ep": h.epNum]
-        }
+        // رابط التشغيل ما يروح للخادم أبدا: فيه اسم المستخدم وكلمة المرور. نرسل الصيغة بس، وكل جهاز يبني رابطه من حسابه.
+        // (url يبقى فاضي ومو محذوف: الأندرويد والويندوز يقرون الحقل، والفاضي عندهم = افتح صفحة العمل)
+        let hist = m.history.map { Self.wire($0, m.accounts) }
         var favs: [String: Any] = [:]
         let times = favTimes
         for k in m.favs { favs[k] = ["on": true, "ts": times[k] ?? 0] }
         for (k, t) in times where favs[k] == nil { favs[k] = ["on": false, "ts": t] }
         let g = Guide.shared
-        let body: [String: Any] = ["history": hist, "favs": favs, "removed": m.historyTombs.mapValues { Int64($0 * 1000) },
-                                   "epg": ["urls": g.urls, "ts": g.urlsTs]]          // روابط الدليل: الأحدث يفوز
+        var body: [String: Any] = ["history": hist, "favs": favs, "removed": m.historyTombs.mapValues { Int64($0 * 1000) }]
+        // روابط الدليل: الأحدث يفوز. فيها رابط بكلمة المرور؟ ما نرسل القائمة كلها (لو أرسلناها ناقصة انحذف الرابط من باقي الأجهزة)
+        if !g.urls.contains(where: { PlayLink.sensitive($0, m.accounts) }) { body["epg"] = ["urls": g.urls, "ts": g.urlsTs] as [String: Any] }
         var req = URLRequest(url: u, timeoutInterval: 15)
         req.httpMethod = "PUT"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -139,10 +148,14 @@ final class SyncService {
               let o = (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any], m.current?.id == acc.id else { failed = true; return false }
         func num(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
         var items: [HistoryItem] = []
+        let mine = Dictionary(m.history.map { ($0.key, $0.url) }, uniquingKeysWith: { a, _ in a })
         for h in o["history"] as? [[String: Any]] ?? [] {
             guard let key = h["key"] as? String, !key.isEmpty else { continue }
             var it = HistoryItem(key: key, type: h["type"] as? String ?? "", title: h["title"] as? String ?? "", sub: h["sub"] as? String ?? "",
-                                 image: h["image"] as? String ?? "", url: h["url"] as? String ?? "")
+                                 image: h["image"] as? String ?? "", url: "")
+            // ما نستخدم رابط جهاز ثاني (ممكن بحساب أو عنوان قديم): ناخذ منه الصيغة بس ونبنيه بحسابنا
+            let ext = (h["ext"] as? String).flatMap(PlayLink.ext) ?? (h["url"] as? String).flatMap(PlayLink.ext) ?? mine[key].flatMap(PlayLink.ext)
+            it.url = m.playLink(key: key, type: it.type, ext: ext)
             it.seriesId = h["seriesId"] as? String ?? ""
             it.pos = num(h["pos"]); it.dur = num(h["dur"])
             it.ts = Date(timeIntervalSince1970: num(h["ts"]) / 1000)
@@ -175,10 +188,11 @@ final class SyncService {
         if let e = o["epg"] as? [String: Any] {
             let ts = Int64(num(e["ts"]))
             let list = (e["urls"] as? [String] ?? []).filter { $0.hasPrefix("http") }
-            if ts > g.urlsTs { g.applySynced(list, ts: ts) }
+            // روابطنا اللي فيها كلمة المرور ما تنرسل، فما تكون بقائمة الخادم: تبقى عندنا
+            if ts > g.urlsTs { g.applySynced(list + g.urls.filter { PlayLink.sensitive($0, m.accounts) && !list.contains($0) }, ts: ts) }
         }
         favTimes = newTimes
-        if let up = (o["updated"] as? NSNumber)?.int64Value { serverUpdated = up; UserDefaults.standard.set(up, forKey: "syncServerTs") }
+        if let up = (o["updated"] as? NSNumber)?.int64Value { UserDefaults.standard.set(NSNumber(value: up), forKey: stampKey(acc.id)) }
         lastSync = Date(); failed = false
         UserDefaults.standard.set(lastSync, forKey: "syncLast")
         return true

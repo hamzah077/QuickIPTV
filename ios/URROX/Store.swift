@@ -394,7 +394,9 @@ final class AppModel {
 
     func addHistory(_ r: PlayRequest) {
         let old = history.first { $0.key == r.key }
-        var h = HistoryItem(key: r.key, type: r.type, title: r.title, sub: r.sub, image: r.image, url: r.url.absoluteString,
+        var h = HistoryItem(key: r.key, type: r.type, title: r.title, sub: r.sub, image: r.image,
+                            // من ملف محمل: نحفظ رابط السيرفر مو مسار الملف (المسار يتغير مع كل تحديث للتطبيق)
+                            url: r.url.isFileURL ? playLink(key: r.key, type: r.type, ext: PlayLink.ext(r.url.pathExtension)) : r.url.absoluteString,
                             seriesId: r.seriesId, season: r.season, epNum: r.epNum)
         if let old { h.pos = old.pos; h.dur = old.dur }     // التشغيل من جديد ما يصفر التقدم
         history.removeAll { $0.key == r.key }
@@ -406,13 +408,12 @@ final class AppModel {
     // MARK: النسخة الاحتياطية لسجل المشاهدة (ملف يتصدر/يتستورد — مثلا من قوقل درايف)
 
     /// ملف النسخة: سجل المشاهدة للحساب الحالي
-    func historyBackupData(withAccount: Bool = UserDefaults.standard.object(forKey: "backupWithAcc") as? Bool ?? true) -> Data? {
+    func historyBackupData(withAccount: Bool = false) -> Data? {
         var b = HistoryBackup(created: Date(), account: current?.name ?? "", history: withAccount ? history : masked(history))       // بدون بيانات الحساب = ولا بالروابط
         b.version = 2
         b.favs = Array(favs)
         b.settings = ["autoUpdDays": String(autoUpdateDays)]
-        b.server = current?.server; b.username = current?.username
-        if withAccount { b.password = current?.password }
+        if withAccount { b.server = current?.server; b.username = current?.username; b.password = current?.password }
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try? e.encode(b)
     }
@@ -506,6 +507,24 @@ final class AppModel {
         history = Array(byKey.values.sorted { $0.ts > $1.ts }.prefix(200))
         saveHistory()
         return added
+    }
+
+    /// رابط التشغيل من الحساب والعنوان الحالي. فاضي = الصيغة مو معروفة (الحلقة: تنعرف من قائمة الحلقات)
+    func playLink(key: String, type: String, ext: String?) -> String {
+        guard let api, let id = PlayLink.id(key) else { return "" }
+        let u: URL? = switch type {
+        case "live": api.liveURL(id)
+        case "movie": ext.flatMap { api.vodURL(id, ext: $0) }
+        case "episode": ext.flatMap { api.episodeURL(id, ext: $0) }
+        default: nil
+        }
+        return u?.absoluteString ?? ""
+    }
+    /// تشغيل من السجل: نبني الرابط من جديد (المحفوظ ممكن من عنوان قديم أو ملف محمل انحذف). nil = نفتح صفحة العمل
+    func playURL(_ h: HistoryItem) -> URL? {
+        let known = PlayLink.ext(h.url) ?? (h.type == "movie" ? movies.first { "movie:\($0.id)" == h.key }.map { PlayLink.ext($0.ext) ?? "mp4" } : nil)
+        let s = playLink(key: h.key, type: h.type, ext: known)
+        return URL(string: s.isEmpty ? h.url : s).flatMap { $0.scheme == nil ? nil : $0 }
     }
 
     func saveProgress(_ key: String, pos: Double, dur: Double) {
@@ -632,6 +651,9 @@ enum ContentPart: Sendable {
 enum CredentialCleanup {
     private static let flag = "credCleanup"
     static func run() {
+        // ملف نسخة بقى بالمجلد المؤقت (انقفل التطبيق وصفحة النسخة مفتوحة): ممكن فيه كلمة المرور، يتنظف كل فتحة
+        for u in (try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+        where u.lastPathComponent.hasPrefix("URROX-backup-") { try? FileManager.default.removeItem(at: u) }
         guard UserDefaults.standard.integer(forKey: flag) < 1 else { return }
         UserDefaults.standard.set(1, forKey: flag)
         // كاش الشبكة المشترك كان يحفظ روابط السيرفر (فيها الاسم وكلمة المرور)
@@ -642,8 +664,5 @@ enum CredentialCleanup {
             guard let l: [HistoryItem] = Persist.load(k) else { continue }
             Persist.save(k, l.map { var h = $0; h.url = LinkMask.hide(h.url, all); return h })
         }
-        // ملفات نسخ احتياطية بقيت بالمجلد المؤقت
-        for u in (try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
-        where u.lastPathComponent.hasPrefix("URROX-backup-") { try? FileManager.default.removeItem(at: u) }
     }
 }

@@ -3488,7 +3488,7 @@ final class DoneFlag: @unchecked Sendable { var v = false }
         }
         // مسلسل نص حلقة: يبدأ على طول من رابط الحلقة المحفوظ، والحلقات تتحمل ورا (عشان «الحلقة التالية»)
         if let h = model.history.first(where: { $0.key == key }), h.type == "episode", !h.finished,
-           let u = URL(string: h.url), !h.url.isEmpty {
+           let u = model.playURL(h) {
             let r = PlayRequest(url: u, key: h.key, title: h.title, sub: h.sub, type: "episode", image: h.image,
                                 seriesId: h.seriesId, season: h.season, epNum: h.epNum, start: model.resumePoint(h.key))
             pc.mini = false; pc.queue = nil

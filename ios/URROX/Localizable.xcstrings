@@ -4188,6 +4188,16 @@
           }
         }
       }
+    },
+    "الملف سيحتوي على اسم المستخدم وكلمة المرور كنص مقروء. لا ترسله لأحد.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file will contain your username and password in readable text. Don’t share it."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

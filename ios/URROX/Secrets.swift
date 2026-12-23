@@ -82,6 +82,28 @@ enum AccountStore {
     }
 }
 
+/// رابط التشغيل ينبني هنا من نوع العمل ورقمه وصيغته بالحساب الحالي. ما يوصل من المزامنة ولا يروح لها (فيه اسم المستخدم وكلمة المرور)
+enum PlayLink {
+    /// صيغة الملف من رابط أو من حقل «ext»: حروف وأرقام بس (اللي يجي من برا ما ندخله بالرابط زي ما هو)
+    static func ext(_ s: String) -> String? {
+        let e = (s.contains("/") ? (URL(string: s)?.pathExtension ?? "") : s).lowercased()
+        return (1...5).contains(e.count) && e.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.isASCII } ? e : nil
+    }
+    /// «movie:123» ← «123»
+    static func id(_ key: String) -> String? {
+        guard let c = key.firstIndex(of: ":") else { return nil }
+        let v = String(key[key.index(after: c)...])
+        return !v.isEmpty && v.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") } ? v : nil
+    }
+    /// رابط فيه بيانات دخول؟ (حساب عندنا، أو ‎?password=، أو ‎http://user:pass@)
+    static func sensitive(_ url: String, _ accounts: [Account]) -> Bool {
+        LinkMask.hide(url, accounts) != url
+            || url.range(of: #"(?i)[?&](password|passwd|pass|pwd|token)="#, options: .regularExpression) != nil
+            || url.range(of: #"(?i)^https?://[^/?#]*@"#, options: .regularExpression) != nil
+            || url.contains("urrox-acc:")
+    }
+}
+
 /// روابط التشغيل فيها اسم المستخدم وكلمة المرور (‎/movie/الاسم/المرور/123.mp4). بالجهاز وبملف النسخة نحفظ مكانهم رقم الحساب بس.
 enum LinkMask {
     private static func enc(_ s: String) -> String {

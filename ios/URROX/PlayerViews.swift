@@ -821,7 +821,7 @@ struct PlayerOverlay: View {
                 : String(localized: "متابعة · باقي \(left)")
             rows.append(RecentRow(id: h.key, title: h.title, sub: sub, image: h.image,
                                   progress: h.dur > 0 ? min(h.pos / h.dur, 1) : 0, play: {
-                guard let u = URL(string: h.url) else { return }
+                guard let u = AppModel.shared.playURL(h) else { openDetails(vodFor(h)); return }
                 vtab = nil
                 pc.play(PlayRequest(url: u, key: h.key, title: h.title, sub: h.sub, type: h.type, image: h.image,
                                     seriesId: h.seriesId, season: h.season, epNum: h.epNum, start: h.pos))

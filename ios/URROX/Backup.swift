@@ -11,8 +11,8 @@ struct BackupView: View {
     @State private var importing = false
     @State private var pending: HistoryBackup?
     @State private var message: String?
-    /// النسخة تشمل كلمة المرور (تقدر ترجع الحساب كامل من شاشة الدخول)
-    @AppStorage("backupWithAcc") private var withAccount = true
+    /// النسخة تشمل بيانات الدخول: مطفي كل مرة تفتح الصفحة (الملف نص مقروء، واللي يوصله يقدر يستخدم اشتراكك)
+    @State private var withAccount = false
 
     var body: some View {
         List {
@@ -20,6 +20,8 @@ struct BackupView: View {
                 LabeledContent("سجل المشاهدة", value: String(localized: "\(model.history.count) عنصر"))
                 LabeledContent("المفضلة", value: String(localized: "\(model.favs.count) عنصر"))
                 Toggle("مع بيانات الحساب", isOn: $withAccount).tint(.green)
+            } footer: {
+                if withAccount { Text("الملف سيحتوي على اسم المستخدم وكلمة المرور كنص مقروء. لا ترسله لأحد.") }
             }
             SwiftUI.Section {
                 if let u = exportURL {
