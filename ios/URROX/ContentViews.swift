@@ -760,7 +760,7 @@ struct VodGridView: View {
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
                             VodPoster(vod: v).aspectRatio(2 / 3, contentMode: .fit)    // بدون ظل: عشرات الظلال بالشبكة تثقل التمرير
-                            Text(v.name).font(.caption).lineLimit(1).foregroundStyle(.primary)
+                            Text(TMDB.displayName(v.name)).font(.caption).lineLimit(1).foregroundStyle(.primary)
                         }
                         .contentShape(Rectangle())
                     }
@@ -879,7 +879,7 @@ struct VodGridView: View {
                             DetailsLink(vod: v) {
                                 VStack(alignment: .leading, spacing: 5) {
                                     VodPoster(vod: v, radius: 12).frame(width: isPad ? 150 : 110, height: isPad ? 225 : 165)
-                                    Text(v.name).font(.footnote.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
+                                    Text(TMDB.displayName(v.name)).font(.footnote.weight(.medium)).lineLimit(1).foregroundStyle(.primary)
                                 }
                                 .frame(width: isPad ? 150 : 110, alignment: .leading)
                                 .contentShape(Rectangle())
@@ -1601,7 +1601,7 @@ struct DetailsView: View {
                                                 .frame(width: 44, height: 44).background(.white.opacity(0.9), in: Circle())
                                         }
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    Text(verbatim: v.name).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
+                                    Text(verbatim: TMDB.displayName(v.name)).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
                                     Text(v.type).font(.caption).foregroundStyle(Theme.muted)
                                 }
                                 .frame(width: w, alignment: .leading)
@@ -2029,7 +2029,7 @@ struct DetailsView: View {
                             DetailsLink(vod: v) {
                                 VStack(alignment: .leading, spacing: 5) {
                                     VodPoster(vod: v, radius: 10).frame(width: isPad ? 130 : 104, height: isPad ? 195 : 156)
-                                    Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
+                                    Text(TMDB.displayName(v.name)).font(.footnote.weight(.medium)).lineLimit(1)
                                 }
                                 .frame(width: isPad ? 130 : 104, alignment: .leading)
                                 .contentShape(Rectangle())
@@ -3101,7 +3101,7 @@ struct SearchResults: View {
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 5) {
                             VodPoster(vod: v, radius: 10).frame(width: 100, height: 150)
-                            Text(v.name).font(.footnote.weight(.medium)).lineLimit(1)
+                            Text(TMDB.displayName(v.name)).font(.footnote.weight(.medium)).lineLimit(1)
                         }
                         .frame(width: 100, alignment: .leading)
                         .contentShape(Rectangle())

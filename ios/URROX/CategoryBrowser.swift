@@ -235,7 +235,7 @@ private struct CategoryItems: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Poster(url: v.icon, radius: 10).aspectRatio(2 / 3, contentMode: .fit)
-                                Text(v.name).font(.caption.weight(.medium)).lineLimit(1)
+                                Text(TMDB.displayName(v.name)).font(.caption.weight(.medium)).lineLimit(1)
                             }
                             .contentShape(Rectangle())
                         }
