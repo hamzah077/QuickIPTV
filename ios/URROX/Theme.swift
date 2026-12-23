@@ -283,7 +283,9 @@ final class ImageStore: @unchecked Sendable {
             guard let (data, resp) = try? await session.data(from: url) else { return nil }
             if let c = (resp as? HTTPURLResponse)?.statusCode, c >= 400 {
                 // خطأ مؤقت من السيرفر ما ينحفظ (الكاش يرجع المحفوظ دايم = الصورة ما كانت ترجع أبدا)
-                self.markBroken(url, "http \(c)")
+                // ضغط أو عطل بالسيرفر (429/5xx): مؤقت، المحاولة الجاية تطلبها. «مو موجودة» بس اللي نتخطاها نص ساعة
+                if c == 408 || c == 429 || c >= 500 { session.configuration.urlCache?.removeCachedResponse(for: URLRequest(url: url)) }
+                else { self.markBroken(url, "http \(c)") }
                 return nil
             }
             // تصغير وقت الفك نفسه: بوستر TMDB الأصلي (٢٠٠٠×٣٠٠٠) كان ينفك كامل بالذاكرة (~٢٤ ميقا للصورة) وبعدها يتصغر

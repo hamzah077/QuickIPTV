@@ -367,10 +367,10 @@ struct DemoDetailsShell: View {
                 "youtube_trailer": "dQw4w9WgXcQ", "video": ["width": 3840, "height": 1608, "codec_name": "hevc"] as [String: Any],
                 "audio": ["codec_name": "eac3", "channels": 6, "tags": ["language": "eng"] as [String: Any]] as [String: Any]]
             let k = "movie:\(vod.id)"
-            DetailsView.cache[k] = (info.str("plot"), "", [:], 1)
-            DetailsView.infoCache[k] = ("دراما · أكشن", "2026", "1س 46د", "7.4")
-            DetailsView.extraCache[k] = DetailsExtra(info)
-            DetailsView.trailers[k] = "dQw4w9WgXcQ"
+            DetailsView.cache[DetailsView.scoped(k)] = (info.str("plot"), "", [:], 1)
+            DetailsView.infoCache[DetailsView.scoped(k)] = ("دراما · أكشن", "2026", "1س 46د", "7.4")
+            DetailsView.extraCache[DetailsView.scoped(k)] = DetailsExtra(info)
+            DetailsView.trailers[DetailsView.scoped(k)] = "dQw4w9WgXcQ"
             try? await Task.sleep(for: .seconds(2.5))
             DetailsNav.open(vod, from: rect)
             for sec in ["", "related", "cast", "about", "info", "langs"] {

@@ -137,7 +137,7 @@ struct LiveView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في القنوات"), title: String(localized: "المباشر"), back: start != nil))
-        .task(id: model.channels.count) {
+        .task(id: model.contentRev) {
             var m: [String: Int] = [:]
             var lg: [String: [String]] = [:], all: [String] = []
             for c in model.channels {
@@ -149,7 +149,7 @@ struct LiveView: View {
             lg[Self.allCat] = all
             counts = m; catLogos = lg
         }
-        .task(id: "\(q)|\(cat)|\(model.channels.count)") {
+        .task(id: "\(q)|\(cat)|\(model.contentRev)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
             let r = await SearchNorm.filter(inCat, t) { $0.name }
             if !Task.isCancelled { found = r }
@@ -788,7 +788,7 @@ struct VodGridView: View {
         .modifier(TopBar(query: $q, prompt: series ? String(localized: "ابحث في المسلسلات") : String(localized: "ابحث في الأفلام"),
                          title: isPad ? (series ? String(localized: "المسلسلات") : String(localized: "الأفلام")) : phoneTitle,
                          largeTitle: true, back: true))
-        .task(id: "\(q)|\(cat)|\((series ? model.seriesList : model.movies).count)") {
+        .task(id: "\(q)|\(cat)|\(model.contentRev)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
             let r = await SearchNorm.filter(inCat, t) { $0.name }
             if !Task.isCancelled { found = r }
@@ -984,16 +984,21 @@ struct DetailsView: View {
     @Environment(\.openURL) private var openURL
     @MainActor static var trailers: [String: String] = [:]
     @MainActor static var backdrops: [String: String] = [:]
-    private var backdropURL: String { backdrop.isEmpty ? (Self.backdrops[key] ?? "") : backdrop }
+    private var backdropURL: String { backdrop.isEmpty ? (Self.backdrops[ck] ?? "") : backdrop }
     /// أكواد يوتيوب (الأحسن أول، مفصولة بفاصلة) — TMDB الرسمي أول وبعده السيرفر
     private var trailerIDs: String {
-        let t = (trailer.isEmpty ? (Self.trailers[key] ?? "") : trailer).trimmingCharacters(in: .whitespaces)
+        let t = (trailer.isEmpty ? (Self.trailers[ck] ?? "") : trailer).trimmingCharacters(in: .whitespaces)
         return t.components(separatedBy: ",").map { PhoneHomeTV.youtubeID($0) }.filter { !$0.isEmpty }.joined(separator: ",")
     }
     /// التريلر الأول (الرسمي): هو اللي يشتغل بملء الشاشة — ولو يوتيوب يمنع تضمينه يفتح بيوتيوب نفسه
     private var trailerID: String { trailerIDs.components(separatedBy: ",").first ?? "" }
 
     private var key: String { vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)" }
+    /// مفتاح المحفوظ بالذاكرة: مع الحساب (نفس الرقم عند مزود ثاني عمل ثاني)
+    @MainActor static func scoped(_ k: String) -> String { AppModel.shared.currentId + "|" + k }
+    private var ck: String { Self.scoped(key) }
+    @MainActor static func forgetAll() { cache = [:]; infoCache = [:]; extraCache = [:]; trailers = [:]; backdrops = [:]; DetailsScroll.y = [:]; TapOrigin.episodes = [:] }
+    @MainActor static func forgetSeries() { cache = cache.filter { !$0.key.contains("|series:") } }
     /// المشغل داخل الصفحة: الآيباد بس (الجوال: صفحة التشغيل فوق تعرضه)
     /// الجوال (زي الأندرويد): الفيديو يشتغل مكان الصورة فوق بنفس الصفحة — داخل اللوحة الفيديو تبع اللوحة نفسها
     private var showInline: Bool { !PlayerController.phone && playingHere }
@@ -1003,12 +1008,12 @@ struct DetailsView: View {
 
     init(vod: Vod, autoplayKey: String? = nil, inPanel: Bool = false, onBack: (() -> Void)? = nil) {
         self.vod = vod; self.autoplayKey = autoplayKey; self.inPanel = inPanel; self.onBack = onBack
-        let c = Self.cache[vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)"]
+        let c = Self.cache[Self.scoped(vod.isSeries ? "series:\(vod.id)" : "movie:\(vod.id)")]
         self.plot = c?.plot ?? ""; self.meta = c?.meta ?? ""
         self.seasons = c?.seasons ?? [:]; self.season = c?.season ?? 1
         self.loaded = c != nil
     }
-    private func saveCache() { Self.cache[key] = (plot, meta, seasons, season) }
+    private func saveCache() { Self.cache[ck] = (plot, meta, seasons, season) }
 
     /// الجوال: التشغيل يفتح صفحة التشغيل فوق كل شي (تنسحب لتحت وتصير مشغل صغير)، وهالصفحة تسكر تحتها
     private func openWatch() {
@@ -1084,7 +1089,8 @@ struct DetailsView: View {
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY >= -2 } action: { DetailsNav.shared.atTop = $0 }
                 if isPad || landscapeLayout { padHero } else { phoneHero }
                 VStack(alignment: .leading, spacing: 34) {
-                    if vod.isSeries { episodes }
+                    if !isPad, loaded, (vod.isSeries ? seasons.isEmpty : (infoFailed && plot.isEmpty)) { retryRow }
+                    if vod.isSeries, isPad || !loaded || !seasons.isEmpty { episodes }
                     trailerShelf.id("trailers")
                     similarShelf.id("related")
                     castShelf.id("cast")
@@ -2037,6 +2043,23 @@ struct DetailsView: View {
         }
     }
 
+    /// السيرفر ما أرسل الحلقات/التفاصيل: سبب وزر، بدل صف حلقات فاضي
+    private var retryRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(vod.isSeries ? String(localized: "ما وصلت الحلقات من السيرفر") : String(localized: "ما وصلت التفاصيل من السيرفر"))
+                .font(.subheadline).foregroundStyle(Theme.muted)
+            Button {
+                InfoCache.forgetFailures(); didLoad = false; loaded = false
+                Task { await load() }
+            } label: {
+                Label("إعادة المحاولة", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16).frame(minHeight: 44).background(Theme.surface, in: Capsule()).contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     // MARK: الحلقات
 
     @ViewBuilder private var episodes: some View {
@@ -2335,9 +2358,9 @@ struct DetailsView: View {
         year = String(y.prefix(4))
         let r = Double(info.str("rating")) ?? 0
         rating = r > 0 ? String(format: "%.1f", r) : ""
-        Self.infoCache[key] = (genres, year, duration, rating)
+        Self.infoCache[ck] = (genres, year, duration, rating)
         extra = DetailsExtra(info)
-        Self.extraCache[key] = extra
+        Self.extraCache[ck] = extra
     }
 
     /// "01:31:00" → "1س 31د"
@@ -2406,8 +2429,8 @@ struct DetailsView: View {
 
     private func load() async {
         if !didLoad {
-            if let c = Self.infoCache[key] { genres = c.genres; year = c.year; duration = c.duration; rating = c.rating }
-            if let x = Self.extraCache[key] { extra = x }
+            if let c = Self.infoCache[ck] { genres = c.genres; year = c.year; duration = c.duration; rating = c.rating }
+            if let x = Self.extraCache[ck] { extra = x }
         }
         guard let api = model.api, !didLoad else { return }
         didLoad = true
@@ -2433,8 +2456,8 @@ struct DetailsView: View {
                 bigPoster = PhoneHomeTV.bigPoster(info)
                 Task { await refreshMeta(info) }          // رقم TMDB والسنة من السيرفر: لو أصح من بحثنا يتبدل كل شي
                 let srvTrailer = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
-                Task { let l = await TMDB.trailerList(vod, info: info, server: srvTrailer); if !l.isEmpty { trailer = l; Self.trailers[key] = l } }
-                backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
+                let at = ck; Task { let l = await TMDB.trailerList(vod, info: info, server: srvTrailer); if !l.isEmpty { trailer = l; Self.trailers[at] = l } }
+                backdrop = Self.firstBackdrop(info); Self.backdrops[ck] = backdrop
                 meta = [String(localized: "مسلسل"), String(info.str("releaseDate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 setInfo(info, year: info.str("releaseDate"))
@@ -2450,18 +2473,19 @@ struct DetailsView: View {
             bigPoster = PhoneHomeTV.bigPoster(info)
             Task { await refreshMeta(info) }          // رقم TMDB والسنة من السيرفر: لو أصح من بحثنا يتبدل كل شي
             let srvTrailer = info.str("youtube_trailer").isEmpty ? info.str("trailer") : info.str("youtube_trailer")
-            Task { let l = await TMDB.trailerList(vod, info: info, server: srvTrailer); if !l.isEmpty { trailer = l; Self.trailers[key] = l } }
-            backdrop = Self.firstBackdrop(info); Self.backdrops[key] = backdrop
+            let at = ck; Task { let l = await TMDB.trailerList(vod, info: info, server: srvTrailer); if !l.isEmpty { trailer = l; Self.trailers[at] = l } }
+            backdrop = Self.firstBackdrop(info); Self.backdrops[ck] = backdrop
             meta = [String(localized: "فيلم"), String(info.str("releasedate").prefix(4)), info.str("genre").components(separatedBy: ",").first ?? "", info.str("duration")]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
             setInfo(info, year: info.str("releasedate"))
             duration = Self.shortDuration(info.str("duration"))
-            Self.infoCache[key]?.duration = duration
+            Self.infoCache[ck]?.duration = duration
         } else {
             infoFailed = true
         }
         loaded = true
-        if !plot.isEmpty || !meta.isEmpty || !seasons.isEmpty { saveCache() }
+        // مسلسل وصل بدون حلقات ما ينحفظ (كانت الصفحة تفتح فاضية لين تقفل التطبيق)
+        if vod.isSeries ? !seasons.isEmpty : !plot.isEmpty || !meta.isEmpty { saveCache() }
         if resumeFrozen == nil { resumeFrozen = currentResume }
         autoplay()
     }
@@ -2651,10 +2675,7 @@ struct SearchView: View {
     private var accountKey: String { "recentSearches:\(model.current?.id ?? "")" }
     private var hasQuery: Bool { !SearchNorm.tokens(q).isEmpty }
     /// بصمة المكتبة: تتغير بس لما ينضاف/يتبدل محتوى أو يتغير الحساب = الأغلفة ثابتة بين التحديثات
-    private var signature: String {
-        "\(model.current?.id ?? "")|\(model.movies.count)|\(model.movies.first?.id ?? "")|\(model.movies.last?.id ?? "")|\(model.movieCats.count)|"
-        + "\(model.seriesList.count)|\(model.seriesList.first?.id ?? "")|\(model.seriesList.last?.id ?? "")|\(model.seriesCats.count)"
-    }
+    private var signature: String { "\(model.current?.id ?? "")|\(model.contentRev)" }
 
     var body: some View {
         Group {
@@ -2664,7 +2685,7 @@ struct SearchView: View {
         // فتحت نتيجة بدون ما تضغط «بحث» بالكيبورد (أغلب الناس): كلمة البحث كانت ما تنحفظ بالأخيرة
         // (بعد ما تغطيها الصفحة — مو وقت الدفع: تغيير الحالة وقتها يقدر يلغي الفتح)
         .onDisappear { if hasQuery, DetailsNav.shared.paths[.search]?.isEmpty == false { remember(q) } }
-        .task(id: q) { await runSearch() }
+        .task(id: "\(q)|\(model.contentRev)") { await runSearch() }          // القوائم تحدثت والنتائج قدامك: تتحدث معها
     }
 
     // MARK: آيفون — عنوان كبير + كبسولة؛ وقت الكتابة: الكبسولة تطلع وينفتح زر إغلاق دائري، والشريط السفلي يختفي

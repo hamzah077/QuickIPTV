@@ -118,14 +118,15 @@ final class Xtream: @unchecked Sendable {
     /// عداد التحديث: كم نزل من القائمة (0…1، أو سالب = الحجم مو معروف وهذا كم بايت نزل)
     typealias Progress = @Sendable (Double) -> Void
 
-    private func api(_ action: String?, _ extra: [String: String] = [:], library: Bool = false, progress: Progress? = nil) async throws -> Any {
+    private func api(_ action: String?, _ extra: [String: String] = [:], library: Bool = false, again: Bool = false, progress: Progress? = nil) async throws -> Any {
         guard !acc.password.isEmpty else { throw XError.noPassword }          // Keychain لسا مقفل: السيرفر بيرفض أكيد، فما نطلب
         // تفاصيل فيلم/مسلسل: نخزنها بالجهاز ٢٤ ساعة (الإعلان والتريلر والصفحة كلهم يطلبون نفس الشي) + ما نكرر الطلب لو فشل قبل شوي
         let cacheable = progress == nil && (action == "get_vod_info" || action == "get_series_info")
         let key = "\(acc.id)|\(hosts[0])|\(acc.username)|\(action ?? "")|\(extra.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&"))"
         if cacheable {
-            if let c = InfoCache.read(key) { return c }
-            if InfoCache.recentlyFailed(key) { throw XError.badServer }
+            if let c = InfoCache.read(key, series: action == "get_series_info") { return c }
+            // [again]: إعادة مقصودة. كانت الإعادة بعد ٠٫٨ ث تلقى «فشل قبل شوي» وترجع بدون ما تسأل السيرفر أصلا
+            if !again, let e = InfoCache.recentlyFailed(key) { throw e }
         }
         // كل الطلبات تمر من بوابة: أقصى طلبين بنفس الوقت وبينها فاصل صغير — بعض السيرفرات تحظر الحساب لو كثرت الطلبات
         try await RequestGate.shared.enter(first: library)
@@ -142,17 +143,19 @@ final class Xtream: @unchecked Sendable {
                 } catch { NetLog.add(action, host: hosts.firstIndex(of: h) ?? 0, of: hosts.count, NetLog.code(error), t0); throw error }
             }
             // نحفظ التفاصيل الصحيحة بس. رد فاضي ([] من سيرفر مشغول) كان ينحفظ ٢٤ ساعة = الصفحة بدون قصة ولا حلقات طول اليوم
-            if cacheable { if Self.usable(r) { InfoCache.write(key, r) } else { InfoCache.markFailed(key) } }
+            if cacheable { if Self.usable(r, series: action == "get_series_info") { InfoCache.write(key, r) } }
             return r
         } catch {
-            if cacheable, !Self.offline(error) { InfoCache.markFailed(key) }
+            if cacheable, !Self.offline(error) { InfoCache.markFailed(key, error) }
             throw error
         }
     }
 
-    private static func usable(_ r: Any) -> Bool {
+    /// ينحفظ بالجهاز؟ مسلسل بدون حلقات ما ينحفظ (كانت صفحته تبقى بدون حلقات ٢٤ ساعة)
+    private static func usable(_ r: Any, series: Bool) -> Bool {
         guard let o = r as? [String: Any] else { return false }
-        return !((o["info"] as? [String: Any]) ?? [:]).isEmpty || o["episodes"] != nil
+        if series { return !((o["episodes"] as? [String: Any]) ?? [:]).isEmpty || !((o["episodes"] as? [Any]) ?? []).isEmpty }
+        return !((o["info"] as? [String: Any]) ?? [:]).isEmpty
     }
     /// ما فيه نت (الطلب ما وصل السيرفر أصلا) أو انلغى: ما نعتبره رفض — وإلا التفاصيل تبقى مقفلة ١٠ دقايق بعد ما يرجع النت
     private static func offline(_ e: Error) -> Bool {
@@ -327,11 +330,17 @@ final class Xtream: @unchecked Sendable {
         do { r = try await fetchSeriesInfo(id) } catch {
             // السيرفر رفض/تأخر مرة: نعيد مرة وحدة بعد لحظة
             try await Task.sleep(for: .milliseconds(800))
-            r = try await fetchSeriesInfo(id)
+            r = try await fetchSeriesInfo(id, again: true)
         }
-        if !r.info.isEmpty || !r.seasons.isEmpty { Self.locked { Self.seriesCache[k] = r } }
+        if r.seasons.isEmpty {          // رد بدون حلقات (السيرفر مشغول؟): محاولة ثانية، زي الأفلام
+            try await Task.sleep(for: .milliseconds(800))
+            if let x = try? await fetchSeriesInfo(id, again: true), !x.seasons.isEmpty || r.info.isEmpty { r = x }
+        }
+        if !r.seasons.isEmpty { Self.locked { Self.seriesCache[k] = r } }
         return r
     }
+    /// المكتبة تحدثت: تفاصيل المسلسلات اللي بالذاكرة ممكن ناقصها حلقات
+    static func forgetSeries() { locked { seriesCache = [:] } }
 
     /// رابط صورة صالح من السيرفر (نص أو قائمة). "/abc.jpg" = مسار TMDB
     static func picture(_ x: Any?) -> String? {
@@ -341,8 +350,8 @@ final class Xtream: @unchecked Sendable {
         return s.lowercased().hasPrefix("http") && CachedImage.imageURL(s) != nil ? s : nil
     }
 
-    private func fetchSeriesInfo(_ id: String) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
-        guard let o = try await api("get_series_info", ["series_id": id]) as? [String: Any] else { return ([:], [:]) }
+    private func fetchSeriesInfo(_ id: String, again: Bool = false) async throws -> (info: [String: Any], seasons: [Int: [Episode]]) {
+        guard let o = try await api("get_series_info", ["series_id": id], again: again) as? [String: Any] else { return ([:], [:]) }
         let info = o["info"] as? [String: Any] ?? [:]
         var out: [Int: [Episode]] = [:]
         func add(_ season: Int, _ arr: [[String: Any]]) {
@@ -352,16 +361,22 @@ final class Xtream: @unchecked Sendable {
                 // السيرفر ما أرسل رقم الحلقة؟ من اسمها (S01E05 / الحلقة 5) — مو من ترتيبها
                 let num = e.int("episode_num") > 0 ? e.int("episode_num") : TitleMatch.episodeNumber(e.str("title")) ?? 0
                 let pics = [inf["movie_image"], inf["still_path"], inf["cover_big"], inf["cover"], inf["thumbnail"], inf["image"], e["movie_image"], e["cover"], e["still_path"]].compactMap { Self.picture($0) }
+                // بدون رقم ما ينشغل، ورقمين فاضيين كانوا ينحسبون حلقة وحدة مكررة
+                let eid = [e.str("id"), e.str("stream_id"), e.str("episode_id")].first { !$0.isEmpty } ?? ""
+                guard !eid.isEmpty else { continue }
                 out[s, default: []].append(Episode(
-                    id: e.str("id"), season: s, num: num, title: e.str("title"),
+                    id: eid, season: s, num: num, title: e.str("title"),
                     ext: e.str("container_extension").isEmpty ? "mp4" : e.str("container_extension"),
                     plot: inf.str("plot"), image: pics.first ?? "", duration: inf.str("duration"), more: Array(pics.dropFirst())))
             }
         }
         if let eps = o["episodes"] as? [String: Any] {
-            for (k, v) in eps { add(Int(k) ?? 1, v as? [[String: Any]] ?? []) }
+            // الموسم قائمة حلقات، أو كائن {"0": حلقة، "1": حلقة}
+            for (k, v) in eps { add(Int(k) ?? 1, v as? [[String: Any]] ?? (v as? [String: Any])?.values.compactMap { $0 as? [String: Any] } ?? []) }
         } else if let eps = o["episodes"] as? [[[String: Any]]] {
             for (i, arr) in eps.enumerated() { add(i + 1, arr) }
+        } else if let eps = o["episodes"] as? [[String: Any]] {
+            add(1, eps)          // قائمة وحدة، والموسم مكتوب داخل كل حلقة
         }
         for k in out.keys { out[k] = out[k]?.uniqued().sorted { $0.num < $1.num } }
         return (info, out)
@@ -389,18 +404,18 @@ final class Xtream: @unchecked Sendable {
         var r: [String: Any]
         do { r = try await fetchVodInfo(id) } catch {
             try await Task.sleep(for: .milliseconds(800))
-            r = try await fetchVodInfo(id)
+            r = try await fetchVodInfo(id, again: true)
         }
         if r.isEmpty {          // رد فاضي (السيرفر مشغول؟): محاولة ثانية
             try await Task.sleep(for: .milliseconds(800))
-            r = (try? await fetchVodInfo(id)) ?? [:]
+            r = (try? await fetchVodInfo(id, again: true)) ?? [:]
         }
         if !r.isEmpty { Self.locked { Self.vodCache[k] = r } }
         return r
     }
 
-    private func fetchVodInfo(_ id: String) async throws -> [String: Any] {
-        guard let o = try await api("get_vod_info", ["vod_id": id]) as? [String: Any] else { return [:] }
+    private func fetchVodInfo(_ id: String, again: Bool = false) async throws -> [String: Any] {
+        guard let o = try await api("get_vod_info", ["vod_id": id], again: again) as? [String: Any] else { return [:] }
         return o["info"] as? [String: Any] ?? [:]
     }
 }
@@ -504,7 +519,7 @@ actor RequestGate {
 /// تخزين تفاصيل الأفلام/المسلسلات بالجهاز (٢٤ ساعة)
 enum InfoCache {
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var failed: [String: Date] = [:]
+    nonisolated(unsafe) private static var failed: [String: (at: Date, why: Error)] = [:]
     private static var dir: URL {
         let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("xinfo", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -515,20 +530,23 @@ enum InfoCache {
         for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
         return dir.appendingPathComponent("\(h).json")
     }
-    static func read(_ key: String) -> Any? {
+    /// آخر مرة تحدثت قائمة المسلسلات: أي تفاصيل مسلسل محفوظة قبلها قديمة
+    static func seriesChanged() { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "seriesInfoSince"); Xtream.forgetSeries() }
+    static func read(_ key: String, series: Bool = false) -> Any? {
         let f = file(key)
         guard let m = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
-              Date().timeIntervalSince(m) < 86_400, let d = try? Data(contentsOf: f) else { return nil }
+              Date().timeIntervalSince(m) < 86_400, !series || m.timeIntervalSince1970 > UserDefaults.standard.double(forKey: "seriesInfoSince"), let d = try? Data(contentsOf: f) else { return nil }
         return try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])
     }
     static func write(_ key: String, _ v: Any) {
         guard JSONSerialization.isValidJSONObject(v), let d = try? JSONSerialization.data(withJSONObject: v) else { return }
         try? d.write(to: file(key), options: .atomic)
     }
-    static func markFailed(_ key: String) { lock.lock(); failed[key] = Date(); lock.unlock() }
-    static func recentlyFailed(_ key: String) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard let t = failed[key] else { return false }
-        return Date().timeIntervalSince(t) < 600
+    static func markFailed(_ key: String, _ e: Error) { lock.withLock { failed[key] = (Date(), e) } }
+    /// فشل قبل شوي؟ نرجع نفس السبب بدون طلب (الصفحة والإعلان والتريلر يطلبون نفس الشي ورا بعض).
+    /// نص دقيقة: كانت ١٠ دقايق، فالصفحة تبقى فاضية والسيرفر رجع
+    static func recentlyFailed(_ key: String) -> Error? {
+        lock.withLock { failed[key].flatMap { Date().timeIntervalSince($0.at) < 30 ? $0.why : nil } }
     }
+    static func forgetFailures() { lock.withLock { failed = [:] } }
 }

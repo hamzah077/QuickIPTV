@@ -15,12 +15,14 @@ final class AppModel {
     private(set) var api: Xtream?
 
     // MARK: المحتوى (يتحمل مرة وحدة ويبقى بالذاكرة)
-    var liveCats: [Category] = []
-    var channels: [Channel] = []
-    var movieCats: [Category] = []
-    var movies: [Vod] = []
-    var seriesCats: [Category] = []
-    var seriesList: [Vod] = []
+    var liveCats: [Category] = [] { didSet { contentRev &+= 1 } }
+    var channels: [Channel] = [] { didSet { contentRev &+= 1 } }
+    var movieCats: [Category] = [] { didSet { contentRev &+= 1 } }
+    var movies: [Vod] = [] { didSet { contentRev &+= 1 } }
+    var seriesCats: [Category] = [] { didSet { contentRev &+= 1 } }
+    var seriesList: [Vod] = [] { didSet { contentRev &+= 1 } }
+    /// يزيد مع كل تغيير بالقوائم: الرفوف والبحث والأقسام تنحسب من جديد (العدد لحاله ما يكفي: ممكن ينضاف فيلم وينشال فيلم)
+    private(set) var contentRev = 0
     var loading = false
     var error: String?
 
@@ -72,7 +74,7 @@ final class AppModel {
         Task { await loadAll() }
     }
     /// التطبيق كان بالخلفية أو تبدلت الشبكة: الاتصالات المفتوحة غالبا ماتت
-    func reconnect() { if let api { Task { await api.freshConnections(); retryMissing() } } }
+    func reconnect() { InfoCache.forgetFailures(); if let api { Task { await api.freshConnections(); retryMissing() } } }
 
     // الجلب والترتيب والشعارات بالخلفية (آلاف العناصر: كانت بخطوات التحديث على الواجهة)
     nonisolated private static func fetchLive(_ api: Xtream, _ p: Xtream.Progress? = nil) async throws -> [Channel] {
@@ -141,7 +143,7 @@ final class AppModel {
         let bad = Set(updSteps.filter { $0.state == 3 }.map(\.id)), failed = !bad.isEmpty
         setMissing(bad, acc.id)
         // ناقص؟ اللي فشل محفوظ إنه ناقص وينطلب لحاله. ولو ما وصل شي أبدا: التحديث التلقائي يحاول الفتحة الجاية
-        if bad.count < 3 { markUpdated(acc.id); saveContent(acc.id) }
+        if bad.count < 3 { markUpdated(acc.id); saveContent(acc.id, series: !bad.contains(2)) }
         if failed { return }                         // تبقى مفتوحة: السبب وإعادة المحاولة
         // خلص: الصفحة الكاملة تدخلك التطبيق، والنافذة تتقفل بعد لحظة
         try? await Task.sleep(for: .milliseconds(updFull ? 500 : 1200))
@@ -177,7 +179,8 @@ final class AppModel {
     /// قوائم وصلت بهالتحديث (كم عنصر): إعادة المحاولة ما تطلبها مرة ثانية
     @ObservationIgnored private var gotCount: [Int: Int] = [:]
     /// نسخة بالجهاز للمرة الجاية (بالخلفية). قسم ناقص يبقى مكتوب إنه ناقص (missing)
-    private func saveContent(_ acc: String) {
+    private func saveContent(_ acc: String, series: Bool = true) {
+        if series { InfoCache.seriesChanged(); DetailsView.forgetSeries() }          // ممكن نزلت حلقات جديدة: الصفحة تسأل من جديد أول ما تنفتح
         guard !(channels.isEmpty && movies.isEmpty && seriesList.isEmpty) else { return }
         let c = ContentCache(liveCats: liveCats, channels: channels, movieCats: movieCats, movies: movies, seriesCats: seriesCats, seriesList: seriesList)
         let file = ContentCache.url(acc)
@@ -235,6 +238,8 @@ final class AppModel {
     func open(_ a: Account) {
         // آخر تغييرات السجل (مؤجلة ثانية) تنحفظ للحساب القديم قبل ما نبدل — كانت تضيع مع التبديل السريع
         if historySave != nil { flushHistory() }
+        // حساب أو سيرفر ثاني: كل اللي بالذاكرة من القديم ينشال (نفس الرقم عند مزود ثاني عمل ثاني)
+        if let old = api?.acc, old.id != a.id || old.server != a.server || old.username != a.username { leaveAccount() }
         currentId = a.id
         UserDefaults.standard.set(currentId, forKey: "current")
         TMDB.use(server: Xtream.normalize(a.server))          // محفوظ الصور لكل مزود لحاله
@@ -268,6 +273,13 @@ final class AppModel {
         if creds && a.id == currentId { open(a); firstUpdate() }
     }
 
+    /// قبل ما نترك الحساب: المشغل يوقف ويحفظ بسجل حسابه، وصفحاته المفتوحة تتقفل
+    private func leaveAccount() {
+        if PlayerController.shared.req != nil { PlayerController.shared.stop(); flushHistory() }
+        DetailsNav.shared.paths = [:]
+        DetailsView.forgetAll(); PhoneHomeTV.forgetAll()
+    }
+
     /// مكتبة الحساب المحفوظة (تنعاد من السيرفر). السجل والمفضلة ما تنلمس
     private func forgetContent(_ id: String) {
         try? FileManager.default.removeItem(at: ContentCache.url(id))
@@ -276,9 +288,12 @@ final class AppModel {
     }
 
     func removeAccount(_ a: Account) {
+        // السجل ينحفظ قبل ما ينشال الحساب من القائمة: بعدها ما نعرف كلمة مروره فتنكتب الروابط بدون إخفائها
+        if currentId == a.id { leaveAccount(); flushHistory() }
         accounts.removeAll { $0.id == a.id }
         Secrets.delete(a.id); lockedPass.remove(a.id); forgetContent(a.id)
         if currentId == a.id { if let f = accounts.first { open(f) } else {
+            leaveAccount()
             historySave?.cancel(); historySave = nil; historyOwner = ""
             currentId = ""; api = nil; history = []; favs = []
         } }
@@ -355,7 +370,7 @@ final class AppModel {
         setMissing(missing(acc.id).subtracting(want).union(why.keys), acc.id)
         if channels.isEmpty && movies.isEmpty && seriesList.isEmpty { error = why.sorted { $0.key < $1.key }.first?.value ?? String(localized: "تعذر تحميل المحتوى. تأكد من الاتصال والاشتراك."); return }
         Guide.shared.warm(channels)
-        if why.count < want.count { markUpdated(acc.id); saveContent(acc.id) }
+        if why.count < want.count { markUpdated(acc.id); saveContent(acc.id, series: want.contains(2) && why[2] == nil) }
         // سحبت للتحديث وما كمل؟ كان ينتهي كأنه نجح. نفس نافذة التحديث: السبب وإعادة اللي فشل بس
         if force, !why.isEmpty {
             let n = [channels.count, movies.count, seriesList.count]

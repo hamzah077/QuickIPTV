@@ -1137,7 +1137,8 @@ struct PhoneHomeTV: View {
     /// كل التصنيفات اللي فيها محتوى (كبسولات «التصنيفات»)
     @State private var catChips: [Category] = []
 
-    private static func infoKey(_ v: Vod) -> String { (v.isSeries ? "series:" : "movie:") + v.id }
+    private static func infoKey(_ v: Vod) -> String { DetailsView.scoped((v.isSeries ? "series:" : "movie:") + v.id) }
+    @MainActor static func forgetAll() { heroInfo = [:]; tmdbHero = [:]; trailerIDs = [:] }
 
     private var features: [Feature] {
         var out: [Feature] = []
@@ -1277,7 +1278,7 @@ struct PhoneHomeTV: View {
         // (بدون «اسحب للتحديث»: كان يتعارض مع تمدد الإعلان ويعيد تحميل الصفحة وأنت تسحب — التحديث من الإعدادات)
         // طلعت من الصفحة (قسم ثاني/صفحة فوقها): التيزر وصوته يوقف على طول
         .onDisappear { trailerID = nil; trailerPlaying = false; trailerPage = -1 }
-        .task(id: "\(kind)|\(model.movies.count)|\(model.seriesList.count)|\(model.movieCats.count)|\(model.seriesCats.count)") { buildCatRows() }
+        .task(id: "\(kind)|\(model.contentRev)") { await buildCatRows() }
         .onChange(of: rankKey, initial: true) { top = topWatched }
         .task(id: "\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")") { await loadHeroInfo() }
         // بوسترات الإعلان من TMDB مباشرة (الرئيسية): ما تنتظر تفاصيل السيرفر
@@ -1578,20 +1579,26 @@ struct PhoneHomeTV: View {
 
     /// أول ١٢ تصنيف فيها محتوى، وأول ١٥ من كل واحد (مرور واحد على القائمة) —
     /// بدون اللي بالإعلان فوق (ما يتكرر نفس الفيلم بالإعلان وبأول صف)
-    private func buildCatRows() {
+    private func buildCatRows() async {
         guard kind != .all else { return }
         let series = kind == .series
         let cats = series ? model.seriesCats : model.movieCats
         let list = series ? model.seriesList : model.movies
         let inHero = Set(features.map(\.vod.id))
-        var byCat: [String: [Vod]] = [:]
-        var has = Set<String>()
-        for v in list {
-            has.insert(v.categoryId)
-            if !inHero.contains(v.id), (byCat[v.categoryId]?.count ?? 0) < 15 { byCat[v.categoryId, default: []].append(v) }
-        }
-        catRows = cats.compactMap { c in byCat[c.id].flatMap { $0.isEmpty ? nil : (c, $0) } }.prefix(12).map { $0 }
-        catChips = cats.filter { has.contains($0.id) }
+        // عشرات الآلاف: بالخلفية (كانت على الواجهة مع كل تحديث)
+        let out = await Task.detached(priority: .userInitiated) { () -> (rows: [(cat: Category, items: [Vod])], chips: [Category]) in
+            var byCat: [String: [Vod]] = [:]
+            var has = Set<String>()
+            for v in list {
+                has.insert(v.categoryId)
+                if !inHero.contains(v.id), (byCat[v.categoryId]?.count ?? 0) < 15 { byCat[v.categoryId, default: []].append(v) }
+            }
+            var rows: [(cat: Category, items: [Vod])] = []
+            for c in cats where rows.count < 12 { if let l = byCat[c.id], !l.isEmpty { rows.append((cat: c, items: l)) } }
+            return (rows: rows, chips: cats.filter { has.contains($0.id) })
+        }.value
+        guard !Task.isCancelled else { return }
+        catRows = out.rows; catChips = out.chips
     }
 
     /// التريلر خلص (أو يوتيوب رفضه): يرجع البوستر ويتقلب للي بعده

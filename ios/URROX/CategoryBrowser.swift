@@ -63,7 +63,7 @@ struct CategoryBrowser: View {
                 CategoryItems(cat: c, kind: kind, vods: groups[c.id] ?? [], channels: chGroups[c.id] ?? [], close: { dismiss() })
             }
         }
-        .task(id: kind) { await regroup() }
+        .task(id: "\(kind)|\(model.contentRev)") { await regroup() }
         .onChange(of: kind) { _, _ in q = "" }
     }
 
@@ -161,10 +161,12 @@ struct CategoryBrowser: View {
         switch kind {
         case .live:
             let list = model.channels
-            chGroups = await Task.detached(priority: .userInitiated) { Dictionary(grouping: list) { $0.categoryId } }.value
+            let g = await Task.detached(priority: .userInitiated) { Dictionary(grouping: list) { $0.categoryId } }.value
+            if !Task.isCancelled { chGroups = g }
         case .movies, .series:
             let list = kind == .movies ? model.movies : model.seriesList
-            groups = await Task.detached(priority: .userInitiated) { Dictionary(grouping: list) { $0.categoryId } }.value
+            let g = await Task.detached(priority: .userInitiated) { Dictionary(grouping: list) { $0.categoryId } }.value
+            if !Task.isCancelled { groups = g }          // بدلت النوع والحساب شغال: الأفلام كانت ممكن تنحط على المسلسلات
         }
         if !Task.isCancelled { groupedKind = kind }
     }
