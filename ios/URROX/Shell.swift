@@ -1137,7 +1137,7 @@ struct PhoneHomeTV: View {
     /// كل التصنيفات اللي فيها محتوى (كبسولات «التصنيفات»)
     @State private var catChips: [Category] = []
 
-    private static func infoKey(_ v: Vod) -> String { DetailsView.scoped((v.isSeries ? "series:" : "movie:") + v.id) }
+    @MainActor private static func infoKey(_ v: Vod) -> String { DetailsView.scoped((v.isSeries ? "series:" : "movie:") + v.id) }
     @MainActor static func forgetAll() { heroInfo = [:]; tmdbHero = [:]; trailerIDs = [:] }
 
     private var features: [Feature] {

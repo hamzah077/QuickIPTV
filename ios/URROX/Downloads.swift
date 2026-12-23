@@ -230,7 +230,7 @@ final class Downloads: NSObject {
     }
 
     /// الملف بالجهاز لو التحميل خلص
-    func localURL(_ key: String) -> URL? { item(key).flatMap(file) }
+    func localURL(_ key: String) -> URL? { item(key).flatMap { file($0) } }
     func file(_ it: Item) -> URL? {
         guard it.status == "done", !it.file.isEmpty else { return nil }
         let u = Self.dir.appendingPathComponent(it.file)
@@ -352,7 +352,7 @@ final class Downloads: NSObject {
         guard attached, let it = byId(key), it.status == "running", live[key] == nil, !active(key) else { return }
         if let why = waitReason(key) { wait(key, why); return }
         guard Self.hasSpace(for: max(0, it.total - it.received)) else { fail(key, String(localized: "المساحة بالجهاز لا تكفي")); return }
-        let link = link(it)
+        let link = self.link(it)
         // بيانات الحساب لسا ما جهزت (الجوال توه انفتح ومقفل): نعيد بدل ما نحكم عليه بالفشل
         if link.contains("urrox-acc:") { Self.log("\(key) account not ready"); retry(key, String(localized: "رابط التحميل غير صالح"), max: 4); return }
         guard let u = URL(string: link), u.host != nil, u.scheme?.hasPrefix("http") == true else {
