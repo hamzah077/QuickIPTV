@@ -278,9 +278,14 @@ final class QATests: XCTestCase {
 
     // MARK: 05 المباشر
 
+    /// زر التصنيفات ← كل القنوات
+    func allChannels() {
+        check(tap(ident("liveCats")), "زر التصنيفات"); pause(1); check(tap(btnHas("كل القنوات")), "كل القنوات"); pause(0.6)
+    }
+
     func test05_Live() {
         launch(); ready(); tab(1); layout("live", list: true)
-        check(tap(btnHas("كل القنوات")), "كل القنوات"); pause(1.5); layout("live-all", list: true)
+        allChannels(); pause(1.5); layout("live-all", list: true)
         check(tap(btnHas("قناة 3")), "فتح قناة")
         check(wait(30) { self.str("key").hasPrefix("live:") && self.flag("playing") }, "القناة تشتغل (\(str("engine")))")
         pause(1.5); layout("live-channel", list: true)
@@ -526,7 +531,7 @@ final class QATests: XCTestCase {
     // MARK: 11 المحركات
 
     func test11_Engines() {
-        launch(["-enginePref", "mpv"]); ready(); tab(1); tap(btnHas("كل القنوات")); pause(1); tap(btnHas("قناة 3"))
+        launch(["-enginePref", "mpv"]); ready(); tab(1); allChannels(); pause(1); tap(btnHas("قناة 3"))
         check(wait(30) { self.str("engine") == "mpv" && self.num("pos") > 0.5 }, "MPV: مباشر"); app.terminate()
         launch(); ready(); search("Tears", open: "Tears"); play()
         check(wait(30) { self.str("engine") == "mpv" && self.num("pos") > 0.5 }, "MPV: فيلم MKV")
@@ -693,7 +698,7 @@ final class QATests: XCTestCase {
         closePlayer(); check((np["title"] as? String ?? "x").isEmpty && Int(npNum("targets")) == 0, "الإغلاق ينظف شاشة القفل (\(np["title"] ?? "") \(Int(npNum("targets"))))")
         tap(btn("رجوع"), 3); pause(1.5); search("Series 2", open: "Series 2"); play(); check(wait(30) { self.num("pos") > 0.5 }, "حلقة"); pause(1)
         check(!(np["artist"] as? String ?? "").isEmpty && npFlag("nextOn"), "الحلقة: اسم المسلسل والموسم، وزر التالية (\(np["title"] ?? "") / \(np["artist"] ?? ""))"); closePlayer()
-        app.terminate(); launch(); ready(); tab(1); tap(btnHas("كل القنوات")); pause(1); tap(btnHas("قناة 3")); check(wait(30) { self.str("key").hasPrefix("live:") && self.flag("playing") }, "قناة (\(str("engine")))"); pause(1)
+        app.terminate(); launch(); ready(); tab(1); allChannels(); pause(1); tap(btnHas("قناة 3")); check(wait(30) { self.str("key").hasPrefix("live:") && self.flag("playing") }, "قناة (\(str("engine")))"); pause(1)
         check(!npFlag("seekOn") && !npFlag("nextOn"), "المباشر: أزرار التقديم مقفلة"); _ = cmd("stop"); check(wait(4) { self.str("key").isEmpty && Int(self.npNum("targets")) == 0 }, "إيقاف القناة ينظف شاشة القفل")
     }
 
@@ -837,7 +842,7 @@ final class QATests: XCTestCase {
     func test29_VisualAudit() {
         launch(); ready(); pause(3); audit("home"); app.swipeUp(); pause(1.5); audit("home-shelves")
         for (i, n) in [(1, "live"), (2, "movies"), (3, "series"), (4, "search")] { tab(i); pause(1.5); audit(n) }
-        tab(1); tap(btnHas("كل القنوات")); pause(1.5); audit("live-list"); tab(0)
+        tab(1); allChannels(); pause(1.5); audit("live-list"); tab(0)
         app.swipeDown(); pause(0.5); app.swipeDown(); pause(1); tap(btn("الحساب والإعدادات")); pause(1.5); audit("settings"); layout("settings")
         for (l, n) in [("سجل المشاهدة", "history"), ("التحميلات", "downloads"), ("النسخة الاحتياطية", "backup")] { if tap(btnHas(l), 3) { pause(1.2); audit(n); layout(n); app.navigationBars.buttons.firstMatch.tap(); pause(1) } }
         app.terminate(); launch(); ready()

@@ -239,7 +239,7 @@ struct PlayerOverlay: View {
             // قوس التقديم/التأخير
             if tapSide != 0 { seekArc }
 
-            if visible { (compact ? AnyView(controls) : AnyView(fsControls)).transition(.opacity.combined(with: .scale(scale: 1.03))) }
+            if visible { (compact ? (pc.isLive && PlayerController.phone ? AnyView(liveControls) : AnyView(controls)) : AnyView(fsControls)).transition(.opacity.combined(with: .scale(scale: 1.03))) }
 
             // تخطي المقدمة / الحلقة التالية (منفصلة عن الأزرار)
             VStack {
@@ -377,6 +377,46 @@ struct PlayerOverlay: View {
             }
             .foregroundStyle(.white)
         }
+    }
+
+    // MARK: صفحة القناة (الآيفون)
+
+    /// الزوايا الأربع: تصغير و«مباشر» فوق، الصوت وملء الشاشة تحت — والتشغيل بالنص
+    private var liveControls: some View {
+        ZStack {
+            LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .black.opacity(0.08), location: 0.35),
+                                   .init(color: .black.opacity(0.08), location: 0.6), .init(color: .black.opacity(0.45), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+            HStack(spacing: 34) {
+                if pc.liveSeekable { roundButton("gobackward.10", size: 44) { seekTen(-1) } }
+                roundButton(pc.isPlaying ? "pause.fill" : "play.fill", size: 56) { pc.togglePlay(); scheduleHide() }
+                if pc.liveSeekable { roundButton("goforward.10", size: 44) { seekTen(1) } }
+            }
+            .glassGroup()
+            .environment(\.layoutDirection, .leftToRight)
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    if let f = onDragDown { iconButton("chevron.down") { f(10_000, true) }.playerGlass(22) }
+                    AirPlayButton().frame(width: 44, height: 44).playerGlass(22).accessibilityLabel("AirPlay")
+                    Spacer(minLength: 0)
+                    // متأخر عن البث: رمادي، والضغط يرجعك للحظة الحالية
+                    Button { pc.goLive(); scheduleHide() } label: {
+                        LiveBadge().saturation(pc.liveBehind ? 0 : 1).touch44()
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    muteButton.environment(\.layoutDirection, .leftToRight)
+                    Spacer(minLength: 0)
+                    iconButton("arrow.up.left.and.arrow.down.right") { onFullscreen() }.playerGlass(22)
+                }
+            }
+            .padding(10)
+        }
+        .foregroundStyle(.white)
+        .environment(\.layoutDirection, AppLang.direction)
     }
 
     // MARK: ملء الشاشة — أسلوب Apple TV

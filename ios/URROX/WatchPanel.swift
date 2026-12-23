@@ -65,10 +65,12 @@ struct WatchPanel: View {
         return CGRect(x: L(0, o.x), y: L(top + Self.head, o.y), width: L(W, fw), height: L(W * 9 / 16, fh))
     }
 
+    /// صفحة القناة سوداء دايما
+    private var pageBG: Color { pc.watchLive != nil ? .black : Theme.bg }
     /// الصفحة تحت الفيديو: الفيلم/المسلسل أو القناة
     @ViewBuilder private var page: some View {
         if let vod = pc.watchVod { DetailsView(vod: vod, inPanel: true) }
-        else if let ch = pc.watchLive { LiveChannelPage(opened: ch) }
+        else if let ch = pc.watchLive { LiveChannelPage(opened: ch).environment(\.colorScheme, .dark) }
     }
 
     var body: some View {
@@ -79,12 +81,12 @@ struct WatchPanel: View {
                 page
                     .environment(\.layoutDirection, AppLang.direction)
                     .frame(width: W, height: max(0, H - top - Self.head - W * 9 / 16))
-                    .background(Theme.bg)
+                    .background(pageBG)
                     .offset(y: top + Self.head + W * 9 / 16 + t * 220)
                     .opacity(Double(max(0, 1 - t * 1.4)))
                     .allowsHitTesting(t < 0.05)
                 // فوق الفيديو: خلفية الصفحة بس (بدون أزرار)
-                Theme.bg
+                pageBG
                     .frame(width: W, height: top + Self.head)
                     .opacity(Double(max(0, 1 - t * 3)))
                     .allowsHitTesting(false)

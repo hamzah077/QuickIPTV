@@ -4295,6 +4295,36 @@
           }
         }
       }
+    },
+    "شاهد الآن": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch Now"
+          }
+        }
+      }
+    },
+    "إزالة من الأخيرة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Recent"
+          }
+        }
+      }
+    },
+    "اضغط القلب جنب أي قناة لتظهر هنا": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the heart next to any channel to see it here"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

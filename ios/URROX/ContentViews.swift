@@ -97,21 +97,20 @@ struct LiveView: View {
     @State private var counts: [String: Int] = [:]
     /// أول ٣ شعارات قنوات بكل تصنيف (لمربعات التصنيفات)
     @State private var catLogos: [String: [String]] = [:]
-    /// كبسولة التصنيف المختار تنزلق بين التصنيفات
-    @Namespace private var chipNS
+    /// الآيفون عمودي: الصفحة الأولى فوقها إعلان بعرض الشاشة (الشريط يطفو فوقه)
+    private var overHero: Bool { !isPad && vsize != .compact && SearchNorm.tokens(q).isEmpty }
+    /// آخر تصنيف اخترته (لكل حساب)
+    private var catKey: String { "liveCat:\(model.current?.id ?? "")" }
 
     private var visible: [Channel] {
         (SearchNorm.tokens(q).isEmpty ? inCat : found).uniqued()
     }
     private var inCat: [Channel] {
         if cat == Self.favCat { return favChannels }
-        if cat == Self.allCat { return model.channels }
         return cat.isEmpty ? model.channels : model.channels.filter { $0.categoryId == cat }
     }
-    /// كبسولة «المفضلة» (الآيفون)
+    /// «المفضلة» بالتصنيفات (الآيفون)
     static let favCat = "__fav"
-    /// «كل القنوات» (الآيفون: الصفحة الأولى تصنيفات، وهذا يعرض الكل)
-    static let allCat = "__all"
     private var favChannels: [Channel] {
         let ids = Set(model.favs.compactMap { $0.hasPrefix("live:") ? String($0.dropFirst(5)) : nil })
         return ids.isEmpty ? [] : model.channels.filter { ids.contains($0.id) }.uniqued()
@@ -128,30 +127,34 @@ struct LiveView: View {
                 // آيفون بالعرض: التصنيفات بقائمة جنب + القنوات عمودين
                 landscape
             } else {
-                // آيفون (أسلوب Apple TV): «تشاهد الآن» + التصنيفات + المفضلة + دليل «على الهواء الآن»
-                // — القناة تنفتح بصفحتها الخاصة مثل الفيلم
+                // آيفون: إعلان آخر قناة، الأخيرة/المفضلة، و«على الهواء الآن» — القناة تنفتح بصفحتها
                 phoneLive
             }
         }
         .navigationTitle("المباشر")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
-        .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في القنوات"), title: String(localized: "المباشر"), back: start != nil))
+        .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في القنوات"), title: String(localized: "المباشر"), back: start != nil,
+                         live: !isPad, clear: overHero))
+        .modifier(DarkOnPhone())
         .task(id: model.contentRev) {
             var m: [String: Int] = [:]
-            var lg: [String: [String]] = [:], all: [String] = []
+            var lg: [String: [String]] = [:]
             for c in model.channels {
                 m[c.categoryId, default: 0] += 1
                 guard !c.icon.isEmpty else { continue }
                 if (lg[c.categoryId]?.count ?? 0) < 3, !(lg[c.categoryId] ?? []).contains(c.icon) { lg[c.categoryId, default: []].append(c.icon) }
-                if all.count < 3, !all.contains(c.icon) { all.append(c.icon) }
             }
-            lg[Self.allCat] = all
             counts = m; catLogos = lg
+            guard !isPad, !model.channels.isEmpty, !model.liveCats.isEmpty else { return }
+            // آخر تصنيف كنت فيه (لو لسا موجود بهالحساب)
+            let saved = UserDefaults.standard.string(forKey: catKey) ?? ""
+            cat = saved == Self.favCat || model.liveCats.contains { $0.id == saved } ? saved : ""
         }
+        .onChange(of: cat) { _, c in if !isPad { UserDefaults.standard.set(c, forKey: catKey) } }
         .task(id: "\(q)|\(cat)|\(model.contentRev)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
-            let r = await SearchNorm.filter(inCat, t) { $0.name }
+            let r = await SearchNorm.filter(isPad ? inCat : model.channels, t) { $0.name }          // الآيفون: البحث بكل القنوات
             if !Task.isCancelled { found = r }
         }
         .onAppear {
@@ -316,196 +319,11 @@ struct LiveView: View {
         .accessibilityAddTraits(cat == id ? .isSelected : [])
     }
 
-    // MARK: الآيفون عمودي (أسلوب Apple TV)
+    // MARK: الآيفون عمودي (LiveTV.swift)
 
-    /// القناة اللي تشاهدها (أو آخر قناة شفتها) — بطاقة «تشاهد الآن» فوق
-    private var watching: Channel? {
-        let key = pc.isLive ? pc.req?.key : model.history.first { $0.type == "live" }?.key
-        guard let id = key?.hasPrefix("live:") == true ? String(key!.dropFirst(5)) : nil else { return nil }
-        return model.channels.first { $0.id == id }
-    }
-
-    private var listTitle: String {
-        if !SearchNorm.tokens(q).isEmpty { return String(localized: "نتائج البحث") }
-        if cat == Self.favCat { return String(localized: "المفضلة") }
-        if cat == Self.allCat { return String(localized: "كل القنوات") }
-        if let c = model.liveCats.first(where: { $0.id == cat }) { return c.name }
-        return String(localized: "على الهواء الآن")
-    }
-
-    /// آخر القنوات اللي شفتها (الأحدث أول)
-    private var recentChannels: [Channel] {
-        // القنوات المطلوبة بس (كان يبني قاموس بكل القنوات مع كل رسمة)
-        let want = Set(model.history.lazy.filter { $0.type == "live" && $0.key.hasPrefix("live:") }.map { String($0.key.dropFirst(5)) })
-        guard !want.isEmpty else { return [] }
-        var m: [String: Channel] = [:]
-        for c in model.channels where want.contains(c.id) && m[c.id] == nil { m[c.id] = c }
-        var seen = Set<String>(), out: [Channel] = []
-        for h in model.history where h.type == "live" && h.key.hasPrefix("live:") {
-            guard let c = m[String(h.key.dropFirst(5))], seen.insert(c.id).inserted else { continue }
-            out.append(c)
-            if out.count >= 20 { break }
-        }
-        return out
-    }
-
-    /// التصنيفات بدون تكرار (بعض السيرفرات تكرر رقم التصنيف = الشبكة الكسولة تطيح البرنامج)
-    private var uniqueCats: [Category] { model.liveCats.uniqued() }
-
-    /// المباشر بأسلوب Apple Music: البحث فوق، القنوات الأخيرة والمفضلة دوائر بشعاراتها، والتصنيفات مربعات ملونة.
-    /// تختار تصنيف = قائمة قنواته (والكبسولات فوق تثبت). القناة تنفتح بصفحتها: الفيديو فوق والدليل/القنوات تحت.
     private var phoneLive: some View {
-        let home = cat.isEmpty && SearchNorm.tokens(q).isEmpty
-        let favs = favChannels
-        return Group {
-            if home {
-                // الصفحة الأولى: عادي (مو كسول) — قليلة العناصر
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let w = watching {
-                            LiveNowWatchingCard(ch: w, playing: pc.isLive && pc.req?.key == "live:\(w.id)") { open(w) }
-                                .padding(.horizontal, 16).padding(.top, 6)
-                        }
-                        let rec = recentChannels
-                        if !rec.isEmpty { circleRow(String(localized: "الأخيرة"), rec, all: nil) }
-                        if !favs.isEmpty { circleRow(String(localized: "مفضلتك"), Array(favs.prefix(30)), all: Self.favCat) }
-                        categoryGrid
-                    }
-                    .padding(.bottom, 100)
-                }
-                .transition(.opacity)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                        Section {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(listTitle).font(.title3.weight(.bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                                Spacer()
-                                Text("\(visible.count) قناة").font(.footnote).foregroundStyle(Theme.muted)
-                            }
-                            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 2)
-                            ForEach(visible) { ch in
-                                LiveGuideRow(ch: ch, on: pc.req?.key == "live:\(ch.id)") { play(ch) }
-                                    .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
-                                    .padding(.horizontal, 16)
-                            }
-                        } header: {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: 8) {
-                                    phoneChip(String(localized: "التصنيفات"), "", icon: "square.grid.2x2")
-                                    phoneChip(String(localized: "كل القنوات"), Self.allCat)
-                                    if !favs.isEmpty { phoneChip(String(localized: "المفضلة"), Self.favCat) }
-                                    ForEach(uniqueCats) { c in phoneChip(c.name, c.id) }
-                                }
-                                .padding(.horizontal, 16)
-                            }
-                            .padding(.vertical, 8)
-                            .background(Theme.bg.opacity(0.96))
-                        }
-                    }
-                    .padding(.bottom, 100)
-                }
-                .transition(.opacity)
-            }
-        }
-        .animation(.calm(.smooth(duration: 0.45)), value: home)
-        .scrollDismissesKeyboard(.interactively)
-        .sensoryFeedback(.impact(weight: .light), trigger: current?.id)        // اهتزاز خفيف لما تفتح قناة
-        .overlay {
-            if !home && visible.isEmpty {
-                if !q.isEmpty { ContentUnavailableView.search(text: q) }
-                else if !model.loading {
-                    ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
-                                           description: Text(String(localized: "هذا التصنيف فارغ")))
-                }
-            } else if home && model.channels.isEmpty && !model.loading {
-                ContentUnavailableView("لا توجد قنوات", systemImage: "dot.radiowaves.left.and.right",
-                                       description: Text(String(localized: "حدث القوائم من الإعدادات")))
-            }
-        }
-    }
-
-    /// صف دوائر بشعارات القنوات (زي الفنانين بـ Apple Music) — الضغط يشغلها
-    private func circleRow(_ title: String, _ list: [Channel], all: String?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                if let all {
-                    Button { withAnimation(.calm(.smooth(duration: 0.45))) { cat = all } } label: { Text("الكل").font(.callout.weight(.medium)).foregroundStyle(Theme.muted) }
-                        .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(list) { ch in
-                        Button { play(ch, list: list) } label: {
-                            VStack(spacing: 6) {
-                                Circle().fill(Theme.surface).frame(width: 76, height: 76)
-                                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit, placeholder: false).padding(16) }
-                                    .overlay { if pc.req?.key == "live:\(ch.id)" { Circle().strokeBorder(Color.primary, lineWidth: 2) } }
-                                Text(verbatim: ch.name).font(.caption).foregroundStyle(.primary.opacity(0.85)).lineLimit(1)
-                            }
-                            .frame(width: 80)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressCard(scale: 0.94))
-                        .contextMenu { Button { linking = ch } label: { Label("ربط دليل البرامج", systemImage: "list.bullet.rectangle") } }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-        .padding(.top, 22)
-    }
-
-    /// التصنيفات قائمة (زي Apple TV): بطاقة رمادية غامقة، كل سطر فيه شعار أول قناة بمربع بزوايا دائرية، والاسم والعدد، وسهم
-    private var categoryGrid: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("التصنيفات").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 16)
-            LazyVStack(spacing: 0) {
-                categoryRow(String(localized: "كل القنوات"), Self.allCat, model.channels.count, last: uniqueCats.isEmpty)
-                ForEach(Array(uniqueCats.enumerated()), id: \.element.id) { i, c in
-                    categoryRow(c.name, c.id, counts[c.id] ?? 0, last: i == uniqueCats.count - 1)
-                }
-            }
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .padding(.horizontal, 16)
-        }
-        .padding(.top, 24)
-    }
-
-    private func categoryRow(_ name: String, _ id: String, _ n: Int, last: Bool) -> some View {
-        let logo = id == Self.allCat ? nil : catLogos[id]?.first
-        return Button { withAnimation(.calm(.smooth(duration: 0.45))) { cat = id } } label: {
-            HStack(spacing: 12) {
-                // شعار أول قناة (وإذا ما فيه: أول حرف من اسم التصنيف، و«كل القنوات» أيقونة الشبكة)
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(logo == nil ? Color.white.opacity(0.1) : Color.white)
-                    .frame(width: 44, height: 44)
-                    .overlay {
-                        if let logo { Poster(url: logo, radius: 0, contentMode: .fit, placeholder: false).padding(6) }
-                        else if id == Self.allCat { Image(systemName: "square.grid.2x2.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white) }
-                        else { Text(verbatim: Self.initial(name)).font(.system(size: 19, weight: .bold)).foregroundStyle(.white) }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                    Text("\(n) قناة").font(.caption).foregroundStyle(Theme.muted)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                if !last { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5).padding(.leading, 70) }
-            }
-        }
-        .buttonStyle(.plain)
+        LiveHome(query: q, found: found, cat: $cat, counts: counts, logos: catLogos,
+                 play: { ch, list, from in open(ch, list: list, from: from) }, link: { linking = $0 })
     }
 
     /// أول حرف/رقم من اسم التصنيف (بدون رموز وأعلام)
@@ -514,35 +332,13 @@ struct LiveView: View {
         return cleaned.first.map { String($0).uppercased() } ?? "•"
     }
 
-    /// كبسولة تصنيف (أسلوب Apple TV): المختارة بلون الكتابة والكتابة عكسها
-    private func phoneChip(_ t: String, _ id: String, icon: String? = nil) -> some View {
-        let on = cat == id
-        // المختارة: الكبسولة البيضاء تنزلق لها من اللي قبلها (نابض ناعم) — والقنوات تتبدل بتلاشي
-        return Button { withAnimation(.calm(.spring(duration: 0.45, bounce: 0.18))) { cat = id } } label: {
-            Label { Text(t) } icon: { if let icon { Image(systemName: icon) } }
-                .labelStyle(.titleAndIcon)
-                .font(.subheadline).fontWeight(on ? .semibold : .regular)
-                .padding(.horizontal, 16).frame(height: 38)
-                .foregroundStyle(on ? Theme.bg : Color.primary)
-                .background {
-                    if on { Capsule().fill(Color.primary).matchedGeometryEffect(id: "liveChip", in: chipNS) }
-                    else { Capsule().fill(Theme.surface) }
-                }
-                .touch44()
-        }
-        .buttonStyle(PressCard(scale: 0.94))
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// «متابعة»: القناة شغالة (مصغرة) = تكبر صفحتها بدون ما تعيد الاتصال، غير كذا تشتغل
-    private func open(_ ch: Channel) {
+    /// القناة شغالة (مصغرة) = تكبر صفحتها بدون ما تعيد الاتصال، غير كذا تشتغل. [from]: مكان البطاقة على الشاشة
+    private func open(_ ch: Channel, list: [Channel], from: CGRect?) {
         Keyboard.hide()
         if pc.isLive, pc.req?.key == "live:\(ch.id)" {
-            pc.openSource = (TouchPoint.recent.map { CGRect(origin: $0, size: .zero) } ?? LiveOpen.source)?.pressPoint(width: 90)
-            LiveOpen.source = nil
             current = ch
             withAnimation(.calm(.spring(duration: 0.45, bounce: 0.05))) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
-        } else { play(ch, list: model.channels.filter { $0.categoryId == ch.categoryId }) }
+        } else { play(ch, list: list, from: from) }
     }
 
     // MARK: آيفون بالعرض (شكل ب)
@@ -618,21 +414,20 @@ struct LiveView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func play(_ ch: Channel, list: [Channel]? = nil) {
+    private func play(_ ch: Channel, list: [Channel]? = nil, from: CGRect? = nil) {
         guard let api = model.api, let u = api.liveURL(ch.id) else { return }
         current = ch
         pc.queue = nil
         pc.channels = list ?? visible
         if PlayerController.phone {
-            // من مكان إصبعك بالضبط (لو ما فيه لمسة قريبة: من نص شعار القناة)
-            let src = TouchPoint.recent.map { CGRect(origin: $0, size: .zero) } ?? LiveOpen.source
-            LiveOpen.source = nil
+            // من بطاقة القناة (وإذا ما نعرف مكانها: من مكان إصبعك)
+            let src = from ?? TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint(width: 90) }
             if let src, pc.watchLive == nil || pc.mini {
                 // من شعار القناة: صفحة التشغيل تكبر منه (وترجع له لما تسكر).
                 // فيه نافذة عائمة؟ تنشال بدون حركة أول، عشان الصفحة تطلع من جديد من الشعار
                 var t0 = Transaction(); t0.disablesAnimations = true
                 withTransaction(t0) { pc.watchVod = nil; pc.watchLive = nil; pc.mini = false }
-                pc.openSource = src.pressPoint(width: 90)          // من نص الشعار اللي ضغطته
+                pc.openSource = src
                 pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
                 Task { @MainActor in
                     withAnimation(.calm(.spring(duration: 0.46, bounce: 0))) { pc.watchLive = ch }
@@ -3118,6 +2913,12 @@ struct SearchResults: View {
 
 // MARK: - الشريط اللي فوق (آيفون): بحث خاص بالصفحة + إعدادات في كل صفحة + تحميلات في الرئيسية
 
+/// المباشر بالآيفون: أسود دايما (حتى بالمظهر الفاتح) — الواجهة فوق صور
+struct DarkOnPhone: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View { content.environment(\.colorScheme, isPad ? scheme : .dark) }
+}
+
 struct TopBar: ViewModifier {
     @Environment(\.horizontalSizeClass) private var hsize
     @Environment(\.colorScheme) private var scheme
@@ -3134,6 +2935,8 @@ struct TopBar: ViewModifier {
     var shuffle: (() -> Void)? = nil
     /// الرئيسية (الجوال): زر التصفح بالتصنيف
     var categories: (() -> Void)? = nil
+    /// صفحة المباشر (الآيفون): عنوان كبير جنب الكبسولة، والكبسولة: إعدادات · تحميلات · بحث
+    var live = false
     /// الآيفون (الرئيسية): بدون خلفية — الكبسولة تطفو فوق الإعلان اللي تحتها
     var clear = false
     /// اللي تكتبه: يتحدث فورا بالحقل، والصفحة تاخذه بعد ما توقف كتابة (الصفحة ما تنعاد مع كل حرف = بدون لاق)
@@ -3197,8 +3000,8 @@ struct TopBar: ViewModifier {
                         .buttonStyle(.plain).glassCircle()
                         .accessibilityLabel("رجوع")
                     }
-                    if let title, !largeTitle { Text(title).font(.title3.weight(.bold)).lineLimit(1) }
-                    Spacer(minLength: 0)
+                    if let title, !largeTitle { Text(title).font(live ? .largeTitle.weight(.bold) : .title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7) }
+                    Spacer(minLength: live ? 170 : 0)
                 }
                 .opacity(open ? 0 : 1)
                 .allowsHitTesting(!open)
@@ -3262,6 +3065,11 @@ struct TopBar: ViewModifier {
                 HStack(spacing: 0) {
                     if let categories { capIcon("square.grid.2x2", String(localized: "التصنيفات")) { categories() } }
                     if let shuffle { capIcon("shuffle", String(localized: "اختر لي")) { shuffle() } }
+                    if live {
+                        capIcon("gearshape", String(localized: "الإعدادات")) { showSettings = true }
+                        NavigationLink { DownloadsView() } label: { capLabel("arrow.down.to.line") }
+                            .buttonStyle(.plain).accessibilityLabel("التحميلات")
+                    }
                     capIcon("magnifyingglass", String(localized: "بحث")) { toggle() }
                     // (الإعدادات صارت بالشريط اللي تحت)
                     if home {
