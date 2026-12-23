@@ -181,9 +181,9 @@ private final class BenchWatch: NSObject, URLSessionDownloadDelegate, @unchecked
         case "dlPlay":
             guard let i = Downloads.shared.item(a), let u = Downloads.shared.localURL(a) else { return "none" }
             PlayerController.shared.play(PlayRequest(url: u, key: a, title: i.title, sub: "", type: i.type)); return "ok"
-        case "dlPause": if let k = Downloads.shared.items.first?.key { Downloads.shared.pause(k) }; return "ok"
-        case "dlResume": if let k = Downloads.shared.items.first?.key { Downloads.shared.resume(k) }; return "ok"
-        case "dlRemove": Downloads.shared.items.forEach { Downloads.shared.remove($0.key) }; return "\(Downloads.shared.items.count)"
+        case "dlPause": if let k = Downloads.shared.items.first?.id { Downloads.shared.pause(k) }; return "ok"
+        case "dlResume": if let k = Downloads.shared.items.first?.id { Downloads.shared.resume(k) }; return "ok"
+        case "dlRemove": Downloads.shared.items.forEach { Downloads.shared.remove($0.id) }; return "\(Downloads.shared.items.count)"
         default: return "ERR unknown"
         }
     }

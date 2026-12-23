@@ -472,6 +472,7 @@ final class AppModel {
     }
 
     func addHistory(_ r: PlayRequest) {
+        guard !r.key.contains("@") else { return }          // ملف محمل من حساب ثاني
         let old = history.first { $0.key == r.key }
         var h = HistoryItem(key: r.key, type: r.type, title: r.title, sub: r.sub, image: r.image,
                             // من ملف محمل: نحفظ رابط السيرفر مو مسار الملف (المسار يتغير مع كل تحديث للتطبيق)

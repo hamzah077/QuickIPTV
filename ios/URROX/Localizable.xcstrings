@@ -4208,6 +4208,16 @@
           }
         }
       }
+    },
+    "نعيد المحاولة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retrying"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
