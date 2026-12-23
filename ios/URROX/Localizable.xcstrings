@@ -4238,6 +4238,63 @@
           }
         }
       }
+    },
+    "التحميل عبر": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Using"
+          }
+        }
+      }
+    },
+    "واي فاي فقط": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi Only"
+          }
+        }
+      }
+    },
+    "واي فاي والبيانات الخلوية": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi & Cellular"
+          }
+        }
+      }
+    },
+    "بانتظار اتصال الواي فاي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Wi-Fi"
+          }
+        }
+      }
+    },
+    "cw.viewDetails": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض التفاصيل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Details"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

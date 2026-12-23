@@ -3897,6 +3897,12 @@ struct SettingsView: View {
             }
             SwiftUI.Section("المكتبة") {
                 NavigationLink { DownloadsView() } label: { SettingsLabel("التحميلات", "arrow.down", .blue) }
+                if !isPad {
+                    Picker(selection: Bindable(Downloads.shared).wifiOnly) {
+                        Label("واي فاي فقط", systemImage: "wifi").tag(true)
+                        Label("واي فاي والبيانات الخلوية", systemImage: "antenna.radiowaves.left.and.right").tag(false)
+                    } label: { SettingsLabel("التحميل عبر", "wifi", .cyan) }
+                }
                 NavigationLink { HistoryView() } label: { SettingsLabel("سجل المشاهدة", "clock.arrow.circlepath", .orange) }
                 NavigationLink { BackupView() } label: { SettingsLabel("النسخة الاحتياطية", "externaldrive.fill", .green) }
             }

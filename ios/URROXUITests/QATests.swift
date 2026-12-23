@@ -492,6 +492,26 @@ final class QATests: XCTestCase {
         _ = cmd("dlRemove"); _ = cmd("removeAcc", "SEC"); mode([:])
     }
 
+    /// بطاقة المتابعة: ⓘ وأول خيار بالقائمة يفتحون التفاصيل بدون تشغيل، وباقي البطاقة يكمل
+    func test49_ContinueInfo() {
+        mode([:]); launch(["-qaReset"]); ready(); _ = cmd("seedHistory"); pause(1)
+        let i = app.buttons["cwInfo"].firstMatch; check(wait(10) { i.exists }, "زر التفاصيل ظاهر")
+        check(i.frame.width >= 44 && i.frame.height >= 44, "مساحة اللمس ٤٤ (\(i.frame.size))")
+        i.tap(); pause(2); check(!i.isHittable && num("pos") == 0 && str("engine").isEmpty, "التفاصيل انفتحت بدون تشغيل"); layout("cw-details")
+    }
+
+    /// واي فاي فقط: ينتظر بدون ما يفشل، ويكمل لحاله، واللي وقفته بيدك ما يكمل
+    func test50_WifiOnly() {
+        mode(["rate": 200_000]); launch(["-qaReset"]); ready(); check(cmd("wifiOnly") == "true", "الافتراضي واي فاي فقط")
+        _ = cmd("wifi", "up"); _ = cmd("dlStart"); wait(15) { self.dlKB() > 100 }
+        _ = cmd("wifi", "down"); pause(2); let kb = dlKB(); check(cmd("dlState").hasPrefix("paused") && kb > 0, "ينتظر واللي نزل باقي (\(cmd("dlState")))")
+        _ = cmd("wifi", "up"); check(wait(15) { self.dlKB() > kb }, "يكمل لحاله من مكانه")
+        _ = cmd("wifi", "down"); pause(1); _ = cmd("wifiOnly", "0"); check(wait(15) { self.cmd("dlState").hasPrefix("running") }, "التغيير يتطبق على اللي ينتظر")
+        _ = cmd("wifiOnly", "1"); pause(1); check(cmd("dlState").hasPrefix("paused"), "والعكس يوقفه")
+        _ = cmd("dlPause"); _ = cmd("wifi", "up"); pause(3); check(cmd("dlState").hasPrefix("paused"), "الموقف باليد ما يكمل لحاله")
+        _ = cmd("dlRemove"); mode([:])
+    }
+
     func test44_LiveRefresh() throws {
         try XCTSkipUnless(live)
         launch(["-qaReset"]); check(wait(240) { self.num("movies") > 50 && !self.flag("updating") && !self.flag("loading") }, "الدخول والتحديث الأول"); note("الأول: \(steps()) || \(cmd("netlog"))"); pause(3)

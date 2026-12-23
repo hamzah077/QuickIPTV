@@ -890,11 +890,16 @@ private struct ContinueTile: View {
 
     /// أسلوب Apple TV: بطاقة عريضة كبيرة، الاسم فوق الصورة، وتحت داخلها: ▶ وخط التقدم والوقت الباقي و«⋯»
     private var w: CGFloat { ShelfSize.cardW }
+    @Environment(\.zoomNS) private var zoomNS
+    @Environment(\.layoutDirection) private var dir
+    /// هوية هالبطاقة: صفحة التفاصيل تكبر من صورتها وترجع لها (نفس حركة بوسترات الرفوف)
+    @State private var box = FrameBox()
 
     var body: some View {
         ContinueLink(h: h) {
             Poster(url: h.image, radius: 18)
                 .frame(width: w, height: w * 0.69)
+                .zoomSource(box.id, zoomNS)
                 // أساس غامق تحت الصورة: الاسم الأبيض يبان حتى قبل ما تتحمل (بالفاتح كان رمادي فاتح والاسم ما يبان)
                 .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
@@ -930,18 +935,47 @@ private struct ContinueTile: View {
         .accessibilityLabel(Text(h.title))
         .accessibilityHint("يكمل من حيث توقفت")
         // ضغط مطول على البطاقة = إزالة من السجل (بدون ما تدخل صفحة السجل)
-        .contextMenu {
-            Button(role: .destructive) { remove() } label: { Label("إزالة من متابعة المشاهدة", systemImage: "trash") }
-        }
+        .contextMenu { menu }
         // «⋯» اللي بالبطاقة صار زر فعلي: نفس الخيار
         .overlay(alignment: .bottomTrailing) {
-            Menu {
-                Button(role: .destructive) { remove() } label: { Label("إزالة من متابعة المشاهدة", systemImage: "trash") }
-            } label: {
+            Menu { menu } label: {
                 Color.clear.frame(width: 44, height: 40).contentShape(Rectangle())
             }
             .accessibilityLabel(String(localized: "خيارات"))
         }
+        // زر التفاصيل فوق يمين (باللغتين). زر لحاله فوق البطاقة، مو داخل زرها: ضغطته ما تشغل، والضغط على باقي البطاقة ما يفتح التفاصيل
+        .overlay(alignment: dir == .rightToLeft ? .topLeading : .topTrailing) {
+            if !isPad, hasDetails {
+                Button { openDetails() } label: {
+                    Image(systemName: "info.circle").resizable().scaledToFit().fontWeight(.medium)
+                        .frame(width: 26, height: 26)
+                        .foregroundStyle(.white)
+                        .background(.black.opacity(0.38), in: Circle())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PressCard(scale: 0.9))
+                .padding(1)          // ٤٤ للمس حول ٢٦ ظاهرة: الأيقونة نفسها تبعد ١٠ عن الحافة
+                .accessibilityLabel(Self.detailsText)
+                .accessibilityValue(Text(verbatim: h.title))
+                .accessibilityIdentifier("cwInfo")
+            }
+        }
+    }
+
+    private static var detailsText: String { String(localized: "cw.viewDetails", defaultValue: "عرض التفاصيل") }
+    /// نفس الخيارات بزر «⋯» وبالضغط المطول
+    @ViewBuilder private var menu: some View {
+        if !isPad, hasDetails { Button { openDetails() } label: { Label(Self.detailsText, systemImage: "info.circle") } }
+        Button(role: .destructive) { remove() } label: { Label("إزالة من متابعة المشاهدة", systemImage: "trash") }
+    }
+
+    /// (سجل قديم بدون رقم المسلسل: ما نعرف أي صفحة نفتح)
+    private var hasDetails: Bool { h.type == "episode" ? !h.seriesId.isEmpty : h.type == "movie" }
+    /// صفحة الفيلم، أو المسلسل كامل بمواسمه وحلقاته. بدون autoplayKey = ما يشتغل شي
+    private func openDetails() {
+        let v = HistoryDestination.vod(h), m = AppModel.shared
+        // من المكتبة لو موجود: اسم المسلسل وبوستره، مو صورة الحلقة
+        DetailsNav.open((v.isSeries ? m.seriesList : m.movies).first { $0.id == v.id } ?? v, box: box)
     }
 
     private func remove() {

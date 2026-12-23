@@ -83,6 +83,77 @@ final class Downloads: NSObject {
     @ObservationIgnored private var netDown = false
     @ObservationIgnored private var lastSaved = Date.distantPast
 
+    // MARK: شبكة التحميل (الإعدادات ← التحميل عبر)
+    /// واي فاي فقط (الافتراضي بالآيفون). يخص التحميل بس: المشاهدة وتحديث القوائم ما يتأثرون
+    var wifiOnly: Bool = Downloads.savedWifiOnly {
+        didSet {
+            guard wifiOnly != oldValue else { return }
+            UserDefaults.standard.set(wifiOnly, forKey: "dlWifiOnly")
+            networkRuleChanged(wasBlocked: oldValue && wifiUp != true)
+        }
+    }
+    private static var savedWifiOnly: Bool {
+        // الآيباد ما عنده هالخيار: يبقى مثل ما كان
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        return UserDefaults.standard.object(forKey: "dlWifiOnly") as? Bool ?? true
+    }
+    /// فيه طريق للنت بدون بيانات الجوال؟ nil = لسا ما وصل الخبر
+    @ObservationIgnored private var wifiUp: Bool?
+    @ObservationIgnored private let wifiMonitor = NWPathMonitor(prohibitedInterfaceTypes: [.cellular])
+    private var wifiBlocked: Bool { wifiOnly && wifiUp != true }
+    /// ينتظر الواي فاي (للأزرار)
+    func waitsWifi(_ it: Item) -> Bool { wifiOnly && it.why == Self.wifiText && (it.status == "paused" || it.status == "running") }
+    private static var wifiText: String { String(localized: "بانتظار اتصال الواي فاي") }
+
+    private func watchWifi() {
+        wifiMonitor.pathUpdateHandler = { p in
+            let ok = p.status == .satisfied
+            MainActor.assumeIsolated { self.wifiChanged(ok) }
+        }
+        wifiMonitor.start(queue: .main)
+    }
+    private func wifiChanged(_ ok: Bool) {
+        guard ok != wifiUp else { return }
+        wifiUp = ok
+        // قبل ما نعرف مهام النظام الشغالة ما نحكم (كنا بنلغيها)
+        guard wifiOnly, attached else { return }
+        Self.log("wifi \(ok ? "up" : "down") running=\(live.count) queued=\(queued.count)")
+        if ok { wifiBack() } else { wifiLost() }
+    }
+    /// راح الواي فاي: نقفل الاتصال واللي نزل يبقى، والكل ينتظر. (اللي وقفته بيدك ما ينلمس)
+    private func wifiLost() {
+        for it in items where it.status != "done" {
+            let k = it.id
+            // عند النظام: طلبه ممنوع من بيانات الجوال، فيوقف لحاله ويكمل لحاله. إلغاؤه يضيع اللي نزله
+            if tails[k] != nil { update(k) { $0.why = Self.wifiText } }
+            else if active(k) || it.status == "running" || retrying.contains(k) || netWait.contains(k) { halt(k); wait(k, Self.wifiText) }
+        }
+        refreshWhy()
+        if UIApplication.shared.applicationState == .background { handWaitingToSystem() }
+    }
+    private func wifiBack() {
+        for (k, t) in tails { tailSeen[k] = (Date(), t.countOfBytesReceived); update(k) { $0.why = nil } }
+        pump(); refreshWhy(); watchTails()
+    }
+    /// سبب الانتظار الظاهر = السبب الفعلي الحين
+    private func refreshWhy() {
+        for k in queued { if let w = waitReason(k), byId(k)?.why != w { update(k) { $0.why = w } } }
+    }
+    /// غيرت الخيار: يتطبق الحين على الشغال واللي ينتظر
+    private func networkRuleChanged(wasBlocked: Bool) {
+        Self.log("network rule: \(wifiOnly ? "wifi only" : "any")")
+        guard attached else { return }
+        // الطلب المفتوح مكتوب فيه الخيار القديم وما يتعدل: ينفتح من جديد من آخر بايت (closed ← begin).
+        // حتى المباشر: لو بدأ على بيانات الجوال يبقى عليها ولو اتصل الواي فاي بعده
+        if wifiOnly || wasBlocked { for k in Set(tails.keys).union(wifiOnly ? Array(streams.keys) : []) { update(k) { $0.why = nil }; halt(k) } }
+        if wifiBlocked { wifiLost() } else { pump(); refreshWhy() }
+    }
+    /// التطبيق بالخلفية والواي فاي مقطوع: أول واحد ينتظر نعطيه للنظام، يبدأه أول ما يرجع الواي فاي حتى والتطبيق واقف
+    private func handWaitingToSystem() {
+        guard attached, wifiBlocked, !blocked, tails.isEmpty else { return }
+        if let k = items.reversed().map(\.id).first(where: { queued.contains($0) }) { resume(k) }
+    }
+
     private var singleConnection: Bool {
         guard let id = AppModel.shared.current?.id, let i = AccountInfo.load(id) else { return true }   // ما نعرف؟ نحتاط
         return i.maxCons <= 1
@@ -92,8 +163,9 @@ final class Downloads: NSObject {
         guard watching, singleConnection else { return false }
         return PlayerController.shared.req.map { !$0.url.isFileURL } ?? false
     }
-    /// ليش ما يبدأ الحين؟ (nil = يبدأ)
-    private func waitReason(_ key: String) -> String? {
+    /// ليش ما يبدأ الحين؟ (nil = يبدأ). [system]: الطلب للنظام، وهو ينتظر الواي فاي بنفسه
+    private func waitReason(_ key: String, system: Bool = false) -> String? {
+        if wifiBlocked, !system { return Self.wifiText }
         if blocked { return String(localized: "يبدأ بعد المشاهدة") }
         if singleConnection, items.contains(where: { $0.id != key && active($0.id) }) || live.keys.contains(where: { $0 != key }) {          // ملف ثاني يحمّل، أو اتصاله لسا ما قفل
             return String(localized: "بالانتظار") }
@@ -118,7 +190,7 @@ final class Downloads: NSObject {
     }
 
     private func wait(_ key: String, _ why: String) {
-        retrying.remove(key); queued.insert(key); Self.log("\(key) waiting (watching=\(watching) active=\(live.count))")
+        retrying.remove(key); netWait.remove(key); queued.insert(key); Self.log("\(key) waiting (watching=\(watching) active=\(live.count))")
         update(key) { $0.status = "paused"; $0.why = why }
     }
 
@@ -180,6 +252,7 @@ final class Downloads: NSObject {
 
     override init() {
         super.init()
+        watchWifi()
         // النسخ القديمة: التحميل كله كان عند النظام (وممكن عالق على ٠٪). نلغيه ونبدأه بالطريقة الجديدة
         let old = URLSession(configuration: .background(withIdentifier: "com.urrox.player.downloads"))
         old.getAllTasks { all in all.forEach { $0.cancel() }; old.invalidateAndCancel(); if !all.isEmpty { Self.log("old session: cancelled \(all.count)") } }
@@ -188,9 +261,13 @@ final class Downloads: NSObject {
                 for t in all {
                     guard let (k, _) = Self.taskID(t.taskDescription), let dt = t as? URLSessionDownloadTask, t.state != .completed, t.state != .canceling else { continue }
                     guard self.byId(k)?.status == "running", self.tails[k] == nil else { if self.tails[k] !== dt { dt.cancel() }; continue }
+                    // من إصدار سابق (يسمح ببيانات الجوال) والخيار واي فاي فقط: نقفله ويبدأ من جديد بالمنع
+                    if self.wifiOnly, dt.originalRequest?.allowsCellularAccess != false { self.live[k, default: []].insert("b\(dt.taskIdentifier)"); dt.cancel(); continue }
                     self.tails[k] = dt; self.tailSeen[k] = (Date(), dt.countOfBytesReceived); self.live[k, default: []].insert("b\(dt.taskIdentifier)")
                 }
                 self.attached = true
+                // سبب محفوظ من قبل («بانتظار الواي فاي») واللي شغال ما عاد ينتظر
+                if self.wifiOnly { if self.wifiUp == false { self.wifiLost() } else if self.wifiUp == true { for k in self.tails.keys { self.update(k) { $0.why = nil } } } }
                 Self.log("ready: system tasks=\(self.tails.count) running=\(self.items.filter { $0.status == "running" }.count) queued=\(self.queued.count)")
                 // انقطع بنصه والتطبيق مقفل: يكمل من اللي على الجهاز (كان يبقى يدور على ٠٪)
                 for it in self.items where it.status == "running" && !self.active(it.id) { self.begin(it.id) }
@@ -350,7 +427,7 @@ final class Downloads: NSObject {
 
     private func begin(_ key: String) {
         guard attached, let it = byId(key), it.status == "running", live[key] == nil, !active(key) else { return }
-        if let why = waitReason(key) { wait(key, why); return }
+        if let why = waitReason(key, system: UIApplication.shared.applicationState == .background) { wait(key, why); return }
         guard Self.hasSpace(for: max(0, it.total - it.received)) else { fail(key, String(localized: "المساحة بالجهاز لا تكفي")); return }
         let link = self.link(it)
         // بيانات الحساب لسا ما جهزت (الجوال توه انفتح ومقفل): نعيد بدل ما نحكم عليه بالفشل
@@ -367,18 +444,21 @@ final class Downloads: NSObject {
             self.preparing.remove(key)
             guard let it = self.byId(key) else { Self.dropParts(key); self.pump(); return }
             guard it.status == "running" else { self.pump(); return }          // وقفته قبل ما يجهز
-            if let why = self.waitReason(key) { self.wait(key, why); return }          // بدأت المشاهدة بهاللحظة
+            let back = UIApplication.shared.applicationState == .background
+            if let why = self.waitReason(key, system: back) { self.wait(key, why); return }          // بدأت المشاهدة أو راح الواي فاي بهاللحظة
             guard case .success(let have) = r else { Self.log("\(key) file error"); self.fail(key, String(localized: "تعذر حفظ الملف")); return }
             self.update(key) { $0.received = have }
             if it.total > 0, have == it.total { self.complete(key); return }
             if it.total > 0, have > it.total { self.restart(key); return }
             var q = URLRequest(url: u)          // نفس رؤوس المشغل بالضبط
             q.setValue("IPTVSmartersPro", forHTTPHeaderField: "User-Agent"); q.setValue("identity", forHTTPHeaderField: "Accept-Encoding"); q.setValue("bytes=\(have)-", forHTTPHeaderField: "Range")
-            let back = UIApplication.shared.applicationState == .background
+            q.allowsCellularAccess = !self.wifiOnly          // المنع بالطلب نفسه: يمشي حتى والتطبيق واقف والنظام هو اللي يحمّل
             Self.log("\(key) request from=\(have) total=\(it.total) \(back ? "system" : "direct") waited=\(Int(Date().timeIntervalSince(t0) * 1000))ms")
             if back {
                 let t = self.system.downloadTask(with: q); t.taskDescription = "\(key)#\(have)"
                 self.tails[key] = t; self.tailSeen[key] = (Date(), 0); self.live[key, default: []].insert("b\(t.taskIdentifier)"); t.resume()
+                if self.wifiBlocked { self.update(key) { $0.why = Self.wifiText } }
+                self.endBgTime()
             } else {
                 let t = self.writer.open(q, key: key, file: Self.partFile(key), from: have, total: it.total)
                 self.streams[key] = t; self.live[key, default: []].insert("f\(t.taskIdentifier)"); t.resume()
@@ -414,6 +494,7 @@ final class Downloads: NSObject {
     /// نعيد لحالنا بعدد محدود وتأخير يزيد، وسبب التوقف ظاهر. بعدها يوقف برسالة وزر إعادة
     private func retry(_ key: String, _ why: String, max: Int) {
         guard byId(key)?.status == "running" else { return }
+        if wifiBlocked { wait(key, Self.wifiText); return }          // مو عطل: ما فيه واي فاي
         let n = retries[key] ?? 0
         guard n < max else { retries[key] = nil; fail(key, why); return }
         retries[key] = n + 1; retrying.insert(key)
@@ -430,7 +511,7 @@ final class Downloads: NSObject {
         guard streams[key] != nil || tails[key] != nil else { return }
         if let l = lastUI[key], Date().timeIntervalSince(l) < 0.5, got > 0 { return }       // ما نحدث الواجهة أكثر من مرتين بالثانية
         guard let i = items.firstIndex(where: { $0.id == key }) else { return }
-        if got > items[i].received { retries[key] = nil }
+        if got > items[i].received { retries[key] = nil; if items[i].why != nil { items[i].why = nil } }          // ينزل = ما عاد ينتظر
         lastUI[key] = Date()
         items[i].received = got
         if total != 0, items[i].total != total {          // الحجم أول ما نعرفه (-1 = السيرفر ما يرسله)
@@ -472,6 +553,8 @@ final class Downloads: NSObject {
         case .changed: restart(key)
         case .file: fail(key, e.error.map(Self.isFull) == true ? String(localized: "المساحة بالجهاز لا تكفي") : String(localized: "تعذر حفظ الملف"))
         case .network:
+            // النظام رفض لأن المتاح بيانات الجوال بس (ممكن قبل ما يوصل خبر الشبكة، أو مع VPN): ننتظر التغيير الجاي
+            if wifiOnly, e.error?.code == NSURLErrorDataNotAllowed { wifiUp = false; wait(key, Self.wifiText); return }
             waitForNet(key, e.error)
             retry(key, e.error?.code == NSURLErrorTimedOut ? String(localized: "الخادم ما يرد") : String(localized: "انقطع الاتصال"), max: 5)
         case .end:
@@ -507,6 +590,7 @@ final class Downloads: NSObject {
 
     /// التطبيق راح للخلفية أو انقفلت الشاشة: نكمل على نفس الاتصال ثواني (يمكن يرجع بسرعة)، وبعدها نسلم الباقي للنظام
     func background() {
+        handWaitingToSystem()
         guard !streams.isEmpty || !preparing.isEmpty, bgTime == .invalid else { return }
         bgTime = UIApplication.shared.beginBackgroundTask(withName: "dl") { MainActor.assumeIsolated { self.handOff(); self.endBgTime(force: true) } }
         bgWait = Task { @MainActor in try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { self.handOff() } }
@@ -522,6 +606,7 @@ final class Downloads: NSObject {
     }
     func foreground() {
         bgWait?.cancel(); bgWait = nil; endBgTime(force: true)
+        let ok = wifiMonitor.currentPath.status == .satisfied; if wifiUp != nil { wifiChanged(ok) }          // تبدلت الشبكة وإحنا واقفين
         // كنا موقوفين بالخلفية وما وصلنا خبر من النظام: نبدأ العد من الحين، مو من وقت ما رحنا
         for (k, t) in tails { tailSeen[k] = (Date(), t.countOfBytesReceived) }
         watchTails()
@@ -532,7 +617,7 @@ final class Downloads: NSObject {
 
     /// مهمة النظام والتطبيق مفتوح: لو ما نزلت شي يذكر، أو سكتت ٢٠ ثانية، نرجعها لاتصالنا المباشر (النظام يعيد المحاولة بصمت وما يقول)
     private func watchTails() {
-        guard !tails.isEmpty, UIApplication.shared.applicationState != .background else { return }
+        guard !tails.isEmpty, !wifiBlocked, UIApplication.shared.applicationState != .background else { return }          // ينتظر الواي فاي = مو عالق
         for (k, t) in tails {
             let got = t.countOfBytesReceived, seen = tailSeen[k] ?? (Date(), 0)
             if got > seen.1 { tailSeen[k] = (Date(), got) }
@@ -559,6 +644,8 @@ final class Downloads: NSObject {
     }
 
     #if DEBUG
+    /// للاختبار: كأن الواي فاي راح أو رجع
+    func qaWifi(_ up: Bool) { wifiMonitor.pathUpdateHandler = nil; wifiChanged(up) }
     func partSize(_ key: String) -> Int64 { Self.size(Self.partFile(key)) }
     #endif
 }
@@ -690,6 +777,7 @@ private final class StreamWriter: NSObject, URLSessionDataDelegate, @unchecked S
     /// السيرفر يحول لسيرفر ثاني: نفس الرؤوس لازم توصل (نفس المشغل)
     func urlSession(_ s: URLSession, task t: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         var q = request
+        q.allowsCellularAccess = t.originalRequest?.allowsCellularAccess ?? true
         for h in ["User-Agent", "Accept-Encoding", "Range"] { if let v = t.originalRequest?.value(forHTTPHeaderField: h) { q.setValue(v, forHTTPHeaderField: h) } }
         completionHandler(q)
     }
@@ -712,8 +800,9 @@ struct DownloadButton: View {
     var size: CGFloat = 50
 
     var body: some View {
-        let it = dl.item(key)
+        let it = dl.item(key), wifi = it.map { dl.waitsWifi($0) } ?? false
         Button {
+            if wifi, let it { dl.pause(it.id); return }          // ينتظر الواي فاي: الضغطة توقفه بيدك
             switch it?.status {
             case "running": if let it { dl.pause(it.id) }
             case "paused": if let it { dl.resume(it.id) }
@@ -722,7 +811,7 @@ struct DownloadButton: View {
             }
         } label: {
             ZStack {
-                switch it?.status {
+                if wifi { Image(systemName: "wifi.exclamationmark") } else { switch it?.status {
                 case "running":
                     if it?.sizeUnknown == true {
                         ProgressView().frame(width: size * 0.5)            // الحجم مو معروف: دائرة تدور بدل النسبة
@@ -735,7 +824,7 @@ struct DownloadButton: View {
                 case "paused": Image(systemName: "arrow.down.circle")
                 case "done": Image(systemName: "checkmark.circle.fill")
                 default: Image(systemName: "arrow.down.to.line")
-                }
+                } }
             }
             .font(.system(size: size * 0.4))
             .frame(width: max(size, 44), height: max(size, 44))
@@ -743,7 +832,7 @@ struct DownloadButton: View {
         }
         .buttonStyle(.plain)
         // قارئ الشاشة: حالة التحميل بالعربي (قبل: يقرا اسم الأيقونة بالإنجليزي)
-        .accessibilityLabel(Self.label(it?.status, frac: it?.frac ?? 0))
+        .accessibilityLabel(wifi ? it?.why ?? "" : Self.label(it?.status, frac: it?.frac ?? 0))
     }
 
     static func label(_ status: String?, frac: Double) -> String {
@@ -781,16 +870,20 @@ struct DownloadsView: View {
                             case "failed": Text(verbatim: it.why.map { $0 + " · " + String(localized: "إعادة المحاولة") } ?? String(localized: "فشل — اضغط إعادة المحاولة")).font(.caption).foregroundStyle(Theme.red)
                             default:
                                 if !it.sizeUnknown { ProgressView(value: it.frac).tint(Color.primary) }
-                                Text(verbatim: it.status == "paused" ? (it.why.map { "\($0) · \(dl.retrying.contains(it.id) ? String(localized: "نعيد المحاولة") : it.progressText)" } ?? String(localized: "متوقف · \(it.progressText)")) : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                                if !isPad, let w = it.why, it.received == 0 || it.status == "running" {
+                                    Text(verbatim: it.received > 0 ? "\(w) · \(it.progressText)" : w).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)          // ينتظر: السبب بدل «٠٪»
+                                } else { Text(verbatim: it.status == "paused" ? (it.why.map { "\($0) · \(dl.retrying.contains(it.id) ? String(localized: "نعيد المحاولة") : it.progressText)" } ?? String(localized: "متوقف · \(it.progressText)")) : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted) }
                             }
                         }
                         Spacer()
                         if it.status != "done" {
-                            Button { it.status == "running" ? dl.pause(it.id) : dl.resume(it.id) } label: {
-                                Image(systemName: it.status == "running" ? "pause.circle" : "arrow.clockwise.circle").font(.title2)
+                            // ينتظر (السبب مكتوب) = الزر يوقفه بيدك، وبعدها ما يكمل لحاله
+                            let on = it.status == "running" || (!isPad && it.status == "paused" && it.why != nil)
+                            Button { on ? dl.pause(it.id) : dl.resume(it.id) } label: {
+                                Image(systemName: on ? "pause.circle" : "arrow.clockwise.circle").font(.title2)
                                     .frame(width: 44, height: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                            .accessibilityLabel(it.status == "running" ? String(localized: "إيقاف التحميل مؤقتا") : String(localized: "إكمال التحميل"))
+                            .accessibilityLabel(on ? String(localized: "إيقاف التحميل مؤقتا") : String(localized: "إكمال التحميل"))
                         }
                     }
                 }
