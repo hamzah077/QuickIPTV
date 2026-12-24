@@ -47,6 +47,34 @@ final class Downloads: NSObject {
 
     private(set) var items: [Item] = Downloads.adopt(Persist.load("downloads") ?? [])
     @ObservationIgnored private var lastUI: [String: Date] = [:]
+
+    // MARK: السرعة (صفحة التحميلات بالآيفون): متوسط آخر ٤ ثواني من اللي وصل فعلا — واحد بس يحمّل بنفس الوقت
+    private(set) var speed: (key: String, bps: Double)?
+    @ObservationIgnored private var speedAt: (key: String, l: [(t: Date, got: Int64)]) = ("", [])
+    @ObservationIgnored private var speedIdle: Task<Void, Never>?
+
+    private func measure(_ key: String, _ got: Int64) {
+        let now = Date()
+        // تحميل ثاني، أو بدأ من جديد، أو رجعنا من الخلفية (قفزة كبيرة): نحسب من أول
+        if speedAt.key != key || (speedAt.l.last.map { got < $0.got || now.timeIntervalSince($0.t) > 3 } ?? false) { clearSpeed(); speedAt.key = key }
+        speedAt.l.append((t: now, got: got))
+        speedAt.l.removeAll { now.timeIntervalSince($0.t) > 4 }
+        if let a = speedAt.l.first, now.timeIntervalSince(a.t) >= 0.9 { speed = (key: key, bps: Double(got - a.got) / now.timeIntervalSince(a.t)) }
+        // ما وصل شي ٣ ثواني: ما نخلي رقم قديم
+        speedIdle?.cancel()
+        speedIdle = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { self?.clearSpeed() }
+        }
+    }
+    private func clearSpeed() { speedIdle?.cancel(); speedIdle = nil; speedAt = ("", []); if speed != nil { speed = nil } }
+
+    /// «٦٫٢ ميغابايت/ث» للي ينزل الحين بس (nil = واقف أو لسا ما انحسبت)
+    func speedText(_ it: Item) -> String? {
+        guard it.status == "running", let s = speed, s.key == it.id else { return nil }
+        let n = (s.bps / 1_000_000).formatted(.number.precision(.fractionLength(1)))
+        return String(localized: "\(n) ميغابايت/ث")
+    }
     /// وحدة لكل جلسة خلفية
     @ObservationIgnored var bgCompletion: [String: () -> Void] = [:]
 
@@ -371,6 +399,7 @@ final class Downloads: NSObject {
         let a = streams[key], b = tails[key]
         streams[key] = nil; tails[key] = nil; tailSeen[key] = nil
         a?.cancel(); b?.cancel()
+        if speedAt.key == key { clearSpeed() }
     }
 
     private func update(_ key: String, _ f: (inout Item) -> Void) {
@@ -514,6 +543,7 @@ final class Downloads: NSObject {
         if got > items[i].received { retries[key] = nil; if items[i].why != nil { items[i].why = nil } }          // ينزل = ما عاد ينتظر
         lastUI[key] = Date()
         items[i].received = got
+        if !isPad { measure(key, got) }
         if total != 0, items[i].total != total {          // الحجم أول ما نعرفه (-1 = السيرفر ما يرسله)
             items[i].total = total; save()
             // الباقي أكبر من المساحة: نوقف الحين مو بعد ما يمتلي الجهاز
@@ -872,7 +902,7 @@ struct DownloadsView: View {
                                 if !it.sizeUnknown { ProgressView(value: it.frac).tint(Color.primary) }
                                 if !isPad, let w = it.why, it.received == 0 || it.status == "running" {
                                     Text(verbatim: it.received > 0 ? "\(w) · \(it.progressText)" : w).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)          // ينتظر: السبب بدل «٠٪»
-                                } else { Text(verbatim: it.status == "paused" ? (it.why.map { "\($0) · \(dl.retrying.contains(it.id) ? String(localized: "نعيد المحاولة") : it.progressText)" } ?? String(localized: "متوقف · \(it.progressText)")) : it.progressText).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted) }
+                                } else { Text(verbatim: it.status == "paused" ? (it.why.map { "\($0) · \(dl.retrying.contains(it.id) ? String(localized: "نعيد المحاولة") : it.progressText)" } ?? String(localized: "متوقف · \(it.progressText)")) : running(it)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted) }
                             }
                         }
                         Spacer()
@@ -893,6 +923,12 @@ struct DownloadsView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("التحميلات")
+    }
+
+    /// «٤٥٪ · ٦٫٢ ميغابايت/ث»
+    private func running(_ it: Downloads.Item) -> String {
+        guard !isPad, let s = dl.speedText(it) else { return it.progressText }
+        return it.progressText + " · " + s
     }
 
     private func play(_ it: Downloads.Item) {

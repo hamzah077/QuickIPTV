@@ -4402,6 +4402,16 @@
           }
         }
       }
+    },
+    "%@ ميغابايت/ث": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ MB/s"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
