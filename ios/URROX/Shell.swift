@@ -1012,6 +1012,7 @@ private struct RankedPoster: View {
                         .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
                         .padding(.horizontal, 9).padding(.top, 4)
                 }
+                .camBadge(v, .topTrailing)          // الرقم ماخذ الجهة الثانية، وما فيه قلب
                 .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false) }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .frame(width: ShelfSize.w, alignment: .leading)
@@ -1061,6 +1062,7 @@ struct RecentPoster: View {
         DetailsLink(vod: v) {
             VStack(alignment: .leading, spacing: 0) {
             poster
+                .camBadge(v)
                 .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false) }
                 .overlay(alignment: .bottomTrailing) {
                     if v.added > 0 {

@@ -563,7 +563,7 @@ struct VodGridView: View {
                 ForEach(items) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
-                            VodPoster(vod: v).aspectRatio(2 / 3, contentMode: .fit)    // بدون ظل: عشرات الظلال بالشبكة تثقل التمرير
+                            VodPoster(vod: v).aspectRatio(2 / 3, contentMode: .fit).camBadge(v)    // بدون ظل: عشرات الظلال بالشبكة تثقل التمرير
                             Text(TMDB.displayName(v.name)).font(.caption).lineLimit(1).foregroundStyle(.primary)
                         }
                         .contentShape(Rectangle())
@@ -1370,13 +1370,21 @@ struct DetailsView: View {
             .overlay { if !filled { RoundedRectangle(cornerRadius: 3).stroke(.white.opacity(0.7), lineWidth: 1) } }
     }
 
+    /// الجودة: العلامة المكتوبة بالاسم (HDCAM…) قبل المقاس — المصور من السينما مو HD ولو كان مقاسه كبير
+    private var quality: String { CamTag.of(vod.name) ?? extra.quality }
+    private var videoText: String {
+        guard let t = CamTag.of(vod.name) else { return extra.video }
+        let rest = extra.video.components(separatedBy: " · ").filter { !$0.isEmpty }.dropFirst(extra.quality.isEmpty ? 0 : 1)
+        return ([t] + rest).joined(separator: " · ")
+    }
+
     @ViewBuilder private var phoneInfoRow: some View {
         let parts = [year, duration].filter { !$0.isEmpty }
-        if !parts.isEmpty || !rating.isEmpty || !extra.age.isEmpty || !extra.quality.isEmpty {
+        if !parts.isEmpty || !rating.isEmpty || !extra.age.isEmpty || !quality.isEmpty {
             HStack(spacing: 8) {
                 if !parts.isEmpty { Text(parts.joined(separator: " · ")).font(.body).foregroundStyle(.white.opacity(0.8)) }
                 if !extra.age.isEmpty { badge(extra.age) }
-                if !extra.quality.isEmpty { badge(extra.quality, filled: true) }
+                if !quality.isEmpty { badge(quality, filled: true) }
                 if !extra.channels.isEmpty { badge(extra.channels) }
                 if !rating.isEmpty { badge("★ \(rating)") }
             }
@@ -1573,7 +1581,7 @@ struct DetailsView: View {
             (String(localized: "بلد الإنتاج"), extra.country),
             (String(localized: "المخرج"), extra.directors.joined(separator: "، ")),
             (String(localized: "التقييم"), rating.isEmpty ? "" : "★ \(rating) / 10"),
-            (String(localized: "الجودة"), extra.video),
+            (String(localized: "الجودة"), videoText),
         ].filter { !$0.1.isEmpty }
         if !rows.isEmpty { infoRows(String(localized: "معلومات"), rows) }
     }

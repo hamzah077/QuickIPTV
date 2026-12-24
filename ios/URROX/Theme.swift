@@ -229,6 +229,53 @@ struct VodPoster: View {
     }
 }
 
+// MARK: - علامة تصوير السينما (HDCAM، TSCAM…)
+
+/// الآيفون: نسخة مصورة من السينما، مكتوبة باسم السيرفر → نفس المكتوب (nil = ما فيه علامة)
+@MainActor enum CamTag {
+    /// واضحة وين ما كانت بالاسم
+    private static let sure = try? NSRegularExpression(pattern: #"(?i)(?<![a-z0-9])(hd[ ._-]?cam[ ._-]?rip|(?:hd|hq|ts|tc)[ ._-]?cam|cam[ ._-]?rip|(?:hd|hq)[ ._-]?t[sc]|tele[ ._-]?sync|tele[ ._-]?cine|pre[ ._-]?dvd|dvd[ ._-]?scr)(?![a-z0-9])"#)
+    /// القصيرة ممكن تكون اسم فيلم (Cam): بحروف كبيرة، وبعد الاسم أو السنة أو داخل قوس — أو «CAM |» بأول الاسم
+    private static let short = try? NSRegularExpression(pattern: #"(?:[(\[|:_–-]\s*|[0-9][)\]]?[\s.]+|[a-z\u0600-\u06FF][)\]]?[\s.]+)(CAM|TS|TC)(?![A-Za-z0-9])|^\s*[\[(]?(CAM)[\])]?\s*[|:–\]-]"#)
+    /// (محفوظ: البوسترات تطلبه مع كل رسمة)
+    private static var mem: [String: String] = [:]
+
+    static func of(_ name: String) -> String? {
+        guard !isPad else { return nil }
+        if let m = mem[name] { return m.isEmpty ? nil : m }
+        let r = find(name)
+        if mem.count > 4000 { mem = [:] }
+        mem[name] = r ?? ""
+        return r
+    }
+
+    private static func find(_ s: String) -> String? {
+        let all = NSRange(s.startIndex..., in: s)
+        for re in [sure, short] {
+            guard let m = re?.firstMatch(in: s, range: all) else { continue }
+            for g in 1..<m.numberOfRanges { if let r = Range(m.range(at: g), in: s) { return s[r].uppercased() } }
+        }
+        return nil
+    }
+}
+
+extension View {
+    /// العلامة فوق البوستر بالجهة المقابلة للقلب
+    func camBadge(_ v: Vod, _ at: Alignment = .topLeading) -> some View {
+        overlay(alignment: at) {
+            if let t = CamTag.of(v.name) {
+                Text(verbatim: t).font(.caption2.weight(.bold)).lineLimit(1)
+                    .dynamicTypeSize(...DynamicTypeSize.large)          // ما تكبر على القلب
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .padding(7)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
 // MARK: - صور مع ذاكرة (بدال AsyncImage اللي يعيد التنزيل مع كل تمرير)
 
 /// يحمل الصورة مرة وحدة، يصغرها لمقاس الخانة (أخف على الذاكرة والتمرير)، ويحفظها بالذاكرة وبالجهاز
