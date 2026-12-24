@@ -39,7 +39,7 @@ object Glass {
 
     /** الجهاز تلفزيون (يتحدد مع فتح كل صفحة): الثيم للتلفزيون بس. */
     var tv = false
-    val on get() = tv && Store.tvTheme == "glass"
+    val on: Boolean get() = false      // ثيم ليكود جلاس انشال من التلفزيون
 
     /** الصورة المموهة الحالية (بحجم الشاشة كلها). */
     var blurred: Bitmap? = null

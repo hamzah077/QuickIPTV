@@ -188,11 +188,8 @@ object Store {
     }
 
     /** شكل صفحة المباشر بالتلفزيون: a = البث يملى الشاشة (الافتراضي)، c = أعمدة، z = مشغل كبير + قائمة */
-    /** ثيم واجهة التلفزيون: netflix (الافتراضي) | glass (ليكود جلاس). */
-    var tvTheme: String
-        // ثيم نتفلكس انشال: اللي كان عليه يرجع للكلاسيكي
-        get() = (p.getString("tvTheme", "classic") ?: "classic").let { if (it == "glass") "glass" else "classic" }
-        set(v) = p.edit().putString("tvTheme", v).apply()
+    /** ثيم التلفزيون: الكلاسيكي بس (ثيم نتفلكس وليكود جلاس انشالوا — اللي كان عليهم يرجع للكلاسيكي) */
+    val tvTheme: String get() = "classic"
 
     /** شفافية زجاج «ليكود جلاس»: 0 واضح جدا · 1 افتراضي · 2 ملون. */
     var glassLevel: Int

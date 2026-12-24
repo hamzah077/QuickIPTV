@@ -90,8 +90,6 @@ class MainActivity : Activity() {
         Perf.init(this)                  // جهاز ضعيف؟ (الإعلان المتحرك يطفى افتراضياً والتحميل أخف)
         ChannelLogos.init(this)          // شعارات القنوات (iptv-org): الفهرس المحفوظ + تحديث بالخلفية
         Glass.tv = isTv()
-        // اختيار ثيم التلفزيون بالتشغيل (للتجربة بالمحاكي): am start ... -e tvTheme glass|classic
-        intent?.getStringExtra("tvTheme")?.let { if (it == "glass" || it == "classic") Store.tvTheme = it }
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         edgeToEdge()
         installFocusMotion()

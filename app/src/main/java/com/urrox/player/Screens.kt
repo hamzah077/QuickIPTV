@@ -1791,6 +1791,9 @@ class SearchScreen(private val a: MainActivity) : Screen {
     private val chAdapter = ChannelAdapter(a, { ch, i -> rememberTyped(); PlayerActivity.playLive(a, chResults, i, "البحث") }, { _, _ -> })
     private var chResults: List<Channel> = emptyList()
     private val vodAdapter = PosterAdapter(a, a.dp(if (a.tv) 130 else 104)) { rememberTyped(); a.openDetails(it) }
+    // صفوف النتائج بالتلفزيون (عشان الريموت ينزل لها مباشرة من حقل البحث)
+    private var tvVods: RecyclerView? = null
+    private var tvChans: RecyclerView? = null
     /** فتحت نتيجة: اللي كتبته ينحفظ بآخر عمليات البحث (الجوال) */
     private fun rememberTyped() { if (!a.tv) remember(input.text.toString()) }
     private val status = a.text("", 13f, C.MUTED)
@@ -1821,8 +1824,21 @@ class SearchScreen(private val a: MainActivity) : Screen {
         col.addView(grid, lp(MATCH, WRAP))
         col.addView(a.text("القنوات", 15f, C.TEXT, bold = true).apply { setPadding(a.dp(4), a.dp(10), 0, a.dp(4)) })
         col.addView(chList, lp(MATCH, 0, 1f))
+        tvVods = grid; tvChans = chList
         view = col
         } else view = phoneLayout()
+
+        if (a.tv) {
+            // التلفزيون: التحديد على الحقل ما يفتح الكيبورد (كان يطلع لحاله وياخذ أسهم الريموت) — OK يفتحه
+            input.showSoftInputOnFocus = false
+            input.setOnClickListener { keyboard(true) }
+            // زر البحث/التم بالكيبورد: يسكر الكيبورد وينزل لأول نتيجة
+            input.setOnEditorActionListener { _, _, _ ->
+                keyboard(false)
+                input.postDelayed({ if (input.hasFocus()) focusResults() }, 350)
+                true
+            }
+        }
 
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) = search(s?.toString() ?: "")
@@ -1862,6 +1878,32 @@ class SearchScreen(private val a: MainActivity) : Screen {
     }
 
     override fun focusDefault() { if (a.tv) input.requestFocus() }
+
+    private fun keyboard(show: Boolean) {
+        val imm = a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        if (show) imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
+        else imm.hideSoftInputFromWindow(input.windowToken, 0)
+    }
+
+    /** أول نتيجة: الأفلام والمسلسلات، وإذا ما فيه فالقنوات. false = ما فيه نتائج */
+    private fun focusResults(): Boolean {
+        val rv = when {
+            vodAdapter.itemCount > 0 -> tvVods
+            chAdapter.itemCount > 0 -> tvChans
+            else -> null
+        } ?: return false
+        rv.scrollToPosition(0)
+        val first = rv.findViewHolderForAdapterPosition(0)?.itemView
+        if (first != null) first.requestFocus() else rv.post { rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+        return true
+    }
+
+    override fun onKey(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (!a.tv || keyCode != android.view.KeyEvent.KEYCODE_DPAD_DOWN || !input.hasFocus()) return false
+        if (!focusResults()) return false
+        keyboard(false)
+        return true
+    }
 
     // ---------- الجوال (أسلوب Apple TV): عنوان كبير، حقل كبسولة، آخر عمليات البحث وبطاقات التصنيفات ----------
 
@@ -2191,7 +2233,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
 
         col.addView(a.sectionHeader("الإعدادات"))
         add(a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() })
-        if (a.tv) add(a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() })
         add(a.listRow(R.drawable.ic_live, "صيغة البث المباشر", if (Store.liveFormat == "ts") "MPEG-TS" else "HLS") { chooseFormat() })
         if (a.tv) { add(autoPreviewRow()); add(heroTrailerRow()) } else add(heroTrailerRow())
         add(a.listRow(R.drawable.ic_guide, "دليل البرامج", Epg.status.ifEmpty { "—" }) { a.openExtra("epg") })
@@ -2370,9 +2411,8 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                     sectionLabel("دليل البرامج"),
                 ) + epgRows()
             },
-            Cat("الواجهة", "الشكل والثيم", R.drawable.ic_settings) { listOf(
+            Cat("الواجهة", "شكل الواجهة", R.drawable.ic_settings) { listOf(
                 a.listRow(R.drawable.ic_settings, "شكل الواجهة", when (Store.uiMode) { "tv" -> "تلفزيون"; "phone" -> "جوال"; else -> "تلقائي" }) { chooseUiMode() },
-                a.listRow(R.drawable.ic_settings, "ثيم التلفزيون", when (Store.tvTheme) { "glass" -> "ليكود جلاس"; else -> "الكلاسيكي" }) { chooseTvTheme() },
             ) },
             // المزامنة والنسخة الاحتياطية بقسم واحد
             Cat("المزامنة والنسخ الاحتياطي", "سجلك ومفضلتك بين أجهزتك، أو بملف", R.drawable.ic_refresh) {
@@ -2704,18 +2744,6 @@ class SettingsScreen(private val a: MainActivity) : Screen {
                 d.dismiss()
                 Store.autoUpdateDays = days[w]
                 onShow(); first?.requestFocus()
-            }.show()
-    }
-
-    /** ثيم التلفزيون: الكلاسيكي (الافتراضي) أو نتفلكس أو ليكود جلاس — الواجهة تنبني من جديد. */
-    private fun chooseTvTheme() {
-        val keys = listOf("classic", "glass")
-        val opts = arrayOf("الكلاسيكي (الافتراضي)", "ليكود جلاس (Android 12+)")
-        AlertDialog.Builder(a, dialogTheme)
-            .setTitle("ثيم التلفزيون")
-            .setSingleChoiceItems(opts, keys.indexOf(Store.tvTheme).coerceAtLeast(0)) { d, w ->
-                d.dismiss()
-                if (keys[w] != Store.tvTheme) { Store.tvTheme = keys[w]; a.recreate() }
             }.show()
     }
 
