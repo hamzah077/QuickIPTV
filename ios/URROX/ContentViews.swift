@@ -3692,7 +3692,7 @@ struct SettingsView: View {
 
     var body: some View {
         List {
-            SwiftUI.Section("الحسابات") {
+            SwiftUI.Section {
                 ForEach(model.accounts) { a in
                     // الضغط يفتح الحساب للتعديل — التبديل بالسحب لليمين أو الضغط المطول
                     Button { viewing = a } label: {
@@ -3720,83 +3720,12 @@ struct SettingsView: View {
                         Button(role: .destructive) { deleting = a } label: { Label("حذف", systemImage: "trash") }
                     }
                 }
-                Button { adding = true } label: { SettingsLabel("إضافة حساب", "plus", .green) }
+                Button { adding = true } label: { SettingsLabel("إضافة حساب", "plus", isPad ? .green : .purple) }
                     .foregroundStyle(.primary)
-            }
-            SwiftUI.Section("المكتبة") {
-                NavigationLink { DownloadsView() } label: { SettingsLabel("التحميلات", "arrow.down", .blue) }
-                if !isPad {
-                    Picker(selection: Bindable(Downloads.shared).wifiOnly) {
-                        Text("واي فاي فقط").tag(true)
-                        Text("واي فاي والبيانات الخلوية").tag(false)
-                    } label: { SettingsLabel("التحميل عبر", "wifi", .cyan) }
-                }
-                NavigationLink { HistoryView() } label: { SettingsLabel("سجل المشاهدة", "clock.arrow.circlepath", .orange) }
-                NavigationLink { BackupView() } label: { SettingsLabel("النسخة الاحتياطية", "externaldrive.fill", .green) }
-            }
-            SwiftUI.Section("القوائم") {
-                NavigationLink { EpgSettingsView() } label: { SettingsLabel("دليل البرامج", "list.bullet.rectangle.fill", .teal) }
-                Button { model.popupUpdate() } label: { SettingsLabel("تحديث القوائم", "arrow.clockwise", .indigo) }
-                    .foregroundStyle(.primary)
-                Picker(selection: Bindable(model).autoUpdateDays) {
-                    Text("إيقاف").tag(0)
-                    Text("كل يوم").tag(1)
-                    Text("كل يومين").tag(2)
-                    Text("كل 3 أيام").tag(3)
-                    Text("كل أسبوع").tag(7)
-                    Text("كل شهر").tag(30)
-                } label: { SettingsLabel("التحديث التلقائي للقوائم", "clock.arrow.2.circlepath", .indigo) }
-            }
-            SyncSettingsSection()
-            SwiftUI.Section {
-                Toggle(isOn: $heroTrailer) { SettingsLabel("تشغيل الإعلان في الواجهة", "film.fill", .pink) }
-                    .tint(.green)
-                // محرك التشغيل: تلقائي (آبل ثم MPV ويتعلم الأسرع)، أو MPV لكل شي
-                Picker(selection: $enginePref) {
-                    Text("تلقائي").tag("auto")
-                    Text(verbatim: "MPV").tag("mpv")
-                } label: { SettingsLabel("محرك التشغيل", "play.fill", .red) }
             } header: {
-                Text("التشغيل")
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("MPV أسرع بفتح أغلب سيرفرات IPTV. «تلقائي» يبدأ بمشغل آبل (يدعم صورة داخل صورة) ويتحول لـ MPV لو احتاج.")
-                    // MPV طيّح التطبيق؟ نرجع «تلقائي» ونعرض السبب (صوّره وأرسله)
-                    if let c = UserDefaults.standard.string(forKey: MPVEngine.crashKey) {
-                        Text(verbatim: "⚠️ MPV " + c)
-                            .font(.caption2.monospaced()).foregroundStyle(.red)
-                            .textSelection(.enabled)
-                    }
-                }
+                Text(isPad ? "الحسابات" : "الحساب")
             }
-            SwiftUI.Section("المظهر واللغة") {
-                Picker(selection: $appearance) {
-                    Text("تلقائي").tag("auto")
-                    Text("فاتح").tag("light")
-                    Text("ليلي").tag("dark")
-                } label: { SettingsLabel("المظهر", "circle.lefthalf.filled", .gray) }
-                Picker(selection: $appLang) {
-                    Text("تلقائي").tag("auto")
-                    Text(verbatim: "العربية").tag("ar")
-                    Text(verbatim: "English").tag("en")
-                } label: { SettingsLabel("اللغة", "globe", .blue) }
-                .onChange(of: appLang) { _, v in AppLang.set(v); langChanged = true }
-            }
-            SwiftUI.Section {
-                // العنوان يمين والقيمة يسار (نفس باقي سطور الإعدادات) — الاسم الإنجليزي يتكتب من اليسار لليمين لحاله
-                LabeledContent("الإصدار") { Text(Self.version).monospacedDigit() }
-                // كم أخذ آخر تشغيل يبدأ (يساعد نعرف وش يبطئ): الثواني · المشغل · النوع
-                if !PlayerController.lastStart.isEmpty {
-                    LabeledContent("آخر تشغيل بدأ خلال") { Text(PlayerController.lastStart).monospacedDigit() }
-                    if !PlayerController.lastDetail.isEmpty {
-                        // وين راح الوقت (MPV): فتح الملف من السيرفر، وأول صورة، وكم مرة اتصل بالسيرفر
-                        Text(PlayerController.lastDetail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                }
-                LabeledContent("المطور") { Text(verbatim: "Hamzah Aldini").environment(\.layoutDirection, .leftToRight) }
-            } header: {
-                Text(verbatim: "URROX PLAYER")
-            }
+            if isPad { padSections } else { phoneSections }
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("الإعدادات")
@@ -3811,6 +3740,155 @@ struct SettingsView: View {
         // نافذة تحديث القوائم فوق الإعدادات
         .overlay { if inSheet && model.updPopup { UpdatePopup().transition(.opacity) } }
         .animation(.calm(.smooth(duration: 0.4)), value: model.updPopup)
+    }
+
+    /// الآيفون: كل شي مع اللي يشبهه، ولكل قسم لون واحد
+    @ViewBuilder private var phoneSections: some View {
+        SwiftUI.Section {
+            trailerRow(.red)
+            engineRow
+        } header: {
+            Text("التشغيل")
+        } footer: {
+            crashNote
+        }
+        SwiftUI.Section("التحميلات") {
+            NavigationLink { DownloadsView() } label: { SettingsLabel("التحميلات", "arrow.down", .blue) }
+            wifiRow(.blue)
+        }
+        SwiftUI.Section("القوائم والدليل") {
+            updateRow
+            autoRow
+            NavigationLink { EpgSettingsView() } label: { SettingsLabel("دليل البرامج", "list.bullet.rectangle.fill", .indigo) }
+        }
+        SyncSettingsSection(phone: true)
+        SwiftUI.Section("المظهر واللغة") {
+            lookRow
+            langRow(.gray)
+        }
+        SwiftUI.Section {
+            NavigationLink { AboutView() } label: { SettingsLabel("حول URROX", "info", .gray) }
+        }
+    }
+
+    /// الآيباد: ترتيبه مثل ما هو
+    @ViewBuilder private var padSections: some View {
+        SwiftUI.Section("المكتبة") {
+            NavigationLink { DownloadsView() } label: { SettingsLabel("التحميلات", "arrow.down", .blue) }
+            NavigationLink { HistoryView() } label: { SettingsLabel("سجل المشاهدة", "clock.arrow.circlepath", .orange) }
+            NavigationLink { BackupView() } label: { SettingsLabel("النسخة الاحتياطية", "externaldrive.fill", .green) }
+        }
+        SwiftUI.Section("القوائم") {
+            NavigationLink { EpgSettingsView() } label: { SettingsLabel("دليل البرامج", "list.bullet.rectangle.fill", .teal) }
+            updateRow
+            autoRow
+        }
+        SyncSettingsSection()
+        SwiftUI.Section {
+            trailerRow(.pink)
+            engineRow
+        } header: {
+            Text("التشغيل")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                AboutRows.engineHint
+                crashNote
+            }
+        }
+        SwiftUI.Section("المظهر واللغة") {
+            lookRow
+            langRow(.blue)
+        }
+        SwiftUI.Section { AboutRows() } header: { Text(verbatim: "URROX PLAYER") }
+    }
+
+    // MARK: السطور (مشتركة بين الترتيبين)
+
+    private func wifiRow(_ c: Color) -> some View {
+        Picker(selection: Bindable(Downloads.shared).wifiOnly) {
+            Text("واي فاي فقط").tag(true)
+            Text("واي فاي والبيانات الخلوية").tag(false)
+        } label: { SettingsLabel("التحميل عبر", "wifi", c) }
+    }
+    private var updateRow: some View {
+        Button { model.popupUpdate() } label: { SettingsLabel("تحديث القوائم", "arrow.clockwise", .indigo) }
+            .foregroundStyle(.primary)
+    }
+    private var autoRow: some View {
+        Picker(selection: Bindable(model).autoUpdateDays) {
+            Text("إيقاف").tag(0)
+            Text("كل يوم").tag(1)
+            Text("كل يومين").tag(2)
+            Text("كل 3 أيام").tag(3)
+            Text("كل أسبوع").tag(7)
+            Text("كل شهر").tag(30)
+        } label: { SettingsLabel(isPad ? "التحديث التلقائي للقوائم" : "التحديث التلقائي", "clock.arrow.2.circlepath", .indigo) }
+    }
+    private func trailerRow(_ c: Color) -> some View {
+        Toggle(isOn: $heroTrailer) { SettingsLabel(isPad ? "تشغيل الإعلان في الواجهة" : "تريلر الواجهة", "film.fill", c) }
+            .tint(.green)
+    }
+    // محرك التشغيل: تلقائي (آبل ثم MPV ويتعلم الأسرع)، أو MPV لكل شي
+    private var engineRow: some View {
+        Picker(selection: $enginePref) {
+            Text("تلقائي").tag("auto")
+            Text(verbatim: "MPV").tag("mpv")
+        } label: { SettingsLabel("محرك التشغيل", "play.fill", .red) }
+    }
+    private var lookRow: some View {
+        Picker(selection: $appearance) {
+            Text("تلقائي").tag("auto")
+            Text("فاتح").tag("light")
+            Text("ليلي").tag("dark")
+        } label: { SettingsLabel("المظهر", "circle.lefthalf.filled", .gray) }
+    }
+    private func langRow(_ c: Color) -> some View {
+        Picker(selection: $appLang) {
+            Text("تلقائي").tag("auto")
+            Text(verbatim: "العربية").tag("ar")
+            Text(verbatim: "English").tag("en")
+        } label: { SettingsLabel("اللغة", "globe", c) }
+        .onChange(of: appLang) { _, v in AppLang.set(v); langChanged = true }
+    }
+    /// MPV طيّح التطبيق؟ نرجع «تلقائي» ونعرض السبب (صوّره وأرسله)
+    @ViewBuilder private var crashNote: some View {
+        if let c = UserDefaults.standard.string(forKey: MPVEngine.crashKey) {
+            Text(verbatim: "⚠️ MPV " + c)
+                .font(.caption2.monospaced()).foregroundStyle(.red)
+                .textSelection(.enabled)
+        }
+    }
+}
+
+/// معلومات التطبيق: الإصدار، آخر تشغيل، المطور
+struct AboutRows: View {
+    static var engineHint: Text { Text("MPV أسرع بفتح أغلب سيرفرات IPTV. «تلقائي» يبدأ بمشغل آبل (يدعم صورة داخل صورة) ويتحول لـ MPV لو احتاج.") }
+
+    @ViewBuilder var body: some View {
+        // العنوان يمين والقيمة يسار (نفس باقي سطور الإعدادات) — الاسم الإنجليزي يتكتب من اليسار لليمين لحاله
+        LabeledContent("الإصدار") { Text(SettingsView.version).monospacedDigit() }
+        // كم أخذ آخر تشغيل يبدأ (يساعد نعرف وش يبطئ): الثواني · المشغل · النوع
+        if !PlayerController.lastStart.isEmpty {
+            LabeledContent("آخر تشغيل بدأ خلال") { Text(PlayerController.lastStart).monospacedDigit() }
+            if !PlayerController.lastDetail.isEmpty {
+                // وين راح الوقت (MPV): فتح الملف من السيرفر، وأول صورة، وكم مرة اتصل بالسيرفر
+                Text(PlayerController.lastDetail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        LabeledContent("المطور") { Text(verbatim: "Hamzah Aldini").environment(\.layoutDirection, .leftToRight) }
+    }
+}
+
+/// الآيفون: صفحة «حول URROX»
+struct AboutView: View {
+    var body: some View {
+        List {
+            SwiftUI.Section { AboutRows() } header: { Text(verbatim: "URROX PLAYER") }
+            SwiftUI.Section("محرك التشغيل") { AboutRows.engineHint.font(.footnote).foregroundStyle(.secondary) }
+        }
+        .scrollContentBackground(.hidden)
+        .navigationTitle("حول URROX")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

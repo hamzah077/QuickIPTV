@@ -4342,6 +4342,66 @@
           }
         }
       }
+    },
+    "الحساب": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        }
+      }
+    },
+    "تريلر الواجهة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hero Trailers"
+          }
+        }
+      }
+    },
+    "القوائم والدليل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lists & Guide"
+          }
+        }
+      }
+    },
+    "السجل والمزامنة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History & Sync"
+          }
+        }
+      }
+    },
+    "التحديث التلقائي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Refresh"
+          }
+        }
+      }
+    },
+    "حول URROX": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About URROX"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

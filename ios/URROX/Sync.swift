@@ -202,19 +202,24 @@ final class SyncService {
 // MARK: - الإعدادات ← المزامنة
 
 struct SyncSettingsSection: View {
+    /// الآيفون: «السجل والمزامنة» — السجل والنسخة الاحتياطية معها بنفس القسم
+    let phone: Bool
+    init(phone: Bool = false) { self.phone = phone }
+    private var tint: Color { phone ? .green : .cyan }
     @Bindable private var sync = SyncService.shared
     @State private var editing = false
     @State private var text = ""
 
     var body: some View {
         SwiftUI.Section {
-            Toggle(isOn: $sync.on) { SettingsLabel("مزامنة السجل والمفضلة", "arrow.triangle.2.circlepath", .cyan) }
+            if phone { NavigationLink { HistoryView() } label: { SettingsLabel("سجل المشاهدة", "clock.arrow.circlepath", tint) } }
+            Toggle(isOn: $sync.on) { SettingsLabel("مزامنة السجل والمفضلة", "arrow.triangle.2.circlepath", tint) }
                 .tint(.green)
                 .onChange(of: sync.on) { _, v in if v { Task { await sync.run() } } }
             // رابط المزامنة مخفي (يبقى المحفوظ يشتغل)
             Button { Task { await sync.run() } } label: {
                 HStack {
-                    SettingsLabel("المزامنة الآن", "arrow.clockwise", .cyan)
+                    SettingsLabel("المزامنة الآن", "arrow.clockwise", tint)
                     Spacer()
                     if sync.busy { ProgressView() }
                     else if sync.failed { Text("تعذرت المزامنة").font(.footnote).foregroundStyle(.red) }
@@ -222,8 +227,9 @@ struct SyncSettingsSection: View {
                 }
             }
             .disabled(sync.busy || sync.url.isEmpty || !sync.on)
+            if phone { NavigationLink { BackupView() } label: { SettingsLabel("النسخة الاحتياطية", "externaldrive.fill", tint) } }
         } header: {
-            Text("المزامنة")
+            Text(phone ? "السجل والمزامنة" : "المزامنة")
         }
         .alert("رابط المزامنة", isPresented: $editing) {
             TextField(String(localized: "https://urrox-sync.xxx.workers.dev"), text: $text)
