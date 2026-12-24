@@ -4325,6 +4325,23 @@
           }
         }
       }
+    },
+    "cat.recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مضاف حديثا"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently Added"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -487,14 +487,19 @@ struct VodGridView: View {
     /// الترتيب (الآيباد): false = الأحدث (ترتيب السيرفر)، true = بالاسم
     @State private var byName = false
 
+    /// الآيفون: «مضاف حديثا» — مو تصنيف من السيرفر: كل القائمة من الأحدث إضافة، ومكتوب على كل بوستر متى انضاف
+    static let recentCat = "urrox.recent"
+    static var recentTitle: String { String(localized: "cat.recent", defaultValue: "مضاف حديثا") }
+    private var recent: Bool { cat == Self.recentCat }
+
     private var inCat: [Vod] {
-        let all = series ? model.seriesList : model.movies
-        return cat.isEmpty ? all : all.filter { $0.categoryId == cat }
+        let all = series ? model.seriesList : model.movies          // مرتبة من الأحدث أصلا (Store.fetchVods)
+        return cat.isEmpty || recent ? all : all.filter { $0.categoryId == cat }
     }
     /// البحث هنا خاص بالقسم (وبالتصنيف المختار) — النتايج تنحسب بالخلفية
     private var items: [Vod] {
         let base = SearchNorm.tokens(q).isEmpty ? inCat : found
-        return byName ? base.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : base
+        return byName && !recent ? base.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : base
     }
     private var cats: [Category] { series ? model.seriesCats : model.movieCats }
     private var catName: String { cats.first { $0.id == cat }?.name ?? String(localized: "الكل") }
@@ -540,8 +545,9 @@ struct VodGridView: View {
             if isPad { padHeader }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 8) {
-                    if !isPad { sortChip }           // الآيفون: الترتيب أول كبسولة
+                    if !isPad && !recent { sortChip }           // الآيفون: الترتيب أول كبسولة («مضاف حديثا» ترتيبها ثابت)
                     chip(String(localized: "الكل"), "")
+                    if !isPad { chip(Self.recentTitle, Self.recentCat, icon: "sparkles") }
                     ForEach(series ? model.seriesCats : model.movieCats) { c in chip(c.name, c.id) }
                 }.padding(.horizontal, 16)
             }
@@ -551,6 +557,9 @@ struct VodGridView: View {
             } else {
             LazyVGrid(columns: isPad ? [GridItem(.adaptive(minimum: 130), spacing: 12)]
                                      : Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 14) {
+                if recent {
+                    ForEach(items) { v in RecentPoster(v: v, fill: true) }
+                } else {
                 ForEach(items) { v in
                     DetailsLink(vod: v) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -563,6 +572,7 @@ struct VodGridView: View {
                     .accessibilityLabel(v.name)
                     .accessibilityAddTraits(.isButton)
                 }
+                }
             }
             .padding(16)
             .padding(.bottom, 80)
@@ -574,7 +584,7 @@ struct VodGridView: View {
                     ContentUnavailableView.search(text: q)
                 } else if !model.loading {
                     ContentUnavailableView(series ? String(localized: "لا توجد مسلسلات") : String(localized: "لا توجد أفلام"), systemImage: series ? "tv" : "film",
-                                           description: Text(cat.isEmpty ? String(localized: "اسحب الرئيسية للأسفل لتحديث القوائم") : String(localized: "هذا التصنيف فارغ")))
+                                           description: Text(cat.isEmpty || recent ? String(localized: "اسحب الرئيسية للأسفل لتحديث القوائم") : String(localized: "هذا التصنيف فارغ")))
                 }
             }
         }
@@ -582,6 +592,7 @@ struct VodGridView: View {
         .scrollDismissesKeyboard(.interactively)
         .modifier(TopBar(query: $q, prompt: series ? String(localized: "ابحث في المسلسلات") : String(localized: "ابحث في الأفلام"),
                          title: isPad ? (series ? String(localized: "المسلسلات") : String(localized: "الأفلام")) : phoneTitle,
+                         titleIcon: !isPad && recent ? "sparkles" : nil,
                          largeTitle: true, back: true))
         .task(id: "\(q)|\(cat)|\(model.contentRev)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
@@ -592,7 +603,7 @@ struct VodGridView: View {
 
     /// الآيفون: العنوان = التصنيف المختار أو «كل الأفلام/المسلسلات»
     private var phoneTitle: String {
-        cat.isEmpty ? (series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام")) : catName
+        recent ? Self.recentTitle : cat.isEmpty ? (series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام")) : catName
     }
 
     /// الآيفون: كبسولة الترتيب (الأحدث / بالاسم)
@@ -611,10 +622,14 @@ struct VodGridView: View {
         }
     }
 
-    private func chip(_ t: String, _ id: String) -> some View {
+    private func chip(_ t: String, _ id: String, icon: String? = nil) -> some View {
         let on = cat == id
         return Button { cat = id } label: {
-            Text(t).font(.subheadline).padding(.horizontal, 14).padding(.vertical, 8)
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).accessibilityHidden(true) }
+                Text(t)
+            }
+                .font(.subheadline).padding(.horizontal, 14).padding(.vertical, 8)
                 .contentShape(Capsule())
                 .fontWeight(on ? .semibold : .regular)
                 // الآيفون (أسلوب Apple TV): المختار كبسولة بلون الكتابة والكتابة عكسها
@@ -2928,6 +2943,8 @@ struct TopBar: ViewModifier {
     var home = false
     /// عنوان الصفحة (الجوال): كبير تحت الكبسولة (الأفلام/المسلسلات) أو صغير جنبها (المباشر)
     var title: String? = nil
+    /// أيقونة قبل العنوان الكبير («مضاف حديثا»)
+    var titleIcon: String? = nil
     var largeTitle = false
     /// الصفحة مفتوحة من صفحة ثانية (مثلا قناة من البحث): زر رجوع
     var back = false
@@ -3010,9 +3027,12 @@ struct TopBar: ViewModifier {
             }
             .frame(height: Self.barH)
             if let title, largeTitle {
-                Text(title).font(.largeTitle.weight(.bold)).lineLimit(1)
-                    .opacity(open ? 0 : 1)                       // وقت البحث يختفي (مكانه ثابت = بدون قفزة)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 9) {
+                    if let titleIcon { Image(systemName: titleIcon).font(.title.weight(.semibold)).accessibilityHidden(true) }
+                    Text(title).font(.largeTitle.weight(.bold)).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .opacity(open ? 0 : 1)                       // وقت البحث يختفي (مكانه ثابت = بدون قفزة)
             }
         }
         .foregroundStyle(.primary)

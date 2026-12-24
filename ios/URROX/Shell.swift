@@ -1035,9 +1035,11 @@ enum ShelfSize {
     static var cardW: CGFloat { isPad ? 330 : (PhoneHomeTV.screenW * 0.625).rounded() }
 }
 
-private struct RecentPoster: View {
+struct RecentPoster: View {
     @Environment(AppModel.self) private var model
     let v: Vod
+    /// داخل شبكة: ياخذ عرض الخانة (بدل مقاس الرف الثابت)
+    var fill = false
     private var key: String { v.isSeries ? "series:\(v.id)" : "movie:\(v.id)" }
     private var badgeColor: Color {
         #if DEBUG
@@ -1046,12 +1048,19 @@ private struct RecentPoster: View {
         return .black.opacity(0.65)
     }
 
+    @ViewBuilder private var poster: some View {
+        if fill {
+            VodPoster(vod: v, radius: 16).aspectRatio(2 / 3, contentMode: .fit)
+        } else {
+            VodPoster(vod: v, radius: 16).frame(width: ShelfSize.w, height: ShelfSize.h)
+        }
+    }
+
     var body: some View {
         let fav = model.isFav(key)
         DetailsLink(vod: v) {
             VStack(alignment: .leading, spacing: 0) {
-            VodPoster(vod: v, radius: 16)
-                .frame(width: ShelfSize.w, height: ShelfSize.h)
+            poster
                 .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false) }
                 .overlay(alignment: .bottomTrailing) {
                     if v.added > 0 {
@@ -1064,7 +1073,7 @@ private struct RecentPoster: View {
                     }
                 }
             }
-            .frame(width: ShelfSize.w, alignment: .leading)
+            .frame(width: fill ? nil : ShelfSize.w, alignment: .leading)
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(v.name))
@@ -1596,6 +1605,13 @@ struct PhoneHomeTV: View {
                         catChip(series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام"), main: true)
                     }
                     .buttonStyle(.plain)
+                    // «مضاف حديثا»: أيقونة مع الاسم، تفتح الشبكة من الأحدث إضافة
+                    if !isPad {
+                        GridLink(series: series, cat: VodGridView.recentCat) {
+                            catChip(VodGridView.recentTitle, main: false, icon: "sparkles")
+                        }
+                        .buttonStyle(.plain)
+                    }
                     ForEach(catChips) { c in
                         GridLink(series: series, cat: c.id) { catChip(c.name, main: false) }
                             .buttonStyle(.plain)
@@ -1716,12 +1732,16 @@ struct PhoneHomeTV: View {
         }
     }
 
-    private func catChip(_ t: String, main: Bool) -> some View {
-        Text(t).font(.subheadline.weight(main ? .semibold : .regular))
-            .foregroundStyle(main ? Theme.bg : Color.primary)
-            .padding(.horizontal, 16).frame(height: 38)
-            .background(main ? Color.primary : Theme.surface, in: Capsule())
-            .touch44()
+    private func catChip(_ t: String, main: Bool, icon: String? = nil) -> some View {
+        HStack(spacing: 7) {
+            if let icon { Image(systemName: icon).accessibilityHidden(true) }
+            Text(t)
+        }
+        .font(.subheadline.weight(main ? .semibold : .regular))
+        .foregroundStyle(main ? Theme.bg : Color.primary)
+        .padding(.horizontal, 16).frame(height: 38)
+        .background(main ? Color.primary : Theme.surface, in: Capsule())
+        .touch44()
     }
 
     @ViewBuilder private var shelves: some View {
