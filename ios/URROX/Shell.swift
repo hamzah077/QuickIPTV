@@ -665,7 +665,7 @@ struct HomeView: View {
     var body: some View {
         if PlayerController.phone {
             // الآيفون (زي تطبيق Apple TV بالضبط): «الرئيسية» كبيرة فوق الإعلان وصورة الحساب جنبها — البحث بالشريط تحت
-            PhoneHomeTV(onProfile: { showSettings = true })
+            PhoneHomeTV(onProfile: { showSettings = true }, covered: showSettings)
                 .toolbar(.hidden, for: .navigationBar)
                 .sheet(isPresented: $showSettings) {
                     NavigationStack {
@@ -1106,6 +1106,8 @@ struct PhoneHomeTV: View {
     var kind: Kind = .all
     /// الآيفون: صورة الحساب فوق (تفتح الإعدادات)
     var onProfile: (() -> Void)? = nil
+    /// الإعدادات مفتوحة فوق الصفحة: التيزر وصوته يوقف والإعلان ما يتقلب (النافذة ما تطلّع الصفحة = onDisappear ما ينادى)
+    var covered = false
     /// صفحة الأفلام/المسلسلات: صفوف التصنيفات (محسوبة مرة وحدة لما تتغير القوائم)
     @State private var catRows: [(cat: Category, items: [Vod])] = []
     @Environment(AppModel.self) private var model
@@ -1478,7 +1480,8 @@ struct PhoneHomeTV: View {
             // يتقلب لحاله كل ٧ ثواني (يوقف لو قلبته بيدك — العداد يبدأ من جديد)
             // وقبلها: أول ما يثبت = يتحمل تريلره ويطلع مكانه أول ما يبدأ يعرض (ويتقلب بعد ما يخلص). يرجع من جديد لو قلبت/فتحت صفحة/شغلت شي
             // (رقم العنصر نفسه كذلك: لو تبدل الترتيب — مثلا انضاف «تابع من حيث توقفت» — كان تريلر فيلم يطلع فوق فيلم ثاني)
-            .task(id: "\(page)|\(x.id)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)") {
+            .task(id: "\(page)|\(x.id)|\(DetailsNav.shared.item == nil)|\(phase == .active)|\(heroTrailerOn)|\(pc.req == nil)|\(covered)") {
+                if covered { trailerID = nil; trailerPlaying = false; trailerPage = -1; return }          // على طول بدون تلاشي — يرجع لما تسكر الإعدادات
                 if trailerID != nil { withAnimation(.calm(.smooth(duration: 0.54))) { trailerID = nil; trailerPlaying = false; trailerPage = -1 } }
                 if heroTrailerOn, DetailsNav.shared.item == nil, phase == .active, pc.req == nil {
                     try? await Task.sleep(for: .milliseconds(300))        // (بس لين يستقر التقليب)
@@ -2121,7 +2124,7 @@ struct KindHome: View {
     @State private var showSettings = false
 
     var body: some View {
-        PhoneHomeTV(kind: kind, onProfile: { showSettings = true })
+        PhoneHomeTV(kind: kind, onProfile: { showSettings = true }, covered: showSettings)
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showSettings) {
                 NavigationStack {
