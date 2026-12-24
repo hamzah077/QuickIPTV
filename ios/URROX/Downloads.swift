@@ -48,26 +48,39 @@ final class Downloads: NSObject {
     private(set) var items: [Item] = Downloads.adopt(Persist.load("downloads") ?? [])
     @ObservationIgnored private var lastUI: [String: Date] = [:]
 
-    // MARK: السرعة (صفحة التحميلات بالآيفون): متوسط آخر ٤ ثواني من اللي وصل فعلا — واحد بس يحمّل بنفس الوقت
+    // MARK: السرعة (صفحة التحميلات بالآيفون): متوسط آخر ١٠ ثواني من اللي وصل فعلا — واحد بس يحمّل بنفس الوقت
+    // السيرفر يرسل دفعات بينها ثواني سكوت (والنظام يبلغنا كل كم ثانية): الرقم يبقى طول ما هو يحمّل، ولو سكت فعلا ينزل لين ٠
     private(set) var speed: (key: String, bps: Double)?
     @ObservationIgnored private var speedAt: (key: String, l: [(t: Date, got: Int64)]) = ("", [])
-    @ObservationIgnored private var speedIdle: Task<Void, Never>?
+    @ObservationIgnored private var speedTick: Task<Void, Never>?
 
     private func measure(_ key: String, _ got: Int64) {
-        let now = Date()
-        // تحميل ثاني، أو بدأ من جديد، أو رجعنا من الخلفية (قفزة كبيرة): نحسب من أول
-        if speedAt.key != key || (speedAt.l.last.map { got < $0.got || now.timeIntervalSince($0.t) > 3 } ?? false) { clearSpeed(); speedAt.key = key }
-        speedAt.l.append((t: now, got: got))
-        speedAt.l.removeAll { now.timeIntervalSince($0.t) > 4 }
-        if let a = speedAt.l.first, now.timeIntervalSince(a.t) >= 0.9 { speed = (key: key, bps: Double(got - a.got) / now.timeIntervalSince(a.t)) }
-        // ما وصل شي ٣ ثواني: ما نخلي رقم قديم
-        speedIdle?.cancel()
-        speedIdle = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { self?.clearSpeed() }
+        if speedAt.key != key { clearSpeed(); speedAt.key = key }
+        if let last = speedAt.l.last, got < last.got { speedAt.l = [] }          // بدأ من جديد: نحسب من هنا والرقم القديم يبقى لين يتحدث
+        speedAt.l.append((t: Date(), got: got))
+        guard speedTick == nil else { return }
+        speedTick = Task { @MainActor [weak self] in
+            var seen = Date()
+            while true {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                let now = Date()
+                guard self.byId(self.speedAt.key)?.status == "running" else { self.clearSpeed(); return }
+                // التطبيق كان واقف بالخلفية: وقت الوقفة ما ينحسب
+                if now.timeIntervalSince(seen) > 5, let last = self.speedAt.l.last { self.speedAt.l = [(t: now, got: last.got)] }
+                seen = now
+                self.average(now)
+            }
         }
     }
-    private func clearSpeed() { speedIdle?.cancel(); speedIdle = nil; speedAt = ("", []); if speed != nil { speed = nil } }
+    private func average(_ now: Date) {
+        // تبقى قراءة وحدة أقدم من النافذة (بداية الحساب)
+        while speedAt.l.count > 1, now.timeIntervalSince(speedAt.l[1].t) >= 10 { speedAt.l.removeFirst() }
+        guard let a = speedAt.l.first, let z = speedAt.l.last, speedAt.l.count > 1 || speed != nil else { return }          // أول دفعة: ننتظر الثانية بدل «٠»
+        let dt = now.timeIntervalSince(a.t)
+        if dt >= 0.9 { speed = (key: speedAt.key, bps: Double(z.got - a.got) / dt) }
+    }
+    private func clearSpeed() { speedTick?.cancel(); speedTick = nil; speedAt = ("", []); if speed != nil { speed = nil } }
 
     /// «٦٫٢ ميغابايت/ث» للي ينزل الحين بس (nil = واقف أو لسا ما انحسبت)
     func speedText(_ it: Item) -> String? {
