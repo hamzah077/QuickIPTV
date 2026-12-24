@@ -1151,7 +1151,7 @@ struct DetailsView: View {
                 .accessibilityLabel(vod.name)
                 .transition(.opacity)
         } else {
-            Text(TMDB.title(vod)).font(.system(size: compact ? 30 : 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
+            Text(TMDB.plainTitle(vod)).font(.system(size: compact ? 30 : 44, weight: .black)).lineLimit(2).minimumScaleFactor(0.5)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)
                 .opacity(logo == nil ? 0 : 1)
         }
@@ -1263,7 +1263,7 @@ struct DetailsView: View {
                 .accessibilityLabel(vod.name)
                 .transition(.opacity)
         } else {
-            Text(TMDB.title(vod))
+            Text(TMDB.plainTitle(vod))
                 .font(.system(size: 40, weight: .black))
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
                 .shadow(color: .black.opacity(0.35), radius: 12, y: 2)

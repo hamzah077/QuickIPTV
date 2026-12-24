@@ -399,10 +399,19 @@ enum TMDB {
     static func logos(_ v: Vod, info: [String: Any]? = nil) async -> [String]? { await art(v, info: info)?.logos }
 
     /// الاسم ككتابة (لما ما فيه شعار): الرسمي بلغة التطبيق لو عرفناه، غير كذا اسم السيرفر منظف
+    /// الآيفون: ما فيه اسم مرسوم = اسم السيرفر زي ما هو (بدون تغيير ولا اسم TMDB)
     static func title(_ v: Vod) -> String {
+        if !isPad, cachedLogos(v)?.isEmpty ?? true { return serverName(v) }
         if let t = record(v)?.title[app.rawValue], !t.isEmpty { return t }
         return displayName(v.name)
     }
+
+    static func serverName(_ v: Vod) -> String {
+        let n = v.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? displayName(v.name) : n
+    }
+    /// الكتابة اللي تطلع مكان الاسم المرسوم (ما فيه، أو ما تحملت صورته)
+    static func plainTitle(_ v: Vod) -> String { isPad ? title(v) : serverName(v) }
 
     /// نفس البوستر بمقاس أصغر (w780 ≈ ١٥٠ كيلو بدل ميقات): يطلع بسرعة، والأصلي يركب فوقه بنفس الصورة
     static func preview(_ url: String) -> String { url.replacingOccurrences(of: "/t/p/original/", with: "/t/p/w780/") }
