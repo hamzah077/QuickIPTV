@@ -72,6 +72,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 enum Orientation {
+    /// الاتجاه المسموح تغير. الآيفون: المشغل ممكن يكون معروض فوق نافذة، والنظام يسأل اللي فوق
+    @MainActor
+    private static func refresh(_ root: UIViewController?) {
+        root?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        guard !isPad else { return }
+        var top = root?.presentedViewController
+        while let v = top { v.setNeedsUpdateOfSupportedInterfaceOrientations(); top = v.presentedViewController }
+    }
+
     /// يلف الشاشة (iOS 16+) ويقفلها على الاتجاه المطلوب
     @MainActor
     static func set(_ mask: UIInterfaceOrientationMask) {
@@ -81,7 +90,7 @@ enum Orientation {
         AppDelegate.orientationLock = mask
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
-        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        refresh(scene.keyWindow?.rootViewController)
     }
 
     /// ينتظر لين تخلص لفة النظام فعلا (الاتجاه تغير، والنافذة أخذت مقاسها، وحركة اللف انتهت) — مو مدة ثابتة
@@ -104,7 +113,7 @@ enum Orientation {
     @MainActor
     static func lock(_ mask: UIInterfaceOrientationMask) {
         AppDelegate.orientationLock = mask
-        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        refresh((UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.rootViewController)
     }
 
     /// يفتح اللف بس لما الجوال يكون عمودي فعلا (عشان ما يرجع يدخل ملء الشاشة لحاله بعد التصغير)
@@ -149,7 +158,7 @@ enum Orientation {
     static func unlock() {
         AppDelegate.orientationLock = UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
-        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        refresh(scene.keyWindow?.rootViewController)
     }
 }
 

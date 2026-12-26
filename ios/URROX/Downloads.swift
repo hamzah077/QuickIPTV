@@ -952,6 +952,8 @@ struct DownloadsView: View {
         // تحميل من حساب ثاني: يشتغل عادي بس ما ينكتب بسجل هالحساب (رقمه هنا فيلم ثاني)
         pc.play(PlayRequest(url: u, key: dl.mine(it) ? it.key : it.key + "@dl", title: it.title, sub: it.sub, type: it.type, image: it.image,
                             seriesId: it.seriesId, season: it.season, epNum: it.epNum, start: dl.mine(it) ? AppModel.shared.resumePoint(it.key) : 0))
+        // الآيفون: نفس مشغل صفحة الفيلم — يطلع من تحت فوق كل شي، يمشي مع لفة الجوال، و✕ أو السحب لتحت يرجعك هنا
+        if !isPad { pc.inlineFrame = .zero; pc.appleFull = true; pc.autoFullscreen = true; pc.fullscreen = true; return }
         withAnimation(.calm(.default)) { pc.fullscreen = true }
     }
 }

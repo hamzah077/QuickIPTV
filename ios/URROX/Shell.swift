@@ -79,7 +79,7 @@ struct PhoneShell: View {
                     .transition(reduceMotion || pc.mini ? .opacity : pc.watchLive != nil ? pc.openSource.map { GrowFrom.transition($0) } ?? .slideFromBottom : .slideFromBottom)
                     .zIndex(5)
             }
-            if pc.fullscreen { FullscreenPlayer().zIndex(10) }
+            if pc.fullscreen && !pc.overSheet { FullscreenPlayer().zIndex(10) }
         }
         // الصفحة تنفتح بالتبويب اللي أنت فيه وقت الضغط (قبل: تبقى بالتبويب اللي انفتحت فيه أول مرة —
         // فتحت فيلم بالرئيسية ورحت للأفلام وضغطت فيلم = ينفتح بالرئيسية المخفية وكأنه ما فتح)
@@ -673,6 +673,7 @@ struct HomeView: View {
                             ToolbarItem(placement: .confirmationAction) { Button("تم") { showSettings = false } }
                         }
                     }
+                    .modifier(PlayerOverSheet())
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
                 }
@@ -2134,6 +2135,7 @@ struct KindHome: View {
                         ToolbarItem(placement: .confirmationAction) { Button("تم") { showSettings = false } }
                     }
                 }
+                .modifier(PlayerOverSheet())
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }

@@ -1749,6 +1749,32 @@ extension InlinePlayer {
 
 // MARK: - ملء الشاشة: يكبر من مكان المشغل الصغير ويلف ربع لفة (زي يوتيوب) — مرسوم داخل التطبيق = سلس 100٪
 
+/// الآيفون: على نافذة الإعدادات (التحميلات والسجل داخلها). المشغل يطلع فوقها، ولما يقفل ترجع لها زي ما كانت.
+/// بدون حركة ولا خلفية من النظام: FullscreenPlayer يطلع وينزل بنفسه، وأنت تسحبه تبان الصفحة وراه
+struct PlayerOverSheet: ViewModifier {
+    @Environment(PlayerController.self) private var pc
+    @Environment(\.dismiss) private var dismiss
+    @State private var up = false
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $up) {
+                ZStack { if pc.fullscreen { FullscreenPlayer() } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .presentationBackground(.clear)
+            }
+            .onChange(of: pc.fullscreen) { _, on in
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { up = on }
+            }
+            .onAppear { pc.overSheet = true; pc.closeSheet = { dismiss() } }
+            .onDisappear {
+                guard !(up && pc.fullscreen) else { return }          // المشغل هو اللي غطاها، مو انقفلت
+                pc.overSheet = false; pc.closeSheet = nil
+            }
+    }
+}
+
 struct FullscreenPlayer: View {
     @Environment(PlayerController.self) private var pc
     @Environment(\.layoutDirection) private var layoutDirection

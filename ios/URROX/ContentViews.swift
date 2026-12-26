@@ -3004,6 +3004,7 @@ struct TopBar: ViewModifier {
                             ToolbarItem(placement: .confirmationAction) { Button("تم") { showSettings = false } }
                         }
                     }
+                    .modifier(PlayerOverSheet())
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                 }

@@ -38,6 +38,9 @@ final class PlayerController {
     private(set) var buffering = false
     private(set) var failed: String?
     var fullscreen = false
+    /// الآيفون: الإعدادات (نافذة فوق الشاشة الرئيسية) مفتوحة — المشغل لازم ينعرض منها عشان يطلع فوقها، مو من الشاشة اللي وراها
+    var overSheet = false
+    @ObservationIgnored var closeSheet: (() -> Void)?
     /// لوح Info / Continue Watching مفتوح (عمودي): الصورة تطلع لفوق وتفسح للقائمة (نفس الجديد)
     var cwTray = false
     /// ملء الشاشة: سحب الإغلاق لتحت — الفيديو يتبع إصبعك (نقاط)
@@ -532,7 +535,11 @@ final class PlayerController {
     var fsDrag: CGFloat?
     /// شغل ينتظر لين يقفل المشغل فعلا (فتح صفحة العمل)
     @ObservationIgnored var afterExit: (@MainActor () -> Void)?
-    func exited() { let f = afterExit; afterExit = nil; f?() }
+    func exited() {
+        let f = afterExit; afterExit = nil
+        if f != nil, overSheet { closeSheet?() }          // رايح لصفحة الفيلم: تنفتح ورا الإعدادات لو بقت مفتوحة
+        f?()
+    }
     /// سحب لفوق (زي يوتيوب): الفيديو يكبر شوي مع إصبعك، وتتركه = ملء الشاشة
     var fsPull: CGFloat = 0
     var playRate: Float { isLive ? 1 : rate }
