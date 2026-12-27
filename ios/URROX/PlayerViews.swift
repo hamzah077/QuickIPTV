@@ -202,7 +202,7 @@ struct PlayerOverlay: View {
                         pc.dismissV = d.velocity.height
                         (onDismissDrag ?? onFullscreen)()
                         // عمودي: يكمل نازل من مكانه (كان يرجع لفوق وهو ينزل = حركتين عكس بعض). الأفقي يلف أول، فيرجع لمكانه
-                        if !(pc.appleFull && vsize == .regular) { withAnimation(.calm(.smooth(duration: 0.55))) { pc.dismissDy = 0 } }
+                        if !(pc.appleFull && vsize == .regular) { withAnimation(.calm(.smooth(duration: SheetPlayer.shared.isUp ? 0.25 : 0.55))) { pc.dismissDy = 0 } }
                     } else {
                         withAnimation(.calm(.spring(duration: 0.5, bounce: 0.12))) { pc.dismissDy = 0 }
                     }
@@ -1205,7 +1205,8 @@ struct PlayerOverlay: View {
             dismissing = true
         }
         var t = Transaction(); t.disablesAnimations = true; t.tracksVelocity = true
-        withTransaction(t) { pc.dismissDy = max(0, dy) }
+        // (السحبة تنحسب بعد ٣٠ نقطة: فوق التحميلات يبدأ من مكانه بدل ما ينط ٣٠ مرة وحدة)
+        withTransaction(t) { pc.dismissDy = max(0, SheetPlayer.shared.isUp ? dy - 30 : dy) }
     }
 
     private func tapZone(_ side: Int) -> some View {
@@ -1749,36 +1750,160 @@ extension InlinePlayer {
 
 // MARK: - ملء الشاشة: يكبر من مكان المشغل الصغير ويلف ربع لفة (زي يوتيوب) — مرسوم داخل التطبيق = سلس 100٪
 
-/// الآيفون: على نافذة الإعدادات (التحميلات والسجل داخلها). المشغل يطلع فوقها، ولما يقفل ترجع لها زي ما كانت.
-/// بدون حركة ولا خلفية من النظام: FullscreenPlayer يطلع وينزل بنفسه، وأنت تسحبه تبان الصفحة وراه
+/// الآيفون: على نافذة الإعدادات (التحميلات والسجل داخلها). المشغل يطلع فوقها، ولما يقفل ترجع لها زي ما كانت
 struct PlayerOverSheet: ViewModifier {
     @Environment(PlayerController.self) private var pc
     @Environment(\.dismiss) private var dismiss
-    @State private var up = false
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(isPresented: $up) {
-                ZStack { if pc.fullscreen { FullscreenPlayer() } }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .presentationBackground(.clear)
-            }
             .onChange(of: pc.fullscreen) { _, on in
-                var t = Transaction(); t.disablesAnimations = true
-                withTransaction(t) { up = on }
+                if on { SheetPlayer.shared.open() } else { SheetPlayer.shared.close() }
             }
             .onAppear { pc.overSheet = true; pc.closeSheet = { dismiss() } }
             .onDisappear {
-                guard !(up && pc.fullscreen) else { return }          // المشغل هو اللي غطاها، مو انقفلت
+                guard !SheetPlayer.shared.isUp else { return }          // المشغل هو اللي غطاها، مو انقفلت
                 pc.overSheet = false; pc.closeSheet = nil
             }
     }
 }
 
+/// المشغل فوق نافذة: عرض النظام بدون حركة أبدا، وحركة وحدة بس من عندنا على الشاشة كاملة.
+/// (قبل: fullScreenCover ينشال بنفس لحظة ما يوقف الفيديو، وحركة SwiftUI تنحسب فريم فريم على نفس الخيط اللي يقفل المشغل
+/// ويعيد رسم التحميلات = تقطيع وقفزة). هنا الحركة عند النظام (ما توقفها شغلة الواجهة)، والفيديو يبقى لين تخلص فعلا، وبعدها نوقف وننظف
+@MainActor @Observable final class SheetPlayer {
+    static let shared = SheetPlayer()
+    /// وصل مكانه: الأزرار تطلع
+    private(set) var ready = false
+    @ObservationIgnored private var vc: SheetPlayerVC?
+    @ObservationIgnored private var closing = false
+    @ObservationIgnored private var motion: UIViewPropertyAnimator?
+    var isUp: Bool { vc != nil }
+
+    func open() {
+        if vc != nil {
+            guard closing else { return }
+            remove()          // انفتح ثاني وهو لسا ينزل: نشيل القديم أول
+        }
+        let pc = PlayerController.shared
+        var top = Screen.scene?.keyWindow?.rootViewController
+        while let n = top?.presentedViewController, !n.isBeingDismissed { top = n }
+        let c = SheetPlayerVC(AnyView(
+            FullscreenPlayer(hosted: true)
+                .modifier(AppearanceMode())
+                .environment(AppModel.shared).environment(pc).environment(Downloads.shared)
+                .environment(\.layoutDirection, AppLang.direction)
+                .tint(Color.primary)
+                .scrollIndicators(.hidden)
+        ))
+        c.modalPresentationStyle = .overFullScreen          // الصفحة تبقى مكانها تحته وتبان وأنت تسحب
+        c.modalPresentationCapturesStatusBarAppearance = true
+        top?.present(c, animated: false)
+        guard c.presentingViewController != nil else { pc.overSheet = false; return }          // ما انعرض: يطلع من الشاشة الرئيسية بدل ما يشتغل صوت بس
+        vc = c; closing = false; ready = false
+        c.view.layoutIfNeeded()
+        let v = c.host.view!
+        if PanelHost.reduceMotion { v.alpha = 0 } else { v.transform = CGAffineTransform(translationX: 0, y: c.view.bounds.height + 20) }
+        move(0.42, 0) { v.transform = .identity; v.alpha = 1 } then: { [weak self] in self?.ready = true }
+    }
+
+    /// [then] بعد ما يختفي بالكامل: هنا يوقف التشغيل. بدونها = التشغيل وقف من نفسه وننزل المشغل بس
+    func close(velocity: CGFloat = 0, then: (() -> Void)? = nil) {
+        guard let c = vc, !closing else { return }
+        closing = true; ready = false
+        let landscape = Screen.scene?.effectiveGeometry.interfaceOrientation.isLandscape == true
+        guard landscape else { slide(c, velocity, then); return }
+        // بالعرض: يلف أول والأسود مغطي (الصفحة ما تبان وهي تتقلب)، وبعدها ينزل
+        UIView.animate(withDuration: 0.15) { c.view.backgroundColor = .black }
+        Orientation.set(.portrait)
+        Task { @MainActor in
+            await Orientation.settle(portrait: true)
+            guard self.vc === c else { return }
+            c.view.backgroundColor = .clear
+            self.slide(c, 0, then)
+        }
+    }
+
+    private func slide(_ c: SheetPlayerVC, _ velocity: CGFloat, _ then: (() -> Void)?) {
+        halt()          // لسا يطلع؟ ينزل من مكانه الحالي
+        let v = c.host.view!, h = c.view.bounds.height + 20
+        c.barVisible = true
+        let calm = PanelHost.reduceMotion
+        // يكمل بسرعة إصبعك: السرعة منسوبة للمسافة اللي بيمشيها
+        move(0.42, min(12, max(0, velocity) / max(1, h - v.transform.ty))) {
+            if calm { v.alpha = 0 } else { v.transform = CGAffineTransform(translationX: 0, y: h) }
+            c.setNeedsStatusBarAppearanceUpdate()
+        } then: { [weak self] in self?.finish(c, then) }
+    }
+
+    private func finish(_ c: SheetPlayerVC, _ then: (() -> Void)?) {
+        guard vc === c else { return }
+        remove()
+        let pc = PlayerController.shared
+        then?()
+        pc.fullscreen = false; pc.autoFullscreen = false; pc.appleFull = false
+        Orientation.set(.portrait); Orientation.unlockWhenPortrait()
+        pc.exited()
+    }
+
+    private func remove() {
+        halt()
+        vc?.presentingViewController?.dismiss(animated: false)          // من اللي عرضه: لو فوق المشغل لوح ثاني يروح معه
+        vc = nil; closing = false; ready = false
+    }
+
+    private func halt() {
+        if let m = motion, m.state == .active { m.stopAnimation(true) }          // (اللي خلص ما ينوقف مرة ثانية)
+        motion = nil
+    }
+
+    /// نابض هادي بدون ارتداد (نفس إحساس المشغل بالرئيسية)
+    private func move(_ secs: Double, _ v: CGFloat, _ body: @escaping () -> Void, then: @escaping () -> Void) {
+        let a = PanelHost.reduceMotion ? UIViewPropertyAnimator(duration: 0.2, curve: .easeInOut)
+            : UIViewPropertyAnimator(duration: secs, timingParameters: UISpringTimingParameters(dampingRatio: 1, initialVelocity: CGVector(dx: v, dy: v)))
+        a.addAnimations(body)
+        a.addCompletion { _ in then() }
+        motion = a
+        a.startAnimation()
+    }
+}
+
+/// حاوية شفافة ثابتة، والمشغل داخلها هو اللي يتحرك
+final class SheetPlayerVC: UIViewController {
+    let host: UIHostingController<AnyView>
+    var barVisible = false
+
+    init(_ root: AnyView) { host = UIHostingController(rootView: root); super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        addChild(host)
+        let v = host.view!
+        v.backgroundColor = .clear
+        v.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(v)
+        NSLayoutConstraint.activate([
+            v.topAnchor.constraint(equalTo: view.topAnchor), v.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            v.leadingAnchor.constraint(equalTo: view.leadingAnchor), v.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        host.didMove(toParent: self)
+    }
+
+    override var prefersStatusBarHidden: Bool { !barVisible }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
+    override var childForHomeIndicatorAutoHidden: UIViewController? { host }
+    override var childForScreenEdgesDeferringSystemGestures: UIViewController? { host }
+}
+
 struct FullscreenPlayer: View {
     @Environment(PlayerController.self) private var pc
     @Environment(\.layoutDirection) private var layoutDirection
-    @State private var shown = false
+    /// داخل SheetPlayer (التحميلات): الطلوع والنزول عليه، وهنا المشغل مكانه بدون أي حركة
+    private let hosted: Bool
+    @State private var shown: Bool
+    init(hosted: Bool = false) { self.hosted = hosted; _shown = State(initialValue: hosted) }
     /// التكبير خلص: الأزرار تطلع
     @State private var settled = false
     @State private var angle: Double = 90
@@ -1842,6 +1967,9 @@ struct FullscreenPlayer: View {
             if a != angle { withAnimation(.calm(.smooth(duration: 0.5))) { angle = a } }
         }
         .onDisappear { pc.dismissDy = 0 }
+        .onChange(of: SheetPlayer.shared.ready, initial: true) { _, r in
+            if hosted, r, !exiting { withAnimation(.calm(.smooth(duration: 0.25))) { settled = true } }
+        }
         .onAppear {
             pc.dismissDy = 0
             // اتجاه اللفة حسب مسكة الجوال
@@ -1856,6 +1984,7 @@ struct FullscreenPlayer: View {
                 let o = UIDevice.current.orientation
                 if !o.isLandscape { Orientation.set(.landscapeRight); Orientation.unlockWhenLandscape() }
             }
+            if hosted { return }
             // جاي من السحب لفوق: الحركة يقودها إصبعك (shown يصير جاهز بدون حركة)
             if pc.fsDrag != nil { shown = true; settled = true }
             else {
@@ -1886,6 +2015,13 @@ struct FullscreenPlayer: View {
     private func exit(toPage: Bool = false) {
         guard !exiting else { return }
         exiting = true
+        if hosted {
+            withAnimation(.calm(.easeOut(duration: 0.12))) { settled = false }
+            pc.saveNow()          // «باقي ٤٥ د» بالتحميلات تتحدث وهي لسا مغطاة، مو بعد ما ترجع لها
+            let v = pc.dismissV; pc.dismissV = 0
+            SheetPlayer.shared.close(velocity: v) { [pc] in if !toPage { pc.stop() } }
+            return
+        }
         // يرجع لصفحة القناة (يصغر لمكان الفيديو فيها ويكمل التشغيل) — مرحلة وحدة، بدل ما يقفل ويسكر الصفحة بعدها
         if toPage { pc.appleFull = false }
         withAnimation(.calm(.easeOut(duration: 0.12))) { settled = false }          // الأزرار تختفي أول، بعدين يصغر
