@@ -44,6 +44,8 @@ enum LiveTint {
         let tile: Color
         /// إضاءة صفحة القناة (nil = الشعار بدون لون)
         let glow: Color?
+        /// البطاقة بنفس لون خلفية الصورة: بدون تظليل فوقها (كان يبان مربع الصورة)
+        var flat = false
     }
     @MainActor private static var cache: [String: Look] = [:]
     @MainActor static func cached(_ url: String) -> Look? { cache[url] }
@@ -55,6 +57,56 @@ enum LiveTint {
         let l = await Task.detached(priority: .utility) { read(img) }.value
         if let l { if cache.count > 3000 { cache = [:] }; cache[url] = l }
         return l
+    }
+
+    /// الشعارات مقصوصة من الفراغ اللي حولها (تنفضى لحالها لو ضاقت الذاكرة)
+    private static let cut: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 40 << 20; return c }()
+    @MainActor static func logo(_ url: String) -> UIImage? { cut.object(forKey: url as NSString) }
+
+    /// الشعار مقصوص ولون بطاقته (nil = الصورة ما تحملت)
+    @MainActor static func load(_ url: String, px: CGFloat) async -> UIImage? {
+        if let i = logo(url), cache[url] != nil { return i }
+        guard !ImageStore.shared.isBroken(url), let u = CachedImage.imageURL(url), let img = await ImageStore.shared.load(u, px: px) else { return nil }
+        let r = await Task.detached(priority: .utility) { (look: read(img), img: trim(img)) }.value
+        if cache[url] == nil, let l = r.look { if cache.count > 3000 { cache = [:] }; cache[url] = l }
+        cut.setObject(r.img, forKey: url as NSString, cost: Int(r.img.size.width * r.img.size.height * r.img.scale * r.img.scale * 4))
+        return r.img
+    }
+
+    /// يقص الفراغ حول الشعار (شفاف، أو لون واحد زي الأبيض): كثير من الشعارات صغيرة بنص صورة مربعة فاضية
+    nonisolated private static func trim(_ img: UIImage) -> UIImage {
+        guard img.imageOrientation == .up, let cg = img.cgImage else { return img }
+        let n = 128
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        let ok = px.withUnsafeMutableBytes { b -> Bool in
+            guard let c = CGContext(data: b.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.interpolationQuality = .medium
+            c.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n)); return true
+        }
+        guard ok else { return img }
+        // الخلفية من الزوايا: كلها شفافة، أو كلها نفس اللون. غير كذا الصورة معبية وما نقص منها
+        let at = { (x: Int, y: Int) -> [Int] in let i = (y * n + x) * 4; return (0..<4).map { Int(px[i + $0]) } }
+        let corners = [at(1, 1), at(n - 2, 1), at(1, n - 2), at(n - 2, n - 2)], bg = corners[0]
+        let clear = corners.allSatisfy { $0[3] < 12 }
+        let plain = corners.allSatisfy { (c: [Int]) -> Bool in c[3] > 245 && (0..<3).allSatisfy { abs(c[$0] - bg[$0]) < 20 } }
+        guard clear || plain else { return img }
+        var x0 = n, y0 = n, x1 = -1, y1 = -1
+        for y in 0..<n { for x in 0..<n {
+            let i = (y * n + x) * 4
+            let on: Bool
+            if clear { on = px[i + 3] > 24 } else {
+                let dr = abs(Int(px[i]) - bg[0]), dg = abs(Int(px[i + 1]) - bg[1]), db = abs(Int(px[i + 2]) - bg[2])
+                on = max(dr, max(dg, db)) > 26
+            }
+            if on { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
+        } }
+        guard x1 - x0 >= 5, y1 - y0 >= 2 else { return img }          // ما بان شي واضح
+        x0 = max(0, x0 - 1); y0 = max(0, y0 - 1); x1 = min(n - 1, x1 + 1); y1 = min(n - 1, y1 + 1)
+        guard x1 - x0 < n - 6 || y1 - y0 < n - 6 else { return img }          // ما حوله فراغ يستاهل
+        let kx = CGFloat(cg.width) / CGFloat(n), ky = CGFloat(cg.height) / CGFloat(n)
+        let r = CGRect(x: CGFloat(x0) * kx, y: CGFloat(y0) * ky, width: CGFloat(x1 - x0 + 1) * kx, height: CGFloat(y1 - y0 + 1) * ky).integral
+        return cg.cropping(to: r).map { UIImage(cgImage: $0, scale: img.scale, orientation: .up) } ?? img
     }
 
     nonisolated private static func read(_ img: UIImage) -> Look? {
@@ -83,7 +135,7 @@ enum LiveTint {
         let solid = corners.allSatisfy { c in c[3] > 245 && (0..<3).allSatisfy { abs(Int(c[$0]) - Int(corners[0][$0])) < 20 } }
         if solid {
             let c = corners[0]
-            return Look(tile: Color(red: Double(c[0]) / 255, green: Double(c[1]) / 255, blue: Double(c[2]) / 255), glow: glow)
+            return Look(tile: Color(red: Double(c[0]) / 255, green: Double(c[1]) / 255, blue: Double(c[2]) / 255), glow: glow, flat: true)
         }
         // شعار أسود شفاف: على بطاقة غامقة ما يبان
         if gray, 0.299 * r + 0.587 * g + 0.114 * b < 0.3 { return Look(tile: Color(white: 0.92), glow: nil) }
@@ -99,31 +151,40 @@ struct LiveLogoTile: View {
     var radius: CGFloat = 12
     var on = false
     @Environment(\.displayScale) private var scale
-    @State private var look: LiveTint.Look?
+    /// الشعار المعروض ولأي رابط (البطاقات تنعاد تستخدم)
+    @State private var got: (url: String, img: UIImage)?
     @State private var badLogo: String?
-
-    private var pad: CGFloat { h * 0.17 }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        shape.fill((look ?? LiveTint.cached(ch.icon))?.tile ?? Color(white: 0.12))
-            .overlay { shape.fill(LinearGradient(colors: [.white.opacity(0.07), .clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom)) }
+        let look = LiveTint.cached(ch.icon), img = got?.url == ch.icon ? got?.img : LiveTint.logo(ch.icon)
+        shape.fill(look?.tile ?? Color(white: 0.12))
+            .overlay {
+                if look?.flat != true { shape.fill(LinearGradient(colors: [.white.opacity(0.07), .clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom)) }
+            }
             .overlay {
                 if ch.icon.isEmpty || badLogo == ch.icon {
-                    Text(verbatim: ch.name).font(.caption2.weight(.bold)).foregroundStyle(.white)
-                        .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center).padding(6)
-                } else {
-                    Poster(url: ch.icon, radius: 0, contentMode: .fit, placeholder: false, onFail: { badLogo = ch.icon }).padding(pad)
+                    // ما فيه شعار: الاسم يملى البطاقة (الشرطة السفلية مسافة = ينكسر على سطرين بدل ما يصغر)
+                    Text(verbatim: ch.name.replacingOccurrences(of: "_", with: " ")).font(.system(size: h * 0.3, weight: .bold)).foregroundStyle(.white)
+                        .lineLimit(2).minimumScaleFactor(0.45).multilineTextAlignment(.center).padding(.horizontal, 5).padding(.vertical, 3)
+                } else if let img {
+                    Image(uiImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                        .padding(.horizontal, w * 0.08).padding(.vertical, h * 0.15)
+                        .transition(.opacity)
                 }
             }
             .overlay { shape.strokeBorder(.white.opacity(on ? 0.95 : 0.12), lineWidth: on ? 2 : 0.5) }
             .frame(width: w, height: h)
             .accessibilityHidden(true)
             .task(id: ch.icon) {
-                look = LiveTint.cached(ch.icon)
-                guard look == nil, !ch.icon.isEmpty else { return }
-                let l = await LiveTint.look(ch.icon, px: max(w - pad * 2, h - pad * 2) * scale)
-                if !Task.isCancelled, let l { withAnimation(.calm(.easeOut(duration: 0.2))) { look = l } }
+                let u = ch.icon
+                guard !u.isEmpty else { return }
+                let had = LiveTint.logo(u) != nil && LiveTint.cached(u) != nil
+                // أكبر من البطاقة: بعد القص يبقى حاد
+                let i = await LiveTint.load(u, px: max(w, h) * scale * 1.6)
+                guard !Task.isCancelled else { return }
+                guard let i else { badLogo = u; return }
+                if had { got = (u, i) } else { withAnimation(.calm(.easeOut(duration: 0.2))) { got = (u, i) } }
             }
     }
 }

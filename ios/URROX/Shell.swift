@@ -1125,6 +1125,8 @@ struct PhoneHomeTV: View {
     @State private var top: [Vod] = []
     /// مرّرت لتحت (يطلع الضباب فوق) — يتغير مرة وحدة عند الحد، مو مع كل حركة
     @State private var scrolled = false
+    /// الآيفون: كبسولات التصنيفات واقفة أعلى الشاشة
+    @State private var chipsPinned = false
     /// كم انسحبت الصورة عن مكانها (٠ = واقفة، ٠٫٥ = بالنص) — للكتابة بس (ما تعيد رسم الصفحة)
     @State private var heroFade = HeroFade()
     /// الإعلان ثبت ٤ ثواني: تريلره يشتغل مكانه بدون صوت (يطفى من الإعدادات)
@@ -1290,9 +1292,13 @@ struct PhoneHomeTV: View {
                     .padding(.horizontal, 16).padding(.top, 12)
                 }
                 if model.loading && model.movies.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 24) }
-                Group { if kind == .all { shelves } else { kindShelves } }
-                    // الآيباد: الرفوف ما تمر تحت القائمة الجانبية وأنت تسحبها (والإعلان فوق يمتد وراها مغبش)
-                    .mask { Rectangle().padding(.vertical, -60) }
+                if isPad || kind == .all {
+                    Group { if kind == .all { shelves } else { kindShelves } }
+                        // الآيباد: الرفوف ما تمر تحت القائمة الجانبية وأنت تسحبها (والإعلان فوق يمتد وراها مغبش)
+                        .mask { Rectangle().padding(.vertical, -60) }
+                } else {
+                    kindShelves
+                }
             }
             .padding(.bottom, 24)
             // الآيفون: خلفية بلون البوستر — ثابتة لين نهاية الإعلان وبعدها تذوب للخلفية العادية (تتحرك مع التمرير)
@@ -1323,7 +1329,7 @@ struct PhoneHomeTV: View {
         }
         .ignoresSafeArea(edges: .top)                      // الإعلان يبدأ من أعلى الشاشة (تحت الكبسولة)
         // مرّرت: ضباب يتلاشى فوق (ورا الساعة والجزيرة)
-        .overlay(alignment: .top) { TopFade().opacity(scrolled ? 1 : 0) }
+        .overlay(alignment: .top) { TopFade().opacity(scrolled && !chipsPinned ? 1 : 0) }          // الكبسولات واقفة فوق: ضبابها هي (هذا كان يغطيها)
         // (بدون «اسحب للتحديث»: كان يتعارض مع تمدد الإعلان ويعيد تحميل الصفحة وأنت تسحب — التحديث من الإعدادات)
         // طلعت من الصفحة (قسم ثاني/صفحة فوقها): التيزر وصوته يوقف على طول
         .onDisappear { trailerID = nil; trailerPlaying = false; trailerPage = -1 }
@@ -1603,34 +1609,52 @@ struct PhoneHomeTV: View {
             .scrollTargetBehavior(.viewAligned)
         }
         // «التصنيفات»: كبسولات (أولها الكل) — كل وحدة تفتح شبكة كاملة (بدل صف «كل الأفلام» اللي كان يكرر)
-        if !(series ? model.seriesList : model.movies).isEmpty {
-            header(String(localized: "التصنيفات"))
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 8) {
-                    GridLink(series: series) {
-                        catChip(series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام"), main: true)
-                    }
-                    .buttonStyle(.plain)
-                    // «مضاف حديثا»: أيقونة مع الاسم، تفتح الشبكة من الأحدث إضافة
-                    if !isPad {
-                        GridLink(series: series, cat: VodGridView.recentCat) {
-                            catChip(VodGridView.recentTitle, main: false, icon: "sparkles")
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    ForEach(catChips) { c in
-                        GridLink(series: series, cat: c.id) { catChip(c.name, main: false) }
-                            .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 16)
+        if isPad {
+            if !(series ? model.seriesList : model.movies).isEmpty {
+                header(String(localized: "التصنيفات"))
+                chipsRow(series)
             }
-        }
-        ForEach(catRows, id: \.cat.id) { row in
-            posterShelf(row.cat.name, row.items, grid: (series, row.cat.id))
+            ForEach(catRows, id: \.cat.id) { row in
+                posterShelf(row.cat.name, row.items, grid: (series, row.cat.id))
+            }
+        } else if !(series ? model.seriesList : model.movies).isEmpty {
+            // الآيفون: الكبسولات توقف تحت الساعة والصفوف تدخل تحتها
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                SwiftUI.Section {
+                    ForEach(catRows, id: \.cat.id) { row in
+                        posterShelf(row.cat.name, row.items, grid: (series, row.cat.id))
+                    }
+                } header: {
+                    StickyChips(title: String(localized: "التصنيفات"), pinned: $chipsPinned) { chipsRow(series) }
+                }
+            }
         }
         if model.loading && (series ? model.seriesList : model.movies).isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
+        }
+    }
+
+    /// كبسولات التصنيفات (أولها الكل)
+    private func chipsRow(_ series: Bool) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 8) {
+                GridLink(series: series) {
+                    catChip(series ? String(localized: "كل المسلسلات") : String(localized: "كل الأفلام"), main: true)
+                }
+                .buttonStyle(.plain)
+                // «مضاف حديثا»: أيقونة مع الاسم، تفتح الشبكة من الأحدث إضافة
+                if !isPad {
+                    GridLink(series: series, cat: VodGridView.recentCat) {
+                        catChip(VodGridView.recentTitle, main: false, icon: "sparkles")
+                    }
+                    .buttonStyle(.plain)
+                }
+                ForEach(catChips) { c in
+                    GridLink(series: series, cat: c.id) { catChip(c.name, main: false) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
         }
     }
 
@@ -2050,6 +2074,39 @@ private struct HeroFadeLayer<C: View>: View {
     @ViewBuilder let content: () -> C
     var body: some View {
         content().opacity(Double(max(CGFloat(0.12), CGFloat(1) - fade.v * CGFloat(2.4))))
+    }
+}
+
+/// الآيفون (الأفلام/المسلسلات): عنوان التصنيفات وكبسولاتها. وصلت أعلى الشاشة = العنوان يختفي (مكانه ورا الساعة) والكبسولات تبقى تحته،
+/// ووراها ضباب يتلاشى والصفوف تدخل تحته
+private struct StickyChips<C: View>: View {
+    let title: String
+    @Binding var pinned: Bool
+    @ViewBuilder let chips: () -> C
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, ShelfSize.margin).padding(.bottom, 8)
+                .frame(height: max(PhoneHomeTV.topInset + 4, 60), alignment: .bottom)
+                .opacity(pinned ? 0 : 1)
+            chips()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 6)
+        .background(alignment: .top) {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Theme.bg.opacity(0.55)
+            }
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .padding(.bottom, -14)
+            .opacity(pinned ? 1 : 0)
+            .allowsHitTesting(false)
+        }
+        .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < 1 } action: { v in
+            if v != pinned { withAnimation(.calm(.smooth(duration: 0.2))) { pinned = v } }
+        }
     }
 }
 
