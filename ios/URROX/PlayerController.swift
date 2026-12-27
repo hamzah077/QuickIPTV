@@ -48,9 +48,7 @@ final class PlayerController {
     /// سرعة إصبعك لحظة ما فلت (نقطة/ثانية): الإغلاق يكمل منها
     @ObservationIgnored var dismissV: CGFloat = 0
     /// المشغل الصغير تحت (الجوال): سحبت الصفحة لتحت أو طلعت من المباشر وهو شغال
-    var mini = false { didSet { if mini { openSource = nil } } }
-    /// المباشر (الآيفون): مكان شعار القناة اللي ضغطتها على الشاشة — صفحة التشغيل تكبر منه وترجع له لما تسكر
-    @ObservationIgnored var openSource: CGRect?
+    var mini = false
     /// صفحة التشغيل (الجوال): الفيلم/المسلسل اللي صفحته فوق كل شي وتنسحب لتحت وتصير المشغل الصغير
     var watchVod: Vod?
     /// صفحة القناة (الجوال): نفس صفحة التشغيل بس للمباشر

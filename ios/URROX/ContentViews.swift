@@ -331,7 +331,7 @@ struct LiveView: View {
 
     private var phoneLive: some View {
         LiveHome(query: q, found: found, cat: $cat, counts: counts, logos: catLogos,
-                 play: { ch, list, from in open(ch, list: list, from: from) }, link: { linking = $0 }, dock: dock)
+                 play: { ch, list in open(ch, list: list) }, link: { linking = $0 }, dock: dock)
     }
 
     /// أول حرف/رقم من اسم التصنيف (بدون رموز وأعلام)
@@ -341,12 +341,12 @@ struct LiveView: View {
     }
 
     /// القناة شغالة (مصغرة) = تكبر صفحتها بدون ما تعيد الاتصال، غير كذا تشتغل. [from]: مكان البطاقة على الشاشة
-    private func open(_ ch: Channel, list: [Channel], from: CGRect?) {
+    private func open(_ ch: Channel, list: [Channel]) {
         Keyboard.hide()
         if pc.isLive, pc.req?.key == "live:\(ch.id)" {
             current = ch
             withAnimation(.calm(.spring(duration: 0.45, bounce: 0.05))) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }
-        } else { play(ch, list: list, from: from) }
+        } else { play(ch, list: list) }
     }
 
     // MARK: آيفون بالعرض (شكل ب)
@@ -422,27 +422,23 @@ struct LiveView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func play(_ ch: Channel, list: [Channel]? = nil, from: CGRect? = nil) {
+    private func play(_ ch: Channel, list: [Channel]? = nil) {
         guard let api = model.api, let u = api.liveURL(ch.id) else { return }
         current = ch
         pc.queue = nil
         pc.channels = list ?? visible
         if PlayerController.phone {
-            // من بطاقة القناة (وإذا ما نعرف مكانها: من مكان إصبعك)
-            let src = from ?? TouchPoint.recent.map { CGRect(origin: $0, size: .zero).pressPoint(width: 90) }
-            if let src, pc.watchLive == nil || pc.mini {
-                // من شعار القناة: صفحة التشغيل تكبر منه (وترجع له لما تسكر).
-                // فيه نافذة عائمة؟ تنشال بدون حركة أول، عشان الصفحة تطلع من جديد من الشعار
+            if pc.watchLive == nil || pc.mini {
+                // صفحة القناة تطلع من تحت (وتنزل لتحت لما تسكر) — نفس صفحة تشغيل الفيلم.
+                // فيه نافذة عائمة؟ تنشال بدون حركة أول، عشان الصفحة تطلع من جديد من تحت
                 var t0 = Transaction(); t0.disablesAnimations = true
                 withTransaction(t0) { pc.watchVod = nil; pc.watchLive = nil; pc.mini = false }
-                pc.openSource = src
                 pc.play(PlayRequest(url: u, key: "live:\(ch.id)", title: ch.name, sub: "", type: "live", image: ch.icon))
                 Task { @MainActor in
                     withAnimation(.calm(.spring(duration: 0.46, bounce: 0))) { pc.watchLive = ch }
                 }
                 return
             }
-            pc.openSource = nil
             // الجوال: صفحة القناة تطلع فوق كل شي (تنسحب لتحت وتصير مشغل صغير — نفس الفيلم)
             var t = Transaction(); t.disablesAnimations = pc.watchLive != nil       // صفحة قناة مفتوحة؟ نبدل بدون حركة
             withTransaction(t) { pc.watchVod = nil; pc.watchLive = ch; pc.mini = false }

@@ -368,8 +368,8 @@ struct LiveHome: View {
     @Binding var cat: String
     let counts: [String: Int]
     let logos: [String: [String]]
-    /// القناة، والقائمة اللي تتنقل فيها داخل المشغل، ومكان البطاقة (الصفحة تكبر منه)
-    let play: (Channel, [Channel], CGRect?) -> Void
+    /// القناة، والقائمة اللي تتنقل فيها داخل المشغل
+    let play: (Channel, [Channel]) -> Void
     let link: (Channel) -> Void
 
     // القوائم تنحسب لما يتغير شي بس (كانت تنبني من آلاف القنوات مع كل رسمة)
@@ -470,7 +470,7 @@ struct LiveHome: View {
     private func siblings(_ ch: Channel) -> [Channel] {
         cat.isEmpty || !rows.contains { $0.id == ch.id } ? model.channels.filter { $0.categoryId == ch.categoryId }.uniqued() : rows
     }
-    private func start(_ ch: Channel, _ from: CGRect?) { taps += 1; play(ch, siblings(ch), from) }
+    private func start(_ ch: Channel) { taps += 1; play(ch, siblings(ch)) }
     private func isOn(_ ch: Channel) -> Bool { pc.isLive && pc.req?.key == "live:\(ch.id)" }
 
     // MARK: العرض
@@ -481,7 +481,7 @@ struct LiveHome: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if let ch = last ?? rows.first {
-                        LiveHero(ch: ch, on: isOn(ch)) { start(ch, $0) }
+                        LiveHero(ch: ch, on: isOn(ch)) { start(ch) }
                     } else {
                         Color.clear.frame(height: 150)
                     }
@@ -539,8 +539,8 @@ struct LiveHome: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 8) {
                         ForEach(list) { ch in
-                            LiveShortcut(ch: ch, w: w, on: isOn(ch)) { start(ch, $0) }
-                                .contextMenu { LiveActions(ch: ch, recent: !fav, play: { start(ch, nil) }, link: link) }
+                            LiveShortcut(ch: ch, w: w, on: isOn(ch)) { start(ch) }
+                                .contextMenu { LiveActions(ch: ch, recent: !fav, play: { start(ch) }, link: link) }
                         }
                     }
                     .scrollTargetLayout()
@@ -599,8 +599,8 @@ struct LiveHome: View {
     }
 
     private func row(_ ch: Channel) -> some View {
-        LiveAirRow(ch: ch, category: cat.isEmpty || cat == LiveView.favCat || searching ? names[ch.categoryId] : nil, on: isOn(ch)) { start(ch, $0) }
-            .contextMenu { LiveActions(ch: ch, play: { start(ch, nil) }, link: link) }
+        LiveAirRow(ch: ch, category: cat.isEmpty || cat == LiveView.favCat || searching ? names[ch.categoryId] : nil, on: isOn(ch)) { start(ch) }
+            .contextMenu { LiveActions(ch: ch, play: { start(ch) }, link: link) }
             .padding(.horizontal, 16)
     }
 
@@ -884,8 +884,7 @@ private struct LiveHero: View {
     let ch: Channel
     /// شغالة الحين (مصغرة)؟ = «متابعة» تكبرها بدون إعادة اتصال
     let on: Bool
-    let play: (CGRect?) -> Void
-    @State private var box = FrameBox()
+    let play: () -> Void
     @State private var look: LiveBrand.Look
     /// الشعار الجاهز، ولأي رابط
     @State private var mark: LiveBrand.Mark?
@@ -894,7 +893,7 @@ private struct LiveHero: View {
     @State private var bare = false
     @Environment(\.accessibilityReduceMotion) private var still
 
-    init(ch: Channel, on: Bool, play: @escaping (CGRect?) -> Void) {
+    init(ch: Channel, on: Bool, play: @escaping () -> Void) {
         self.ch = ch; self.on = on; self.play = play
         _look = State(initialValue: LiveBrand.look(ch.icon) ?? .neutral)
         _mark = State(initialValue: LiveBrand.mark(ch.icon))
@@ -979,14 +978,13 @@ private struct LiveHero: View {
                     }
                 }
             }
-            Button { play(box.rect) } label: {
+            Button { play() } label: {
                 Label(on ? String(localized: "متابعة") : String(localized: "شاهد الآن"), systemImage: "play.fill")
                     .font(.headline).foregroundStyle(.black).lineLimit(1).fixedSize()
                     .padding(.horizontal, 20).frame(height: 44)
                     .background(.white, in: Capsule()).contentShape(Capsule())
             }
             .buttonStyle(PressCard(scale: 0.95))
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
             .accessibilityIdentifier("liveWatch")
             .padding(.top, 14)
         }
@@ -1036,15 +1034,13 @@ private struct LiveShortcut: View {
     let ch: Channel
     let w: CGFloat
     let on: Bool
-    let play: (CGRect?) -> Void
-    @State private var box = FrameBox()
+    let play: () -> Void
     var body: some View {
-        Button { play(box.rect) } label: {
+        Button { play() } label: {
             LiveLogoTile(ch: ch, w: w, h: w * 0.7, on: on)
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(PressCard(scale: 0.94))
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
         .accessibilityLabel(Text(verbatim: ch.spoken))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -1056,16 +1052,14 @@ struct LiveAirRow: View {
     let ch: Channel
     let category: String?
     let on: Bool
-    let play: (CGRect?) -> Void
-    @State private var box = FrameBox()
+    let play: () -> Void
 
     var body: some View {
         let fav = model.isFav("live:\(ch.id)")
         HStack(spacing: 4) {
-            Button { play(box.rect) } label: {
+            Button { play() } label: {
                 HStack(spacing: 14) {
                     LiveLogoTile(ch: ch, w: 88, h: 48, radius: 10, on: on)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
                     TimelineView(.periodic(from: .now, by: 30)) { _ in info(LiveNowNext(ch).now) }
                     Spacer(minLength: 0)
                 }
@@ -1232,7 +1226,7 @@ struct LiveChannelPage: View {
                     Section {
                     if sel == 0 { guide(g, ch) } else {
                         ForEach(pc.channels.uniqued()) { c in
-                            LiveAirRow(ch: c, category: nil, on: c.id == ch.id) { _ in zap(c, from: ch) }
+                            LiveAirRow(ch: c, category: nil, on: c.id == ch.id) { zap(c, from: ch) }
                                 .background { if c.id == ch.id { picked } }
                                 .animation(.calm(.smooth(duration: 0.3)), value: c.id == ch.id)
                                 .contextMenu { LiveActions(ch: c, play: { zap(c, from: ch) }, link: { linking = $0 }) }
@@ -1394,32 +1388,5 @@ struct LiveChannelPage: View {
         guard c.id != from.id, let u = model.api?.liveURL(c.id) else { return }
         pc.watchLive = c
         pc.play(PlayRequest(url: u, key: "live:\(c.id)", title: c.name, sub: "", type: "live", image: c.icon))
-    }
-}
-
-// MARK: - فتح صفحة القناة من بطاقتها (والإغلاق بالعكس)
-
-/// تكبر من مكان البطاقة وترجع له. تصغير وتلاشي بس (بدون قص فوق الفيديو: القص يخلي كل فريم ينرسم مرتين)
-struct GrowFrom: ViewModifier {
-    let rect: CGRect
-    let on: Bool
-    @Environment(\.layoutDirection) private var dir
-
-    static func transition(_ r: CGRect) -> AnyTransition {
-        .modifier(active: GrowFrom(rect: r, on: true), identity: GrowFrom(rect: r, on: false))
-    }
-
-    func body(content: Content) -> some View {
-        let rect = rect, on = on
-        content
-            .environment(\.layoutDirection, dir)
-            .visualEffect { c, g in
-                let f = g.frame(in: .global)
-                let W = max(f.width, 1), H = max(f.height, 1)
-                let s = min(max(rect.width / W, 0.2), 0.9)
-                return c.scaleEffect(on ? s : 1, anchor: UnitPoint(x: (rect.midX - f.minX) / W, y: (rect.midY - f.minY) / H))
-            }
-            .opacity(on ? 0 : 1)
-            .environment(\.layoutDirection, .leftToRight)          // الحساب بإحداثيات الشاشة
     }
 }
