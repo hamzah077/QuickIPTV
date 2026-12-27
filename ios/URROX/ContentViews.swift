@@ -97,6 +97,9 @@ struct LiveView: View {
     @State private var counts: [String: Int] = [:]
     /// أول ٣ شعارات قنوات بكل تصنيف (لمربعات التصنيفات)
     @State private var catLogos: [String: [String]] = [:]
+    /// زر التصنيفات اللي يثبت فوق (الآيفون عمودي)
+    @State private var dock = LiveDock()
+    private var docks: Bool { !isPad && vsize != .compact }
     /// الآيفون عمودي: الصفحة الأولى فوقها إعلان بعرض الشاشة (الشريط يطفو فوقه)
     private var overHero: Bool { !isPad && vsize != .compact && SearchNorm.tokens(q).isEmpty }
     /// آخر تصنيف اخترته (لكل حساب)
@@ -135,7 +138,9 @@ struct LiveView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .modifier(TopBar(query: $q, prompt: String(localized: "ابحث في القنوات"), title: String(localized: "المباشر"), back: start != nil,
-                         live: !isPad, clear: overHero))
+                         live: !isPad, dock: docks ? dock : nil, clear: overHero))
+        .onChange(of: docks) { _, _ in dock.y = 0 }          // لفيت الجوال: الصفحة تنبني من أولها
+        .overlay { if docks { LiveCategoryButton(dock: dock, visible: overHero && !model.channels.isEmpty) } }
         .modifier(DarkOnPhone())
         .task(id: model.contentRev) {
             var m: [String: Int] = [:]
@@ -326,7 +331,7 @@ struct LiveView: View {
 
     private var phoneLive: some View {
         LiveHome(query: q, found: found, cat: $cat, counts: counts, logos: catLogos,
-                 play: { ch, list, from in open(ch, list: list, from: from) }, link: { linking = $0 })
+                 play: { ch, list, from in open(ch, list: list, from: from) }, link: { linking = $0 }, dock: dock)
     }
 
     /// أول حرف/رقم من اسم التصنيف (بدون رموز وأعلام)
@@ -2966,6 +2971,8 @@ struct TopBar: ViewModifier {
     var categories: (() -> Void)? = nil
     /// صفحة المباشر (الآيفون): عنوان كبير جنب الكبسولة، والكبسولة: إعدادات · تحميلات · بحث
     var live = false
+    /// المباشر عمودي: زر التصنيفات ياخذ مكان العنوان وأنت نازل
+    var dock: LiveDock? = nil
     /// الآيفون (الرئيسية): بدون خلفية — الكبسولة تطفو فوق الإعلان اللي تحتها
     var clear = false
     /// اللي تكتبه: يتحدث فورا بالحقل، والصفحة تاخذه بعد ما توقف كتابة (الصفحة ما تنعاد مع كل حرف = بدون لاق)
@@ -3030,13 +3037,18 @@ struct TopBar: ViewModifier {
                         .buttonStyle(.plain).glassCircle()
                         .accessibilityLabel("رجوع")
                     }
-                    if let title, !largeTitle { Text(title).font(live ? .largeTitle.weight(.bold) : .title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7) }
+                    if let title, let dock {
+                        Text(title).font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { dock.title = $0 }
+                            .modifier(DockFade(dock: dock, from: 0.15, to: 0.6))
+                    } else if let title, !largeTitle { Text(title).font(live ? .largeTitle.weight(.bold) : .title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7) }
                     Spacer(minLength: live ? 170 : 0)
                 }
                 .opacity(open ? 0 : 1)
                 .allowsHitTesting(!open)
 
                 capsule
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { dock?.measured(capsule: $0, open: open) }
             }
             .frame(height: Self.barH)
             if let title, largeTitle {
@@ -3132,7 +3144,7 @@ struct TopBar: ViewModifier {
     /// الكبسولة تتمدد/ترجع بحركة ناعمة (بس الشريط اللي فوق يتحرك، مو الصفحة)
     private func toggle() {
         if open { focused = false; text = ""; query = "" }
-        withAnimation(.calm(.spring(duration: 0.49, bounce: 0.12))) { open.toggle() }
+        withAnimation(.calm(.spring(duration: 0.49, bounce: 0.12))) { open.toggle(); dock?.search = open }
     }
 
     /// ينتظر 200ms من آخر حرف وبعدها يعطي الصفحة النص — المسح فوري

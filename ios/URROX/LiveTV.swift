@@ -250,6 +250,113 @@ private struct LiveActions: View {
     }
 }
 
+// MARK: - زر التصنيفات: يطير من مكانه لمكان عنوان «المباشر» ويثبت
+
+/// حالة الزر: كلها محسوبة من مكان التمرير (بدون حركات تشتغل لحالها) — ترجع بنفس الطريق من أي نقطة.
+/// تقراها ثلاث قطع صغيرة بس (الزر، وعنوان الصفحة، وعنوان القسم): الصفحة والقائمة ما تنرسم مع التمرير
+@Observable final class LiveDock {
+    static let list = "liveList"
+    struct Source: Equatable, Sendable { var y: CGFloat = 0, x: CGFloat = 0, size: CGSize = .zero }
+    /// كم تمررت الصفحة
+    var y: CGFloat = 0
+    /// مكان الزر بالصفحة: [y] من أول المحتوى، [x] على الشاشة
+    var source = Source()
+    /// أعلى الصفحة على الشاشة
+    var top: CGFloat = 0
+    /// كبسولة الأزرار اللي بالجهة الثانية، وعنوان «المباشر» (على الشاشة)
+    var capsule = CGRect.zero
+    var title = CGRect.zero
+    /// البحث مفتوح: الكبسولة تتمدد على مكان الزر
+    var search = false
+    var browsing = false
+
+    /// يبطى قريب من مكانه: سرعته أول الطريق = سرعة إصبعك بالضبط (ما فيه نتشة وهو يترك مكانه)، وآخره صفر
+    private static let slow: CGFloat = 1.4
+    private var gap: CGFloat { source.y + top - capsule.midY }
+    /// طول الطريق لفوق
+    private var rise: CGFloat { min(150, max(60, gap)) }
+    var ready: Bool { source.size.width > 0 && capsule.width > 0 && title.width > 0 }
+    /// ٠ = مكانه بالصفحة، ١ = ثابت فوق
+    var progress: CGFloat { ready ? min(1, max(0, (y - (gap - rise)) / (rise * Self.slow))) : 0 }
+    /// بعدها الزر ثابت (الزيادة: لو تغير مقاس شي وهو ثابت)
+    var last: CGFloat { ready ? gap - rise + rise * Self.slow + 200 : .greatestFiniteMagnitude }
+
+    /// الكبسولة وهي مسكرة بس (البحث يمددها، والرجعة تمر بمقاسات بالنص)
+    func measured(capsule f: CGRect, open: Bool) {
+        guard !open, f.width > 0, capsule.width == 0 || f.width < capsule.width * 1.12 else { return }
+        if f != capsule { capsule = f }
+    }
+    func restAnchor(height: CGFloat) -> CGFloat { ready && height > 0 ? min(0.45, (capsule.midY + 160) / height) : 0.28 }
+
+    /// مكان الزر ومقاسه على الشاشة
+    func frame(rtl: Bool, still: Bool) -> CGRect {
+        let p = progress, s = source.size
+        let room = rtl ? title.maxX - capsule.maxX - 8 : capsule.minX - title.minX - 8
+        // عرض الكبسولة المقابلة، وما يصغر عن محتواه
+        let w1 = min(max(capsule.width, s.width), max(room, s.width)), h1 = capsule.height
+        let x1 = rtl ? title.maxX - w1 / 2 : title.minX + w1 / 2
+        let y0 = source.y - y + top
+        if still { return p < 0.5 ? Self.rect(source.x, y0, s.width, s.height) : Self.rect(x1, capsule.midY, w1, h1) }
+        guard p > 0 else { return Self.rect(source.x, y0, s.width, s.height) }
+        // العرضي يسبق العمودي = مسار مقوس، ويبعد عن الكبسولة قبل ما يوصل لها
+        let e = Self.smooth(p / 0.8), g = Self.smooth(p)
+        return Self.rect(source.x + (x1 - source.x) * e, capsule.midY + rise * pow(1 - p, Self.slow), s.width + (w1 - s.width) * g, s.height + (h1 - s.height) * g)
+    }
+    static func smooth(_ v: CGFloat) -> CGFloat { let t = min(1, max(0, v)); return t * t * (3 - 2 * t) }
+    private static func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x - w / 2, y: y - h / 2, width: w, height: h) }
+}
+
+/// يختفي مع تقدم الزر (يقرا التقدم لحاله)
+struct DockFade: ViewModifier {
+    let dock: LiveDock
+    let from: CGFloat, to: CGFloat
+    func body(content: Content) -> some View {
+        let o = 1 - LiveDock.smooth((dock.progress - from) / (to - from))
+        content.opacity(o).accessibilityHidden(o < 0.5)
+    }
+}
+
+/// الزر نفسه: واحد طول الوقت (بالصفحة، وبالطريق، وفوق)
+struct LiveCategoryButton: View {
+    let dock: LiveDock
+    let visible: Bool
+    @Environment(\.layoutDirection) private var dir
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    static var label: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "square.grid.2x2").font(.subheadline.weight(.medium))
+            Text("التصنيفات").font(.subheadline.weight(.semibold))
+        }
+        .foregroundStyle(.white).fixedSize()
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let o = g.frame(in: .global).origin, p = dock.progress
+            let f = dock.frame(rtl: dir == .rightToLeft, still: still)
+            let show = visible && dock.ready
+            // البحث مفتوح: اللي فوق يختفي مع العنوان، واللي بمكانه بالصفحة يبقى. تقليل الحركة: يتلاشى بين المكانين
+            let alpha = (dock.search ? 1 - LiveDock.smooth(p) : 1) * (still ? abs(2 * p - 1) : 1)
+            Button { dock.browsing = true } label: {
+                Self.label.environment(\.layoutDirection, dir)
+                    .scaleEffect(1 + 0.06 * (still ? 0 : LiveDock.smooth(p)))
+                    .frame(width: max(f.width, 1), height: max(f.height, 1))
+            }
+            .buttonStyle(GlassPress(radius: max(f.height, 1) / 2))
+            .touch44()
+            .position(x: f.midX - o.x, y: f.midY - o.y)
+            .opacity(show ? alpha : 0)
+            .allowsHitTesting(show && alpha > 0.5)
+            .accessibilityHidden(!show || alpha <= 0.5)
+        }
+        .environment(\.layoutDirection, .leftToRight)          // الحساب بإحداثيات الشاشة الفعلية
+        .environment(\.colorScheme, .dark)
+        .ignoresSafeArea()
+        .animation(.calm(.smooth(duration: 0.3)), value: visible)
+    }
+}
+
 // MARK: - الصفحة الأولى
 
 struct LiveHome: View {
@@ -275,7 +382,8 @@ struct LiveHome: View {
     @State private var last: Channel?
     @State private var names: [String: String] = [:]
     @State private var showFavs = false
-    @State private var browsing = false
+    /// زر التصنيفات (طبقة فوق الصفحة: LiveCategoryButton)
+    let dock: LiveDock
     @State private var fade = 1.0
     /// نزلت تحت الإعلان: ضباب ورا العنوان والأزرار
     @State private var past = false
@@ -301,7 +409,8 @@ struct LiveHome: View {
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .task(id: shelfKey) { loadShelves() }
         .task(id: rowsKey) { await loadRows() }
-        .sheet(isPresented: $browsing) {
+        .onChange(of: searching) { _, _ in dock.y = 0 }          // قائمة القنوات تنبني من جديد = من أولها
+        .sheet(isPresented: Bindable(dock).browsing) {
             LiveCategorySheet(cats: model.liveCats.uniqued(), selected: cat, counts: counts, logos: logos,
                               total: model.channels.count, favs: favs.count) { cat = $0 }
         }
@@ -383,8 +492,12 @@ struct LiveHome: View {
                     }
                     if rowsCat != nil, rows.isEmpty { empty }
                 }
+                .coordinateSpace(.named(LiveDock.list))
                 .padding(.bottom, 100)
             }
+            // (بعد ما يثبت الزر ما فيه تحديث: القائمة تتمرر لحالها)
+            .onScrollGeometryChange(for: CGFloat.self, of: { [dock] in min($0.contentOffset.y, dock.last) }) { _, v in dock.y = v }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dock.top = $0 }
             .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > PhoneHomeTV.screenW * 0.62 }) { _, v in
                 withAnimation(.calm(.smooth(duration: 0.3))) { past = v }
             }
@@ -398,7 +511,8 @@ struct LiveHome: View {
             // تصنيف جديد وأنت نازل: من أول قنواته
             .onChange(of: rowsCat) { old, _ in
                 guard old != nil, past else { return }
-                proxy.scrollTo("air", anchor: UnitPoint(x: 0.5, y: 0.16))
+                // العنوان وزر التصنيفات بمكانهم بالصفحة (فوق شوي = الزر بنص الطريق)
+                proxy.scrollTo("air", anchor: UnitPoint(x: 0.5, y: dock.restAnchor(height: PhoneHomeTV.screenH)))
             }
         }
     }
@@ -467,17 +581,15 @@ struct LiveHome: View {
         HStack(spacing: 12) {
             Text(verbatim: title).font(.title2.weight(.bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
                 .contentTransition(.opacity).accessibilityAddTraits(.isHeader)
+                .modifier(DockFade(dock: dock, from: 0.05, to: 0.42))          // الزر يمر من فوقه
             Spacer(minLength: 0)
-            Button { browsing = true } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "square.grid.2x2").font(.subheadline.weight(.medium))
-                    Text("التصنيفات").font(.subheadline.weight(.semibold))
-                }
-                .foregroundStyle(.white).fixedSize()
-                .padding(.horizontal, 14).frame(height: 36)
-            }
-            .buttonStyle(GlassPress(radius: 18))
-            .touch44(keep: 36)
+            // مكان الزر ومقاسه بس (نفس محتواه مخفي) — الزر نفسه بطبقة فوق الصفحة
+            LiveCategoryButton.label.padding(.horizontal, 14).frame(height: 36).hidden()
+                .onGeometryChange(for: LiveDock.Source.self) {
+                    LiveDock.Source(y: $0.frame(in: .named(LiveDock.list)).midY, x: $0.frame(in: .global).midX, size: $0.size)
+                } action: { dock.source = $0 }
+                .touch44(keep: 36)
+                .accessibilityHidden(true)
             .accessibilityIdentifier("liveCats")
         }
         .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 8)
