@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - المباشر (الآيفون): الصفحة الأولى وصفحة القناة — على الصورة المعتمدة
 // كل شي هنا من القوائم والدليل المحملين: ما فيه ولا اتصال بث للمعاينة (الاشتراك اتصال واحد)
 
-/// نوع القناة من تصنيفها واسمها: يحدد خلفية الواجهة ولون الإضاءة
+/// نوع القناة من تصنيفها واسمها: يحدد لون إضاءة صفحتها
 enum LiveKind: String {
     case sports, news, movies, docs, kids, shows
 
@@ -16,7 +16,7 @@ enum LiveKind: String {
         (.shows, ["entertain", "general", "drama", "series", "variety", "music", "mbc", "rotana", "منوع", "ترفيه", "عامة", "مسلسل", "دراما", "موسيق", "روتانا"]),
     ]
 
-    /// التصنيف أول (أدق)، وبعده الاسم. nil = ما عرفنا (الخلفية من شعار القناة)
+    /// التصنيف أول (أدق)، وبعده الاسم. nil = ما عرفنا
     static func of(_ ch: Channel, category: String?) -> LiveKind? {
         for text in [category ?? "", ch.name].map({ $0.lowercased() }) where !text.isEmpty {
             if let k = words.first(where: { $0.1.contains { text.contains($0) } })?.0 { return k }
@@ -24,7 +24,6 @@ enum LiveKind: String {
         return nil
     }
 
-    var art: String { "live-\(rawValue)" }
     var glow: Color {
         switch self {
         case .sports: Color(red: 0.04, green: 0.17, blue: 0.52)
@@ -385,8 +384,10 @@ struct LiveHome: View {
     /// زر التصنيفات (طبقة فوق الصفحة: LiveCategoryButton)
     let dock: LiveDock
     @State private var fade = 1.0
-    /// نزلت تحت الإعلان: ضباب ورا العنوان والأزرار
+    /// نزلت تحت الإعلان
     @State private var past = false
+    /// الكتابة وصلت تحت الشريط (الإعلان قصير: من أول التمرير)
+    @State private var under = false
     @State private var taps = 0
     @Namespace private var ns
 
@@ -475,11 +476,12 @@ struct LiveHome: View {
     // MARK: العرض
 
     private var home: some View {
-        ScrollViewReader { proxy in
+        let edge = LiveHero.height * 0.62
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if let ch = last ?? rows.first {
-                        LiveHero(ch: ch, category: names[ch.categoryId], on: isOn(ch)) { start(ch, $0) }
+                        LiveHero(ch: ch, on: isOn(ch)) { start(ch, $0) }
                     } else {
                         Color.clear.frame(height: 150)
                     }
@@ -498,14 +500,15 @@ struct LiveHome: View {
             // (بعد ما يثبت الزر ما فيه تحديث: القائمة تتمرر لحالها)
             .onScrollGeometryChange(for: CGFloat.self, of: { [dock] in min($0.contentOffset.y, dock.last) }) { _, v in dock.y = v }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dock.top = $0 }
-            .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > PhoneHomeTV.screenW * 0.62 }) { _, v in
-                withAnimation(.calm(.smooth(duration: 0.3))) { past = v }
+            .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > edge }) { _, v in past = v }
+            .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > 10 }) { _, v in
+                withAnimation(.calm(.smooth(duration: 0.3))) { under = v }
             }
             .overlay(alignment: .top) {
                 LinearGradient(stops: [.init(color: .black.opacity(0.96), location: 0), .init(color: .black.opacity(0.9), location: 0.7), .init(color: .clear, location: 1)],
                                startPoint: .top, endPoint: .bottom)
                     .frame(height: PhoneHomeTV.topInset + TopBar.barH + 34)
-                    .opacity(past ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+                    .opacity(under ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
             }
             .ignoresSafeArea(.container, edges: .top)          // الإعلان يبدأ من ورا الساعة
             // تصنيف جديد وأنت نازل: من أول قنواته
@@ -622,86 +625,408 @@ struct LiveHome: View {
 
 // MARK: الإعلان
 
+/// هوية القناة من شعارها: لونين غامقين للإضاءة، والشعار لحاله (بدون مربع ولا خلفية).
+/// تنحسب مرة بالخلفية لكل شعار: الألوان تنحفظ بالجهاز، والشعار بالذاكرة. ولا شي ينحسب مع الرسم أو التمرير
+enum LiveBrand {
+    struct Look: Equatable, Sendable {
+        /// a ورا الشعار، b خفيف بالجهة الثانية
+        let a: SIMD3<Double>, b: SIMD3<Double>
+        static let neutral = Look(a: SIMD3(0.13, 0.13, 0.14), b: SIMD3(0.09, 0.09, 0.1))
+    }
+    final class Mark: @unchecked Sendable {
+        let img: UIImage?
+        /// صورة معبية بدون شفافية ولا خلفية تنشال (زواياها تتدور بس)
+        let opaque: Bool
+        let look: Look
+        init(img: UIImage?, opaque: Bool, look: Look) { self.img = img; self.opaque = opaque; self.look = look }
+    }
+
+    private static let store = "liveBrand1"
+    @MainActor private static let marks: NSCache<NSString, Mark> = { let c = NSCache<NSString, Mark>(); c.countLimit = 16; return c }()
+    @MainActor private static var looks: [String: [Double]] = (UserDefaults.standard.dictionary(forKey: store) as? [String: [Double]]) ?? [:]
+    /// بصمة الرابط (روابط الشعارات فيها عنوان السيرفر: ما تنحفظ)
+    private static func key(_ icon: String) -> String { Guide.fileName(icon) }
+
+    @MainActor static func mark(_ icon: String) -> Mark? { icon.isEmpty ? nil : marks.object(forKey: icon as NSString) }
+    /// اللون المحفوظ (من أول رسمة بعد فتح التطبيق). nil = قناة جديدة علينا
+    @MainActor static func look(_ icon: String) -> Look? {
+        guard !icon.isEmpty else { return .neutral }
+        if let m = mark(icon) { return m.look }
+        guard let v = looks[key(icon)], v.count == 6 else { return nil }
+        return Look(a: SIMD3(v[0], v[1], v[2]), b: SIMD3(v[3], v[4], v[5]))
+    }
+
+    /// nil = الشعار ما تحمل
+    @MainActor static func load(_ icon: String, alts: [String]) async -> Mark? {
+        if let m = mark(icon) { return m }
+        var raw: UIImage?
+        for s in [icon] + alts where !ImageStore.shared.isBroken(s) {
+            guard let u = CachedImage.imageURL(s) else { continue }
+            raw = await ImageStore.shared.load(u, px: CGFloat(side))
+            if raw != nil || Task.isCancelled { break }
+        }
+        guard let img = raw else { return nil }
+        let m = await Task.detached(priority: .userInitiated) { read(img) }.value
+        guard let m else { return nil }
+        marks.setObject(m, forKey: icon as NSString)
+        let v = [m.look.a.x, m.look.a.y, m.look.a.z, m.look.b.x, m.look.b.y, m.look.b.z], k = key(icon)
+        if looks[k] != v {
+            if looks.count > 300 { looks = [:] }
+            looks[k] = v
+            UserDefaults.standard.set(looks, forKey: store)
+        }
+        return m
+    }
+
+    // MARK: القراءة
+
+    private static let side = 480
+    /// الجيران (نقطتين حول البكسل)
+    private static let ring: [(Int, Int)] = [(-2, 0), (-1, -1), (-1, 0), (-1, 1), (0, -2), (0, -1), (0, 1), (0, 2), (1, -1), (1, 0), (1, 1), (2, 0)]
+
+    nonisolated private static func read(_ img: UIImage) -> Mark? {
+        guard let cg = img.cgImage, cg.width > 4, cg.height > 4 else { return nil }
+        let k = min(1, Double(side) / Double(max(cg.width, cg.height)))
+        let w = max(5, Int(Double(cg.width) * k)), h = max(5, Int(Double(cg.height) * k)), n = w * h
+        var px = [UInt8](repeating: 0, count: n * 4)
+        let drawn = px.withUnsafeMutableBytes { raw -> Bool in
+            guard let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.interpolationQuality = .high
+            c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h)); return true
+        }
+        guard drawn else { return nil }
+        var rgb = [SIMD3<Float>](repeating: .zero, count: n), al = [Float](repeating: 0, count: n)
+        for i in 0..<n {
+            let a = Float(px[i * 4 + 3]) / 255
+            al[i] = a
+            guard a > 0 else { continue }
+            let c = SIMD3<Float>(Float(px[i * 4]), Float(px[i * 4 + 1]), Float(px[i * 4 + 2])) / a
+            rgb[i] = c.clamped(lowerBound: SIMD3(repeating: 0), upperBound: SIMD3(repeating: 255))
+        }
+
+        // ١) خلفية بلون واحد (الأبيض غالبا): تنشال من الأطراف للداخل
+        let corners = [w + 1, 2 * w - 2, (h - 2) * w + 1, (h - 1) * w - 2]
+        let bg = rgb[corners[0]]
+        let plain = corners.allSatisfy { al[$0] > 0.96 && gap(rgb[$0], bg) < 20 }
+        if plain { cutout(&rgb, &al, bg, w, h) }
+
+        // ٢) الألوان: من الشعار نفسه، ومن خلفيته لو كانت ملونة (CNN على أحمر)
+        let look = colors(rgb, al, ground: plain && sat(bg) >= 0.25 && bg.max() > 38 ? bg : nil)
+
+        // ٣) شعار أسود أو كحلي أو بنفسجي غامق: ما يبان على الأسود = يتفتح
+        let empty = al.reduce(into: 0) { t, a in if a < 0.5 { t += 1 } }
+        let seeThrough = Double(empty) > Double(n) * 0.03
+        if seeThrough { lighten(&rgb, al, w, h) }
+
+        // ٤) نقص الفراغ
+        var x0 = w, y0 = h, x1 = -1, y1 = -1
+        for y in 0..<h { for x in 0..<w where al[y * w + x] > 0.1 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) } }
+        guard x1 - x0 >= 4, y1 - y0 >= 2 else { return Mark(img: nil, opaque: false, look: look) }          // أبيض على أبيض: ما بقى شي
+        let cw = x1 - x0 + 1, ch = y1 - y0 + 1
+        var out = [UInt8](repeating: 0, count: cw * ch * 4)
+        for y in 0..<ch { for x in 0..<cw {
+            let i = (y + y0) * w + x + x0, o = (y * cw + x) * 4, a = al[i], c = rgb[i] * a
+            out[o] = byte(c.x); out[o + 1] = byte(c.y); out[o + 2] = byte(c.z); out[o + 3] = byte(a * 255)
+        } }
+        let made = out.withUnsafeMutableBytes { raw -> CGImage? in
+            CGContext(data: raw.baseAddress, width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: cw * 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        return Mark(img: made.map { UIImage(cgImage: $0) }, opaque: !seeThrough, look: look)
+    }
+
+    nonisolated private static func byte(_ v: Float) -> UInt8 { UInt8(max(0, min(255, v.rounded()))) }
+    nonisolated private static func gap(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float { max(abs(a.x - b.x), max(abs(a.y - b.y), abs(a.z - b.z))) }
+    nonisolated private static func sat(_ c: SIMD3<Float>) -> Float { let m = c.max(); return m > 0 ? (m - c.min()) / m : 0 }
+    nonisolated private static func luma(_ c: SIMD3<Float>) -> Float { (0.299 * c.x + 0.587 * c.y + 0.114 * c.z) / 255 }
+
+    /// القطع المتصلة: رقم لكل قطعة (٠ = برا)
+    nonisolated private static func label(_ on: [Bool], _ w: Int, _ h: Int, diagonal: Bool) -> (lab: [Int32], count: Int) {
+        var lab = [Int32](repeating: 0, count: on.count), stack: [Int] = [], c: Int32 = 0
+        let near: [(Int, Int)] = diagonal ? [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)] : [(-1, 0), (0, -1), (0, 1), (1, 0)]
+        for s in 0..<on.count where on[s] && lab[s] == 0 {
+            c += 1; lab[s] = c; stack.append(s)
+            while let i = stack.popLast() {
+                let y = i / w, x = i % w
+                for (dy, dx) in near {
+                    let yy = y + dy, xx = x + dx
+                    guard yy >= 0, yy < h, xx >= 0, xx < w else { continue }
+                    let j = yy * w + xx
+                    if on[j], lab[j] == 0 { lab[j] = c; stack.append(j) }
+                }
+            }
+        }
+        return (lab, Int(c))
+    }
+
+    nonisolated private static func cutout(_ rgb: inout [SIMD3<Float>], _ al: inout [Float], _ bg: SIMD3<Float>, _ w: Int, _ h: Int) {
+        let n = w * h
+        let d = rgb.map { gap($0, bg) }
+        let (lab, count) = label(d.map { $0 <= 26 }, w, h, diagonal: false)
+        var edge = [Bool](repeating: false, count: count + 1)
+        for x in 0..<w { edge[Int(lab[x])] = true; edge[Int(lab[(h - 1) * w + x])] = true }
+        for y in 0..<h { edge[Int(lab[y * w])] = true; edge[Int(lab[y * w + w - 1])] = true }
+        edge[0] = false
+        var gone = lab.map { edge[Int($0)] }
+        // الفراغات المقفلة بلون الخلفية: داخل حرف (ه، o) تنشال، وكتابة داخل مربع ملون تبقى
+        let (ink, inks) = label(gone.map { !$0 }, w, h, diagonal: true)
+        var area = [Int](repeating: 0, count: count + 1), home = [Int32](repeating: 0, count: count + 1)
+        for i in 0..<n where lab[i] > 0 && !gone[i] { area[Int(lab[i])] += 1; home[Int(lab[i])] = ink[i] }
+        var solid = [Int](repeating: 0, count: inks + 1), full = solid, holes = solid, tone = [Float](repeating: 0, count: inks + 1)
+        var bx0 = [Int](repeating: w, count: inks + 1), bx1 = [Int](repeating: -1, count: inks + 1), by0 = [Int](repeating: h, count: inks + 1), by1 = [Int](repeating: -1, count: inks + 1)
+        for i in 0..<n where ink[i] > 0 {
+            let c = Int(ink[i]), y = i / w, x = i % w
+            bx0[c] = min(bx0[c], x); bx1[c] = max(bx1[c], x); by0[c] = min(by0[c], y); by1[c] = max(by1[c], y)
+            full[c] += 1
+            if lab[i] == 0 || area[Int(lab[i])] < 6 { solid[c] += 1; tone[c] += sat(rgb[i]) }
+        }
+        for k in 1..<max(count + 1, 1) where area[k] >= 6 { holes[Int(home[k])] += 1 }
+        for i in 0..<n where lab[i] > 0 && !gone[i] && area[Int(lab[i])] >= 6 {
+            let c = Int(home[Int(lab[i])]), box = (bx1[c] - bx0[c] + 1) * (by1[c] - by0[c] + 1)
+            let words = holes[c] >= 3 && Double(full[c]) >= Double(box) * 0.7
+            let plate = Double(solid[c]) >= Double(box) * 0.68 && tone[c] / Float(max(solid[c], 1)) >= 0.3
+            if !words, !plate { gone[i] = true }
+        }
+        // الحواف: نشيل منها لون الخلفية (بدون هالة بيضاء)
+        for i in 0..<n where !gone[i] {
+            let y = i / w, x = i % w
+            guard ring.contains(where: { let yy = y + $0.0, xx = x + $0.1; return yy >= 0 && yy < h && xx >= 0 && xx < w && gone[yy * w + xx] }) else { continue }
+            var m: Float = 1
+            for yy in max(0, y - 2)...min(h - 1, y + 2) { for xx in max(0, x - 2)...min(w - 1, x + 2) where !gone[yy * w + xx] { m = max(m, d[yy * w + xx]) } }
+            let a = min(1, d[i] / m)
+            al[i] = a
+            if a > 0.05 { rgb[i] = (bg + (rgb[i] - bg) / a).clamped(lowerBound: SIMD3(repeating: 0), upperBound: SIMD3(repeating: 255)) }
+        }
+        for i in 0..<n where gone[i] { al[i] = 0 }
+    }
+
+    nonisolated private static func lighten(_ rgb: inout [SIMD3<Float>], _ al: [Float], _ w: Int, _ h: Int) {
+        let (lab, count) = label(al.map { $0 > 0.235 }, w, h, diagonal: true)
+        guard count > 0 else { return }
+        var size = [Float](repeating: 0, count: count + 1), sum = size, light = size
+        for i in 0..<lab.count where lab[i] > 0 {
+            let c = Int(lab[i]), l = luma(rgb[i])
+            size[c] += 1; sum[c] += l
+            if l > 0.72 { light[c] += 1 }
+        }
+        // قطعة غامقة وما فيها أبيض (كتابة بيضاء داخل مربع أسود تبقى مثل ما هي)
+        let flip = (0...count).map { c -> Bool in
+            guard c > 0, size[c] > 0 else { return false }
+            return light[c] / size[c] < 0.04 && sum[c] / size[c] < 0.3
+        }
+        guard flip.contains(true) else { return }
+        for i in 0..<lab.count where al[i] > 0 {
+            var on = flip[Int(lab[i])]
+            if lab[i] == 0 {
+                let y = i / w, x = i % w
+                on = ring.contains { let yy = y + $0.0, xx = x + $0.1; return yy >= 0 && yy < h && xx >= 0 && xx < w && flip[Int(lab[yy * w + xx])] }
+            }
+            guard on else { continue }
+            let c = rgb[i], m = c.max(), v = m / 255
+            let gray: Float = m < 40 ? 1 : max(0, min(1, (0.42 - sat(c)) / 0.2))
+            let white = SIMD3<Float>(repeating: 255 * (1 - 0.35 * v))
+            let up = c * (m > 0 ? max(v, 0.8) * 255 / m : 1), mid = SIMD3<Float>(repeating: (up.x + up.y + up.z) / 3)
+            let col = mid + (up - mid) * 0.62
+            rgb[i] = (white * gray + col * (1 - gray)).clamped(lowerBound: SIMD3(repeating: 0), upperBound: SIMD3(repeating: 255))
+        }
+    }
+
+    /// أقوى لونين بالشعار (غامقين: الكتابة البيضاء تبقى واضحة). ما فيه لون = رمادي غامق
+    nonisolated private static func colors(_ rgb: [SIMD3<Float>], _ al: [Float], ground: SIMD3<Float>?) -> Look {
+        var hist = [Double](repeating: 0, count: 24), acc = [SIMD3<Double>](repeating: .zero, count: 24), seen = 0
+        for i in stride(from: 0, to: rgb.count, by: 7) {
+            let c: SIMD3<Float>
+            if al[i] > 0.16 { c = rgb[i] } else if let ground { c = ground } else { continue }
+            seen += 1
+            let p = SIMD3<Double>(Double(c.x), Double(c.y), Double(c.z)) / 255, t = hsv(p)
+            guard t.y >= 0.22, t.z >= 0.12 else { continue }
+            let k = Int(t.x * 24) % 24, q = t.y * max(t.z, 0.35)
+            hist[k] += q; acc[k] += p * q
+        }
+        guard seen > 0, hist.reduce(0, +) / Double(seen) > 0.02 else { return .neutral }
+        let soft = (0..<24).map { hist[$0] + 0.5 * hist[($0 + 23) % 24] + 0.5 * hist[($0 + 1) % 24] }
+        func pick(_ k: Int) -> SIMD3<Double> {
+            let ks = [(k + 23) % 24, k, (k + 1) % 24]
+            let s = ks.reduce(SIMD3<Double>.zero) { $0 + acc[$1] }, q = ks.reduce(0.0) { $0 + hist[$1] }
+            return hsv(s / max(q, 0.000001))
+        }
+        let i = soft.indices.max { soft[$0] < soft[$1] } ?? 0
+        let j = soft.indices.filter { min(($0 - i + 24) % 24, (i - $0 + 24) % 24) >= 3 }.max { soft[$0] < soft[$1] } ?? i
+        let a = pick(i)
+        let b = soft[j] >= 0.18 * soft[i] && j != i ? pick(j) : SIMD3(((a.x + 0.045).truncatingRemainder(dividingBy: 1)), a.y, a.z)
+        return Look(a: tone(a, 0.085), b: tone(b, 0.05))
+    }
+
+    /// نفس اللون بإضاءة ثابتة لكل القنوات (الأصفر والأزرق بنفس الهدوء)
+    nonisolated private static func tone(_ c: SIMD3<Double>, _ limit: Double) -> SIMD3<Double> {
+        let h = c.x > 0.1 && c.x < 0.2 ? 0.1 : c.x, s = min(max(c.y, 0.45), 0.82)          // الأصفر الغامق يطلع زيتي: ذهبي أحسن
+        var v = 0.75, out = rgbOf(h, s, v)
+        while v > 0.12, 0.2126 * pow(out.x, 2.2) + 0.7152 * pow(out.y, 2.2) + 0.0722 * pow(out.z, 2.2) > limit { v -= 0.02; out = rgbOf(h, s, v) }
+        return out
+    }
+
+    nonisolated private static func hsv(_ c: SIMD3<Double>) -> SIMD3<Double> {
+        let mx = c.max(), d = mx - c.min()
+        guard mx > 0, d > 0 else { return SIMD3(0, 0, mx) }
+        var h = mx == c.x ? (c.y - c.z) / d : mx == c.y ? 2 + (c.z - c.x) / d : 4 + (c.x - c.y) / d
+        h /= 6; if h < 0 { h += 1 }
+        return SIMD3(h, d / mx, mx)
+    }
+    nonisolated private static func rgbOf(_ h: Double, _ s: Double, _ v: Double) -> SIMD3<Double> {
+        func f(_ n: Double) -> Double { let k = (n + h * 6).truncatingRemainder(dividingBy: 6); return v - v * s * max(0, min(k, min(4 - k, 1))) }
+        return SIMD3(f(5), f(3), f(1))
+    }
+}
+
+/// الإعلان: إضاءة من ألوان القناة، معلوماتها بأول السطر، وشعارها كبير بآخره
 private struct LiveHero: View {
     let ch: Channel
-    let category: String?
     /// شغالة الحين (مصغرة)؟ = «متابعة» تكبرها بدون إعادة اتصال
     let on: Bool
     let play: (CGRect?) -> Void
     @State private var box = FrameBox()
+    @State private var look: LiveBrand.Look
+    /// الشعار الجاهز، ولأي رابط
+    @State private var mark: LiveBrand.Mark?
+    @State private var icon: String
+    /// ما تحمل أو ما فيه: الاسم ياخذ العرض كله
+    @State private var bare = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    init(ch: Channel, on: Bool, play: @escaping (CGRect?) -> Void) {
+        self.ch = ch; self.on = on; self.play = play
+        _look = State(initialValue: LiveBrand.look(ch.icon) ?? .neutral)
+        _mark = State(initialValue: LiveBrand.mark(ch.icon))
+        _icon = State(initialValue: ch.icon)
+    }
+
+    /// ٧٠٪ من العرض (كان ١٠٠٪)، وما يقل عن اللي تحتاجه الكتابة تحت الشريط
+    static var height: CGFloat { max(PhoneHomeTV.screenW * 0.7, PhoneHomeTV.topInset + TopBar.barH + 8 + 162) }
 
     var body: some View {
-        let W = PhoneHomeTV.screenW, H = W * 1.0
-        ZStack(alignment: .bottom) {
-            LiveArt(ch: ch, kind: LiveKind.of(ch, category: category))
-                .id(ch.id).transition(.opacity)
-                .frame(width: W, height: H)
-                // سحبت لتحت: الصورة تكبر وتعبي الفراغ
+        let W = PhoneHomeTV.screenW, H = Self.height
+        HStack(alignment: .center, spacing: 16) {
+            ZStack(alignment: .bottomLeading) {
+                info.id(ch.id).transition(.opacity)
+            }
+            .frame(maxWidth: .infinity, alignment: .bottomLeading)
+            if !ch.icon.isEmpty, !bare { logo(W * 0.3) }
+        }
+        .padding(.horizontal, 16).padding(.bottom, 6)
+        .frame(width: W)
+        .frame(minHeight: H, alignment: .bottom)
+        .background {
+            LiveGlow(look: look, width: W)
+                // سحبت لتحت: الإضاءة تكبر وتعبي الفراغ
                 .visualEffect { c, g in
                     let y = max(0, g.frame(in: .scrollView(axis: .vertical)).minY)
                     return c.scaleEffect(1 + y / max(g.size.height, 1), anchor: .bottom)
                 }
-            TimelineView(.periodic(from: .now, by: 30)) { _ in text(LiveNowNext(ch).now) }
-                .padding(.horizontal, 16)
         }
-        .frame(width: W)
-        .frame(minHeight: H, alignment: .bottom)
-        .animation(.calm(.smooth(duration: 0.45)), value: ch.id)
+        .animation(.calm(.smooth(duration: 0.5)), value: ch.id)
+        .task(id: ch.icon) { await brand() }
     }
 
-    private func text(_ now: EpgItem?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+    private func brand() async {
+        let u = ch.icon
+        if bare { bare = false }
+        guard !u.isEmpty else { tint(.neutral); return }
+        if let l = LiveBrand.look(u) { tint(l) }
+        let m = await LiveBrand.load(u, alts: ch.alts ?? [])
+        guard !Task.isCancelled else { return }
+        tint(m?.look ?? LiveBrand.look(u) ?? .neutral)
+        guard let m, m.img != nil else { withAnimation(.calm(.smooth(duration: 0.3))) { bare = true }; return }
+        if mark !== m || icon != u { withAnimation(.calm(.smooth(duration: 0.5))) { mark = m; icon = u } }
+    }
+    private func tint(_ l: LiveBrand.Look) {
+        if l != look { withAnimation(.easeInOut(duration: 0.5)) { look = l } }
+    }
+
+    /// مكانه ثابت من أول رسمة: ما يتحرك شي لما يوصل الشعار
+    private func logo(_ w: CGFloat) -> some View {
+        ZStack {
+            if icon == ch.icon, let mark, let img = mark.img {
+                Image(uiImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: mark.opaque ? 10 : 0, style: .continuous))
+                    .id(icon)
+                    .transition(still ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .frame(width: w, height: 104)
+        .accessibilityHidden(true)
+    }
+
+    private var info: some View {
+        let t = Self.label(ch)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
                 LiveBadge()
-                if ch.icon.isEmpty {
-                    Text(verbatim: ch.title).font(.subheadline.weight(.bold)).lineLimit(1)
-                } else {
-                    Poster(url: ch.icon, radius: 0, contentMode: .fit, placeholder: false, fallbacks: ch.alts ?? [], align: .leading).frame(width: 54, height: 24)
-                    if now != nil { Text(verbatim: ch.title).font(.subheadline.weight(.bold)).lineLimit(1) }
+                if let q = t.quality {
+                    Text(verbatim: q).font(.caption.weight(.bold)).lineLimit(1).fixedSize()
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
-                ChannelBadges(ch: ch)
             }
-            Text(verbatim: now?.title ?? ch.title).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.65)
-                .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 14) {
-                Button { play(box.rect) } label: {
-                    Label(on ? String(localized: "متابعة") : String(localized: "شاهد الآن"), systemImage: "play.fill")
-                        .font(.headline).foregroundStyle(.black).lineLimit(1).fixedSize()
-                        .padding(.horizontal, 22).frame(height: 46)
-                        .background(.white, in: Capsule()).contentShape(Capsule())
+            .padding(.bottom, 8)
+            TimelineView(.periodic(from: .now, by: 30)) { _ in
+                let now = LiveNowNext(ch).now
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: t.name).font(.title.weight(.bold)).lineLimit(now == nil ? 2 : 1).minimumScaleFactor(0.6)
+                        .accessibilityAddTraits(.isHeader)
+                    if let now {
+                        Text(verbatim: now.title + " · " + LiveNowNext.remaining(now.end)).font(.footnote).foregroundStyle(.white.opacity(0.72)).lineLimit(1)
+                    }
                 }
-                .buttonStyle(PressCard(scale: 0.95))
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
-                .accessibilityIdentifier("liveWatch")
-                if let now {
-                    LiveBar(program: now, height: 4)
-                    Text(LiveNowNext.remaining(now.end)).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.85)).lineLimit(1).fixedSize()
-                } else { Spacer(minLength: 0) }
             }
-            .padding(.top, 4)
+            Button { play(box.rect) } label: {
+                Label(on ? String(localized: "متابعة") : String(localized: "شاهد الآن"), systemImage: "play.fill")
+                    .font(.headline).foregroundStyle(.black).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 20).frame(height: 44)
+                    .background(.white, in: Capsule()).contentShape(Capsule())
+            }
+            .buttonStyle(PressCard(scale: 0.95))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
+            .accessibilityIdentifier("liveWatch")
+            .padding(.top, 14)
         }
         .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.35), radius: 6, y: 1)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// الاسم والجودة بدون «احتياطي». القناة ما انطابقت = من اسم السيرفر (BEIN_SPORT_1_HD_Backup_1 ← BEIN SPORT 1)
+    private static func label(_ ch: Channel) -> (name: String, quality: String?) {
+        if let i = ch.info { return (ch.title, i.quality) }
+        var s = ch.name.replacingOccurrences(of: "_", with: " ")
+        s = s.replacingOccurrences(of: #"(?i)[\(\[]?(?<![a-z\p{Arabic}])(backup|bckp|bkp|احتياطي|احتياط)\s*\d*[\)\]]?"#, with: " ", options: .regularExpression)
+        let rx = #"(?i)(?<![a-z0-9])(8k|4k|uhd|fhd|hd|sd|1080p|720p)(?![a-z0-9])"#
+        let q = s.range(of: rx, options: .regularExpression).map { s[$0].uppercased() }
+        s = s.replacingOccurrences(of: rx, with: " ", options: .regularExpression).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " -|·"))
+        return (s.isEmpty ? ch.name : s, q.map { ["UHD": "4K", "1080P": "FHD", "720P": "HD"][$0] ?? $0 })
     }
 }
 
-/// خلفية الإعلان: صورة نوع القناة (داخل التطبيق)، وإذا ما عرفنا نوعها شعارها مغبش — وتذوب للأسود
-private struct LiveArt: View {
-    let ch: Channel
-    let kind: LiveKind?
+/// إضاءة هادية ورا الشعار تذوب للأسود. الألوان طبقات ساده (تتحرك من لون للون بسلاسة) والتدرجات فوقها ثابتة
+private struct LiveGlow: View {
+    let look: LiveBrand.Look
+    let width: CGFloat
+    @Environment(\.layoutDirection) private var dir
+    private static func color(_ c: SIMD3<Double>) -> Color { Color(red: c.x, green: c.y, blue: c.z) }
     var body: some View {
+        // الشعار بآخر السطر: يمين بالإنجليزي، يسار بالعربي (التدرج ما ينعكس لحاله)
+        let rtl = dir == .rightToLeft, x = (16 + width * 0.15) / max(width, 1)
         ZStack {
-            Color.black
-            if let kind {
-                Color.clear.overlay { Image(kind.art).resizable().scaledToFill() }.clipped()
-            } else {
-                LinearGradient(colors: [Color(red: 0.07, green: 0.12, blue: 0.24), .black], startPoint: .top, endPoint: .bottom)
-                SoftBackdrop(url: ch.icon, fallbacks: ch.alts ?? []).opacity(0.6)
-            }
-            LinearGradient(stops: [.init(color: .black.opacity(0.42), location: 0), .init(color: .clear, location: 0.26), .init(color: .clear, location: 0.42),
-                                   .init(color: .black.opacity(0.72), location: 0.72), .init(color: .black, location: 0.93)], startPoint: .top, endPoint: .bottom)
+            Self.color(look.a)
+            RadialGradient(stops: [.init(color: .black.opacity(0), location: 0), .init(color: .black.opacity(0.38), location: 0.26),
+                                   .init(color: .black.opacity(0.74), location: 0.58), .init(color: .black.opacity(0.9), location: 1)],
+                           center: UnitPoint(x: rtl ? x : 1 - x, y: 0.68), startRadius: 0, endRadius: width * 0.95)
+            Self.color(look.b)
+                .mask(RadialGradient(colors: [.black.opacity(0.5), .clear], center: UnitPoint(x: rtl ? 1 : 0, y: 0), startRadius: 0, endRadius: width * 0.8))
+            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0), .init(color: .black.opacity(0.05), location: 0.5),
+                                   .init(color: .black.opacity(0.5), location: 0.8), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
         }
+        .environment(\.layoutDirection, .leftToRight)
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
@@ -863,6 +1188,8 @@ struct LiveChannelPage: View {
     @State private var reminderDenied = false
     /// إضاءة الخلفية بلون القناة
     @State private var glow: Color?
+    /// التبويبات واقفة تحت المشغل والمحتوى يمر من تحتها
+    @State private var stuck = false
     private var reminders: LiveReminders { LiveReminders.shared }
 
     /// القناة الحالية فعلا (لو قلبت بالسحب على الفيديو تتغير)
@@ -899,23 +1226,20 @@ struct LiveChannelPage: View {
         let sel = tab ?? (g.all.isEmpty && !pc.channels.isEmpty ? 1 : 0)
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                     header(ch)
-                    program(g, ch).padding(.top, 16)
-                    Picker("", selection: Binding(get: { sel }, set: { v in withAnimation(.calm(.smooth(duration: 0.25))) { tab = v } })) {
-                        Text("دليل البرامج").tag(0)
-                        Text("القنوات").tag(1)
-                    }
-                    .pickerStyle(.segmented).controlSize(.large).labelsHidden()
-                    .padding(.top, 20).padding(.bottom, 12)
-                    .sensoryFeedback(.selection, trigger: sel)
+                    program(g, ch).padding(.top, 16).padding(.bottom, 10)
+                    Section {
                     if sel == 0 { guide(g, ch) } else {
                         ForEach(pc.channels.uniqued()) { c in
                             LiveAirRow(ch: c, category: nil, on: c.id == ch.id) { _ in zap(c, from: ch) }
+                                .background { if c.id == ch.id { picked } }
+                                .animation(.calm(.smooth(duration: 0.3)), value: c.id == ch.id)
                                 .contextMenu { LiveActions(ch: c, play: { zap(c, from: ch) }, link: { linking = $0 }) }
                                 .id(c.id)
                         }
                     }
+                    } header: { tabs(sel) }
                 }
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 40)
             }
@@ -923,6 +1247,41 @@ struct LiveChannelPage: View {
                 guard v == 1 else { return }
                 Task { @MainActor in withAnimation(.calm(.smooth(duration: 0.35))) { proxy.scrollTo(ch.id, anchor: .center) } }
             }
+        }
+    }
+
+    /// لون خفيف ورا القناة المختارة (لون شعارها)
+    private var picked: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous).fill((glow ?? .white.opacity(0.3)).opacity(0.5))
+            .padding(.horizontal, -8)
+            .animation(.calm(.smooth(duration: 0.4)), value: glow)
+            .transition(.opacity)
+            .accessibilityHidden(true)
+    }
+
+    private func tabs(_ sel: Int) -> some View {
+        Picker("", selection: Binding(get: { sel }, set: { v in withAnimation(.calm(.smooth(duration: 0.25))) { tab = v } })) {
+            Text("دليل البرامج").tag(0)
+            Text("القنوات").tag(1)
+        }
+        .pickerStyle(.segmented).controlSize(.large).labelsHidden()
+        .padding(.top, 10).padding(.bottom, 12)
+        .sensoryFeedback(.selection, trigger: sel)
+        .background(alignment: .top) {
+            // واقفة: خلفية تغطي القنوات اللي تمر، وتذوب من تحت
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Color.black.opacity(0.6)
+            }
+            .environment(\.colorScheme, .dark)
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.84), .init(color: .clear, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .padding(.horizontal, -16).padding(.bottom, -10)
+            .opacity(stuck ? 1 : 0)
+            .allowsHitTesting(false)
+        }
+        .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView(axis: .vertical)).minY < 1 } action: { v in
+            if v != stuck { withAnimation(.calm(.smooth(duration: 0.2))) { stuck = v } }
         }
     }
 
