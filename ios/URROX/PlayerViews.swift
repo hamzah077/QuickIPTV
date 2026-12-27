@@ -1798,12 +1798,22 @@ struct PlayerOverSheet: ViewModifier {
         ))
         c.modalPresentationStyle = .overFullScreen          // الصفحة تبقى مكانها تحته وتبان وأنت تسحب
         c.modalPresentationCapturesStatusBarAppearance = true
-        top?.present(c, animated: false)
+        // تحت الشاشة من قبل ما ينعرض (ما يومض مكانه)
+        c.loadViewIfNeeded()
+        if PanelHost.reduceMotion { c.host.view.alpha = 0 } else { c.host.view.transform = CGAffineTransform(translationX: 0, y: Screen.window.height + 20) }
+        // الطلوع بعد ما يركب على الشاشة فعلا: حركة تبدأ قبلها يعتبرها النظام خالصة = كان يطلع مرة وحدة بدون حركة
+        top?.present(c, animated: false) { [weak self] in DispatchQueue.main.async { self?.enter(c) } }
         guard c.presentingViewController != nil else { pc.overSheet = false; return }          // ما انعرض: يطلع من الشاشة الرئيسية بدل ما يشتغل صوت بس
         vc = c; closing = false; ready = false
+        // احتياط: النظام ما بلغنا إنه انعرض
+        Task { @MainActor [weak self] in try? await Task.sleep(for: .milliseconds(400)); self?.enter(c) }
+    }
+
+    private func enter(_ c: SheetPlayerVC) {
+        guard vc === c, !closing, !c.entered else { return }
+        c.entered = true
         c.view.layoutIfNeeded()
         let v = c.host.view!
-        if PanelHost.reduceMotion { v.alpha = 0 } else { v.transform = CGAffineTransform(translationX: 0, y: c.view.bounds.height + 20) }
         move(0.42, 0) { v.transform = .identity; v.alpha = 1 } then: { [weak self] in self?.ready = true }
     }
 
@@ -1859,12 +1869,15 @@ struct PlayerOverSheet: ViewModifier {
 
     /// نابض هادي بدون ارتداد (نفس إحساس المشغل بالرئيسية)
     private func move(_ secs: Double, _ v: CGFloat, _ body: @escaping () -> Void, then: @escaping () -> Void) {
+        // ممكن ننادى من وسط تحديث SwiftUI والحركات مقفلة: تنفتح لحركتنا بس
+        let was = UIView.areAnimationsEnabled; UIView.setAnimationsEnabled(true)
         let a = PanelHost.reduceMotion ? UIViewPropertyAnimator(duration: 0.2, curve: .easeInOut)
             : UIViewPropertyAnimator(duration: secs, timingParameters: UISpringTimingParameters(dampingRatio: 1, initialVelocity: CGVector(dx: v, dy: v)))
         a.addAnimations(body)
         a.addCompletion { _ in then() }
         motion = a
         a.startAnimation()
+        UIView.setAnimationsEnabled(was)
     }
 }
 
@@ -1872,6 +1885,8 @@ struct PlayerOverSheet: ViewModifier {
 final class SheetPlayerVC: UIViewController {
     let host: UIHostingController<AnyView>
     var barVisible = false
+    /// بدأ يطلع
+    var entered = false
 
     init(_ root: AnyView) { host = UIHostingController(rootView: root); super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { nil }
