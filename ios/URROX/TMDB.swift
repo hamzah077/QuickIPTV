@@ -50,8 +50,10 @@ enum TMDB {
         var logos: [String] = []
         /// التريلرات (yt2) والطولية (yv2)
         var yt: String?, yv: String?
+        /// الآيفون: التيزر الطولي من نفس قناة التريلر الرسمي ("-" = ما فيه). القديم (yv) كان يصدق أي عنوان فيه official
+        var yc: String?
 
-        mutating func dropArt() { artAt = nil; title = [:]; lang = ""; poster = ""; backdrop = ""; logos = []; yt = nil; yv = nil }
+        mutating func dropArt() { artAt = nil; title = [:]; lang = ""; poster = ""; backdrop = ""; logos = []; yt = nil; yv = nil; yc = nil }
     }
 
     private static let lock = NSLock()
@@ -506,13 +508,28 @@ enum TMDB {
         return r
     }
 
+    /// بيانات فيديو يوتيوب (العنوان والقناة)
+    private static func oembed(_ id: String) async -> [String: Any]? {
+        guard let u = URL(string: "https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=" + id),
+              let (d, r) = try? await URLSession.shared.data(from: u), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+    }
+
     static func verticalTeaser(_ vod: Vod) async -> String? { let v = await verticalTeasers(vod); return v.0 ?? v.1 }
 
     /// تيزر/تريلر طولي من يوتيوب شورتس: (الرسمي — العنوان فيه official/رسمي، أي طولي مطابق). كل نتيجة نتأكد من عنوانها
     /// (oEmbed: فيها اسم الفيلم وكلمة تريلر/تيزر). فشل النت ما يتحفظ
     static func verticalTeasers(_ vod: Vod) async -> (String?, String?) {
         let k = item(vod), rid = record(vod)?.id
-        if let c = record(vod)?.yv {
+        // الآيفون: رسمي فقط. كلمة official بالعنوان يكتبها أي أحد — نقبل الطولي بس لو نزلته نفس القناة اللي نزلت تريلر/تيزر TMDB الرسمي
+        var owners = Set<String>()
+        if !isPad {
+            if let c = record(vod)?.yc { return (c == "-" ? nil : c, nil) }
+            let keys = officialKeys(vod)
+            guard !keys.isEmpty else { return (nil, nil) }          // ما له فيديو رسمي نقارن فيه (بدون بحث)
+            for id in keys.sorted().prefix(2) { if let a = await oembed(id)?["author_url"] as? String, !a.isEmpty { owners.insert(a.lowercased()) } }
+            guard !owners.isEmpty else { return (nil, nil) }
+        } else if let c = record(vod)?.yv {
             let p = c.components(separatedBy: "|")
             return (p.first == "-" || p.first?.isEmpty == true ? nil : p.first, p.count > 1 && p[1] != "-" ? p[1] : nil)
         }
@@ -550,9 +567,14 @@ enum TMDB {
                   let title = o["title"] as? String else { continue }
             let t = title.lowercased()
             guard norm(title).contains(nq), good.contains(where: { t.contains($0) }), !bad.contains(where: { t.contains($0) }) else { continue }
+            if !isPad {
+                guard let a = o["author_url"] as? String, owners.contains(a.lowercased()), good.dropLast().contains(where: { t.contains($0) }) else { continue }          // نفس القناة، وتيزر/تريلر فعلا (مو «official clip»)
+                official = id; break
+            }
             if any == nil { any = id }
             if official == nil, t.contains("official") || t.contains("رسمي") { official = id; break }
         }
+        if !isPad { edit(k) { if $0.id == rid { $0.yc = official ?? "-" } }; return (official, nil) }
         edit(k) { if $0.id == rid { $0.yv = (official ?? "-") + "|" + (any ?? "-") } }          // العمل تغير رقمه والبحث شغال: ما نحفظ
         return (official, any)
     }
@@ -689,6 +711,8 @@ extension TMDB {
         let order = ["Trailer": 0, "Teaser": 1, "Clip": 2, "Featurette": 3, "Behind the Scenes": 4]
         let vids = (o["results"] as? [[String: Any]] ?? [])
             .filter { ($0["site"] as? String) == "YouTube" && order[$0["type"] as? String ?? ""] != nil && !(($0["key"] as? String) ?? "").isEmpty }
+            // الآيفون: التريلر والتيزر الرسمي بس (بدون مقاطع وكواليس، ولا اللي TMDB ما علّم عليه رسمي)
+            .filter { isPad || (($0["official"] as? Bool ?? false) && ["Trailer", "Teaser"].contains($0["type"] as? String ?? "")) }
             .sorted {
                 let a = order[$0["type"] as? String ?? ""] ?? 9, b = order[$1["type"] as? String ?? ""] ?? 9
                 if a != b { return a < b }
