@@ -902,14 +902,21 @@ struct DownloadsView: View {
                     .listRowBackground(Color.clear)
             }
             ForEach(dl.items) { it in
+                let seen = watched(it)
                 Button { play(it) } label: {
                     HStack(spacing: 12) {
                         Poster(url: it.image, radius: 8).frame(width: 96, height: 54)
+                            .overlay(alignment: .bottom) { if let seen { seenBar(seen.pos / seen.dur) } }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(it.title).lineLimit(1)
                             if !it.sub.isEmpty { Text(it.sub).font(.caption).foregroundStyle(Theme.muted) }
                             switch it.status {
-                            case "done": Text("جاهز · \(ByteCountFormatter.string(fromByteCount: it.total, countStyle: .file))").font(.caption).foregroundStyle(.green.opacity(0.8))
+                            case "done":
+                                HStack(spacing: 0) {
+                                    Text("جاهز · \(ByteCountFormatter.string(fromByteCount: it.total, countStyle: .file))").foregroundStyle(.green.opacity(0.8)).layoutPriority(1)
+                                    if let seen { Text(verbatim: " · " + LiveNowNext.remaining(Date().addingTimeInterval(seen.dur - seen.pos))).foregroundStyle(Theme.muted) }
+                                }
+                                .font(.caption).lineLimit(1)
                             case "failed": Text(verbatim: it.why.map { $0 + " · " + String(localized: "إعادة المحاولة") } ?? String(localized: "فشل — اضغط إعادة المحاولة")).font(.caption).foregroundStyle(Theme.red)
                             default:
                                 if !it.sizeUnknown { ProgressView(value: it.frac).tint(Color.primary) }
@@ -936,6 +943,22 @@ struct DownloadsView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("التحميلات")
+    }
+
+    /// الآيفون: بديت تشوف المحمل وبيكمل من مكانك (نفس شرط الاستكمال بـ play) — nil = يبدأ من أوله
+    private func watched(_ it: Downloads.Item) -> HistoryItem? {
+        guard !isPad, it.status == "done", dl.mine(it), AppModel.shared.resumePoint(it.key) > 0 else { return nil }
+        return AppModel.shared.history.first { $0.key == it.key }
+    }
+
+    /// وين وقفت: خط أبيض صغير تحت على الصورة
+    private func seenBar(_ p: Double) -> some View {
+        Capsule().fill(.white.opacity(0.4))
+            .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: max(4, g.size.width * min(1, p))) } }
+            .frame(height: 4)
+            .shadow(color: .black.opacity(0.5), radius: 2)
+            .padding(.horizontal, 6).padding(.bottom, 5)
+            .accessibilityHidden(true)          // «باقي ٤٥ د» مكتوبة جنبها
     }
 
     /// «٤٥٪ · ٦٫٢ ميغابايت/ث»
