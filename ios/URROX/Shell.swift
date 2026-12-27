@@ -1912,7 +1912,7 @@ struct PhoneHomeTV: View {
             VStack(alignment: .leading, spacing: 5) {
                 RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface)
                     .frame(width: 216, height: 122)
-                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit).padding(26) }
+                    .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit, fallbacks: ch.alts ?? []).padding(26) }
                     .overlay(alignment: .topTrailing) {
                         Text("مباشر").font(.caption2.weight(.bold)).foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -1922,14 +1922,14 @@ struct PhoneHomeTV: View {
                     .overlay {
                         RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? Color.primary : .clear, lineWidth: 2)
                     }
-                Text(ch.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                HStack(spacing: 6) { Text(ch.title).font(.subheadline.weight(.semibold)).lineLimit(1); ChannelBadges(ch: ch) }
                 ChannelNowLine(ch: ch)
             }
             .frame(width: 216, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(ch.name)
+        .accessibilityLabel(ch.spoken)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

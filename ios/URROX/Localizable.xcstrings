@@ -4412,6 +4412,26 @@
           }
         }
       }
+    },
+    "احتياطي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup"
+          }
+        }
+      }
+    },
+    "احتياطي %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

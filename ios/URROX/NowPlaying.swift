@@ -18,7 +18,9 @@ import UIKit
     func begin(_ r: PlayRequest) {
         if targets.isEmpty { register() }
         artTask?.cancel(); sent = nil; key = r.key
-        info = [MPMediaItemPropertyTitle: r.title,
+        var title = r.title
+        if r.type == "live", let c = AppModel.shared.channels.first(where: { "live:\($0.id)" == r.key }) { title = c.title }          // الاسم الرسمي
+        info = [MPMediaItemPropertyTitle: title,
                 MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
                 MPNowPlayingInfoPropertyIsLiveStream: r.type == "live"]
         if r.type == "episode" {

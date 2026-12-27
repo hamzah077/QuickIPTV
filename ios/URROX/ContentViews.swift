@@ -154,7 +154,7 @@ struct LiveView: View {
         .onChange(of: cat) { _, c in if !isPad { UserDefaults.standard.set(c, forKey: catKey) } }
         .task(id: "\(q)|\(cat)|\(model.contentRev)") {
             let t = SearchNorm.tokens(q); guard !t.isEmpty else { return }
-            let r = await SearchNorm.filter(isPad ? inCat : model.channels, t) { $0.name }          // الآيفون: البحث بكل القنوات
+            let r = await SearchNorm.filter(isPad ? inCat : model.channels, t) { $0.info == nil ? $0.name : $0.name + " " + $0.title }          // الآيفون: البحث بكل القنوات (اسم السيرفر والرسمي)
             if !Task.isCancelled { found = r }
         }
         .onAppear {
@@ -269,11 +269,14 @@ struct LiveView: View {
                 Button { play(ch) } label: {
                     HStack(spacing: 12) {
                         // الآيفون (أسلوب Apple TV): صورة عريضة والشعار بنصها
-                        Poster(url: ch.icon, radius: 10, contentMode: .fit).padding(8)
+                        Poster(url: ch.icon, radius: 10, contentMode: .fit, fallbacks: ch.alts ?? []).padding(8)
                             .frame(width: 84, height: 47)
                             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").lineLimit(1)
+                            HStack(spacing: 6) {
+                                Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.title)").lineLimit(1)
+                                ChannelBadges(ch: ch)
+                            }
                             ChannelNowLine(ch: ch)          // البرنامج الحالي وتقدمه (من الدليل)
                         }
                         Spacer()
@@ -2438,7 +2441,7 @@ enum SearchEngine {
         // نفس الرتبة: الأحدث إضافة أول، وبعده الاسم (ترتيب ثابت)
         vs.sort { ($0.0, -$0.1.added, $0.1.name) < ($1.0, -$1.1.added, $1.1.name) }
         var vods = vs.prefix(80).map(\.1)
-        var chs = channels.filter { c in toks.allSatisfy { SearchNorm.cache.get(c.name).contains($0) } }.prefix(30).map { $0 }
+        var chs = channels.filter { c in let n = SearchNorm.cache.get(c.name) + (c.info.map { " " + SearchNorm.cache.get($0.name) } ?? ""); return toks.allSatisfy { n.contains($0) } }.prefix(30).map { $0 }
         if let n = Int(q.trimmingCharacters(in: .whitespaces)), let hit = channels.first(where: { $0.num == n }), !chs.contains(hit) { chs.insert(hit, at: 0) }
         // ما لقينا شي: تصحيح خطأ إملائي بسيط (حرف واحد) على كلمات العناوين
         if vods.isEmpty, chs.isEmpty, qn.count >= 4 {
@@ -2459,7 +2462,7 @@ enum SearchEngine {
         }
         for r in recent { add(r) }
         for v in vods.prefix(12) { add(TMDB.clean(v.name).0.lowercased()) }
-        for c in chs.prefix(2) { add(c.name.lowercased()) }
+        for c in chs.prefix(2) { add(c.title.lowercased()) }
         for c in cats where SearchNorm.norm(c).hasPrefix(qn) { add(c.lowercased()) }
         return SearchHits(q: q, vods: Array(vods), ch: Array(chs), suggestions: sug)
     }
@@ -2672,9 +2675,9 @@ struct SearchView: View {
                 ForEach(hits.ch) { c in
                     NavigationLink { LiveView(start: c) } label: {
                         HStack(spacing: 12) {
-                            Poster(url: c.icon, radius: 8, contentMode: .fit).frame(width: 44, height: 44).accessibilityHidden(true)
+                            Poster(url: c.icon, radius: 8, contentMode: .fit, fallbacks: c.alts ?? []).frame(width: 44, height: 44).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(c.name).lineLimit(1)
+                                HStack(spacing: 6) { Text(c.title).lineLimit(1); ChannelBadges(ch: c) }
                                 Text("قناة \(c.num)").font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
@@ -2885,8 +2888,9 @@ struct SearchResults: View {
                         ForEach(h.ch) { c in
                             NavigationLink { LiveView(start: c) } label: {
                                 HStack(spacing: 10) {
-                                    Poster(url: c.icon, radius: 8, contentMode: .fit).frame(width: 40, height: 40).accessibilityHidden(true)
-                                    Text(c.name)
+                                    Poster(url: c.icon, radius: 8, contentMode: .fit, fallbacks: c.alts ?? []).frame(width: 40, height: 40).accessibilityHidden(true)
+                                    Text(c.title)
+                                    ChannelBadges(ch: c)
                                 }
                             }
                         }
@@ -3157,7 +3161,7 @@ struct HistoryView: View {
             Group {
                 if h.type == "live" {
                     if let ch = model.channels.first(where: { "live:\($0.id)" == h.key }) {
-                        NavigationLink { LiveView(start: ch) } label: { row(h) }
+                        NavigationLink { LiveView(start: ch) } label: { row(h, isPad ? nil : ch) }
                     } else { row(h) }
                 } else {
                     NavigationLink { HistoryDestination(h: h) } label: { row(h) }
@@ -3193,16 +3197,19 @@ struct HistoryView: View {
         } message: { Text("ما يمكن التراجع عن الحذف، وينحذف من المزامنة أيضا.") }
     }
 
-    private func row(_ h: HistoryItem) -> some View {
+    private func row(_ h: HistoryItem, _ ch: Channel? = nil) -> some View {
         HStack(spacing: 12) {
             ZStack(alignment: .bottom) {
-                Poster(url: h.image, radius: 8, contentMode: h.type == "live" ? .fit : .fill).frame(width: 90, height: 52)
+                Poster(url: ch?.icon ?? h.image, radius: 8, contentMode: h.type == "live" ? .fit : .fill, fallbacks: ch?.alts ?? []).frame(width: 90, height: 52)
                 if h.dur > 0, !h.finished { ProgressLine(value: h.pos / h.dur, height: 3).padding(.horizontal, 4).padding(.bottom, 3) }
             }
             .frame(width: 90, height: 52)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(h.title).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(ch?.title ?? h.title).lineLimit(1)
+                    if let ch { ChannelBadges(ch: ch) }
+                }
                 if !h.sub.isEmpty { Text(h.sub).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
             }
         }

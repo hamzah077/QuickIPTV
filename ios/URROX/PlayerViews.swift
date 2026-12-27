@@ -555,7 +555,10 @@ struct PlayerOverlay: View {
                     if let now {
                         Text(now.title).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                     }
-                    Text(pc.req?.title ?? "").font(.title2.weight(.bold)).lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text(pc.shownTitle).font(.title2.weight(.bold)).lineLimit(1)
+                        if let c = pc.liveChannel { ChannelBadges(ch: c) }
+                    }
                 }
                 Spacer(minLength: 8)
                 let behind = pc.liveBehind
@@ -614,7 +617,7 @@ struct PlayerOverlay: View {
             ForEach(Array(uniq.enumerated()), id: \.element.id) { n, c in
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.white.opacity(0.92))
                     .frame(width: 34, height: 26)
-                    .overlay { Poster(url: c.icon, radius: 0, contentMode: .fit).padding(3) }
+                    .overlay { Poster(url: c.icon, radius: 0, contentMode: .fit, fallbacks: c.alts ?? []).padding(3) }
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(.black.opacity(0.35), lineWidth: 1) }
                     .zIndex(c.id == list[i].id ? 1 : 0)
@@ -1188,7 +1191,7 @@ struct PlayerOverlay: View {
 
     private var titleLine: String {
         guard let r = pc.req else { return "" }
-        return [r.title, r.sub].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [pc.shownTitle, r.sub].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private var scrubber: some View {
@@ -1636,9 +1639,10 @@ struct PlayerOverlay: View {
                                 HStack(spacing: 10) {
                                     RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.92))
                                         .frame(width: 52, height: 36)
-                                        .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit).padding(4) }
+                                        .overlay { Poster(url: ch.icon, radius: 0, contentMode: .fit, fallbacks: ch.alts ?? []).padding(4) }
                                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                    Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.name)").lineLimit(1)
+                                    Text("\(ch.num > 0 ? "\(ch.num). " : "")\(ch.title)").lineLimit(1)
+                                    ChannelBadges(ch: ch)
                                     Spacer()
                                     if on { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.muted) }
                                 }

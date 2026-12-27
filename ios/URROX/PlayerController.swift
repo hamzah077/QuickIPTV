@@ -558,6 +558,15 @@ final class PlayerController {
         return r.end.seconds - it.currentTime().seconds > 20
     }
 
+    /// القناة اللي تشتغل الحين (المباشر)
+    var liveChannel: Channel? {
+        guard let r = req, r.type == "live" else { return nil }
+        if let w = watchLive, "live:\(w.id)" == r.key { return w }
+        return channels.first { "live:\($0.id)" == r.key }
+    }
+    /// العنوان للعرض: القناة باسمها الرسمي. الطلب نفسه يبقى باسم السيرفر (السجل والمزامنة)
+    var shownTitle: String { liveChannel?.title ?? req?.title ?? "" }
+
     /// قائمة القنوات بملء الشاشة: تشغل القناة اللي اخترتها
     func playChannel(_ ch: Channel) {
         guard let api = AppModel.shared.api, let u = api.liveURL(ch.id) else { return }

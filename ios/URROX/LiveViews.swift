@@ -76,7 +76,7 @@ struct LiveBadge: View {
         if c.delegate == nil { c.delegate = ForegroundNotifications.shared }
         let n = UNMutableNotificationContent()
         n.title = p.title
-        n.body = String(localized: "يبدأ بعد دقيقتين على \(ch.name)")
+        n.body = String(localized: "يبدأ بعد دقيقتين على \(ch.title)")
         n.sound = .default
         let wait = max(5, p.start.addingTimeInterval(-120).timeIntervalSinceNow)
         try? await c.add(UNNotificationRequest(identifier: "live.\(k)", content: n,

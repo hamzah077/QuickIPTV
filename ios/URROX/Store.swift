@@ -79,7 +79,7 @@ final class AppModel {
     // الجلب والترتيب والشعارات بالخلفية (آلاف العناصر: كانت بخطوات التحديث على الواجهة)
     nonisolated private static func fetchLive(_ api: Xtream, _ p: Xtream.Progress? = nil) async throws -> [Channel] {
         let l = try await api.liveStreams(progress: p)
-        return ChannelLogos.apply(l)
+        return ChannelLogos.apply(l, fresh: true)
     }
     nonisolated private static func fetchVods(_ api: Xtream, series: Bool, _ p: Xtream.Progress? = nil) async throws -> [Vod] {
         let l = try await (series ? api.series(progress: p) : api.movies(progress: p))
@@ -184,6 +184,7 @@ final class AppModel {
         guard !(channels.isEmpty && movies.isEmpty && seriesList.isEmpty) else { return }
         let c = ContentCache(liveCats: liveCats, channels: channels, movieCats: movieCats, movies: movies, seriesCats: seriesCats, seriesList: seriesList)
         let file = ContentCache.url(acc)
+        ChannelLogos.markDone(acc)
         Task.detached(priority: .utility) { ContentCache.write(c, file) }
     }
 
@@ -322,9 +323,11 @@ final class AppModel {
            let c = await Task.detached(priority: .userInitiated, operation: { () -> ContentCache? in
                // التكرار والشعارات (تعابير نمطية لآلاف القنوات) بالخلفية — كانت على الواجهة وتعلقها أول ما يفتح التطبيق
                ChannelLogos.loadSaved()
-               return ContentCache.read(file).map(Self.prepared)
+               return ContentCache.read(file).map { Self.prepared($0, logos: !ChannelLogos.isDone(acc.id)) }
            }).value, current?.id == acc.id, channels.isEmpty && movies.isEmpty && seriesList.isEmpty {
             apply(c)
+            // أول فتحة بعد التحديث: الأسماء والشعارات الجديدة تنحفظ (ما تنحسب مع كل فتحة)
+            if !ChannelLogos.isDone(acc.id), channels.contains(where: { $0.src != nil }) { saveContent(acc.id, series: false) }
             Guide.shared.warm(channels)
         }
         guard current?.id == acc.id else { return }
@@ -390,8 +393,12 @@ final class AppModel {
         Task {
             guard await ChannelLogos.prepare(), !channels.isEmpty else { return }      // ما تغير الفهرس = القنوات طبقناه عليها وقت التحميل
             let list = channels
+            let acc = currentId
             let out = await Task.detached(priority: .utility) { ChannelLogos.apply(list) }.value
-            if channels.count == list.count, channels.first?.id == list.first?.id, out != list { channels = out }
+            if currentId == acc, channels.count == list.count, channels.first?.id == list.first?.id, out != list {
+                channels = out
+                if !isPad { saveContent(acc, series: false) }
+            }
         }
     }
 
@@ -400,8 +407,9 @@ final class AppModel {
         movies = c.movies; seriesCats = c.seriesCats; seriesList = c.seriesList
     }
     /// المحفوظ من نسخ قديمة ممكن فيه تكرار (بالخلفية)
-    nonisolated private static func prepared(_ c: ContentCache) -> ContentCache {
-        ContentCache(liveCats: c.liveCats.uniqued(), channels: ChannelLogos.apply(c.channels.uniqued()), movieCats: c.movieCats.uniqued(),
+    nonisolated private static func prepared(_ c: ContentCache, logos: Bool) -> ContentCache {
+        let ch = c.channels.uniqued()
+        return ContentCache(liveCats: c.liveCats.uniqued(), channels: isPad || logos || ch.contains { $0.src == nil } ? ChannelLogos.apply(ch) : ch, movieCats: c.movieCats.uniqued(),
                      movies: c.movies.uniqued(), seriesCats: c.seriesCats.uniqued(), seriesList: c.seriesList.uniqued())
     }
 

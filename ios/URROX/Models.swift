@@ -59,6 +59,21 @@ struct Channel: Identifiable, Hashable, Codable {
     let icon: String
     let categoryId: String
     let epgId: String
+    /// الآيفون (ChannelLogos): شعار السيرفر الأصلي — [icon] ممكن يكون شعار iptv-org
+    var src: String? = nil
+    /// شعارات احتياط لو [icon] ما تحمل (آخرها شعار السيرفر)
+    var alts: [String]? = nil
+    /// الاسم الرسمي والجودة والاحتياطية (nil = ما انطابقت، يبقى اسم السيرفر)
+    var info: ChannelInfo? = nil
+
+    /// الاسم للعرض. [name] يبقى اسم السيرفر (الدليل والسجل يعتمدون عليه)
+    var title: String { info?.name ?? name }
+    /// العلامات نص، لقارئ الشاشة والتنبيهات
+    var badgeText: [String] {
+        guard let i = info else { return [] }
+        return [i.quality, i.backup.map { $0.isEmpty ? String(localized: "احتياطي") : String(localized: "احتياطي \($0)") }].compactMap { $0 }
+    }
+    var spoken: String { ([title] + badgeText).joined(separator: " ") }
 }
 
 /// فيلم أو مسلسل

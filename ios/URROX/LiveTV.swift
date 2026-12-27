@@ -64,9 +64,16 @@ enum LiveTint {
     @MainActor static func logo(_ url: String) -> UIImage? { cut.object(forKey: url as NSString) }
 
     /// الشعار مقصوص ولون بطاقته (nil = الصورة ما تحملت)
-    @MainActor static func load(_ url: String, px: CGFloat) async -> UIImage? {
+    /// [alts] لو الرابط ما تحمل نجرب اللي بعده، والنتيجة تنحفظ باسم الرابط الأول
+    @MainActor static func load(_ url: String, alts: [String] = [], px: CGFloat) async -> UIImage? {
         if let i = logo(url), cache[url] != nil { return i }
-        guard !ImageStore.shared.isBroken(url), let u = CachedImage.imageURL(url), let img = await ImageStore.shared.load(u, px: px) else { return nil }
+        var found: UIImage?
+        for s in [url] + alts where !ImageStore.shared.isBroken(s) {
+            guard let u = CachedImage.imageURL(s) else { continue }
+            found = await ImageStore.shared.load(u, px: px)
+            if found != nil || Task.isCancelled { break }
+        }
+        guard let img = found else { return nil }
         let r = await Task.detached(priority: .utility) { (look: read(img), img: trim(img)) }.value
         if cache[url] == nil, let l = r.look { if cache.count > 3000 { cache = [:] }; cache[url] = l }
         cut.setObject(r.img, forKey: url as NSString, cost: Int(r.img.size.width * r.img.size.height * r.img.scale * r.img.scale * 4))
@@ -165,7 +172,7 @@ struct LiveLogoTile: View {
             .overlay {
                 if ch.icon.isEmpty || badLogo == ch.icon {
                     // ما فيه شعار: الاسم يملى البطاقة (الشرطة السفلية مسافة = ينكسر على سطرين بدل ما يصغر)
-                    Text(verbatim: ch.name.replacingOccurrences(of: "_", with: " ")).font(.system(size: h * 0.3, weight: .bold)).foregroundStyle(.white)
+                    Text(verbatim: ch.title.replacingOccurrences(of: "_", with: " ")).font(.system(size: h * 0.3, weight: .bold)).foregroundStyle(.white)
                         .lineLimit(2).minimumScaleFactor(0.45).multilineTextAlignment(.center).padding(.horizontal, 5).padding(.vertical, 3)
                 } else if let img {
                     Image(uiImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
@@ -181,11 +188,29 @@ struct LiveLogoTile: View {
                 guard !u.isEmpty else { return }
                 let had = LiveTint.logo(u) != nil && LiveTint.cached(u) != nil
                 // أكبر من البطاقة: بعد القص يبقى حاد
-                let i = await LiveTint.load(u, px: max(w, h) * scale * 1.6)
+                let i = await LiveTint.load(u, alts: ch.alts ?? [], px: max(w, h) * scale * 1.6)
                 guard !Task.isCancelled else { return }
                 guard let i else { badLogo = u; return }
                 if had { got = (u, i) } else { withAnimation(.calm(.easeOut(duration: 0.2))) { got = (u, i) } }
             }
+    }
+}
+
+/// علامات القناة جنب اسمها الرسمي: الجودة (HD) والنسخة الاحتياطية. ما انطابقت = ولا شي (اسم السيرفر فيه كل شي)
+struct ChannelBadges: View {
+    let ch: Channel
+    var body: some View {
+        if ch.info != nil, !ch.badgeText.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(ch.badgeText, id: \.self) { t in
+                    Text(verbatim: t).font(.system(size: 10, weight: .bold)).lineLimit(1)
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.16), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                }
+            }
+            .foregroundStyle(.primary)
+            .fixedSize()
+        }
     }
 }
 
@@ -517,13 +542,14 @@ private struct LiveHero: View {
             HStack(spacing: 10) {
                 LiveBadge()
                 if ch.icon.isEmpty {
-                    Text(verbatim: ch.name).font(.subheadline.weight(.bold)).lineLimit(1)
+                    Text(verbatim: ch.title).font(.subheadline.weight(.bold)).lineLimit(1)
                 } else {
-                    Poster(url: ch.icon, radius: 0, contentMode: .fit, placeholder: false, align: .leading).frame(width: 54, height: 24)
-                    if now != nil { Text(verbatim: ch.name).font(.subheadline.weight(.bold)).lineLimit(1) }
+                    Poster(url: ch.icon, radius: 0, contentMode: .fit, placeholder: false, fallbacks: ch.alts ?? [], align: .leading).frame(width: 54, height: 24)
+                    if now != nil { Text(verbatim: ch.title).font(.subheadline.weight(.bold)).lineLimit(1) }
                 }
+                ChannelBadges(ch: ch)
             }
-            Text(verbatim: now?.title ?? ch.name).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.65)
+            Text(verbatim: now?.title ?? ch.title).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.65)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 14) {
                 Button { play(box.rect) } label: {
@@ -559,7 +585,7 @@ private struct LiveArt: View {
                 Color.clear.overlay { Image(kind.art).resizable().scaledToFill() }.clipped()
             } else {
                 LinearGradient(colors: [Color(red: 0.07, green: 0.12, blue: 0.24), .black], startPoint: .top, endPoint: .bottom)
-                SoftBackdrop(url: ch.icon).opacity(0.6)
+                SoftBackdrop(url: ch.icon, fallbacks: ch.alts ?? []).opacity(0.6)
             }
             LinearGradient(stops: [.init(color: .black.opacity(0.42), location: 0), .init(color: .clear, location: 0.26), .init(color: .clear, location: 0.42),
                                    .init(color: .black.opacity(0.72), location: 0.72), .init(color: .black, location: 0.93)], startPoint: .top, endPoint: .bottom)
@@ -582,7 +608,7 @@ private struct LiveShortcut: View {
         }
         .buttonStyle(PressCard(scale: 0.94))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.rect = $0 }
-        .accessibilityLabel(Text(verbatim: ch.name))
+        .accessibilityLabel(Text(verbatim: ch.spoken))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -618,7 +644,7 @@ struct LiveAirRow: View {
             .buttonStyle(.plain)
             .sensoryFeedback(.selection, trigger: fav)
             .accessibilityLabel(fav ? String(localized: "إزالة من المفضلة") : String(localized: "إضافة للمفضلة"))
-            .accessibilityValue(Text(verbatim: ch.name))
+            .accessibilityValue(Text(verbatim: ch.spoken))
         }
         .padding(.vertical, 8)
         .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.13)).frame(height: 0.5) }
@@ -626,10 +652,11 @@ struct LiveAirRow: View {
     }
 
     private func info(_ now: EpgItem?) -> some View {
-        let sub = [now == nil ? nil : ch.name, category].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let sub = [now == nil ? nil : ch.title, category].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(verbatim: now?.title ?? ch.name).font(.body.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(verbatim: now?.title ?? ch.title).font(.body.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                ChannelBadges(ch: ch)
                 if on { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(.white.opacity(0.7)).accessibilityLabel("تعرض الآن") }
             }
             if !sub.isEmpty { Text(verbatim: sub).font(.footnote).foregroundStyle(.white.opacity(0.62)).lineLimit(1) }
@@ -791,10 +818,13 @@ struct LiveChannelPage: View {
         let fav = model.isFav("live:\(ch.id)")
         return HStack(spacing: 12) {
             if !ch.icon.isEmpty {
-                Poster(url: ch.icon, radius: 0, contentMode: .fit, placeholder: false, align: .leading).frame(width: 60, height: 34).accessibilityHidden(true)
+                Poster(url: ch.icon, radius: 0, contentMode: .fit, placeholder: false, fallbacks: ch.alts ?? [], align: .leading).frame(width: 60, height: 34).accessibilityHidden(true)
                 Rectangle().fill(.white.opacity(0.4)).frame(width: 1, height: 24)
             }
-            Text(verbatim: ch.name).font(.headline).lineLimit(2).minimumScaleFactor(0.85)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: ch.title).font(.headline).lineLimit(2).minimumScaleFactor(0.85)
+                ChannelBadges(ch: ch)
+            }
             Spacer(minLength: 0)
             Button { model.toggleFav("live:\(ch.id)") } label: {
                 Image(systemName: fav ? "heart.fill" : "heart").font(.title3)
