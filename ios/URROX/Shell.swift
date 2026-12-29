@@ -1332,7 +1332,7 @@ struct PhoneHomeTV: View {
         // طلعت من الصفحة (قسم ثاني/صفحة فوقها): التيزر وصوته يوقف على طول
         .onDisappear { trailerID = nil; trailerPlaying = false; trailerPage = -1 }
         .task(id: "\(kind)|\(model.contentRev)") { await buildCatRows() }
-        .onChange(of: rankKey, initial: true) { top = topWatched }
+        .onChange(of: rankKey, initial: true) { if isPad { top = topWatched } }          // الآيفون: بدون صف «الأكثر مشاهدة»
         .task(id: "\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")") { await loadHeroInfo() }
         // بوسترات الإعلان من TMDB مباشرة (الرئيسية): ما تنتظر تفاصيل السيرفر
         .task(id: "tmdb|\(kind)|\(model.movies.first?.id ?? "")|\(model.seriesList.first?.id ?? "")|\(model.history.first?.key ?? "")|\(TMDBChanges.shared.n)") {
