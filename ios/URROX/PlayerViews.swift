@@ -159,15 +159,17 @@ struct PlayerOverlay: View {
     @State private var vol: Float = AVAudioSession.sharedInstance().outputVolume
     @State private var volTask: Task<Void, Never>?
     @State private var savedVol: Float = 0.5
-    /// ضغطت أزرار الصوت بالجوال: شريط المشغل يطلع لحاله (حتى والأزرار مخفية) ويختفي بعدها. الآيفون بس
+    /// أزرار الصوت بالجوال والأزرار مخفية: الشريط يبان لحاله ثانيتين (الآيفون بس)
     @State private var volHUD = false
-    @State private var hudTask: Task<Void, Never>?
-    /// آخر تغيير من شريطنا (مو من أزرار الجوال)
+    /// آخر تغيير من شريطنا (مو من أزرار الجوال)، وآخر سحبة عليه
     @State private var volMine = Date.distantPast
+    @State private var volDrag = Date.distantPast
 
-    /// زر الصوت ظاهر مع الأزرار؟ يتمدد هو. مو ظاهر = الشريط يطلع لحاله
-    private var hasMute: Bool { visible && (compact ? pc.isLive : isVod) }
-    private var volFloats: Bool { volHUD && !hasMute }
+    /// الشريط من ضمن الأزرار هنا؟ (الفيلم/الحلقة بملء الشاشة، وصفحة القناة). غيرها يطلع بس مع أزرار الجوال
+    private var volNative: Bool { compact ? pc.isLive && PlayerController.phone : isVod }
+    private var volShown: Bool { volHUD || (visible && volNative) }
+    /// ما له مكان بين الأزرار: الكبسولة اللي فوق يمين تفسح له لين يختفي تماما
+    private var volTakesCorner: Bool { volOpen && !volNative }
 
     var body: some View {
         ZStack {
@@ -277,8 +279,8 @@ struct PlayerOverlay: View {
                 Text(f).font(.footnote).multilineTextAlignment(.center).padding(12).glass(14).padding(20)
             }
         }
-        .background { VolumeHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false) }
-        .modifier(VolumeWatch(shown: volFloats, changed: { volumeChanged($0) }, bar: { volFloat }))
+        .overlay { volumeLayer }
+        .modifier(VolumeWatch { volumeChanged($0) })
         .overlay(alignment: .top) {
             if let toast {
                 Text(toast).font(.footnote.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9)
@@ -304,11 +306,11 @@ struct PlayerOverlay: View {
         .sheet(item: $linking) { EpgLinkSheet(ch: $0) }
         .animation(.calm(.smooth(duration: 0.4)), value: toast)
         .onAppear { scheduleHide() }
-        .onChange(of: visible) { _, v in if !v { vtab = nil } }
+        .onChange(of: visible) { _, v in if !v { vtab = nil }; volumeFollows(v) }
         .onChange(of: vtab) { _, t in
             withAnimation(.calm(.spring(duration: 0.3, bounce: 0.06))) { pc.cwTray = t != nil && vsize == .regular && !compact }
         }
-        .onDisappear { pc.cwTray = false }
+        .onDisappear { pc.cwTray = false; volTask?.cancel() }
         // ملء الشاشة: القائمة داخل المشغل (ملفوفة معه بالعرض) — نوافذ النظام تطلع عمودي لأن الجوال نفسه عمودي
         .overlay {
             if menu == .main && !compact { optionsPanel.transition(.opacity) }          // لوح زجاج: الصوت والترجمة والسرعة كبسولات
@@ -354,7 +356,8 @@ struct PlayerOverlay: View {
                             .accessibilityLabel("AirPlay")
                     }
                     .padding(.horizontal, 6).playerGlass(23)
-                    .opacity(volFloats ? 0 : 1).allowsHitTesting(!volFloats)          // شريط الصوت ياخذ مكانها لحظة
+                    .opacity(volTakesCorner ? 0 : 1).allowsHitTesting(!volTakesCorner)          // شريط الصوت ياخذ مكانها لحظة
+                    .animation(.calm(.easeOut(duration: 0.12)), value: volTakesCorner)
                 }
                 .padding(.horizontal, compact ? 8 : 20)
                 .padding(.top, compact ? 6 : 14)
@@ -420,10 +423,10 @@ struct PlayerOverlay: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
-                    muteButton.environment(\.layoutDirection, .leftToRight)
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 0)          // الزاوية الثانية: شريط الصوت (volumeLayer)
                     iconButton("arrow.up.left.and.arrow.down.right") { onFullscreen() }.playerGlass(22)
                 }
+                .frame(height: 46)
             }
             .padding(10)
         }
@@ -458,16 +461,13 @@ struct PlayerOverlay: View {
                         // الأفلام والحلقات (زي Apple TV): صورة داخل صورة · AirPlay · مشاركة، والإعدادات «⋯» تحت جنب الاسم
                         if isVod { iconButton("square.and.arrow.up") { shareCurrent() } }
                         // الآيفون: زر يقلب الشاشة أفقي، ونفسه يرجعها عمودي (عمودي وشريط الصوت مفتوح: يفسح له، العرض ما يكفي الاثنين)
-                        if isVod, PlayerController.phone, !(vsize == .regular && (volOpen || volHUD)) {
+                        if isVod, PlayerController.phone, !(vsize == .regular && volOpen) {
                             iconButton(vsize == .regular ? "rotate.right" : "rotate.left") { toggleRotation() }.transition(.opacity)
                         }
                     }
                     .padding(.horizontal, 6).playerGlass(23)
-                    .animation(.calm(.smooth(duration: 0.28)), value: volOpen || volHUD)
-                    if isVod {
-                        Spacer()
-                        muteButton
-                    }
+                    .animation(.calm(.smooth(duration: 0.28)), value: volOpen)
+                    if isVod { Spacer(minLength: 46) }          // مكان شريط الصوت (volumeLayer)
                     if !isVod {
                     Spacer()
                         HStack(spacing: 2) {
@@ -478,7 +478,8 @@ struct PlayerOverlay: View {
                             iconButton("gearshape") { menu = .main }
                         }
                         .padding(.horizontal, 6).playerGlass(23)
-                        .opacity(volFloats ? 0 : 1).allowsHitTesting(!volFloats)          // شريط الصوت ياخذ مكانها لحظة
+                        .opacity(volTakesCorner ? 0 : 1).allowsHitTesting(!volTakesCorner)          // شريط الصوت ياخذ مكانها لحظة
+                    .animation(.calm(.easeOut(duration: 0.12)), value: volTakesCorner)
                     }
                 }
                 // عمودي: تحت الجزيرة/النوتش (المشغل يغطي الشاشة كلها بدون حواف آمنة)
@@ -1036,10 +1037,10 @@ struct PlayerOverlay: View {
         .onAppear { rowsIn = false; DispatchQueue.main.async { rowsIn = true } }
     }
 
-    /// زر الصوت فوق يمين (زي Apple TV): دائرة زجاج — مكتوم/شغال
+    /// زر الصوت (زي Apple TV): دائرة زجاج — مكتوم/شغال، وتتمدد شريط. ينرسم مرة وحدة بس (volumeLayer)
     private var muteButton: some View {
         let land = vsize != .regular                       // أفقي: كبسولة مفتوحة دايم · عمودي: تتمدد بالضغط
-        let open = land || volOpen || volHUD
+        let open = land || volOpen
         return HStack(spacing: 0) {
             if open {
                 // شريط تعبئة رفيع بدون مقبض (مثل كبسولة صوت النظام): السحب عليه يغير الصوت
@@ -1052,8 +1053,8 @@ struct PlayerOverlay: View {
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).onChanged { d in
                         let x = Float(min(max(d.location.x / max(g.size.width, 1), 0), 1))
-                        vol = x; volMine = Date(); SystemVolume.shared.set(x); scheduleHide(); armVolClose()
-                        if volHUD { armHUD() }
+                        vol = x; muted = x <= 0.001; volMine = Date(); volDrag = Date()
+                        SystemVolume.shared.set(x); scheduleHide(); armVolume()
                     })
                 }
                 .frame(width: land ? 120 : 84, height: 46).padding(.leading, 16)
@@ -1061,8 +1062,7 @@ struct PlayerOverlay: View {
             }
             Button {
                 if open { toggleMute() } else { withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = true } }
-                scheduleHide(); armVolClose()
-                if volHUD { armHUD() }
+                scheduleHide(); armVolume()
             } label: {
                 Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.system(size: 17, weight: .semibold))
@@ -1073,17 +1073,22 @@ struct PlayerOverlay: View {
             .buttonStyle(.plain)
         }
         .playerGlass(23)
-        .background { VolumeHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false) }
-        .animation(.calm(.smooth(duration: 0.28)), value: open)
         .accessibilityLabel(muted ? String(localized: "إلغاء الكتم") : String(localized: "مستوى الصوت"))
     }
 
-    /// شريط الصوت لحاله، بنفس مكان زر الصوت: صفحة القناة تحت، والباقي فوق يمين
-    private var volFloat: some View {
+    /// شريط الصوت الوحيد بالمشغل: دايم بمكانه ونفس العنصر، واللي يتغير شفافيته بس.
+    /// (كان نسختين: وحدة مع الأزرار ووحدة لحالها، فتطلع الثنتين فوق بعض وقت الإظهار والإخفاء)
+    private var volumeLayer: some View {
         let corner = compact && pc.isLive
+        let on = volShown
+        // بين الأزرار: نفس حركتها بالضبط. مكان الكبسولة: يستناها تختفي أول
+        let fade: Animation? = .calm(volHUD && visible && !volNative ? .smooth(duration: 0.25).delay(0.1) : .smooth(duration: 0.4))
         return muteButton
             .foregroundStyle(.white)
             .environment(\.layoutDirection, .leftToRight)
+            .animation(fade) { $0.opacity(on ? 1 : 0) }
+            .allowsHitTesting(on)
+            .accessibilityHidden(!on)
             .padding(.horizontal, corner ? 10 : compact ? 8 : 22)
             .padding(.top, corner ? 0 : compact ? 6 : vsize == .regular ? Self.safe.top + 6 : 14)
             .padding(.bottom, corner ? 10 : 0)
@@ -1093,23 +1098,53 @@ struct PlayerOverlay: View {
 
     /// صوت الجهاز تغير (أول قيمة توصل مع الاشتراك = نفس اللي عندنا، ما تطلع الشريط)
     private func volumeChanged(_ v: Float) {
-        let moved = abs(v - vol) > 0.005
-        if moved { withAnimation(.calm(.smooth(duration: 0.15))) { vol = v } }
-        if muted != (v <= 0.001) { muted = v <= 0.001 }
-        guard moved, PlayerController.phone, Date().timeIntervalSince(volMine) > 0.6, UIApplication.shared.applicationState == .active else { return }
-        volHUD = true
-        armHUD()
+        let now = Date(), moved = abs(v - vol) > 0.005
+        // وأنت تسحب: صدى القيم القديمة ما يرجع الشريط ورا إصبعك
+        if now.timeIntervalSince(volDrag) > 0.25 {
+            if moved { withAnimation(.calm(.smooth(duration: 0.15))) { vol = v } }
+            if muted != (v <= 0.001) { muted = v <= 0.001 }
+        }
+        guard moved, PlayerController.phone, now.timeIntervalSince(volMine) > 0.6, UIApplication.shared.applicationState == .active,
+              compact != pc.fullscreen else { return }          // المشغل الصغير تحت ملء الشاشة (أو العكس): واحد بس يرد
+        if visible, volNative {
+            // الأزرار ظاهرة: نفس الشريط يتحدث (عمودي: يتمدد مكانه)
+            if !volOpen { withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = true } }
+        } else {
+            volOpen = true          // مفتوح من قبل ما يبان: ما يتمدد وهو يظهر
+            volHUD = true
+        }
+        if visible { scheduleHide() }
+        armVolume()
     }
 
-    private func armHUD() {
-        hudTask?.cancel()
-        hudTask = Task { try? await Task.sleep(for: .seconds(2)); if !Task.isCancelled { volHUD = false } }
-    }
-
-    private func armVolClose() {
+    /// مؤقت واحد للشريط: بين الأزرار ينضم بعد ٣ ثواني، ولحاله يختفي بعد ثانيتين
+    private func armVolume() {
         volTask?.cancel()
-        guard vsize == .regular else { return }
-        volTask = Task { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = false } } }
+        volTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(volHUD ? 2 : 3))
+            guard !Task.isCancelled else { return }
+            if visible, volNative { volHUD = false; withAnimation(.calm(.smooth(duration: 0.28))) { volOpen = false }; return }
+            volHUD = false
+            await foldVolume()
+        }
+    }
+
+    /// ينضم بعد ما يختفي تماما (ما يصغر ولا يتحرك وهو يتلاشى)
+    private func foldVolume() async {
+        try? await Task.sleep(for: .milliseconds(450))
+        if !Task.isCancelled, !volShown { volOpen = false }
+    }
+
+    /// الأزرار طلعت أو اختفت: الشريط معها بنفس اللحظة
+    private func volumeFollows(_ on: Bool) {
+        if on {
+            // كان لحاله وطلعت الأزرار: يبقى مكانه مثل ما هو ويصير منها
+            if volNative { volHUD = false; if volOpen { armVolume() } }
+        } else {
+            volTask?.cancel()
+            volHUD = false
+            volTask = Task { @MainActor in await foldVolume() }
+        }
     }
 
     private func toggleMute() {
@@ -2292,43 +2327,62 @@ struct PlaybackTimes: View {
 
 // MARK: - شريط مستوى الصوت (أسلوب Apple TV) — شريط تعبئة بدون مقبض، يغير مستوى الجهاز الفعلي
 
-/// يمسك شريط الصوت الحقيقي (MPVolumeView) مخفي — نغير قيمته من شريطنا المرسوم
+/// شريط النظام الحقيقي (MPVolumeView): واحد بس بالتطبيق كله. فايدتين: نغير الصوت منه، ووجوده بالنافذة
+/// يخلي النظام ما يطلع مؤشره (الطريقة العلنية الوحيدة). مركب بالنافذة نفسها طول ما فيه مشغل ظاهر:
+/// داخل صفحات SwiftUI كان ينشال وينضاف مع كل إظهار وإخفاء، والنظام يطلع مؤشره بهاللحظة
 @MainActor final class SystemVolume {
     static let shared = SystemVolume()
-    weak var host: MPVolumeView?
+    private lazy var view: MPVolumeView = {
+        let v = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+        v.alpha = 0.02          // «مخفي» تماما = النظام ما يحسبه
+        v.isUserInteractionEnabled = false
+        v.accessibilityElementsHidden = true
+        return v
+    }()
+    /// المشغلات الظاهرة الحين
+    private let anchors = NSHashTable<UIView>.weakObjects()
+
+    fileprivate func moved(_ a: UIView) {
+        if a.window != nil { anchors.add(a) } else { anchors.remove(a) }
+        // بعد ما يخلص النظام من تركيب الصفحة. مشغل راح والثاني جاي (الصغير ← ملء الشاشة): ما ينشال إلا لو ما بقى أحد
+        Task { @MainActor in
+            guard let w = self.anchors.allObjects.compactMap({ $0.window }).first else { self.view.removeFromSuperview(); return }
+            if self.view.superview !== w { w.insertSubview(self.view, at: 0) }          // ورا كل شي
+        }
+    }
+
     /// الشريط الحقيقي يتبني متأخر داخل MPVolumeView — نلقاه وقت الحاجة
     func set(_ v: Float) {
-        guard let h = host else { return }
-        h.layoutIfNeeded()
-        if let sl = h.subviews.compactMap({ $0 as? UISlider }).first {
+        guard view.window != nil else { return }
+        view.layoutIfNeeded()
+        if let sl = view.subviews.compactMap({ $0 as? UISlider }).first {
             sl.setValue(v, animated: false)
             sl.sendActions(for: .valueChanged)
         }
     }
 }
 
-/// يتابع صوت الجهاز (أزرار الجوال)، ويطلع شريط المشغل فوق الفيديو
-private struct VolumeWatch<Bar: View>: ViewModifier {
-    let shown: Bool
+/// يتابع صوت الجهاز (أزرار الجوال) ويركب شريط النظام المخفي طول ما المشغل ظاهر
+private struct VolumeWatch: ViewModifier {
     let changed: (Float) -> Void
-    @ViewBuilder let bar: () -> Bar
     @State private var volumes = AVAudioSession.sharedInstance().publisher(for: \.outputVolume).receive(on: DispatchQueue.main)
+
+    init(_ changed: @escaping (Float) -> Void) { self.changed = changed }
 
     func body(content: Content) -> some View {
         content
-            .overlay { if shown { bar().transition(.opacity.combined(with: .scale(scale: 0.94))) } }
-            .animation(.calm(.smooth(duration: 0.28)), value: shown)
+            .background { VolumeAnchor().frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true) }
             .onReceive(volumes) { changed($0) }
     }
 }
 
-struct VolumeHost: UIViewRepresentable {
-    func makeUIView(context: Context) -> MPVolumeView {
-        let v = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
-        SystemVolume.shared.host = v
-        return v
+/// علامة فاضية: تقول وين نافذة المشغل
+private struct VolumeAnchor: UIViewRepresentable {
+    final class Spot: UIView {
+        override func didMoveToWindow() { super.didMoveToWindow(); SystemVolume.shared.moved(self) }
     }
-    func updateUIView(_ v: MPVolumeView, context: Context) { SystemVolume.shared.host = v }
+    func makeUIView(context: Context) -> Spot { let v = Spot(); v.isUserInteractionEnabled = false; return v }
+    func updateUIView(_ v: Spot, context: Context) {}
 }
 
 /// يعرف لو القائمة بأولها (للسحب لتحت = قفل اللوحة) — iOS 18+، وقبلها تبقى «بأولها» دايم
