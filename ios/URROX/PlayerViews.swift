@@ -457,8 +457,13 @@ struct PlayerOverlay: View {
                             .accessibilityLabel("AirPlay")
                         // الأفلام والحلقات (زي Apple TV): صورة داخل صورة · AirPlay · مشاركة، والإعدادات «⋯» تحت جنب الاسم
                         if isVod { iconButton("square.and.arrow.up") { shareCurrent() } }
+                        // الآيفون: زر يقلب الشاشة أفقي، ونفسه يرجعها عمودي (عمودي وشريط الصوت مفتوح: يفسح له، العرض ما يكفي الاثنين)
+                        if isVod, PlayerController.phone, !(vsize == .regular && (volOpen || volHUD)) {
+                            iconButton(vsize == .regular ? "rotate.right" : "rotate.left") { toggleRotation() }.transition(.opacity)
+                        }
                     }
                     .padding(.horizontal, 6).playerGlass(23)
+                    .animation(.calm(.smooth(duration: 0.28)), value: volOpen || volHUD)
                     if isVod {
                         Spacer()
                         muteButton
