@@ -796,7 +796,10 @@ enum LiveBrand {
             for yy in max(0, y - 2)...min(h - 1, y + 2) { for xx in max(0, x - 2)...min(w - 1, x + 2) where !gone[yy * w + xx] { m = max(m, d[yy * w + xx]) } }
             let a = min(1, d[i] / m)
             al[i] = a
-            if a > 0.05 { rgb[i] = (bg + (rgb[i] - bg) / a).clamped(lowerBound: SIMD3(repeating: 0), upperBound: SIMD3(repeating: 255)) }
+            if a > 0.05 {
+                let c: SIMD3<Float> = bg + (rgb[i] - bg) / a
+                rgb[i] = c.clamped(lowerBound: SIMD3<Float>(repeating: 0), upperBound: SIMD3<Float>(repeating: 255))
+            }
         }
         for i in 0..<n where gone[i] { al[i] = 0 }
     }
@@ -826,9 +829,12 @@ enum LiveBrand {
             let c = rgb[i], m = c.max(), v = m / 255
             let gray: Float = m < 40 ? 1 : max(0, min(1, (0.42 - sat(c)) / 0.2))
             let white = SIMD3<Float>(repeating: 255 * (1 - 0.35 * v))
-            let up = c * (m > 0 ? max(v, 0.8) * 255 / m : 1), mid = SIMD3<Float>(repeating: (up.x + up.y + up.z) / 3)
-            let col = mid + (up - mid) * 0.62
-            rgb[i] = (white * gray + col * (1 - gray)).clamped(lowerBound: SIMD3(repeating: 0), upperBound: SIMD3(repeating: 255))
+            let k: Float = m > 0 ? max(v, 0.8) * 255 / m : 1
+            let up: SIMD3<Float> = c * k
+            let mid = SIMD3<Float>(repeating: (up.x + up.y + up.z) / 3)
+            let col: SIMD3<Float> = mid + (up - mid) * Float(0.62)
+            let mix: SIMD3<Float> = white * gray + col * (1 - gray)
+            rgb[i] = mix.clamped(lowerBound: SIMD3<Float>(repeating: 0), upperBound: SIMD3<Float>(repeating: 255))
         }
     }
 
@@ -844,17 +850,31 @@ enum LiveBrand {
             let k = Int(t.x * 24) % 24, q = t.y * max(t.z, 0.35)
             hist[k] += q; acc[k] += p * q
         }
-        guard seen > 0, hist.reduce(0, +) / Double(seen) > 0.02 else { return .neutral }
-        let soft = (0..<24).map { hist[$0] + 0.5 * hist[($0 + 23) % 24] + 0.5 * hist[($0 + 1) % 24] }
+        var total: Double = 0
+        for h in hist { total += h }
+        guard seen > 0, total / Double(seen) > 0.02 else { return .neutral }
+        var soft = [Double](repeating: 0, count: 24)
+        for k in 0..<24 {
+            let around: Double = hist[(k + 23) % 24] + hist[(k + 1) % 24]
+            soft[k] = hist[k] + 0.5 * around
+        }
         func pick(_ k: Int) -> SIMD3<Double> {
-            let ks = [(k + 23) % 24, k, (k + 1) % 24]
-            let s = ks.reduce(SIMD3<Double>.zero) { $0 + acc[$1] }, q = ks.reduce(0.0) { $0 + hist[$1] }
+            var s = SIMD3<Double>.zero, q: Double = 0
+            for n in [(k + 23) % 24, k, (k + 1) % 24] { s += acc[n]; q += hist[n] }
             return hsv(s / max(q, 0.000001))
         }
-        let i = soft.indices.max { soft[$0] < soft[$1] } ?? 0
-        let j = soft.indices.filter { min(($0 - i + 24) % 24, (i - $0 + 24) % 24) >= 3 }.max { soft[$0] < soft[$1] } ?? i
+        var i = 0
+        for k in 1..<24 where soft[k] > soft[i] { i = k }
+        // الثاني: أقوى لون بعيد عن الأول
+        var j = -1
+        for k in 0..<24 {
+            let ahead: Int = (k - i + 24) % 24, behind: Int = (i - k + 24) % 24
+            guard min(ahead, behind) >= 3 else { continue }
+            if j < 0 || soft[k] > soft[j] { j = k }
+        }
         let a = pick(i)
-        let b = soft[j] >= 0.18 * soft[i] && j != i ? pick(j) : SIMD3(((a.x + 0.045).truncatingRemainder(dividingBy: 1)), a.y, a.z)
+        var b = SIMD3<Double>((a.x + 0.045).truncatingRemainder(dividingBy: 1), a.y, a.z)
+        if j >= 0, soft[j] >= 0.18 * soft[i] { b = pick(j) }
         return Look(a: tone(a, 0.085), b: tone(b, 0.05))
     }
 
@@ -862,19 +882,28 @@ enum LiveBrand {
     nonisolated private static func tone(_ c: SIMD3<Double>, _ limit: Double) -> SIMD3<Double> {
         let h = c.x > 0.1 && c.x < 0.2 ? 0.1 : c.x, s = min(max(c.y, 0.45), 0.82)          // الأصفر الغامق يطلع زيتي: ذهبي أحسن
         var v = 0.75, out = rgbOf(h, s, v)
-        while v > 0.12, 0.2126 * pow(out.x, 2.2) + 0.7152 * pow(out.y, 2.2) + 0.0722 * pow(out.z, 2.2) > limit { v -= 0.02; out = rgbOf(h, s, v) }
+        func bright(_ c: SIMD3<Double>) -> Double {
+            let r: Double = 0.2126 * pow(c.x, 2.2), g: Double = 0.7152 * pow(c.y, 2.2), b: Double = 0.0722 * pow(c.z, 2.2)
+            return r + g + b
+        }
+        while v > 0.12, bright(out) > limit { v -= 0.02; out = rgbOf(h, s, v) }
         return out
     }
 
     nonisolated private static func hsv(_ c: SIMD3<Double>) -> SIMD3<Double> {
         let mx = c.max(), d = mx - c.min()
         guard mx > 0, d > 0 else { return SIMD3(0, 0, mx) }
-        var h = mx == c.x ? (c.y - c.z) / d : mx == c.y ? 2 + (c.z - c.x) / d : 4 + (c.x - c.y) / d
+        var h: Double
+        if mx == c.x { h = (c.y - c.z) / d } else if mx == c.y { h = 2 + (c.z - c.x) / d } else { h = 4 + (c.x - c.y) / d }
         h /= 6; if h < 0 { h += 1 }
         return SIMD3(h, d / mx, mx)
     }
     nonisolated private static func rgbOf(_ h: Double, _ s: Double, _ v: Double) -> SIMD3<Double> {
-        func f(_ n: Double) -> Double { let k = (n + h * 6).truncatingRemainder(dividingBy: 6); return v - v * s * max(0, min(k, min(4 - k, 1))) }
+        func f(_ n: Double) -> Double {
+            let k: Double = (n + h * 6).truncatingRemainder(dividingBy: 6)
+            let m: Double = max(0, min(k, min(4 - k, 1)))
+            return v - v * s * m
+        }
         return SIMD3(f(5), f(3), f(1))
     }
 }
