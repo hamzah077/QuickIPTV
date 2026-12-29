@@ -160,6 +160,14 @@ final class PlayerController {
     }
 
     @ObservationIgnored private var hostSwitches = 0
+    // محاولات البداية (من ضغطة «تشغيل» لين أول صورة)
+    @ObservationIgnored private var tries = 0
+    @ObservationIgnored private var firstOpen: Date?
+    @ObservationIgnored private var viaStream = false
+    @ObservationIgnored private var streamTried = false
+    @ObservationIgnored private var plainTried = false
+    @ObservationIgnored private var secondRound = false
+    @ObservationIgnored private var streamWhy = PersistentStream.OpenFailure.none
 
     func play(_ r0: PlayRequest) {
         hostSwitches = 0
@@ -168,6 +176,8 @@ final class PlayerController {
         var r = r0
         // محمل بالجهاز؟ نشغله منه (بدون إنترنت)
         if r.type != "live", !r.url.isFileURL, let local = Downloads.shared.localURL(r.key) { r.url = local }
+        // العنوان اللي بث آخر مرة
+        if !r.url.isFileURL, let api = AppModel.shared.api { r.url = api.preferred(r.url) }
         saveNow()
         failed = nil
         req = r
@@ -186,22 +196,30 @@ final class PlayerController {
             r.url = r.url.deletingPathExtension().appendingPathExtension("ts"); req = r
         }
         startAt = Date()
+        tries = 0; firstOpen = nil; streamTried = false; plainTried = false; secondRound = false; streamWhy = .none
+        PersistentStream.playing = false; PersistentStream.openDelays = [0.5]
+        StartTrace.begin("\(r.type) \(r.url.pathExtension.lowercased()) resume=\(Int(r.start))s local=\(r.url.isFileURL)")
         PersistentStream.clearRejected()
         Downloads.shared.playback(remote: !r.url.isFileURL)       // اتصال واحد: التحميلات توقف لين تخلص المشاهدة
         stopMPV()
         // اخترت المحرك بنفسك من الإعدادات؟ (الملفات المحملة بالجهاز كذلك)
         if Self.enginePref != "auto" { playMPV(r); return }
         // الصيغة ما يشغلها مشغل آبل، أو جربناه قبل مع هالسيرفر وما مشى = MPV على طول
-        // الأفلام والحلقات من السيرفر: MPV مع التحميل المتوازي (أسرع من مشغل آبل بكثير مع سيرفرات IPTV)
-        if Self.engineFor(r.url) == .mpv || (r.type != "live" && !r.url.isFileURL) || (!r.url.isFileURL && Self.pick(r) == .mpv) {
-            playMPV(r); return
+        if Self.engineFor(r.url) == .mpv { playMPV(r); return }
+        if r.type != "live", !r.url.isFileURL {
+            // الأفلام والحلقات من السيرفر: MPV باتصالنا الواحد. مشغل آبل بس لو القياس قال إنه أسرع هنا
+            if Self.appleFaster(r) { startAV(r, fallbackAfter: 5) } else { playMPV(r) }
+            return
         }
+        if !r.url.isFileURL && Self.pick(r) == .mpv { playMPV(r); return }
         startAV(r)
     }
 
     /// يبدأ التشغيل بمشغل آبل. fallbackAfter: كم ثانية ننتظر قبل ما نحول لـ MPV لو ما بدأ
     private func startAV(_ r: PlayRequest, fallbackAfter: Double = 2.5) {
         engine = .av
+        tries += 1; if firstOpen == nil { firstOpen = Date() }
+        StartTrace.note("AVPlayer open (try \(tries))")
         // اتصال واحد: طلب MPV السابق لازم ينتهي قبل ما مشغل آبل يفتح (مشغل MPV نفسه ينتظر بخيطه — ما نوقف الواجهة عشانه)
         if !r.url.isFileURL, !ConnGate.streamIdle { PersistentStream.quiesce() }
         // نفس هوية التطبيقات المعروفة: بعض السيرفرات تبطئ أو تحول الطلبات اللي بدونها
@@ -255,8 +273,9 @@ final class PlayerController {
             try? await Task.sleep(for: .seconds(fallbackAfter))        // آبل ما بدأ خلال ثانيتين ونص = MPV
             guard !Task.isCancelled, let self, self.engine == .av, self.player.currentItem === started,
                   self.player.timeControlStatus != .playing, !self.userPaused, var rr = self.req else { return }
+            StartTrace.note("AVPlayer: no start in \(fallbackAfter)s, moving to mpv")
             if self.pipHandoff { self.pipFailed(); return }       // تحويل الصورة داخل صورة ما بدأ: نرجع لـ MPV من نفس المكان
-            Self.learn(rr, .av, secs: 8)          // آبل ما بدأ = بطيء مع هالسيرفر (المرات الجاية MPV أول)
+            if rr.type == "live" { Self.learn(rr, .av, secs: 8) } else { Self.learnVod(rr, .av, 12) }          // آبل ما بدأ = بطيء مع هالسيرفر (المرات الجاية MPV أول)
             if rr.type == "live", rr.url.pathExtension.lowercased() == "m3u8" {
                 rr.url = rr.url.deletingPathExtension().appendingPathExtension("ts")
                 self.req = rr
@@ -270,7 +289,13 @@ final class PlayerController {
 
     private func playMPV(_ r: PlayRequest, parallel: Bool? = nil) {
         // أفلام وحلقات من السيرفر: تحميل متوازي (لو السيرفر ما يدعمه نرجع للعادي تلقائيا)
-        let par = parallel ?? (r.type != "live" && !r.url.isFileURL)
+        let vod = r.type != "live" && !r.url.isFileURL
+        let par = parallel ?? (vod && !StreamMemo.plain(r.url, r.type))
+        viaStream = par
+        if par { streamTried = true } else { plainTried = true }
+        PersistentStream.hasAlternate = canTryHost(r.url)
+        tries += 1
+        StartTrace.note("mpv open (try \(tries), \(par ? "single stream" : "plain"), server \(hostSwitches + 1))")
         avStartTask?.cancel()
         if pipHandoff { pipHandoff = false; PiP.shared.stop() }
         player.pause()
@@ -291,9 +316,11 @@ final class PlayerController {
                     self.failed = String(localized: "رفض السيرفر الاتصال (الحساب أو حد الاتصالات). جرب بعد شوي.")
                     return
                 }
-                if par, self.lastMpvT < 0, let rr = self.req { self.playMPV(rr, parallel: false); return }
-                // الخادم خرب: نبدل لعنوان بديل (لو الحساب عنده) ونعيد التشغيل من نفس المكان
-                if self.hostSwitches < 4, var rr = self.req, let api = AppModel.shared.api, let nu = api.switchHost(from: rr.url) {
+                if self.lastMpvT < 0 {
+                    // ما بدأ: الطريق الجاي حسب سبب الفشل
+                    if self.tryAnother(par) { return }
+                } else if self.canTryHost(self.req?.url), var rr = self.req, let api = AppModel.shared.api, let nu = api.switchHost(from: rr.url) {
+                    // الخادم خرب بالنص: نبدل لعنوان بديل (لو الحساب عنده) ونكمل من نفس المكان
                     self.hostSwitches += 1
                     if self.lastMpvT > 0 { rr.start = self.lastMpvT }
                     rr.url = nu; self.req = rr
@@ -311,11 +338,45 @@ final class PlayerController {
             failed = String(localized: "تعذر التشغيل. حاول مرة أخرى أو جرب محتوى آخر.")
             return
         }
+        if firstOpen == nil { firstOpen = mpv.loadDate }
         if playRate != 1 { mpv.setSpeed(playRate) }
         mpvTimer?.invalidate()
         mpvTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.mpvTick() }
         }
+    }
+
+    /// باقي عنوان ما جربناه؟ (كل عنوان مرة: كان يلف عليهم أربع مرات)
+    private func canTryHost(_ u: URL?) -> Bool {
+        guard let u, !u.isFileURL, let api = AppModel.shared.api, api.canSwitch(from: u) else { return false }
+        return hostSwitches < min(4, max(1, api.hosts.count - 1))
+    }
+
+    /// الفتح فشل قبل أول صورة: المحاولة الجاية (وحدة ورا الثانية، ما يصير طلبين مع بعض). false = خلصت البدائل
+    private func tryAnother(_ par: Bool) -> Bool {
+        guard var rr = req else { return false }
+        let why = par ? PersistentStream.openFailure : .none
+        if par { streamWhy = why }
+        let vod = rr.type != "live" && !rr.url.isFileURL
+        // السيرفر رد لكن ما يدعم طلبنا (أو الملف انفتح وما انقرا): الطريق العادي على نفس العنوان
+        if par, !plainTried, why == .shape || why == .none { playMPV(rr, parallel: false); return true }
+        // ما يرد أو عطلان: العنوان الثاني
+        if canTryHost(rr.url), let nu = AppModel.shared.api?.switchHost(from: rr.url) {
+            hostSwitches += 1
+            streamTried = false; plainTried = false
+            rr.url = nu; req = rr
+            playMPV(rr)
+            return true
+        }
+        if par, !plainTried { playMPV(rr, parallel: false); return true }
+        // آخر فرصة: سيرفر مشغول (غالبا لسا يحسب الاتصال اللي قبله): نهدأ ونعيد بفواصل أطول
+        if !par, vod, !secondRound, !streamTried || streamWhy == .server {
+            secondRound = true
+            PersistentStream.openDelays = [1.5, 2.5, 4]
+            playMPV(rr, parallel: true)
+            return true
+        }
+        return false
     }
 
     // MARK: صورة داخل صورة للأفلام والحلقات
@@ -431,20 +492,32 @@ final class PlayerController {
     private func markStarted() {
         guard let t0 = startAt, let r = req else { return }
         startAt = nil
+        PersistentStream.playing = true
         let secs = Date().timeIntervalSince(t0)
+        StartTrace.finish(String(format: "playing after %.2fs (\(engine == .mpv ? "mpv" : "AVPlayer"), \(tries) tries, longest ui stall %.2fs)", secs, maxTickGap))
+        if !r.url.isFileURL {
+            AppModel.shared.api?.streamed(r.url)
+            if engine == .mpv, r.type != "live" {
+                if viaStream { StreamMemo.streamWorked(r.url, r.type) }
+                else if streamTried { StreamMemo.plainWorked(r.url, r.type, sure: streamWhy == .shape) }
+            }
+        }
         let kind = r.type == "live" ? String(localized: "مباشر") : r.type == "movie" ? String(localized: "فيلم") : String(localized: "حلقة")
         let eng = engine == .mpv ? "MPV" : "AVPlayer"
         Self.lastStart = String(localized: "\(String(format: "%.1f", secs)) ث") + " · \(eng) · \(kind)"
         if engine == .mpv {
             // وين راح الوقت (من الضغط): MPV بدأ يفتح · الملف انفتح · أول صورة · بدأ يمشي — وأطول تعليق للواجهة
             func at(_ d: Date?) -> String { d.map { String(format: "%.1f", $0.timeIntervalSince(t0)) } ?? "—" }
-            Self.lastDetail = String(localized: "فتح MPV \(at(mpv.loadDate)) · الملف \(at(mpv.loadedDate)) · أول صورة \(at(mpv.restartDate)) · بدأ \(String(format: "%.1f", secs)) · تعليق \(String(format: "%.1f", maxTickGap))")
+            Self.lastDetail = String(localized: "فتح MPV \(at(firstOpen)) · الملف \(at(mpv.loadedDate)) · أول صورة \(at(mpv.restartDate)) · بدأ \(String(format: "%.1f", secs)) · تعليق \(String(format: "%.1f", maxTickGap))")
+            if tries > 1 { Self.lastDetail += " · ×\(tries)" }          // كم محاولة
             #if DEBUG
             dbg("TIMELINE \(Self.lastStart) | \(Self.lastDetail)")
             #endif
         } else { Self.lastDetail = "" }
         if !r.url.isFileURL && Self.enginePref == "auto" {
-            Self.remember(r, engine); Self.learn(r, engine, secs: secs)
+            Self.remember(r, engine)
+            if r.type == "live" { Self.learn(r, engine, secs: secs) }
+            else if tries == 1 { Self.learnVod(r, engine, secs) }          // المحاولات الفاشلة قبلها مو ذنب المحرك
         }
     }
 
@@ -467,6 +540,22 @@ final class PlayerController {
         case let (nil, m?): return m > 4 ? .av : .mpv
         default: return memo(r)
         }
+    }
+
+    // الأفلام والحلقات لحالها (القياسات القديمة كانت تحسب انتظار المحاولات الفاشلة على المحرك)
+    private static func learnVod(_ r: PlayRequest, _ e: Engine, _ secs: Double) {
+        var d = (UserDefaults.standard.dictionary(forKey: "vodTimes") as? [String: Double]) ?? [:]
+        let k = timeKey(r, e) + "|" + r.url.pathExtension.lowercased()
+        d[k] = d[k].map { $0 * 0.6 + secs * 0.4 } ?? secs
+        UserDefaults.standard.set(d, forKey: "vodTimes")
+    }
+    /// ملف يشغله مشغل آبل، وMPV ثبت إنه بطيء معه هنا (أكثر من ٥ ث)، ومشغل آبل أسرع أو ما انجرب.
+    /// مشغل آبل يفتح أحيانا طلبين متداخلين: اشتراك باتصال واحد (أو ما نعرف) = MPV دايم
+    private static func appleFaster(_ r: PlayRequest) -> Bool {
+        guard let id = AppModel.shared.current?.id, let i = AccountInfo.load(id), i.maxCons > 1 else { return false }
+        let d = (UserDefaults.standard.dictionary(forKey: "vodTimes") as? [String: Double]) ?? [:], x = "|" + r.url.pathExtension.lowercased()
+        guard let m = d[timeKey(r, .mpv) + x], m > 5 else { return false }
+        return d[timeKey(r, .av) + x].map { $0 + 0.3 < m } ?? true
     }
 
     /// المباشر بصيغة TS على MPV (لو بث آبل تأخر أو فشل مرة مع هالسيرفر) — ينحفظ

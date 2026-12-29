@@ -186,23 +186,26 @@ final class MPVEngine {
                         DispatchQueue.main.async { MainActor.assumeIsolated { self.mark(nil); self.onEnd?(false) } }
                     }
                 }
-                if id == MPV_EVENT_START_FILE { self.state.begin() }
+                if id == MPV_EVENT_START_FILE { self.state.begin(); StartTrace.note("mpv: start file") }
                 if id == MPV_EVENT_LOG_MESSAGE, let d = e.pointee.data {
                     let l = d.assumingMemoryBound(to: mpv_event_log_message.self).pointee
                     Self.log("[\(String(cString: l.prefix))] \(String(cString: l.text))")
                 }
                 if id == MPV_EVENT_FILE_LOADED {
                     let now = Date()
+                    StartTrace.note("mpv: file loaded (demuxer ready)")
                     DispatchQueue.main.async { MainActor.assumeIsolated { self.loadedAt = now.timeIntervalSince(self.t0); self.loadedDate = now } }
                 }
                 if id == MPV_EVENT_PLAYBACK_RESTART {
                     let now = Date()
+                    StartTrace.note("mpv: first frame")
                     DispatchQueue.main.async { MainActor.assumeIsolated { self.firstFrame(now) } }
                 }
                 if e.pointee.event_id == MPV_EVENT_END_FILE, let d = e.pointee.data {
                     let reason = d.assumingMemoryBound(to: mpv_event_end_file.self).pointee.reason
                     let error = reason == MPV_END_FILE_REASON_ERROR
                     let eof = reason == MPV_END_FILE_REASON_EOF
+                    if error { StartTrace.note("mpv: ended with error \(d.assumingMemoryBound(to: mpv_event_end_file.self).pointee.error)") }
                     if error || eof {
                         DispatchQueue.main.async { MainActor.assumeIsolated { self.mark(nil); self.onEnd?(error) } }
                     }
@@ -230,7 +233,9 @@ final class MPVEngine {
     /// يفتح الرابط من [start] ثانية. false = ما قدر يتجهز
     /// parallel: الأفلام والحلقات تتحمل بعدة اتصالات مع بعض (أسرع بكثير مع سيرفرات IPTV)
     func load(_ url: URL, start: Double, parallel: Bool = false) -> Bool {
+        let cold = mpv == nil, s0 = Date()
         guard setup() else { return false }
+        StartTrace.note(cold ? String(format: "mpv created in %.2fs", Date().timeIntervalSince(s0)) : "mpv ready")
         mark("فتح الفيديو")
         t0 = Date(); loadedAt = nil; restarted = false; lastDetail = ""
         state.reset()

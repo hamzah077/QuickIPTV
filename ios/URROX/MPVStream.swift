@@ -1,4 +1,5 @@
 import Foundation
+import os
 #if canImport(Libmpv)
 import Libmpv
 #endif
@@ -13,6 +14,66 @@ import Libmpv
 //  5) أول الملف وآخره (فهرس moov) ينحفظون بالجهاز: تكمل نفس الفيلم = يفتح بدون شبكة. الفهرس بآخر الملف ينقرا باتصال واحد عند الحاجة بس
 //  6) أخطاء الشبكة المؤقتة: إعادة محدودة بتأخير متضاعف. 429: نحترم Retry-After. رفض الحساب (401/403): نوقف على طول
 //  7) السيرفر ما يدعم الطلب المفتوح؟ قطع أكبر ومتسلسلة (اتصال واحد). ما يدعم Range أبدا؟ نرجع للتشغيل العادي
+
+// MARK: سجل البداية (وين راح الوقت من الضغطة لين أول صورة)
+
+/// خط زمني واحد لكل ضغطة «تشغيل»، ما يبدأ من جديد مع إعادة المحاولة أو تبديل الطريق أو السيرفر.
+/// يطلع بـ Console / Xcode (التصنيف startup). أرقام وأكواد بس: ما فيه روابط ولا أسماء سيرفرات ولا بيانات دخول
+enum StartTrace {
+    private static let logger = Logger(subsystem: "com.urrox.player", category: "startup")
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var t0: TimeInterval = 0
+    nonisolated(unsafe) private static var on = false
+    nonisolated(unsafe) private static var round = 0
+
+    static func begin(_ s: String) {
+        let n = lock.withLock { () -> Int in t0 = ProcessInfo.processInfo.systemUptime; on = true; round += 1; return round }
+        logger.notice("#\(n) +0.00 play \(s, privacy: .public)")
+    }
+    /// [late]: تفاصيل توصل بعد ما يبدأ الفيديو (أوقات DNS والاتصال ما يعطيها النظام إلا لما يقفل الطلب)
+    static func note(_ s: String, late: Bool = false) {
+        let v = lock.withLock { () -> (Int, Double)? in on || late ? (round, ProcessInfo.processInfo.systemUptime - t0) : nil }
+        guard let v else { return }
+        logger.notice("#\(v.0) +\(String(format: "%.2f", v.1), privacy: .public) \(s, privacy: .public)")
+    }
+    static func finish(_ s: String) { note(s); lock.withLock { on = false } }
+}
+
+// MARK: ذاكرة السيرفر (كم ياخذ لين يرد، وأي طريق مشى معه)
+
+enum StreamMemo {
+    private static let lock = NSLock()
+    private static func dict(_ k: String) -> [String: Double] { (UserDefaults.standard.dictionary(forKey: k) as? [String: Double]) ?? [:] }
+    private static func put(_ k: String, _ key: String, _ v: Double?) {
+        lock.withLock { var d = dict(k); if d.count > 60 { d = [:] }; d[key] = v; UserDefaults.standard.set(d, forKey: k) }
+    }
+    static func host(_ u: URL) -> String { u.host?.lowercased() ?? "" }
+
+    /// متوسط وقت أول رد (ثواني)
+    static func ttfb(_ u: URL) -> Double? { dict("streamTTFB")[host(u)] }
+    static func learnTTFB(_ u: URL, _ v: Double) { put("streamTTFB", host(u), ttfb(u).map { $0 * 0.6 + v * 0.4 } ?? v) }
+
+    /// ملفات MP4 من هالسيرفر فهرسها بآخرها؟
+    static func tailIndex(_ u: URL) -> Bool { dict("streamTail")[host(u)] == 1 }
+    static func learnTail(_ u: URL, _ on: Bool) { if tailIndex(u) != on { put("streamTail", host(u), on ? 1 : nil) } }
+
+    /// الطريق العادي (بدون بثنا) هو اللي مشى مع هالسيرفر؟ يتجرب من جديد بعد ٣ أيام
+    static func plain(_ u: URL, _ type: String) -> Bool {
+        guard let t = dict("streamPlain")[host(u) + "|" + type] else { return false }
+        return Date().timeIntervalSince1970 - t < 3 * 86400
+    }
+    /// [sure]: السيرفر ما يدعم الأجزاء. غير كذا ممكن عطل عابر: ما نصدقه إلا لو تكرر مرتين ورا بعض
+    static func plainWorked(_ u: URL, _ type: String, sure: Bool) {
+        let k = host(u) + "|" + type, n = (dict("streamMiss")[k] ?? 0) + 1
+        put("streamMiss", k, n)
+        if sure || n >= 2 { put("streamPlain", k, Date().timeIntervalSince1970) }
+    }
+    static func streamWorked(_ u: URL, _ type: String) {
+        let k = host(u) + "|" + type
+        if dict("streamMiss")[k] != nil { put("streamMiss", k, nil) }
+        if dict("streamPlain")[k] != nil { put("streamPlain", k, nil) }
+    }
+}
 
 // MARK: بوابة الاتصال الواحد (على مستوى التطبيق)
 
@@ -79,7 +140,20 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
     static let skipMax: Int64 = 2 * 1024 * 1024            // قفزة صغيرة لقدام: ننتظر الاتصال الحالي بدل ما نفتح جديد
     static let settle: TimeInterval = 0.25                 // القفزات المتقاربة تنجمع
     static let fallbackChunk: Int64 = 8 * 1024 * 1024      // الطريقة الاحتياطية: قطع كبيرة متسلسلة
-    static let maxAttempts = 4                             // إعادة المحاولة: ١ ث، ٢، ٤، ٨
+    static let maxAttempts = 4                             // إعادة المحاولة وقت المشاهدة: ١ ث، ٢، ٤، ٨
+
+    // البداية (قبل أول صورة): سلم المشاهدة كان يمشي هنا بعد = ١٥–١٧ ثانية انتظار فاضي قبل ما نجرب طريق ثاني
+    /// الفيديو بدأ يمشي؟ (قبلها: مهل البداية القصيرة. بعدها: ما نقطع اتصال شغال)
+    nonisolated(unsafe) static var playing = false
+    /// فترات إعادة المحاولة وقت الفتح (يحددها المشغل حسب الدور)
+    nonisolated(unsafe) static var openDelays: [Double] = [0.5]
+    /// فيه عنوان ثاني للسيرفر نجربه؟ (ما نعيد على عنوان ما يرد)
+    nonisolated(unsafe) static var hasAlternate = false
+    /// انفتح والقراءة انقطعت قبل أول صورة
+    static let earlyDelays: [Double] = [0.5, 1, 2, 3]
+    /// ليش ما انفتح: شكل الطلب ما يناسب السيرفر، خطأ من السيرفر، ما يرد، أو الملف مو موجود
+    enum OpenFailure: String { case none, shape, server, unreachable, gone }
+    nonisolated(unsafe) private(set) static var openFailure = OpenFailure.none
 
     // (قديمة — الاتصال صار واحد دايم؛ باقية عشان أدوات الاختبار القديمة تنبني)
     nonisolated(unsafe) static var maxParallel = 1
@@ -128,6 +202,16 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
     private var sinceSeek: Int64 = 0
     private var lastSeekAt = Date.distantPast
     private var openedAt = Date.distantPast
+    // قياس الطلب الحالي
+    private var reqNo = 0
+    private var reqAt = Date.distantPast
+    private var lastByteAt = Date.distantPast   // آخر شي وصل (رد، تحويل، بيانات)
+    private var gotHeaders = false
+    private var firstByteAt: Date?
+    private var reqBytes: Int64 = 0
+    /// سرعة آخر طلب (بايت/ث)
+    private var rate = 0.0
+    private var gateNoted = false
 
     private let cond = NSCondition()
     private let ua = "IPTVSmartersPro"
@@ -196,19 +280,23 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         if openState == 0 {
             openState = 1
             openedAt = Date()
+            Self.openFailure = .none
             Self.register(self)
             if loadDisk() {
                 openState = 2          // محفوظ بالجهاز: يبدأ بدون شبكة، والطلب ينفتح لما نحتاجه
                 Self.trace?("open from disk size=\(size) chunks=\(chunks.count)")
+                StartTrace.note("opened from device cache (\(chunks.count) MB kept)")
             }
         }
         let deadline = Date().addingTimeInterval(45)
         while openState == 1 && !cancelled && Date() < deadline {
+            watchdog()
             pump()
             cond.wait(until: Date().addingTimeInterval(0.1))
         }
-        if openState == 1 { openState = 3; cancelTask() }
+        if openState == 1 { openState = 3; if !cancelled { Self.openFailure = .unreachable }; cancelTask() }
         let ok = openState == 2 && !cancelled && !failed
+        StartTrace.note(ok ? "stream open ok size=\(size / 1_048_576)MB" : "stream open failed: \(Self.openFailure.rawValue)")
         if ok { pump() }
         return ok
     }
@@ -231,7 +319,10 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
                 return Int64(len)
             }
             // البيانات مو عندنا: الطلب الحالي يوصلها (قفزة صغيرة لقدام)؟ ننتظر. غير كذا نعيد فتحه بعد ما تهدأ القفزات
-            if task != nil, !cancelling, (pos < winStart || pos > winEnd + Self.skipMax), quiet {
+            watchdog()
+            if failed { return -1 }
+            if task != nil, !cancelling, (pos < winStart || pos > winEnd + Self.skipMax), quiet, !almostDone {
+                StartTrace.note("jump to \(pos / 1_048_576)MB: closing request \(reqNo) at \(winEnd / 1024)KB")
                 Self.trace?("reposition: cancel current request (pos \(pos), window \(winStart)-\(winEnd))")
                 cancelTask()
             }
@@ -307,8 +398,45 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         return e
     }
 
+    /// الطلب الحالي باقي له لحظة ويكمل قطعة تنحفظ (أول الملف أو فهرسه)؟ نخليه يخلص بدل ما نقطعه:
+    /// المرة الجاية تفتح من الجهاز، والاتصال يبقى صالح للطلب اللي بعده
+    private var almostDone: Bool {
+        guard gotHeaders, !suspended, rate > 0, Date().timeIntervalSince(lastByteAt) < 0.3 else { return false }
+        let end: Int64
+        if reqStart == 0, chunks[0] == nil { end = min(Int64(Self.chunk), size) }
+        else if reqStart / Int64(Self.chunk) >= tailFrom { end = size }
+        else { return false }
+        return winEnd < end && Double(end - winEnd) / rate < 0.4
+    }
+
+    /// السيرفر ساكت وإحنا لسا ما بدأنا: ما ننتظر ٢٠ ثانية. طلب توصل منه بيانات ما ينلمس أبدا
+    private func watchdog() {
+        guard !Self.playing, task != nil, !cancelling, !suspended else { return }
+        // السيرفر المعروف إنه بطيء ياخذ وقته، ومع كل محاولة نصبر أكثر
+        let first = Self.ttfbLimit(StreamMemo.ttfb(url), attempt: attempts)
+        let silent = Date().timeIntervalSince(lastByteAt)
+        guard silent > (gotHeaders ? 10 : first) else { return }
+        StartTrace.note(String(format: "request \(reqNo): silent for %.1fs, dropping it", silent))
+        cancelTask()
+        if usedFinal, !gotHeaders { forgetFinal() } else { failTransient("no data", .unreachable) }
+    }
+    static func ttfbLimit(_ known: Double?, attempt: Int) -> Double {
+        let base = known.map { min(12, max(5, $0 * 4)) } ?? 8
+        return min(19, base * (attempt == 0 ? 1 : 1.6))
+    }
+
+    /// السيرفر اللي حولنا له قبل ما عاد ينفع: نرجع للأصلي على طول (ما تنحسب محاولة)
+    private func forgetFinal() {
+        StartTrace.note("saved redirect is stale: back to the original address")
+        finalURL = nil
+        Self.setFinal(url, nil)
+        retryAt = Date()
+    }
+
     private func aligned(_ p: Int64) -> Int64 {
         let idx = p / Int64(Self.chunk)
+        // نرجع لأول القطعة عشان تنحفظ كاملة، بس لو ما تأخر البداية
+        if !Self.playing, Double(p - idx * Int64(Self.chunk)) / (rate > 0 ? rate : 2_000_000) > 0.3 { return p }
         return (idx < Self.headChunks || idx >= tailFrom) ? idx * Int64(Self.chunk) : p
     }
 
@@ -347,12 +475,18 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     private func startRequest(at start: Int64) {
-        guard task == nil, ConnGate.tryAcquire(self) else { return }
+        guard task == nil else { return }
+        guard ConnGate.tryAcquire(self) else {
+            if !gateNoted { gateNoted = true; StartTrace.note("waiting for the previous connection to close") }
+            return
+        }
         if start != winEnd { win = Data(); winStart = start }
         reqStart = start
         reqLast = -1
         var end: Int64?
         if chunked, size > 0 { end = min(start + Self.fallbackChunk, size) - 1 }
+        // MP4 وهالسيرفر فهارسه بآخر الملف: أول ميقا بس (طلب يخلص لحاله)، والفهرس بعده على نفس الاتصال بدل ما نقطع ونتصل من جديد
+        else if start == 0, size < 0, ["mp4", "m4v", "mov"].contains(url.pathExtension.lowercased()), StreamMemo.tailIndex(url) { end = Int64(Self.chunk) - 1 }
         reqEndAsked = end
         usedFinal = finalURL != nil
         var q = URLRequest(url: finalURL ?? url)
@@ -363,6 +497,8 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         task = t
         suspended = false
         cancelling = false
+        reqNo += 1; reqAt = Date(); lastByteAt = reqAt; gotHeaders = false; firstByteAt = nil; reqBytes = 0; gateNoted = false
+        StartTrace.note("request \(reqNo): from \(start / 1024)KB\(end == nil ? "" : " (part)")\(usedFinal ? " via saved redirect" : "")")
         Self.trace?("request \(Self.rangeHeader(start, end))")
         t.resume()
     }
@@ -371,9 +507,23 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         b.map { "bytes=\(a)-\($0)" } ?? "bytes=\(a)-"
     }
 
-    private func failTransient(_ why: String) {
+    private func failTransient(_ why: String, _ kind: OpenFailure = .server) {
         attempts += 1
         Self.trace?("transient: \(why) (attempt \(attempts))")
+        if !Self.playing {
+            let d = openState == 1 ? Self.openDelays : Self.earlyDelays
+            // العنوان ما يرد وعندنا غيره: نروح له بدل ما نعيد على نفس العنوان
+            guard attempts <= d.count, !(openState == 1 && kind == .unreachable && Self.hasAlternate) else {
+                StartTrace.note("request \(reqNo): \(why), giving up (\(attempts) tries)")
+                failed = true
+                if openState == 1 { openState = 3; Self.openFailure = kind }
+                return
+            }
+            let w = d[attempts - 1] + Double.random(in: 0..<0.2)
+            StartTrace.note(String(format: "request \(reqNo): \(why), again in %.1fs", w))
+            retryAt = Date().addingTimeInterval(w)
+            return
+        }
         if attempts > Self.maxAttempts {
             failed = true
             if openState == 1 { openState = 3 }
@@ -382,10 +532,10 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         retryAt = Date().addingTimeInterval(min(16, pow(2, Double(attempts - 1))) + Double.random(in: 0..<0.5))
     }
 
-    private func failHard(_ why: String, reject: Bool) {
+    private func failHard(_ why: String, reject: Bool, _ kind: OpenFailure = .shape) {
         Self.trace?("fail: \(why)")
         failed = true
-        if openState == 1 { openState = 3 }
+        if openState == 1 { openState = 3; Self.openFailure = kind }
         if reject { Self.rejectedAt = Date() }
     }
 
@@ -419,12 +569,14 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         cond.lock(); defer { cond.broadcast(); cond.unlock() }
         guard t === task, !cancelling, !cancelled, let h = response as? HTTPURLResponse else { completionHandler(.cancel); return }
         let code = h.statusCode
+        let took = Date().timeIntervalSince(reqAt)
+        lastByteAt = Date(); gotHeaders = true
+        StartTrace.note(String(format: "request \(reqNo): http \(code) after %.2fs", took))
+        if code == 206, !usedFinal { StreamMemo.learnTTFB(url, took) }
         Self.trace?("response \(code) \(h.value(forHTTPHeaderField: "Content-Range") ?? "")")
         // الرابط النهائي المحفوظ ما اشتغل؟ نرجع للأصلي (يحولنا من جديد) بدون ما نحسبها محاولة
         if code >= 400, usedFinal {
-            finalURL = nil
-            Self.setFinal(url, nil)
-            retryAt = Date()
+            forgetFinal()
             completionHandler(.cancel)
             return
         }
@@ -462,7 +614,7 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
             failTransient("http \(code)")
             completionHandler(.cancel)
         default:
-            failHard("http \(code)", reject: false)
+            failHard("http \(code)", reject: false, .gone)
             completionHandler(.cancel)
         }
     }
@@ -471,6 +623,11 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         cond.lock(); defer { cond.unlock() }
         guard t === task, !cancelling, !cancelled else { return }
         attempts = 0; rateHits = 0               // وصلت بيانات = الاتصال سليم
+        lastByteAt = Date(); reqBytes += Int64(data.count)
+        if let f = firstByteAt {
+            let dt = lastByteAt.timeIntervalSince(f)
+            if dt > 0.05 { rate = Double(reqBytes) / dt }
+        } else { firstByteAt = lastByteAt; StartTrace.note("request \(reqNo): first bytes") }
         if size > 0 { capture(winEnd, data) }
         win.append(data)
         trim()
@@ -492,7 +649,11 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         if intentional || cancelled { return }
         if let e = error as? URLError, e.code == .cancelled { return }      // انلغى من ردّ السيرفر (الحالة محدّثة فوق)
         if let error {
-            failTransient(error.localizedDescription)
+            let c = (error as? URLError)?.code
+            // الوجهة المحفوظة (بعد التحويل) ماتت: كنا نعيد عليها هي نفسها كل مرة
+            if usedFinal, !gotHeaders, c != .notConnectedToInternet { forgetFinal(); return }
+            let dead: [URLError.Code] = [.cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .timedOut, .notConnectedToInternet]
+            failTransient("error \((error as NSError).code)", c.map(dead.contains) == true ? .unreachable : .server)
         } else if reqLast >= 0, winEnd <= reqLast {
             failTransient("الرد انقطع بدري")
         }
@@ -504,7 +665,19 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
         q.setValue(ua, forHTTPHeaderField: "User-Agent")
         q.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         if let r = t.originalRequest?.value(forHTTPHeaderField: "Range") { q.setValue(r, forHTTPHeaderField: "Range") }
+        cond.lock()
+        if t === task { lastByteAt = Date(); StartTrace.note(String(format: "request \(reqNo): redirect \(response.statusCode) after %.2fs", lastByteAt.timeIntervalSince(reqAt))) }
+        cond.unlock()
         completionHandler(q)
+    }
+
+    /// أوقات الشبكة الفعلية لكل خطوة (تحويل = خطوة لحالها)
+    func urlSession(_ s: URLSession, task t: URLSessionTask, didFinishCollecting m: URLSessionTaskMetrics) {
+        func ms(_ a: Date?, _ b: Date?) -> String { if let a, let b { return "\(Int(b.timeIntervalSince(a) * 1000))" }; return "-" }
+        for (i, x) in m.transactionMetrics.enumerated() where x.resourceFetchType == .networkLoad {
+            let code = (x.response as? HTTPURLResponse)?.statusCode ?? 0
+            StartTrace.note("network ms, hop \(i + 1): http=\(code) reused=\(x.isReusedConnection) dns=\(ms(x.domainLookupStartDate, x.domainLookupEndDate)) connect=\(ms(x.connectStartDate, x.connectEndDate)) ttfb=\(ms(x.requestStartDate, x.responseStartDate))", late: true)
+        }
     }
 
     func urlSession(_ s: URLSession, didBecomeInvalidWithError error: Error?) {
@@ -544,7 +717,8 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
                         if idx == 0, !tailPlanned {
                             // الفهرس: لو بأول الملف ما نحتاج آخره. لو بآخره نحمل منه بس (مو ٥ ميقا ثابتة)
                             tailPlanned = true
-                            let ts = Self.tailPlan(head: done, total: size)
+                            let ts = Self.tailPlan(head: done, total: size) ?? Self.cuesPlan(head: done, total: size)
+                            if done.count > 8, done[done.startIndex + 4] == 0x66, done[done.startIndex + 5] == 0x74 { StreamMemo.learnTail(url, ts != nil) }          // ftyp
                             tailFrom = ts.map { max(1, $0 / Int64(Self.chunk)) } ?? .max
                             Self.trace?("tailFrom=\(tailFrom)")
                         }
@@ -578,6 +752,56 @@ final class PersistentStream: NSObject, URLSessionDataDelegate, @unchecked Senda
             off += Int(sz)
         }
         return max(0, total - tailBytes)
+    }
+
+    /// MKV: وين فهرس القفز (Cues) من جدول أول الملف؟ يقراه المشغل لما تكمل من نص الفيلم. ينحفظ مع أول الملف
+    /// = المرة الجاية يروح لمكانك بطلب واحد. nil = مو MKV، أو الفهرس بأول الملف، أو أكبر من ٨ ميقا
+    static func cuesPlan(head: Data, total: Int64) -> Int64? {
+        let b = [UInt8](head.prefix(64 * 1024))
+        /// رقم العنصر (مع علامة الطول) وحجمه: (الرقم، بداية المحتوى، الحجم)
+        func element(_ o: Int) -> (id: UInt32, body: Int, size: Int64)? {
+            guard o < b.count, b[o] != 0 else { return nil }
+            let il = b[o].leadingZeroBitCount + 1
+            guard il <= 4, o + il < b.count else { return nil }
+            var id: UInt32 = 0
+            for k in 0..<il { id = (id << 8) | UInt32(b[o + k]) }
+            let so = o + il
+            guard b[so] != 0 else { return nil }
+            let sl = b[so].leadingZeroBitCount + 1
+            guard so + sl <= b.count else { return nil }
+            var v = Int64(b[so]) & ((1 << (8 - sl)) - 1), unknown = v == (1 << (8 - sl)) - 1
+            for k in 1..<max(sl, 1) { v = (v << 8) | Int64(b[so + k]); if b[so + k] != 0xFF { unknown = false } }
+            return (id, so + sl, unknown ? .max : v)
+        }
+        guard let h = element(0), h.id == 0x1A45DFA3, h.size < 4096, let seg = element(h.body + Int(h.size)), seg.id == 0x18538067 else { return nil }
+        var o = seg.body
+        while let e = element(o), e.size < Int64(b.count) {
+            let end = e.body + Int(e.size)
+            if e.id == 0x114D9B74 {          // SeekHead
+                var p = e.body
+                while p < end, let k = element(p), k.size < 256 {
+                    let ke = k.body + Int(k.size)
+                    if k.id == 0x4DBB, ke <= b.count {
+                        var q = k.body, cues = false, at: Int64?
+                        while q < ke, let x = element(q), x.size <= 8, x.body + Int(x.size) <= b.count {
+                            let v = b[x.body..<(x.body + Int(x.size))]
+                            if x.id == 0x53AB { cues = v.elementsEqual([0x1C, 0x53, 0xBB, 0x6B]) }
+                            if x.id == 0x53AC { at = v.reduce(Int64(0)) { ($0 << 8) | Int64($1) } }
+                            q = x.body + Int(x.size)
+                        }
+                        if cues, let at, at >= 0, at < total {
+                            let abs = Int64(seg.body) + at
+                            return abs >= headChunks * Int64(chunk) && abs < total && total - abs <= 8 * 1024 * 1024 ? abs : nil
+                        }
+                    }
+                    p = ke
+                }
+                return nil
+            }
+            if e.id == 0x1F43B675 { return nil }          // بدأ الفيديو قبل الجدول
+            o = end
+        }
+        return nil
     }
 
     // MARK: الحفظ بالجهاز (أول الملف + آخره) — تكمل نفس الفيلم/الحلقة = يفتح بدون شبكة

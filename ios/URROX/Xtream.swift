@@ -73,6 +73,27 @@ final class Xtream: @unchecked Sendable {
         return URL(string: next + s.dropFirst(cur.count))
     }
 
+    /// فيه عنوان ثاني نجربه لهالرابط؟
+    func canSwitch(from url: URL) -> Bool {
+        let s = url.absoluteString
+        return hosts.count > 1 || !hosts.contains { s.hasPrefix($0 + "/") }
+    }
+
+    // MARK: آخر عنوان اشتغل عليه البث (محفوظ: كان كل فتح للتطبيق يبدأ من الأساسي ولو كان ما يبث، ويعيد نفس الانتظار)
+    private func hostIndex(_ url: URL) -> Int? { let s = url.absoluteString; return hosts.firstIndex { s.hasPrefix($0 + "/") } }
+    /// الرابط على العنوان اللي بث آخر مرة
+    func preferred(_ url: URL) -> URL {
+        guard hosts.count > 1, let i = hostIndex(url), let j = (UserDefaults.standard.dictionary(forKey: "streamHost") as? [String: Int])?[acc.id],
+              j != i, hosts.indices.contains(j) else { return url }
+        return URL(string: hosts[j] + url.absoluteString.dropFirst(hosts[i].count)) ?? url
+    }
+    /// بدأ البث من هالعنوان
+    func streamed(_ url: URL) {
+        guard hosts.count > 1, let i = hostIndex(url) else { return }
+        var d = (UserDefaults.standard.dictionary(forKey: "streamHost") as? [String: Int]) ?? [:]
+        if d[acc.id] != i { d[acc.id] = i; UserDefaults.standard.set(d, forKey: "streamHost") }
+    }
+
     /// جرّب العنوان الحالي، ولو فشل جرّب الباقي (مرة وحدة لكل عنوان، ورا بعض)، والناجح يصير الحالي.
     /// [library]: القوائم والأقسام. رد 401/403/404 أو صفحة ويب من عنوان واحد ما يعني الاشتراك مرفوض (العنوان نفسه ممكن محجوب أو متغير):
     /// نجرّب الباقي قبل ما نقول «تعذر». كان أول 4xx يوقف كل شي والعناوين الثانية شغالة.
