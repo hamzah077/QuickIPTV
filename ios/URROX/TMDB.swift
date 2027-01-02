@@ -42,6 +42,8 @@ enum TMDB {
         var asked = ""
         /// رقم من السيرفر طلع غلط: ما نجربه كل مرة
         var badServer: Int?
+        /// الآيفون: تأكد بالمطابقة الحذرة. القديم بدونها ما ينعرض لين يتأكد من جديد
+        var strict: Bool?
         // الصور (كلها لنفس الرقم)
         var artAt: Date?
         var title: [String: String] = [:]
@@ -110,7 +112,10 @@ enum TMDB {
     }
 
     private static func item(_ v: Vod) -> String { lock.withLock { scope } + ":" + (v.isSeries ? "series:" : "movie:") + v.id }
-    static func record(_ v: Vod) -> Record? { let k = item(v); return lock.withLock { mem[k] } }
+    /// الآيفون: ما نعرض بوستر إلا لو متأكدين إنه حق الفيلم (غير كذا صورة السيرفر). الآيباد مثل ما كان
+    private static var strict: Bool { !isPad }
+    private static func valid(_ r: Record?) -> Record? { strict && r?.strict != true ? nil : r }
+    static func record(_ v: Vod) -> Record? { let k = item(v); return valid(lock.withLock { mem[k] }) }
     private static func edit(_ k: String, _ f: (inout Record) -> Void) {
         lock.lock()
         var r = mem[k] ?? Record(); f(&r); mem[k] = r
@@ -215,7 +220,7 @@ enum TMDB {
         guard !v.id.isEmpty else { return 0 }
         let k = item(v), kn = known(v, info), ask = "\(v.name)|\(kn.year ?? 0)|\(kn.original ?? "")"
         func settled() -> Int?? {
-            guard let r = lock.withLock({ mem[k] }) else { return .none }
+            guard let r = valid(lock.withLock { mem[k] }) else { return .none }
             // رقم السيرفر جديد علينا؟ لازم نتأكد منه
             if let s = kn.tmdb, s != r.badServer, !(r.src == "server" && (r.id == s || info == nil)) { return .none }
             if r.id > 0, r.src != "old", r.src == "server" || r.asked == ask || info == nil { return .some(r.id) }
@@ -227,13 +232,14 @@ enum TMDB {
         await once("id:\(k):\(kn.tmdb ?? 0):\(ask)") { await find(v, k, kn, ask) }
         if case .some(let id) = settled() { return id }
         // فشل مؤقت: اللي عندنا من قبل أحسن من ولا شي
-        return lock.withLock { mem[k] }.flatMap { $0.id > 0 ? $0.id : nil }
+        return valid(lock.withLock { mem[k] }).flatMap { $0.id > 0 ? $0.id : nil }
     }
 
     private static func store(_ k: String, id: Int, src: String, conf: Double, ask: String) {
         let before = lock.withLock { mem[k]?.id }
         edit(k) { r in
-            if r.id != id { r.dropArt() }          // رقم ثاني = صور عمل ثاني
+            if r.id != id || (strict && r.strict != true) { r.dropArt() }          // رقم ثاني = صور عمل ثاني (والقديم ينختار بوستره من جديد)
+            if strict { r.strict = true }
             r.id = id; r.src = src; r.conf = conf; r.asked = ask; r.at = Date()
         }
         if let before, before != id { Task { @MainActor in TMDBChanges.shared.n += 1 } }
@@ -247,10 +253,15 @@ enum TMDB {
 
         // ١) رقم السيرفر: من نفس النوع والاسم أو السنة يشبهون = هو. شكله عمل ثاني؟ ما نرفضه إلا لو البحث لقى الصح
         var suspect: Int?
-        if let s = kn.tmdb, s != old?.badServer {
+        // (رفضناه من قبل؟ نراجعه لو وصلت بيانات جديدة)
+        if let s = kn.tmdb, s != old?.badServer || (strict && old?.asked != ask) {
             switch await fetch("/\(kind)/\(s)", ["append_to_response": "alternative_titles,translations"]) {
             case .ok(let o):
-                if plausible(o, p, series: v.isSeries) { store(k, id: s, src: "server", conf: 1, ask: ask); return }
+                let fits = strict
+                    ? TitleMatch.trusts(p, nameYear: parsed(v.name).year, titles: titles(o), year: intYear(o[v.isSeries ? "first_air_date" : "release_date"] as? String),
+                                        original: o["original_language"] as? String ?? "", series: v.isSeries)
+                    : plausible(o, p, series: v.isSeries)
+                if fits { if strict { edit(k) { $0.badServer = nil } }; store(k, id: s, src: "server", conf: 1, ask: ask); return }
                 log("\(k) server id \(s) looks like a different title"); suspect = s
             case .missing: log("\(k) server id \(s) not found as \(kind)"); edit(k) { $0.badServer = s }
             case .failed: return
@@ -267,16 +278,19 @@ enum TMDB {
                     asked += 1
                     guard case .ok(let o) = await fetch("/search/\(kind)", q, lang: c.lang == .ar ? "ar" : "en-US") else { return }          // فشل مؤقت: ما نحكم
                     let rs = (o["results"] as? [[String: Any]] ?? []).filter { ($0["media_type"] as? String).map { $0 == kind } ?? true }
-                    var hit: (id: Int, conf: Double, pop: Double)?
+                    var hit: (id: Int, conf: Double, pop: Double)?, hits: [TitleMatch.Hit] = []
                     for (n, r) in rs.enumerated() {
                         guard let id = r["id"] as? Int else { continue }
                         let ry = intYear(r[v.isSeries ? "first_air_date" : "release_date"] as? String), pop = r["popularity"] as? Double ?? 0
-                        let s = TitleMatch.score(c, titles: ["title", "name", "original_title", "original_name"].compactMap { r[$0] as? String }, year: ry, series: v.isSeries)
+                        let names = ["title", "name", "original_title", "original_name"].compactMap { r[$0] as? String }
+                        let s = strict ? TitleMatch.strictScore(c, titles: names, year: ry, series: v.isSeries) : TitleMatch.score(c, titles: names, year: ry, series: v.isSeries)
+                        if strict, s >= TitleMatch.accept, !hits.contains(where: { $0.id == id }) { hits.append(.init(id: id, score: s, votes: r["vote_count"] as? Int ?? 0)) }
                         if s >= TitleMatch.accept, s > (hit?.conf ?? 0) || (s == hit?.conf && pop > (hit?.pop ?? 0)) { hit = (id, s, pop) }
                         // TMDB لقاه باسم بديل ما يطلع بالنتيجة: نراجعه لو السنة تطابق
                         if s < TitleMatch.accept, !c.weak, near.count < 3, !near.contains(id), let cy = c.year, let ry, abs(cy - ry) <= 1 { near.append(id) }
-                        if s < TitleMatch.accept, !c.weak, c.year == nil, n < 3, near.count < 3, !near.contains(id) { near.append(id) }
+                        if s < TitleMatch.accept, !c.weak, !strict, c.year == nil, n < 3, near.count < 3, !near.contains(id) { near.append(id) }
                     }
+                    if strict { hit = TitleMatch.clear(hits, c).map { ($0.id, $0.score, 0) } }
                     if let hit, hit.conf > (best?.conf ?? 0) { best = (hit.id, hit.conf) }
                     if (best?.conf ?? 0) >= (c.year == nil ? TitleMatch.accept : TitleMatch.sure) { break search }
                 }
@@ -287,7 +301,7 @@ enum TMDB {
             for id in near.prefix(3) {
                 guard case .ok(let o) = await fetch("/\(kind)/\(id)", ["append_to_response": "alternative_titles,translations"]) else { return }
                 let y = intYear(o[v.isSeries ? "first_air_date" : "release_date"] as? String), ts = titles(o)
-                let s = p.candidates.filter { !$0.weak }.map { TitleMatch.score($0, titles: ts, year: y, series: v.isSeries) }.max() ?? 0
+                let s = p.candidates.filter { !$0.weak }.map { strict ? TitleMatch.strictScore($0, titles: ts, year: y, series: v.isSeries) : TitleMatch.score($0, titles: ts, year: y, series: v.isSeries) }.max() ?? 0
                 if s >= TitleMatch.accept, s > (best?.conf ?? 0) { best = (id, s) }
             }
         }
@@ -297,6 +311,8 @@ enum TMDB {
             if let suspect, suspect != best.id { log("\(k) server id \(suspect) rejected"); edit(k) { $0.badServer = suspect } }
             store(k, id: best.id, src: suspect == best.id ? "server" : "search", conf: best.conf, ask: ask)
         }
+        // الآيفون: مو متأكدين = كأننا ما لقيناه، وتبقى صورة السيرفر
+        else if strict { if let suspect { edit(k) { $0.badServer = suspect } }; store(k, id: 0, src: "search", conf: 0, ask: ask) }
         // ما فيه دليل إن رقم السيرفر غلط (يمكن الاسم ترجمة ثانية): نثق فيه
         else if let suspect { store(k, id: suspect, src: "server", conf: 0.6, ask: ask) }
         // رقم قديم كان بتطابق الاسم والبحث الجديد ما لقى غيره: يبقى
@@ -359,14 +375,27 @@ enum TMDB {
         func votes(_ a: [String: Any], _ b: [String: Any]) -> Bool { num(a, "vote_average") != num(b, "vote_average") ? num(a, "vote_average") > num(b, "vote_average") : num(a, "width") > num(b, "width") }
 
         // بوستر بدون كتابة (ما يتلخبط مع الشعار) ← الرسمي
-        let poster = path(list("posters").filter { lang($0).isEmpty }.sorted(by: votes).first) ?? (o["poster_path"] as? String)
+        var poster = path(list("posters").filter { lang($0).isEmpty }.sorted(by: votes).first) ?? (o["poster_path"] as? String)
         let wide = list("backdrops").filter { num($0, "width") >= 1280 }
         let backdrop = path((wide.isEmpty ? list("backdrops") : wide).filter { lang($0).isEmpty }.sorted(by: votes).first) ?? (o["backdrop_path"] as? String)
         // الشعارات بالترتيب: كلها احتياط لبعض. JPG مو شعار شفاف
-        let orig = o["original_language"] as? String ?? "", order = TitleMatch.logoOrder(original: orig, app: la)
+        let orig = o["original_language"] as? String ?? "", want = TitleMatch.artLang(original: orig)
+        // الآيفون: الأعمال العربية عربي، وغيرها إنجليزي (مهما كانت لغة التطبيق)
+        let order = strict ? (want == "ar" ? ["ar", "", "en"] : ["en", "", "ar"]) : TitleMatch.logoOrder(original: orig, app: la)
         let logos = list("logos").filter { !(path($0) ?? "").lowercased().hasSuffix(".jpg") }.sorted {
             let a = order.firstIndex(of: lang($0)) ?? 9, b = order.firstIndex(of: lang($1)) ?? 9
             return a != b ? a < b : votes($0, $1)
+        }
+        if strict {
+            // الأكثر تقييم أول: صورة قيمها واحد بـ ١٠ كانت تغلب البوستر المعروف
+            func solid(_ x: [String: Any]) -> Double { let n = num(x, "vote_count"); return (num(x, "vote_average") * n + 5 * 4) / (n + 4) }
+            func pick(_ l: String) -> String? {
+                path(list("posters").filter { lang($0) == l && (l == want || num($0, "vote_count") > 0) }.max { solid($0) != solid($1) ? solid($0) < solid($1) : num($0, "width") < num($1, "width") })
+            }
+            // فيه اسم مرسوم بنفس اللغة ينحط فوقه؟ البوستر النظيف (ما يتكرر الاسم مرتين). غير كذا البوستر الرسمي بلغته.
+            // ولا واحد (بس بوستر كوري مثلا) = صورة السيرفر
+            let named = logos.first.map { lang($0) == want } ?? false
+            poster = named ? pick("") ?? pick(want) : pick(want) ?? pick("")
         }
         var urls: [String] = []
         for l in logos.prefix(5) {
@@ -379,7 +408,8 @@ enum TMDB {
         edit(k) { r in
             guard r.id == id else { return }          // وصل رقم أصح والطلب شغال: ما نكتب فوقه
             r.artAt = Date(); r.lang = orig; r.title[la.rawValue] = title
-            if let poster { r.poster = img + "original" + poster } ; if let backdrop { r.backdrop = img + "original" + backdrop }
+            if let poster { r.poster = img + "original" + poster } else if strict { r.poster = "" }
+            if let backdrop { r.backdrop = img + "original" + backdrop }
             r.logos = urls
         }
         log("\(k) art: original=\(orig) logo=\(logos.first.map { lang($0).isEmpty ? "none" : lang($0) } ?? "-") (\(logos.count)) poster=\(poster != nil) backdrop=\(backdrop != nil)")

@@ -49,6 +49,16 @@ import Foundation
         eq(pick("Star Wars: Andor", [(3, ["Andor"], 2022)], series: true), nil, "جزء بدون سنة"); eq(pick("Star Wars: Andor (2022)", [(3, ["Andor"], 2022)], series: true), 3, "جزء بسنة تطابق")
         eq(TitleMatch.similarity("أُحلى نصيب", "احلي نصيب"), 1, "تشكيل"); eq(TitleMatch.fold("العتاولة"), TitleMatch.fold("العتاوله"), "تاء"); eq(TitleMatch.fold("Amélie"), "amelie", "لهجات")
         ok(TitleMatch.spellings(al).contains(ar), "الهمزة \(TitleMatch.spellings(al))"); eq(TitleMatch.spellings("Dune"), ["Dune"], "لاتيني")
+        // الحذر (الآيفون): مو أكيد = صورة السيرفر
+        func sure(_ raw: String, _ rs: [(Int, [String], Int, Int)], series: Bool = false) -> Int? {
+            let c = TitleMatch.parse(raw, thisYear: 2026).candidates[0]
+            return TitleMatch.clear(rs.compactMap { r in let s = TitleMatch.strictScore(c, titles: r.1, year: r.2, series: series); return s >= TitleMatch.accept ? .init(id: r.0, score: s, votes: r.3) : nil }, c)?.id
+        }
+        func trust(_ raw: String, _ ts: [String], _ y: Int, _ o: String) -> Bool { let p = TitleMatch.parse(raw, thisYear: 2026); return TitleMatch.trusts(p, nameYear: p.year, titles: ts, year: y, original: o, series: false) }
+        ok(!trust("The Runner (2024)", ["Lake House"], 2024, "en"), "نفس السنة واسم ثاني"); ok(trust("Dune (2021)", ["Dune"], 2021, "en"), "رقم صحيح")
+        ok(trust("البداية (2010)", ["Inception", "استهلال"], 2010, "en"), "ترجمة مختلفة"); ok(!trust("العتاولة (2024)", ["نعمة الأفوكاتو"], 2024, "ar"), "عمل عربي ثاني")
+        eq(sure("Inception", [(1, ["Inception"], 2010, 36000), (2, ["Inception"], 2014, 3)]), 1, "مشهور بدون سنة"); eq(sure("The Runner", [(1, ["The Runner"], 2015, 300), (2, ["The Runner"], 2021, 90)]), nil, "اسم مشترك")
+        eq(sure("Avatar (2024)", [(1, ["Avatar: Behind"], 2024, 500)]), nil, "نفس البداية"); eq(sure(ar, [(1, [al], 2026, 0)]), 1, "عربي جديد"); eq(sure("الهروب", [(1, ["الهروب"], 1991, 12)]), nil, "كلمة وحدة")
         // الشعار
         eq(TitleMatch.logoOrder(original: "ar", app: .en).first, "ar", "عربي بواجهة إنجليزية"); eq(TitleMatch.logoOrder(original: "en", app: .ar).first, "en", "إنجليزي بواجهة عربية"); eq(TitleMatch.logoOrder(original: "tr", app: .ar).first, "ar", "تركي"); eq(Set(TitleMatch.logoOrder(original: "ko", app: .en)).count, 3, "كل اللغات احتياط")
         eq(TitleMatch.episodeNumber("Show S02E07"), 7, "S02E07"); eq(TitleMatch.episodeNumber("الحلقة ١٢"), 12, "حلقة"); eq(TitleMatch.episodeNumber("Pilot"), nil, "بدون رقم")

@@ -258,6 +258,46 @@ enum TitleMatch {
         if sim >= 0.85 { return diff == 0 ? 0.85 : diff == 1 ? 0.75 : 0 }
         return 0
     }
+    // MARK: الحذر (الآيفون): صورة السيرفر أحسن من بوستر فيلم ثاني
+
+    /// مثل score بس ما يقبل إلا الأكيد: نفس الاسم والسنة ±١. الفرق البسيط بالكتابة مع نفس السنة بالضبط. «نفس البداية» ما تكفي
+    static func strictScore(_ c: Candidate, titles: [String], year y: Int?, series: Bool) -> Double {
+        let sim = titles.map { similarity(c.text, $0) }.max() ?? 0
+        guard let want = c.year else { return sim == 1 && !c.weak ? 0.8 : 0 }
+        guard let got = y, got > 0 else { return 0 }
+        let diff = abs(want - got)
+        if c.weak { return sim == 1 && diff == 0 ? 0.9 : 0 }
+        if sim == 1 { return diff == 0 ? 1 : diff == 1 ? 0.95 : series && want > got && want - got <= 25 ? 0.8 : 0 }
+        return sim >= 0.9 && diff == 0 ? 0.85 : 0
+    }
+
+    /// نتيجة بحث: كم شخص قيمها (المشهور غير المغمور اللي بنفس الاسم)
+    struct Hit { let id: Int; let score: Double; let votes: Int }
+    /// الأحسن، أو nil لو فيه أكثر من عمل بنفس الاسم وما نقدر نفرق بينهم
+    static func clear(_ hits: [Hit], _ c: Candidate) -> Hit? {
+        guard let top = hits.max(by: { ($0.score, $0.votes) < ($1.score, $1.votes) }) else { return nil }
+        let rival = hits.filter { $0.id != top.id && $0.score == top.score }.map(\.votes).max()
+        if let rival, top.votes < 200 || rival * 20 > top.votes { return nil }
+        // بدون سنة وكلمة وحدة («الهروب»، «Runner»): لازم يكون معروف
+        if c.year == nil, words(c.text).count < 2, top.votes < 200 { return nil }
+        return top
+    }
+
+    /// رقم السيرفر: ينقبل لو الاسم يشبه والسنة ما تعارض. سنة متطابقة لحالها ما تكفي (كانت تكفي = بوستر فيلم ثاني من نفس السنة).
+    /// الاستثناء: اسم السيرفر ترجمة عربية لعمل أجنبي (كل مزود يترجم بطريقته) والسنة المكتوبة بالاسم نفسها بالضبط
+    static func trusts(_ p: Parsed, nameYear: Int?, titles: [String], year got: Int?, original: String, series: Bool) -> Bool {
+        let sim = p.candidates.flatMap { c in titles.map { similarity(c.text, $0) } }.max() ?? 0
+        if let want = p.year, let got {
+            let diff = abs(want - got), later = series && want > got
+            if sim >= 0.85 { return diff <= 2 || later }
+            if sim >= 0.6 { return diff <= 1 }
+        } else if sim >= 0.85 { return true }
+        return original != "ar" && p.latin == nil && p.arabic != nil && nameYear != nil && nameYear == got
+    }
+
+    /// لغة البوستر والشعار: العمل العربي عربي، وغيره إنجليزي
+    static func artLang(original: String) -> String { original == "ar" ? "ar" : "en" }
+
     static let accept = 0.7
     /// نوقف البحث من هنا
     static let sure = 0.95
